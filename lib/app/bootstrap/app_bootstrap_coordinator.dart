@@ -7,8 +7,10 @@ import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 
 /// `AppBootstrapCoordinator.bootstrap()` 产出的全栈运行时上下文句柄。
@@ -36,6 +38,8 @@ class AppBootstrapResult {
     required this.authOnboardingApiService,
     required this.serverHistoryStore,
     required this.authOnboardingCubit,
+    required this.groupsBooksCubit,
+    required this.accountsCubit,
     required this.currenciesCubit,
     required this.diagnosticsLogsCubit,
     required this.editorRegistry,
@@ -80,6 +84,8 @@ class AppBootstrapResult {
   final AuthOnboardingApiService authOnboardingApiService;
   final ServerHistoryStore serverHistoryStore;
   final AuthOnboardingCubit authOnboardingCubit;
+  final GroupsBooksCubit groupsBooksCubit;
+  final AccountsCubit accountsCubit;
   final CurrenciesCubit currenciesCubit;
   final DiagnosticsLogsCubit diagnosticsLogsCubit;
   final EditorControllerRegistry editorRegistry;
@@ -117,6 +123,8 @@ class AppBootstrapResult {
     toastController.dispose();
     await diagnosticsLogsCubit.close();
     await currenciesCubit.close();
+    await accountsCubit.close();
+    await groupsBooksCubit.close();
     await authOnboardingCubit.close();
     await modalHostCubit.close();
     await appLockController.close();
@@ -439,6 +447,25 @@ class AppBootstrapCoordinator {
       );
       await authOnboardingCubit.loadLocalHistoryAndOutboxCount();
 
+      // L1 依赖反转注入：AccountsApiService 实现 L3 GroupEnabledAccountsLookupPort 注入 GroupsBooksCubit（零 L2 横向导入）
+      final AccountsApiService accountsApiService = AccountsApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
+      final GroupsBooksCubit groupsBooksCubit = GroupsBooksCubit(
+        apiService: GroupsBooksApiService(
+          apiClientProvider: resolveCurrentActiveClient,
+        ),
+        activeScopeCubit: activeScopeCubit,
+        accountsLookupPort: accountsApiService,
+        preferencesDriver: ports.legacyPreferencesDriver,
+        modalHostCubit: modalHostCubit,
+      );
+      final AccountsCubit accountsCubit = AccountsCubit(
+        apiService: accountsApiService,
+        activeScopeCubit: activeScopeCubit,
+        modalHostCubit: modalHostCubit,
+      );
+
       final CurrenciesCubit currenciesCubit = CurrenciesCubit(
         apiService: CurrenciesApiService(
           apiClientProvider: resolveCurrentActiveClient,
@@ -557,6 +584,8 @@ class AppBootstrapCoordinator {
         authOnboardingApiService: authOnboardingApiService,
         serverHistoryStore: serverHistoryStore,
         authOnboardingCubit: authOnboardingCubit,
+        groupsBooksCubit: groupsBooksCubit,
+        accountsCubit: accountsCubit,
         currenciesCubit: currenciesCubit,
         diagnosticsLogsCubit: diagnosticsLogsCubit,
         editorRegistry: editorRegistry,
@@ -664,7 +693,6 @@ class _ParsedEndpointConfig {
     required String? stagedHttpsSessionRaw,
     required ActiveSessionRecord activeRecord,
   }) {
-    // 1. 若金库中存在待升级 HTTP 隔离会话槽，无条件判定为旧明文 HTTP 节点
     if (pendingHttpSessionRaw != null &&
         pendingHttpSessionRaw.trim().isNotEmpty) {
       final Map<String, Object?>? map = _tryMap(pendingHttpSessionRaw);
@@ -679,7 +707,6 @@ class _ParsedEndpointConfig {
       }
     }
 
-    // 2. 若 ActiveSessionVault 已存在已建立的受认证 HTTPS 会话，优先以其为准
     if (activeRecord.serverBaseUrl.trim().isNotEmpty) {
       final Uri? uri = Uri.tryParse(activeRecord.serverBaseUrl.trim());
       if (uri != null && uri.host.isNotEmpty) {
@@ -700,7 +727,6 @@ class _ParsedEndpointConfig {
       }
     }
 
-    // 3. 检查阶段 4 暂存的 HTTPS 会话槽
     if (stagedHttpsSessionRaw != null &&
         stagedHttpsSessionRaw.trim().isNotEmpty) {
       final Map<String, Object?>? map = _tryMap(stagedHttpsSessionRaw);
@@ -717,7 +743,6 @@ class _ParsedEndpointConfig {
       }
     }
 
-    // 4. 检查持久化当前节点配置 JSON
     if (currentEndpointJson != null && currentEndpointJson.trim().isNotEmpty) {
       final Map<String, Object?>? map = _tryMap(currentEndpointJson);
       final String host = map?['host']?.toString().trim() ?? '';

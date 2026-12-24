@@ -11,6 +11,10 @@ abstract final class FortuneBizCodes {
   static const int invalidToken = 107;
   static const int tokenProcessFailed = 108;
   static const int registerDisabled = 10002;
+
+  /// `GROUP_CANNOT_DISABLE_DEFAULT_GROUP`：分组被自己或组内其他成员设为个人默认分组，禁止停用或删除。
+  static const int groupCannotDisableDefaultGroup = 21006;
+
   static const int adjustBillImmutable = 28010;
   static const int billIdempotentPayloadConflict = 28016;
   static const int orderOptimisticLockConflict = 30011;

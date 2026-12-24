@@ -233,6 +233,10 @@ class BookPermission extends Equatable {
 
   bool get bookActorPermission => canWriteBillsAndOrders;
 
+  /// `@fortune.bookOwnerPermission`（设默认账本、启停账本、回收站彻底删除账本）：仅分组 `OWNER(1)` 为 `true`。
+  bool get bookOwnerPermission =>
+      canSetDefaultBook && canToggleBookEnable && canHardDeleteBook;
+
   @override
   List<Object?> get props => <Object?>[
         level,
@@ -312,6 +316,10 @@ class BookCapabilities extends Equatable {
 
   /// `@fortune.bookActorPermission`（记账、单据、余额校准、四类字典 CRUD 与回收站、周期、导入）：仅 `owner / actor` 为 `true`，`visitor` 严格只读。
   bool get bookActorPermission => canWriteBillsAndOrders;
+
+  /// `@fortune.bookOwnerPermission`（设默认账本、启停账本、回收站彻底删除账本）：仅分组 `OWNER(1)` 为 `true`。
+  bool get bookOwnerPermission =>
+      canSetDefaultBook && canToggleBookEnable && canHardDeleteBook;
 
   @override
   List<Object?> get props => <Object?>[

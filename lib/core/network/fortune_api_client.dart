@@ -557,6 +557,21 @@ class FortuneApiClient {
     );
   }
 
+  Future<FortuneApiResponse<Object?>> patchJson(
+    String pathOrUrl, {
+    Object? body,
+    Map<String, Object?>? queryParameters,
+    String? clientRequestId,
+  }) async {
+    return await _requestJson(
+      method: 'PATCH',
+      pathOrUrl: pathOrUrl,
+      queryParameters: queryParameters,
+      body: body,
+      clientRequestId: clientRequestId,
+    );
+  }
+
   Future<FortuneApiResponse<Object?>> deleteJson(
     String pathOrUrl, {
     Object? body,

@@ -85,6 +85,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     bool initialModalOpen = false,
     bool routeUnauthenticatedToOnboarding = false,
     AuthOnboardingCubit? authOnboardingCubit,
+    GroupsBooksCubit? groupsBooksCubit,
+    AccountsCubit? accountsCubit,
     CurrenciesCubit? currenciesCubit,
     DiagnosticsLogsCubit? diagnosticsLogsCubit,
     PasswordChangeModalPayload? defaultPasswordChangePayload,
@@ -94,6 +96,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _initialModalOpen = initialModalOpen,
         _routeUnauthenticatedToOnboarding = routeUnauthenticatedToOnboarding,
         _authOnboardingCubit = authOnboardingCubit,
+        _groupsBooksCubit = groupsBooksCubit,
+        _accountsCubit = accountsCubit,
         _currenciesCubit = currenciesCubit,
         _diagnosticsLogsCubit = diagnosticsLogsCubit,
         _defaultPasswordChangePayload = defaultPasswordChangePayload,
@@ -106,6 +110,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   bool _initialModalOpen;
   bool _routeUnauthenticatedToOnboarding;
   AuthOnboardingCubit? _authOnboardingCubit;
+  GroupsBooksCubit? _groupsBooksCubit;
+  AccountsCubit? _accountsCubit;
   CurrenciesCubit? _currenciesCubit;
   DiagnosticsLogsCubit? _diagnosticsLogsCubit;
   PasswordChangeModalPayload? _defaultPasswordChangePayload;
@@ -130,6 +136,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     required bool initialModalOpen,
     required bool routeUnauthenticatedToOnboarding,
     AuthOnboardingCubit? authOnboardingCubit,
+    GroupsBooksCubit? groupsBooksCubit,
+    AccountsCubit? accountsCubit,
     CurrenciesCubit? currenciesCubit,
     DiagnosticsLogsCubit? diagnosticsLogsCubit,
     PasswordChangeModalPayload? defaultPasswordChangePayload,
@@ -140,6 +148,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _initialModalOpen != initialModalOpen ||
         _routeUnauthenticatedToOnboarding != routeUnauthenticatedToOnboarding ||
         !identical(_authOnboardingCubit, authOnboardingCubit) ||
+        !identical(_groupsBooksCubit, groupsBooksCubit) ||
+        !identical(_accountsCubit, accountsCubit) ||
         !identical(_currenciesCubit, currenciesCubit) ||
         !identical(_diagnosticsLogsCubit, diagnosticsLogsCubit) ||
         _defaultPasswordChangePayload != defaultPasswordChangePayload;
@@ -152,6 +162,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     _initialModalOpen = initialModalOpen;
     _routeUnauthenticatedToOnboarding = routeUnauthenticatedToOnboarding;
     _authOnboardingCubit = authOnboardingCubit;
+    _groupsBooksCubit = groupsBooksCubit;
+    _accountsCubit = accountsCubit;
     _currenciesCubit = currenciesCubit;
     _diagnosticsLogsCubit = diagnosticsLogsCubit;
     _defaultPasswordChangePayload = defaultPasswordChangePayload;
@@ -178,7 +190,6 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
       key: navigatorKey,
       pages: <Page<void>>[
         MaterialPage<void>(
-          // 保持单一稳定根 Page Key，避免切换四大一级页签时重建 AdaptivePostureShell 与 StableEditorHost
           key: const ValueKey<String>('fortune_adaptive_shell_root_page'),
           child: BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
             buildWhen: (ActiveScopeState prev, ActiveScopeState curr) =>
@@ -213,6 +224,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
               return AdaptivePostureShell(
                 editorRegistry: _editorRegistry,
                 toastController: _toastController,
+                groupsBooksCubit: _groupsBooksCubit,
+                accountsCubit: _accountsCubit,
                 currenciesCubit: _currenciesCubit,
                 diagnosticsLogsCubit: _diagnosticsLogsCubit,
                 defaultPasswordChangePayload: _defaultPasswordChangePayload,

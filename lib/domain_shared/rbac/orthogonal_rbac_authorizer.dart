@@ -180,6 +180,19 @@ class OrthogonalRbacAuthorizer extends Equatable {
     }
   }
 
+  void requireBookOwner({GroupRole? targetGroupRole}) {
+    final GroupRole? effectiveRole = targetGroupRole ?? activeGroupRole;
+    final BookCapabilities caps = capabilitiesForBook(effectiveRole);
+    if (!caps.bookOwnerPermission) {
+      throw RbacPermissionDeniedException(
+        requiredPermission: 'fortune:book:owner(1)',
+        currentGroupRole: effectiveRole,
+        currentSystemRoleKey: currentUser?.roleKey,
+        message: '设为默认账本、启停账本及彻底删除账本仅限本组管理员 (OWNER=1) 执行',
+      );
+    }
+  }
+
   @override
   List<Object?> get props => <Object?>[currentUser, activeGroupRole];
 }

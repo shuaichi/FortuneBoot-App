@@ -1,7 +1,11 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/core/network/https_only_endpoint_guard.dart';
 import 'package:fortuneboot/core/network/tofu_tls_http_client_factory.dart';
+import 'package:fortuneboot/domain_shared/auth/auth_models.dart';
+import 'package:fortuneboot/domain_shared/master_data/master_data_shared_contracts.dart';
+import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
 import 'package:meta/meta.dart';
 
 /// 16 类专属业务模态弹窗唯一权威枚举注册表（严格 1:1 闭合映射《卷 B-02 §6.4》）。
@@ -255,6 +259,265 @@ class PasswordChangeModalPayload extends Equatable {
   List<Object?> get props => <Object?>[
         rsaPublicKeyBase64,
         passwordRsaTransportSupported,
+      ];
+}
+
+/// `#4 group_create` 新建财务分组弹窗跨层纯领域载荷（对全部已登录用户开放，新建后自动成为新组 `OWNER`）。
+@immutable
+class GroupCreateModalPayload extends Equatable {
+  const GroupCreateModalPayload({
+    this.currencyOptions = const <SelectOptionDto>[],
+    this.bookTemplateOptions = const <SelectOptionDto>[],
+    this.initialTemplateRemark,
+    this.onLoadOptions,
+    this.onLoadTemplateRemark,
+    this.onSubmitCreateGroup,
+    this.onCompleted,
+  });
+
+  final List<SelectOptionDto> currencyOptions;
+  final List<SelectOptionDto> bookTemplateOptions;
+  final String? initialTemplateRemark;
+
+  final Future<(List<SelectOptionDto>, List<SelectOptionDto>)> Function()?
+      onLoadOptions;
+  final Future<String?> Function(int templateId)? onLoadTemplateRemark;
+  final Future<void> Function({
+    required String groupName,
+    required String defaultCurrency,
+    required int? bookTemplate,
+    required bool enable,
+    required String remark,
+  })? onSubmitCreateGroup;
+  final void Function()? onCompleted;
+
+  @override
+  List<Object?> get props => <Object?>[
+        currencyOptions,
+        bookTemplateOptions,
+        initialTemplateRemark,
+      ];
+}
+
+/// `#5 group_modify` 编辑分组治理弹窗跨层纯领域载荷（仅本组 `OWNER=1` 可用，双基线只读锁定并原样回传 `defaultCurrency`）。
+@immutable
+class GroupModifyModalPayload extends Equatable {
+  const GroupModifyModalPayload({
+    required this.groupId,
+    required this.initialGroupName,
+    required this.lockedDefaultCurrency,
+    this.initialDefaultBookId,
+    this.initialEnable = true,
+    this.initialRemark = '',
+    this.enabledBooksInGroup = const <FortuneBookSummaryDto>[],
+    this.isPersonalDefaultGroup = false,
+    this.targetGroupRole = GroupRole.owner,
+    this.onSubmitModifyGroup,
+    this.onCompleted,
+  });
+
+  final int groupId;
+  final String initialGroupName;
+  final String lockedDefaultCurrency;
+  final int? initialDefaultBookId;
+  final bool initialEnable;
+  final String initialRemark;
+  final List<FortuneBookSummaryDto> enabledBooksInGroup;
+  final bool isPersonalDefaultGroup;
+  final GroupRole? targetGroupRole;
+
+  final Future<void> Function({
+    required int groupId,
+    required String groupName,
+    required String defaultCurrency,
+    required int? defaultBookId,
+    required bool enable,
+    required String remark,
+  })? onSubmitModifyGroup;
+  final void Function()? onCompleted;
+
+  @override
+  List<Object?> get props => <Object?>[
+        groupId,
+        initialGroupName,
+        lockedDefaultCurrency,
+        initialDefaultBookId,
+        initialEnable,
+        initialRemark,
+        enabledBooksInGroup,
+        isPersonalDefaultGroup,
+        targetGroupRole,
+      ];
+}
+
+/// `#6 group_delete_confirm` 删除财务分组高危二次确认弹窗跨层纯领域载荷（显式捕获 `21006` 跨成员默认组占用）。
+@immutable
+class GroupDeleteConfirmModalPayload extends Equatable {
+  const GroupDeleteConfirmModalPayload({
+    required this.groupId,
+    required this.groupName,
+    this.isPersonalDefaultGroup = false,
+    this.targetGroupRole = GroupRole.owner,
+    this.onConfirmDeleteGroup,
+    this.onCompleted,
+  });
+
+  final int groupId;
+  final String groupName;
+  final bool isPersonalDefaultGroup;
+  final GroupRole? targetGroupRole;
+  final Future<void> Function(int groupId)? onConfirmDeleteGroup;
+  final void Function()? onCompleted;
+
+  @override
+  List<Object?> get props => <Object?>[
+        groupId,
+        groupName,
+        isPersonalDefaultGroup,
+        targetGroupRole,
+      ];
+}
+
+/// `#7 member_remove_fallback` 移除分组成员与 `switchDefaultGroupAtomic` 默认组回退确认弹窗跨层纯领域载荷。
+@immutable
+class MemberRemoveFallbackModalPayload extends Equatable {
+  const MemberRemoveFallbackModalPayload({
+    required this.groupId,
+    required this.groupName,
+    required this.userGroupRelationId,
+    required this.memberUsername,
+    required this.memberDisplayName,
+    this.memberRole,
+    this.isSelfMember = false,
+    this.targetGroupRole = GroupRole.owner,
+    this.onConfirmRemoveMember,
+    this.onCompleted,
+  });
+
+  final int groupId;
+  final String groupName;
+  final int userGroupRelationId;
+  final String memberUsername;
+  final String memberDisplayName;
+  final GroupRole? memberRole;
+  final bool isSelfMember;
+  final GroupRole? targetGroupRole;
+  final Future<void> Function(int userGroupRelationId)? onConfirmRemoveMember;
+  final void Function()? onCompleted;
+
+  @override
+  List<Object?> get props => <Object?>[
+        groupId,
+        groupName,
+        userGroupRelationId,
+        memberUsername,
+        memberDisplayName,
+        memberRole,
+        isSelfMember,
+        targetGroupRole,
+      ];
+}
+
+/// `#8 book_create` 新建账本弹窗跨层纯领域载荷（对齐 `FortuneBookService.java:152` 强制默认启用，**不设创建期启停开关**）。
+@immutable
+class BookCreateModalPayload extends Equatable {
+  const BookCreateModalPayload({
+    required this.groupId,
+    this.inheritedGroupCurrency = 'CNY',
+    this.targetGroupRole = GroupRole.owner,
+    this.currencyOptions = const <SelectOptionDto>[],
+    this.bookTemplateOptions = const <SelectOptionDto>[],
+    this.enabledAccounts = const <EnabledAccountOptionDto>[],
+    this.onLoadOptions,
+    this.onLoadTemplateRemark,
+    this.onSubmitCreateBook,
+    this.onCompleted,
+  });
+
+  final int groupId;
+  final String inheritedGroupCurrency;
+  final GroupRole? targetGroupRole;
+  final List<SelectOptionDto> currencyOptions;
+  final List<SelectOptionDto> bookTemplateOptions;
+  final List<EnabledAccountOptionDto> enabledAccounts;
+
+  final Future<
+          (
+            List<SelectOptionDto>,
+            List<SelectOptionDto>,
+            List<EnabledAccountOptionDto>
+          )> Function()? onLoadOptions;
+  final Future<String?> Function(int templateId)? onLoadTemplateRemark;
+  final Future<void> Function({
+    required int groupId,
+    required String bookName,
+    required String defaultCurrency,
+    required int? bookTemplate,
+    required int? defaultExpenseAccountId,
+    required int? defaultIncomeAccountId,
+    required int? defaultTransferOutAccountId,
+    required int? defaultTransferInAccountId,
+    required int? sort,
+    required String remark,
+  })? onSubmitCreateBook;
+  final void Function()? onCompleted;
+
+  @override
+  List<Object?> get props => <Object?>[
+        groupId,
+        inheritedGroupCurrency,
+        targetGroupRole,
+        currencyOptions,
+        bookTemplateOptions,
+        enabledAccounts,
+      ];
+}
+
+/// `#11 balance_adjust` 资金账户余额校准弹窗跨层纯领域载荷（`G-M2-03` 最核心门禁！）。
+///
+/// 【工程约束 / 防误报】严禁在此载荷中声明任何 `initialTargetBalance` 字段！
+/// 初次打开、切换账户类型筛选、切换目标账户时，目标实盘余额输入框一律 100% 强制置空 `""` 并禁用提交按钮。
+@immutable
+class BalanceAdjustModalPayload extends Equatable {
+  const BalanceAdjustModalPayload({
+    required this.bookId,
+    required this.groupId,
+    this.initialAccount,
+    this.candidateAccounts = const <EnabledAccountOptionDto>[],
+    this.serverTimezone = 'Asia/Shanghai',
+    this.initialTradeTimeText,
+    this.targetGroupRole = GroupRole.owner,
+    this.onSubmitBalanceAdjust,
+    this.onCompleted,
+  });
+
+  final int? bookId;
+  final int? groupId;
+  final EnabledAccountOptionDto? initialAccount;
+  final List<EnabledAccountOptionDto> candidateAccounts;
+  final String serverTimezone;
+  final String? initialTradeTimeText;
+  final GroupRole? targetGroupRole;
+
+  final Future<void> Function({
+    required int bookId,
+    required int accountId,
+    required DecimalMoney targetBalance,
+    required String tradeTime,
+    String? title,
+    String? remark,
+  })? onSubmitBalanceAdjust;
+  final void Function()? onCompleted;
+
+  @override
+  List<Object?> get props => <Object?>[
+        bookId,
+        groupId,
+        initialAccount,
+        candidateAccounts,
+        serverTimezone,
+        initialTradeTimeText,
+        targetGroupRole,
       ];
 }
 

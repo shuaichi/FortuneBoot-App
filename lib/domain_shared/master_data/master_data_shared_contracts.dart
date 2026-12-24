@@ -1,0 +1,600 @@
+import 'package:decimal/decimal.dart';
+import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/errors/fortune_failure.dart';
+import 'package:fortuneboot/core/money/decimal_money.dart';
+import 'package:fortuneboot/domain_shared/rbac/orthogonal_rbac_authorizer.dart';
+import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
+import 'package:meta/meta.dart';
+
+/// 服务端 `SelectOptionsVo(value, label)` 精确双语义映射值对象（对齐《卷 B-02 §4.1》）。
+///
+/// 【工程约束 / 防误报】
+/// - `/fortune/group/getCurrencyTemplate` 返回 `{value: currencyId(如 1/2/33), label: currencyCode(如 "CNY"/"USD")}`：
+///   提交 `FortuneGroupAddCommand.defaultCurrency` 或 `FortuneBookAddCommand.defaultCurrency` 时，
+///   **必须取 [currencyCode]（源自 `label` 字符串，严禁误传数字 `value`！）**；
+/// - `/fortune/group/getBookTemplate` 返回 `{value: templateId(int), label: templateName}`：
+///   提交 `bookTemplate` 时，**必须取整型 [intValue]（源自 `value`）**！
+@immutable
+class SelectOptionDto extends Equatable {
+  const SelectOptionDto({
+    required this.rawValue,
+    required this.label,
+    this.intValue,
+  });
+
+  factory SelectOptionDto.fromJson(Map<String, Object?> json) {
+    final Object? valObj = json['value'];
+    final String rawVal = valObj?.toString().trim() ?? '';
+    final int? parsedInt = switch (valObj) {
+      final int v => v,
+      final num v => v.toInt(),
+      final String s => int.tryParse(s.trim()),
+      _ => null,
+    };
+    final String rawLabel = json['label']?.toString().trim() ?? '';
+    return SelectOptionDto(
+      rawValue: rawVal,
+      label: rawLabel.isNotEmpty ? rawLabel : rawVal,
+      intValue: parsedInt,
+    );
+  }
+
+  final String rawValue;
+  final String label;
+  final int? intValue;
+
+  static final RegExp _digitsOnlyRegex = RegExp(r'^\d+$');
+
+  /// 作为币种模板选项消费时，严格提取非数字的 ISO 币种代码（优先 `label`，兼容新服务端 `value` 已是币种代码）。
+  String get currencyCode {
+    final String cleanLabel = label.trim().toUpperCase();
+    if (cleanLabel.isNotEmpty && !_digitsOnlyRegex.hasMatch(cleanLabel)) {
+      return cleanLabel;
+    }
+    final String cleanVal = rawValue.trim().toUpperCase();
+    if (cleanVal.isNotEmpty && !_digitsOnlyRegex.hasMatch(cleanVal)) {
+      return cleanVal;
+    }
+    throw ValidationFailure(
+      'SelectOptionsVo 币种代码解析失败：禁止将数字 ID ($rawValue) 当作币种代码提交',
+    );
+  }
+
+  /// 校验并提取合法非数字币种代码（防御历史脏数字 ID 混入 `defaultCurrency` / `currencyCode`）。
+  static String requireValidCurrencyCode(
+    String raw, {
+    List<SelectOptionDto> templates = const <SelectOptionDto>[],
+  }) {
+    final String trimmed = raw.trim().toUpperCase();
+    if (trimmed.isEmpty) {
+      throw const ValidationFailure('请选择或输入有效的币种代码');
+    }
+    if (_digitsOnlyRegex.hasMatch(trimmed)) {
+      for (final SelectOptionDto opt in templates) {
+        if (opt.rawValue.trim() == trimmed ||
+            '${opt.intValue ?? ""}' == trimmed) {
+          return opt.currencyCode;
+        }
+      }
+      throw ValidationFailure(
+        '币种代码非法 ($raw)：必须使用标准字母币种代码（如 CNY、USD），严禁传数字 ID',
+      );
+    }
+    if (trimmed.length > 16) {
+      throw const ValidationFailure('币种代码长度不能超过 16 个字符');
+    }
+    return trimmed;
+  }
+
+  @override
+  List<Object?> get props => <Object?>[rawValue, label, intValue];
+}
+
+/// 四类权威资金账户类型枚举（严格对齐服务端 `AccountTypeEnum`：`1 活期 / 2 信用 / 3 资产 / 4 贷款`）。
+enum AccountTypeEnum {
+  current(1, 'CURRENT', '活期账户', false),
+  credit(2, 'CREDIT', '信用账户', true),
+  asset(3, 'ASSET', '资产账户', false),
+  loan(4, 'LOAN', '贷款账户', true);
+
+  const AccountTypeEnum(
+    this.code,
+    this.wireName,
+    this.labelZh,
+    this.isLiability,
+  );
+
+  final int code;
+  final String wireName;
+  final String labelZh;
+
+  /// 是否属于负债类账户（`2 信用` 与 `4 贷款`）。
+  final bool isLiability;
+
+  static AccountTypeEnum fromCode(int? code) {
+    return switch (code) {
+      1 => AccountTypeEnum.current,
+      2 => AccountTypeEnum.credit,
+      3 => AccountTypeEnum.asset,
+      4 => AccountTypeEnum.loan,
+      _ => AccountTypeEnum.current,
+    };
+  }
+}
+
+/// 账本四向默认账户绑定槽位枚举（对齐 `FortuneBookModifyCommand` 四向默认账户字段）。
+enum DefaultBookAccountSlot {
+  expense('defaultExpenseAccountId', '默认支出账户'),
+  income('defaultIncomeAccountId', '默认收入账户'),
+  transferOut('defaultTransferOutAccountId', '默认转出账户'),
+  transferIn('defaultTransferInAccountId', '默认转入账户');
+
+  const DefaultBookAccountSlot(this.jsonFieldKey, this.labelZh);
+
+  final String jsonFieldKey;
+  final String labelZh;
+}
+
+/// `L3` 跨特性轻量启用账户摘要（供 `groups_books` 绑定四向默认户与 `#11 balance_adjust` 弹窗选户共享，严守 `L2` 零横向导入）。
+@immutable
+class EnabledAccountOptionDto extends Equatable {
+  EnabledAccountOptionDto({
+    required this.accountId,
+    required this.groupId,
+    required this.accountName,
+    required this.accountType,
+    this.currencyCode = 'CNY',
+    DecimalMoney? balance,
+    this.canExpense = true,
+    this.canIncome = true,
+    this.canTransferOut = true,
+    this.canTransferIn = true,
+    this.enable = true,
+    this.include = true,
+    this.icon,
+    this.cardNo,
+  }) : balance = balance ?? DecimalMoney.zero;
+
+  factory EnabledAccountOptionDto.fromJson(Map<String, Object?> json) {
+    final String rawCurr = (json['currencyCode'] ?? json['currency'])
+            ?.toString()
+            .trim()
+            .toUpperCase() ??
+        '';
+    final Decimal parsedBalance =
+        Decimal.tryParse(json['balance']?.toString().trim() ?? '0') ??
+            Decimal.zero;
+    return EnabledAccountOptionDto(
+      accountId: _parseFlexibleInt(json['accountId'] ?? json['id']) ?? 0,
+      groupId: _parseFlexibleInt(json['groupId']) ?? 0,
+      accountName:
+          (json['accountName'] ?? json['name'])?.toString().trim() ?? '',
+      accountType: AccountTypeEnum.fromCode(
+        _parseFlexibleInt(json['accountType']),
+      ),
+      currencyCode: rawCurr.isEmpty ? 'CNY' : rawCurr,
+      balance: DecimalMoney(parsedBalance),
+      canExpense: _parseFlexibleBool(json['canExpense'], fallback: true),
+      canIncome: _parseFlexibleBool(json['canIncome'], fallback: true),
+      canTransferOut:
+          _parseFlexibleBool(json['canTransferOut'], fallback: true),
+      canTransferIn: _parseFlexibleBool(json['canTransferIn'], fallback: true),
+      enable: _parseFlexibleBool(json['enable'], fallback: true),
+      include: _parseFlexibleBool(json['include'], fallback: true),
+      icon: json['icon']?.toString().trim(),
+      cardNo: json['cardNo']?.toString().trim(),
+    );
+  }
+
+  final int accountId;
+  final int groupId;
+  final String accountName;
+  final AccountTypeEnum accountType;
+  final String currencyCode;
+  final DecimalMoney balance;
+  final bool canExpense;
+  final bool canIncome;
+  final bool canTransferOut;
+  final bool canTransferIn;
+  final bool enable;
+  final bool include;
+  final String? icon;
+  final String? cardNo;
+
+  bool supportsSlot(DefaultBookAccountSlot slot) {
+    return switch (slot) {
+      DefaultBookAccountSlot.expense => canExpense,
+      DefaultBookAccountSlot.income => canIncome,
+      DefaultBookAccountSlot.transferOut => canTransferOut,
+      DefaultBookAccountSlot.transferIn => canTransferIn,
+    };
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+        accountId,
+        groupId,
+        accountName,
+        accountType,
+        currencyCode,
+        balance,
+        canExpense,
+        canIncome,
+        canTransferOut,
+        canTransferIn,
+        enable,
+        include,
+        icon,
+        cardNo,
+      ];
+}
+
+/// `L3` 跨特性读取同分组已启用账户列表抽象端口（由 `L2 accounts` 实现、`L1 app` 注入 `L2 groups_books`，零横向 `import`）。
+abstract interface class GroupEnabledAccountsLookupPort {
+  Future<List<EnabledAccountOptionDto>> fetchEnabledAccountsForGroup({
+    required int groupId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+  });
+}
+
+/// 仓库内置 19 张银行/支付 PNG 品牌图标与标准 Iconify 键名目录（纯领域数据，零野生颜色，精确映射 `assets/images/banks/*.png`）。
+@immutable
+class BankIconDescriptor extends Equatable {
+  const BankIconDescriptor({
+    required this.iconKey,
+    required this.shortLabelZh,
+    required this.fullNameZh,
+    required this.assetPath,
+    this.keywords = const <String>[],
+    this.binPrefixes = const <String>[],
+  });
+
+  final String iconKey;
+  final String shortLabelZh;
+  final String fullNameZh;
+  final String assetPath;
+  final List<String> keywords;
+  final List<String> binPrefixes;
+
+  @override
+  List<Object?> get props => <Object?>[iconKey, shortLabelZh, assetPath];
+}
+
+@immutable
+final class BankIconCatalog {
+  const BankIconCatalog({this.maxAllowedLength = maxIconKeyLength});
+
+  static const int maxIconKeyLength = 64;
+
+  final int maxAllowedLength;
+
+  /// 仓库 `assets/images/banks/*.png` 全量 19 张受控内置品牌图标（更具体的名称排在前面以保障关键词匹配优先级）。
+  static const List<BankIconDescriptor> builtIn19BankIcons =
+      <BankIconDescriptor>[
+    BankIconDescriptor(
+      iconKey: 'huabei',
+      shortLabelZh: '花呗',
+      fullNameZh: '蚂蚁花呗',
+      assetPath: 'assets/images/banks/huabei.png',
+      keywords: <String>['花呗', '借呗'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'yuebao',
+      shortLabelZh: '余额宝',
+      fullNameZh: '天弘余额宝',
+      assetPath: 'assets/images/banks/yuebao.png',
+      keywords: <String>['余额宝'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'mybank',
+      shortLabelZh: '网商',
+      fullNameZh: '网商银行',
+      assetPath: 'assets/images/banks/mybank.png',
+      keywords: <String>['网商银行', '网商'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'zhima',
+      shortLabelZh: '芝麻',
+      fullNameZh: '芝麻信用',
+      assetPath: 'assets/images/banks/zhima.png',
+      keywords: <String>['芝麻信用', '芝麻'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'alipay',
+      shortLabelZh: '支付宝',
+      fullNameZh: '支付宝',
+      assetPath: 'assets/images/banks/alipay.png',
+      keywords: <String>['支付宝', 'ALIPAY'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'wechat',
+      shortLabelZh: '微信',
+      fullNameZh: '微信支付',
+      assetPath: 'assets/images/banks/wechat.png',
+      keywords: <String>['微信支付', '微信', 'WECHAT'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'adbc',
+      shortLabelZh: '农发',
+      fullNameZh: '中国农业发展银行',
+      assetPath: 'assets/images/banks/adbc.png',
+      keywords: <String>['农业发展银行', '农发行', '农发', 'ADBC'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'abc',
+      shortLabelZh: '农行',
+      fullNameZh: '中国农业银行',
+      assetPath: 'assets/images/banks/abc.png',
+      keywords: <String>['农业银行', '农行', 'ABC'],
+      binPrefixes: <String>['622848', '622845'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'pbc',
+      shortLabelZh: '人行',
+      fullNameZh: '中国人民银行',
+      assetPath: 'assets/images/banks/pbc.png',
+      keywords: <String>['中国人民银行', '人民银行', '人行', 'PBC'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'cdb',
+      shortLabelZh: '国开',
+      fullNameZh: '国家开发银行',
+      assetPath: 'assets/images/banks/cdb.png',
+      keywords: <String>['国家开发银行', '国开行', '国开', 'CDB'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'eximbank',
+      shortLabelZh: '口行',
+      fullNameZh: '中国进出口银行',
+      assetPath: 'assets/images/banks/eximbank.png',
+      keywords: <String>['进出口银行', '进出口', 'EXIM'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'icbc',
+      shortLabelZh: '工行',
+      fullNameZh: '中国工商银行',
+      assetPath: 'assets/images/banks/icbc.png',
+      keywords: <String>['工商银行', '工行', '工商', 'ICBC'],
+      binPrefixes: <String>['622202', '622208', '621226'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'ccb',
+      shortLabelZh: '建行',
+      fullNameZh: '中国建设银行',
+      assetPath: 'assets/images/banks/ccb.png',
+      keywords: <String>['建设银行', '建行', '建设', 'CCB'],
+      binPrefixes: <String>['621700', '622280', '436742'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'boc',
+      shortLabelZh: '中行',
+      fullNameZh: '中国银行',
+      assetPath: 'assets/images/banks/boc.png',
+      keywords: <String>['中国银行', '中行', 'BOC'],
+      binPrefixes: <String>['621661', '621660', '456351'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'bocom',
+      shortLabelZh: '交行',
+      fullNameZh: '交通银行',
+      assetPath: 'assets/images/banks/bocom.png',
+      keywords: <String>['交通银行', '交行', 'BOCOM'],
+      binPrefixes: <String>['622260', '621002'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'cmb',
+      shortLabelZh: '招行',
+      fullNameZh: '招商银行',
+      assetPath: 'assets/images/banks/cmb.png',
+      keywords: <String>['招商银行', '招行', '招商', 'CMB'],
+      binPrefixes: <String>['622588', '622580', '622576', '439225'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'ceb',
+      shortLabelZh: '光大',
+      fullNameZh: '中国光大银行',
+      assetPath: 'assets/images/banks/ceb.png',
+      keywords: <String>['光大银行', '光大', 'CEB'],
+      binPrefixes: <String>['622666', '622655'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'psbc',
+      shortLabelZh: '邮储',
+      fullNameZh: '中国邮政储蓄银行',
+      assetPath: 'assets/images/banks/psbc.png',
+      keywords: <String>['邮政储蓄', '邮储银行', '邮储', 'PSBC'],
+      binPrefixes: <String>['621799', '622150'],
+    ),
+    BankIconDescriptor(
+      iconKey: 'lyb',
+      shortLabelZh: '洛行',
+      fullNameZh: '洛阳银行',
+      assetPath: 'assets/images/banks/lyb.png',
+      keywords: <String>['洛阳银行', 'LYB'],
+    ),
+  ];
+
+  /// 常用标准 Iconify 图标键预设（均满足 `<= 64` 字符约束）。
+  static const List<String> commonIconifyKeys = <String>[
+    'mdi:wallet-outline',
+    'mdi:credit-card-outline',
+    'mdi:piggy-bank-outline',
+    'mdi:bank-outline',
+    'mdi:cash-multiple',
+  ];
+
+  static BankIconDescriptor? findByIconKey(String? rawIcon) {
+    if (rawIcon == null || rawIcon.trim().isEmpty) {
+      return null;
+    }
+    final String normalized = rawIcon.trim().toLowerCase();
+    for (final BankIconDescriptor item in builtIn19BankIcons) {
+      if (item.iconKey == normalized ||
+          item.assetPath.toLowerCase() == normalized) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  static BankIconDescriptor? inferFromNameOrCardNo({
+    String? accountName,
+    String? cardNo,
+  }) {
+    final String cleanName = (accountName ?? '').trim();
+    if (cleanName.isNotEmpty) {
+      final String upper = cleanName.toUpperCase();
+      for (final BankIconDescriptor brand in builtIn19BankIcons) {
+        for (final String kw in brand.keywords) {
+          if (cleanName.contains(kw) || upper.contains(kw.toUpperCase())) {
+            return brand;
+          }
+        }
+      }
+    }
+    final String digits = (cardNo ?? '').replaceAll(RegExp(r'\D'), '');
+    if (digits.length >= 6) {
+      final String prefix6 = digits.substring(0, 6);
+      for (final BankIconDescriptor brand in builtIn19BankIcons) {
+        for (final String bin in brand.binPrefixes) {
+          if (prefix6.startsWith(bin)) {
+            return brand;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  static String? validateAndNormalizeOptionalIcon(String? rawIcon) {
+    if (rawIcon == null) {
+      return null;
+    }
+    final String trimmed = rawIcon.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    if (trimmed.runes.length > maxIconKeyLength) {
+      throw const ValidationFailure('图标键名长度不能超过 64 个字符');
+    }
+    return trimmed;
+  }
+}
+
+/// 单实例 `serverTimezone` 秒级日期时间与 `LocalDate` 格式化校验器。
+@immutable
+final class ServerClockFormatter {
+  const ServerClockFormatter({this.serverTimezone = 'Asia/Shanghai'});
+
+  final String serverTimezone;
+
+  static final RegExp secondPrecisionDateTimeRegex =
+      RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$');
+
+  static final RegExp localDateRegex = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+  String formatNow({DateTime? utcInstantOverride}) =>
+      formatNowInServerTimezone(
+        serverTimezone: serverTimezone,
+        utcInstantOverride: utcInstantOverride,
+      );
+
+  static Duration resolveFixedOffsetForTimezone(String serverTimezone) {
+    final String tz = serverTimezone.trim();
+    return switch (tz) {
+      'UTC' || 'Etc/UTC' || 'GMT' => Duration.zero,
+      'Asia/Tokyo' || 'Asia/Seoul' => const Duration(hours: 9),
+      'Europe/London' => Duration.zero,
+      'Europe/Berlin' || 'Europe/Paris' => const Duration(hours: 1),
+      'America/New_York' => const Duration(hours: -5),
+      'America/Los_Angeles' => const Duration(hours: -8),
+      _ => const Duration(hours: 8),
+    };
+  }
+
+  static String formatNowInServerTimezone({
+    String serverTimezone = 'Asia/Shanghai',
+    DateTime? utcInstantOverride,
+  }) {
+    final DateTime utcNow = (utcInstantOverride ?? DateTime.now()).toUtc();
+    final DateTime shifted =
+        utcNow.add(resolveFixedOffsetForTimezone(serverTimezone));
+    return formatDateTimeToSecond(shifted);
+  }
+
+  static String formatDateTimeToSecond(DateTime dt) {
+    final String y = dt.year.toString().padLeft(4, '0');
+    final String m = dt.month.toString().padLeft(2, '0');
+    final String d = dt.day.toString().padLeft(2, '0');
+    final String hh = dt.hour.toString().padLeft(2, '0');
+    final String mm = dt.minute.toString().padLeft(2, '0');
+    final String ss = dt.second.toString().padLeft(2, '0');
+    return '$y-$m-$d $hh:$mm:$ss';
+  }
+
+  static bool isValidTradeTime(String raw) =>
+      secondPrecisionDateTimeRegex.hasMatch(raw.trim());
+
+  /// 校验或规范化账户 `billDay` / `repayDay`（支持完整 `"yyyy-MM-dd"`，或输入纯日数 `"1".."28"` 自动锚定当月 `LocalDate`）。
+  static String? normalizeOptionalLocalDate(
+    String? raw, {
+    String fieldLabel = '日期',
+    DateTime? referenceDate,
+  }) {
+    if (raw == null) {
+      return null;
+    }
+    final String trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    if (localDateRegex.hasMatch(trimmed)) {
+      return trimmed;
+    }
+    final int? dayOnly = int.tryParse(trimmed);
+    if (dayOnly != null && dayOnly >= 1 && dayOnly <= 31) {
+      final DateTime ref = referenceDate ?? DateTime.now().toUtc();
+      final int maxDayInMonth = DateTime(ref.year, ref.month + 1, 0).day;
+      final int clampedDay = dayOnly > maxDayInMonth ? maxDayInMonth : dayOnly;
+      final String y = ref.year.toString().padLeft(4, '0');
+      final String m = ref.month.toString().padLeft(2, '0');
+      final String d = clampedDay.toString().padLeft(2, '0');
+      return '$y-$m-$d';
+    }
+    throw ValidationFailure('$fieldLabel 格式必须为 yyyy-MM-dd（例如 2026-12-15）');
+  }
+}
+
+int? _parseFlexibleInt(Object? raw) {
+  if (raw == null) {
+    return null;
+  }
+  if (raw is int) {
+    return raw;
+  }
+  if (raw is num) {
+    return raw.toInt();
+  }
+  return int.tryParse(raw.toString().trim());
+}
+
+bool _parseFlexibleBool(Object? raw, {required bool fallback}) {
+  if (raw == null) {
+    return fallback;
+  }
+  if (raw is bool) {
+    return raw;
+  }
+  if (raw is num) {
+    return raw != 0;
+  }
+  final String text = raw.toString().trim().toLowerCase();
+  if (text == 'true' || text == '1') {
+    return true;
+  }
+  if (text == 'false' || text == '0') {
+    return false;
+  }
+  return fallback;
+}

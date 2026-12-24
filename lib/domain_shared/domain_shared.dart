@@ -4,6 +4,7 @@ library;
 export 'auth/auth_models.dart';
 export 'capabilities/bill_type_capability.dart';
 export 'capabilities/order_action_capability.dart';
+export 'master_data/master_data_shared_contracts.dart';
 export 'modals/business_modal_kind.dart';
 export 'rbac/orthogonal_rbac_authorizer.dart';
 export 'rbac/rbac_capabilities.dart';

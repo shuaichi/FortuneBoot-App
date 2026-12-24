@@ -9,8 +9,10 @@ import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
@@ -35,6 +37,8 @@ class FortuneApp extends StatefulWidget {
     this.modalHostCubit,
     this.appLockController,
     this.authOnboardingCubit,
+    this.groupsBooksCubit,
+    this.accountsCubit,
     this.currenciesCubit,
     this.diagnosticsLogsCubit,
     this.defaultPasswordChangePayload,
@@ -102,6 +106,8 @@ class FortuneApp extends StatefulWidget {
       modalHostCubit: bootstrap.modalHostCubit,
       appLockController: bootstrap.appLockController,
       authOnboardingCubit: bootstrap.authOnboardingCubit,
+      groupsBooksCubit: bootstrap.groupsBooksCubit,
+      accountsCubit: bootstrap.accountsCubit,
       currenciesCubit: bootstrap.currenciesCubit,
       diagnosticsLogsCubit: bootstrap.diagnosticsLogsCubit,
       defaultPasswordChangePayload: pwdPayload,
@@ -139,6 +145,8 @@ class FortuneApp extends StatefulWidget {
   final BusinessModalHostCubit? modalHostCubit;
   final AppLockController? appLockController;
   final AuthOnboardingCubit? authOnboardingCubit;
+  final GroupsBooksCubit? groupsBooksCubit;
+  final AccountsCubit? accountsCubit;
   final CurrenciesCubit? currenciesCubit;
   final DiagnosticsLogsCubit? diagnosticsLogsCubit;
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
@@ -207,6 +215,8 @@ class _FortuneAppState extends State<FortuneApp> {
       initialModalOpen: widget.initialModalOpen,
       routeUnauthenticatedToOnboarding: _effectiveRouteToOnboarding,
       authOnboardingCubit: widget.authOnboardingCubit,
+      groupsBooksCubit: widget.groupsBooksCubit,
+      accountsCubit: widget.accountsCubit,
       currenciesCubit: widget.currenciesCubit,
       diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
@@ -224,6 +234,8 @@ class _FortuneAppState extends State<FortuneApp> {
       initialModalOpen: widget.initialModalOpen,
       routeUnauthenticatedToOnboarding: _effectiveRouteToOnboarding,
       authOnboardingCubit: widget.authOnboardingCubit,
+      groupsBooksCubit: widget.groupsBooksCubit,
+      accountsCubit: widget.accountsCubit,
       currenciesCubit: widget.currenciesCubit,
       diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
@@ -269,6 +281,12 @@ class _FortuneAppState extends State<FortuneApp> {
           BlocProvider<AuthOnboardingCubit>.value(
             value: widget.authOnboardingCubit!,
           ),
+        if (widget.groupsBooksCubit != null)
+          BlocProvider<GroupsBooksCubit>.value(
+            value: widget.groupsBooksCubit!,
+          ),
+        if (widget.accountsCubit != null)
+          BlocProvider<AccountsCubit>.value(value: widget.accountsCubit!),
         if (widget.currenciesCubit != null)
           BlocProvider<CurrenciesCubit>.value(value: widget.currenciesCubit!),
         if (widget.diagnosticsLogsCubit != null)
@@ -314,7 +332,6 @@ class _FortuneAppState extends State<FortuneApp> {
                     key: const ValueKey<String>('fortune_root_security_stack'),
                     fit: StackFit.expand,
                     children: <Widget>[
-                      // 底层常驻索引 0：永不因锁屏开关改变深度或重建 EditableTextState
                       ExcludeSemantics(
                         excluding: lockState.isLocked,
                         child: IgnorePointer(
@@ -350,7 +367,6 @@ class _FortuneAppState extends State<FortuneApp> {
                           ),
                         ),
                       ),
-                      // 中层应用锁毛玻璃盾
                       const Positioned.fill(
                         child: HigAppLockOverlay(),
                       ),
