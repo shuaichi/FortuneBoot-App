@@ -1,3 +1,5 @@
+import 'package:fortuneboot/core/storage/legacy_storage_keys.dart';
+
 /// 四档财务收支色觉语义模式（对齐《卷 A-02 §3.2》与《卷 C-01 §1.4.1 / §4.2》）。
 ///
 /// - `modeA`：国内默认「红收绿支」（朱砂红 `#C91F16/#FF6961` 流入 · 翡翠绿 `#157330/#34D364` 流出）；
@@ -15,57 +17,45 @@ enum FinanceColorMode {
   final String storageKey;
   final String labelZh;
 
+  static FinanceColorMode fromConverged(ConvergedFinanceColorMode converged) {
+    return switch (converged) {
+      ConvergedFinanceColorMode.modeA => FinanceColorMode.modeA,
+      ConvergedFinanceColorMode.modeB => FinanceColorMode.modeB,
+      ConvergedFinanceColorMode.modeC => FinanceColorMode.modeC,
+      ConvergedFinanceColorMode.modeD => FinanceColorMode.modeD,
+    };
+  }
+
   /// 将旧版 `v1.6.1` 色彩预设名或自定义 ARGB 整数确定性收敛至 58 色白名单内的四档模式；
-  /// 任何无法解析的损坏值安全兜底为 `FinanceColorMode.modeA`（对齐《卷 C-02 M1 范围 3》）。
+  /// 任何无法解析的损坏值安全兜底为 `FinanceColorMode.modeA`（1:1 委托 L4B `LegacyColorConvergenceResolver`）。
   static FinanceColorMode convergeFromLegacy({
     String? legacyPresetName,
     int? legacyIncomeArgb,
     int? legacyExpenseArgb,
   }) {
     final String normalized = (legacyPresetName ?? '').trim().toLowerCase();
-    if (normalized == 'mode_b' ||
-        normalized == 'green_up_red_down' ||
+    if (normalized == 'green_up_red_down' ||
         normalized == 'international' ||
         normalized == 'green_income') {
       return FinanceColorMode.modeB;
     }
-    if (normalized == 'mode_c' ||
-        normalized == 'deuteranopia' ||
-        normalized == 'protanopia' ||
-        normalized == 'red_green_blind') {
+    if (normalized == 'red_green_blind') {
       return FinanceColorMode.modeC;
     }
-    if (normalized == 'mode_d' ||
-        normalized == 'tritanopia' ||
-        normalized == 'blue_yellow_blind') {
+    if (normalized == 'blue_yellow_blind') {
       return FinanceColorMode.modeD;
     }
-    if (normalized == 'mode_a' ||
-        normalized == 'red_up_green_down' ||
-        normalized == 'cn_default') {
+    if (normalized == 'red_up_green_down' || normalized == 'cn_default') {
       return FinanceColorMode.modeA;
     }
-
-    // 若旧版未存标准预设名但存在自定义收入/支出 ARGB，按色相主导通道确定性映射至四档白名单模式。
-    if (legacyIncomeArgb != null && legacyExpenseArgb != null) {
-      final int inR = (legacyIncomeArgb >> 16) & 0xFF;
-      final int inG = (legacyIncomeArgb >> 8) & 0xFF;
-      final int inB = legacyIncomeArgb & 0xFF;
-      final int exR = (legacyExpenseArgb >> 16) & 0xFF;
-      final int exG = (legacyExpenseArgb >> 8) & 0xFF;
-      final int exB = legacyExpenseArgb & 0xFF;
-
-      if (inG > inR + 24 && exR > exG + 24) {
-        return FinanceColorMode.modeB;
-      }
-      if (inR > inB + 40 && inG > inB + 20 && exB > exR + 24) {
-        return FinanceColorMode.modeC;
-      }
-      if (inB > inR + 24 && exR > exG + 24) {
-        return FinanceColorMode.modeD;
-      }
-    }
-
-    return FinanceColorMode.modeA;
+    const LegacyColorConvergenceResolver resolver =
+        LegacyColorConvergenceResolver();
+    return fromConverged(
+      resolver.converge(
+        rawPreset: legacyPresetName,
+        rawIncomeArgb: legacyIncomeArgb,
+        rawExpenseArgb: legacyExpenseArgb,
+      ),
+    );
   }
 }
