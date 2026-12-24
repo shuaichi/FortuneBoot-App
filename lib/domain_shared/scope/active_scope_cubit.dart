@@ -3,10 +3,12 @@ import 'package:dio/dio.dart';
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/contracts/request_scope_snapshot.dart';
 import 'package:fortuneboot/core/contracts/session_scope_reader.dart';
+import 'package:fortuneboot/domain_shared/auth/auth_models.dart';
+import 'package:fortuneboot/domain_shared/rbac/orthogonal_rbac_authorizer.dart';
 import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
 import 'package:meta/meta.dart';
 
-/// 活跃会话与账本作用域不可变聚合状态（对齐《卷 C-01 §4.2 & 图 4/图 5》）。
+/// 活跃会话与账本作用域不可变聚合状态（对齐《卷 C-01 §4.2 & 图 4/图 5/图 6》）。
 @immutable
 class ActiveScopeState extends Equatable {
   const ActiveScopeState({
@@ -14,6 +16,8 @@ class ActiveScopeState extends Equatable {
     required this.groupRole,
     required this.roleKey,
     required this.permissions,
+    this.username = '',
+    this.currentUser,
     this.lastSessionExpiredReason,
   });
 
@@ -28,18 +32,33 @@ class ActiveScopeState extends Equatable {
   final GroupRole? groupRole;
   final String roleKey;
   final Set<String> permissions;
+  final String username;
+  final CurrentLoginUserDto? currentUser;
   final String? lastSessionExpiredReason;
 
-  GroupCapabilities get groupCapabilities =>
-      GroupCapabilities.fromRole(groupRole);
+  OrthogonalRbacAuthorizer get authorizer {
+    if (currentUser != null) {
+      return OrthogonalRbacAuthorizer(
+        currentUser: currentUser,
+        activeGroupRole: groupRole,
+      );
+    }
+    return OrthogonalRbacAuthorizer.fromRawContext(
+      userId: snapshot.userId,
+      username: username,
+      roleKey: roleKey,
+      permissions: permissions,
+      activeGroupRole: groupRole,
+    );
+  }
+
+  GroupCapabilities get groupCapabilities => authorizer.groupCapabilities;
+
+  BookCapabilities get bookCapabilities => authorizer.bookCapabilities;
 
   BookPermission get bookPermission => BookPermission.fromGroupRole(groupRole);
 
-  SystemCapabilities get systemCapabilities => SystemCapabilities(
-        userId: snapshot.userId,
-        roleKey: roleKey,
-        permissions: permissions,
-      );
+  SystemCapabilities get systemCapabilities => authorizer.systemCapabilities;
 
   ActiveScopeState copyWith({
     RequestScopeSnapshot? snapshot,
@@ -47,6 +66,9 @@ class ActiveScopeState extends Equatable {
     bool clearGroupRole = false,
     String? roleKey,
     Set<String>? permissions,
+    String? username,
+    CurrentLoginUserDto? currentUser,
+    bool clearCurrentUser = false,
     String? lastSessionExpiredReason,
     bool clearExpiredReason = false,
   }) {
@@ -55,6 +77,8 @@ class ActiveScopeState extends Equatable {
       groupRole: clearGroupRole ? null : (groupRole ?? this.groupRole),
       roleKey: roleKey ?? this.roleKey,
       permissions: permissions ?? this.permissions,
+      username: username ?? this.username,
+      currentUser: clearCurrentUser ? null : (currentUser ?? this.currentUser),
       lastSessionExpiredReason: clearExpiredReason
           ? null
           : (lastSessionExpiredReason ?? this.lastSessionExpiredReason),
@@ -67,6 +91,8 @@ class ActiveScopeState extends Equatable {
         groupRole,
         roleKey,
         permissions,
+        username,
+        currentUser,
         lastSessionExpiredReason,
       ];
 }
@@ -89,6 +115,8 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
 
   /// 最近一次单飞滑动换票回调记录（仅供上层诊断或测试核对，不替代 `SecureVaultPort` 硬件存储）。
   String? get lastRotatedJwtPreview => _lastRotatedJwtPreview;
+
+  OrthogonalRbacAuthorizer get authorizer => state.authorizer;
 
   @override
   RequestScopeSnapshot get currentScopeSnapshot => state.snapshot;
@@ -116,6 +144,8 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
   void establishAuthenticatedSession({
     required String serverId,
     required int userId,
+    String username = '',
+    CurrentLoginUserDto? currentUser,
     String apiPrefix = '',
     String serverTimezone = kDefaultServerTimezone,
     String roleKey = '',
@@ -128,13 +158,19 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
     _rotateCancelToken('session_established');
     final int nextEpoch = state.snapshot.sessionEpoch + 1;
     final int nextRevision = state.snapshot.scopeRevision + 1;
+    final CurrentLoginUserDto resolvedUser = currentUser ??
+        CurrentLoginUserDto(
+          userInfo: UserDto(userId: userId, username: username),
+          roleKey: roleKey,
+          permissions: permissions,
+        );
     emit(
       ActiveScopeState(
         snapshot: RequestScopeSnapshot(
           serverId: serverId,
           apiPrefix: apiPrefix,
           serverTimezone: serverTimezone,
-          userId: userId,
+          userId: resolvedUser.userInfo.userId,
           sessionEpoch: nextEpoch,
           scopeRevision: nextRevision,
           groupId: groupId,
@@ -142,8 +178,26 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
           baseCurrency: baseCurrency,
         ),
         groupRole: groupRole,
-        roleKey: roleKey,
-        permissions: Set<String>.unmodifiable(permissions),
+        roleKey: resolvedUser.roleKey,
+        permissions: resolvedUser.permissions,
+        username: resolvedUser.userInfo.username,
+        currentUser: resolvedUser,
+      ),
+    );
+  }
+
+  /// 同步刷新当前会话的 `CurrentLoginUserDto`（如 `/getLoginUserInfo` 核验后水合完整权限点），保持 `sessionEpoch` 不变。
+  void updateAuthenticatedUserProfile(CurrentLoginUserDto currentUser) {
+    if (!state.snapshot.hasAuthenticatedSession) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        snapshot: state.snapshot.copyWith(userId: currentUser.userInfo.userId),
+        roleKey: currentUser.roleKey,
+        permissions: currentUser.permissions,
+        username: currentUser.userInfo.username,
+        currentUser: currentUser,
       ),
     );
   }
@@ -152,7 +206,7 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
   void switchActiveBookScope({
     required int groupId,
     required GroupRole groupRole,
-    required int bookId,
+    int? bookId,
     required String baseCurrency,
   }) {
     _rotateCancelToken('book_scope_switched');
@@ -163,6 +217,7 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
           scopeRevision: nextRevision,
           groupId: groupId,
           bookId: bookId,
+          clearBookId: bookId == null,
           baseCurrency: baseCurrency,
         ),
         groupRole: groupRole,
@@ -208,7 +263,8 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
         state.snapshot.userId != userId) {
       return;
     }
-    _lastRotatedJwtPreview = newJwt.isEmpty ? null : 'rotated_epoch_$observedSessionEpoch';
+    _lastRotatedJwtPreview =
+        newJwt.isEmpty ? null : 'rotated_epoch_$observedSessionEpoch';
   }
 
   @override

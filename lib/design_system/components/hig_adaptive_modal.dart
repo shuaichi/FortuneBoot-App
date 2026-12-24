@@ -12,7 +12,7 @@ enum HigTabletDualModalStyle {
   /// 平板双栏右侧 `336pt` 滑出式覆盖抽屉（对左栏与主舞台同加遮罩）。
   slideOver336,
 
-  /// 居中 `360pt` 模态对话框。
+  /// 居中模态对话框（默认 `360pt`，二级业务弹窗可配置 `480pt`）。
   centeredDialog360,
 }
 
@@ -20,9 +20,9 @@ enum HigTabletDualModalStyle {
 ///
 /// - `foldableDualScreen` 纵向折痕双屏：严格锚定于**右翼单侧容器**，宽度 `<= 360pt`，`0px` 跨越中轴 `24pt` 折痕；
 /// - `foldableTabletopHalfOpened` 横向半折悬停：严格锚定于**上半屏**，宽度 `<= 460pt` 且高度 `<= 41%` 屏高，`0px` 跨越横折痕；
-/// - `tabletDualPane*` 平板双栏（`640pt / 768pt`）：支持右侧 `336pt` Slide-Over 覆盖抽屉或居中 `360pt` 弹窗；
-/// - `tabletThreeColumnWorkspace` 平板三栏（`>= 1056pt`）：居中 `360pt` 模态框；
-/// - `phoneCompact` 手机紧凑态：底部自适应抽屉；
+/// - `tabletDualPane*` 平板双栏（`640pt / 768pt`）：支持右侧 `336pt` Slide-Over 覆盖抽屉或居中 `360pt / 480pt` 弹窗；
+/// - `tabletThreeColumnWorkspace` 平板三栏（`>= 1056pt`）：居中 `360pt / 480pt` 模态框；
+/// - `phoneCompact` 手机紧凑态：底部自适应抽屉（全屏灯箱模式覆盖安全视口）；
 /// - 内部统一包裹 `SingleChildScrollView`，确保 `3.0x` 大字阶下 0 越界。
 class HigAdaptiveModal extends StatelessWidget {
   const HigAdaptiveModal({
@@ -32,6 +32,8 @@ class HigAdaptiveModal extends StatelessWidget {
     required this.onClose,
     super.key,
     this.tabletDualStyle = HigTabletDualModalStyle.centeredDialog360,
+    this.wideDialogMaxWidth = 360.0,
+    this.fullScreenLightbox = false,
   });
 
   final PostureMetrics posture;
@@ -39,6 +41,8 @@ class HigAdaptiveModal extends StatelessWidget {
   final Widget child;
   final VoidCallback onClose;
   final HigTabletDualModalStyle tabletDualStyle;
+  final double wideDialogMaxWidth;
+  final bool fullScreenLightbox;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +90,14 @@ class HigAdaptiveModal extends StatelessWidget {
       case LayoutProfile.tabletDualPaneCompactRail:
       case LayoutProfile.tabletDualPaneExpandedTree:
         hostBounds = Offset.zero & viewport;
-        if (tabletDualStyle == HigTabletDualModalStyle.slideOver336) {
+        if (fullScreenLightbox) {
+          alignment = Alignment.center;
+          modalConstraints = BoxConstraints.tightFor(
+            width: viewport.width,
+            height: viewport.height,
+          );
+          borderRadius = BorderRadius.zero;
+        } else if (tabletDualStyle == HigTabletDualModalStyle.slideOver336) {
           alignment = Alignment.centerRight;
           modalConstraints = BoxConstraints.tightFor(
             width: math.min(336.0, viewport.width),
@@ -98,7 +109,7 @@ class HigAdaptiveModal extends StatelessWidget {
         } else {
           alignment = Alignment.center;
           modalConstraints = BoxConstraints(
-            maxWidth: 360.0,
+            maxWidth: math.min(wideDialogMaxWidth, viewport.width - 32.0),
             maxHeight: math.max(200.0, viewport.height - 48.0),
           );
           borderRadius = BorderRadius.circular(18.0);
@@ -106,24 +117,42 @@ class HigAdaptiveModal extends StatelessWidget {
 
       case LayoutProfile.tabletThreeColumnWorkspace:
         hostBounds = Offset.zero & viewport;
-        alignment = Alignment.center;
-        modalConstraints = BoxConstraints(
-          maxWidth: 360.0,
-          maxHeight: math.max(200.0, viewport.height - 48.0),
-        );
-        borderRadius = BorderRadius.circular(18.0);
+        if (fullScreenLightbox) {
+          alignment = Alignment.center;
+          modalConstraints = BoxConstraints.tightFor(
+            width: viewport.width,
+            height: viewport.height,
+          );
+          borderRadius = BorderRadius.zero;
+        } else {
+          alignment = Alignment.center;
+          modalConstraints = BoxConstraints(
+            maxWidth: math.min(wideDialogMaxWidth, viewport.width - 48.0),
+            maxHeight: math.max(200.0, viewport.height - 48.0),
+          );
+          borderRadius = BorderRadius.circular(18.0);
+        }
 
       case LayoutProfile.phoneCompact:
         hostBounds = Offset.zero & viewport;
-        alignment = Alignment.bottomCenter;
-        modalConstraints = BoxConstraints(
-          minWidth: viewport.width,
-          maxWidth: viewport.width,
-          maxHeight: viewport.height * 0.85,
-        );
-        borderRadius = const BorderRadius.vertical(
-          top: Radius.circular(20.0),
-        );
+        if (fullScreenLightbox) {
+          alignment = Alignment.center;
+          modalConstraints = BoxConstraints.tightFor(
+            width: viewport.width,
+            height: viewport.height,
+          );
+          borderRadius = BorderRadius.zero;
+        } else {
+          alignment = Alignment.bottomCenter;
+          modalConstraints = BoxConstraints(
+            minWidth: viewport.width,
+            maxWidth: viewport.width,
+            maxHeight: viewport.height * 0.85,
+          );
+          borderRadius = const BorderRadius.vertical(
+            top: Radius.circular(20.0),
+          );
+        }
     }
 
     const HigTextStyles textStyles = HigTextStyles();

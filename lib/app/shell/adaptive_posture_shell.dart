@@ -3,12 +3,22 @@ import 'dart:math' as math;
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fortuneboot/app/modals/business_modal_dispatcher.dart';
 import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
 import 'package:fortuneboot/app/shell/stable_editor_host.dart';
-import 'package:fortuneboot/core/money/decimal_money.dart';
-import 'package:fortuneboot/core/security/amount_mask_cubit.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
+import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
+
+/// 主舞台内嵌二级子视图枚举（View 5.3 全球汇率中心、View 6.3 审计日志与诊断中心）。
+enum ShellSecondarySubView {
+  none,
+  currenciesCenter,
+  diagnosticsAuditCenter,
+}
 
 /// 五姿态六档自适应应用外壳（`AdaptivePostureShell` · 对齐《卷 A-02 §2.1》与《卷 C-01 §5 UML 图 4》）。
 ///
@@ -19,13 +29,18 @@ import 'package:fortuneboot/l10n/app_localizations.dart';
 /// - `Slot 2`：抽屉遮罩层（仅在手机底部抽屉或平板双栏 `336pt` Slide-Over 打开时激活点击收起）；
 /// - `Slot 3`：**唯一固定 `Positioned -> Offstage -> IgnorePointer -> StableEditorHost(GlobalKey)` 编辑槽位**！
 ///   在全部 6 组布局 Profile 间连续动态切换时，仅调整 `Positioned` 几何矩形，底层 `EditableTextState` 重建次数恒为 `0`！
-/// - `Slot 4`：折痕安全自适应业务弹窗层（`HigAdaptiveModal`）；
+/// - `Slot 4`：折痕安全自适应业务弹窗层（`HigAdaptiveModal` & 16 类 `BusinessModalDispatcher`）；
 /// - `Slot 5`：受控全币种脱敏 Toast 层（`MaskedToastOverlay`）。
 class AdaptivePostureShell extends StatefulWidget {
   const AdaptivePostureShell({
     super.key,
     this.editorRegistry,
     this.toastController,
+    this.currenciesCubit,
+    this.diagnosticsLogsCubit,
+    this.defaultPasswordChangePayload,
+    this.onOpenHandshakeDetailModal,
+    this.onSafeLogout,
     this.initialNavIndex = 0,
     this.initialEditorOpen = false,
     this.initialModalOpen = false,
@@ -34,6 +49,11 @@ class AdaptivePostureShell extends StatefulWidget {
 
   final EditorControllerRegistry? editorRegistry;
   final MaskedToastController? toastController;
+  final CurrenciesCubit? currenciesCubit;
+  final DiagnosticsLogsCubit? diagnosticsLogsCubit;
+  final PasswordChangeModalPayload? defaultPasswordChangePayload;
+  final VoidCallback? onOpenHandshakeDetailModal;
+  final VoidCallback? onSafeLogout;
   final int initialNavIndex;
   final bool initialEditorOpen;
   final bool initialModalOpen;
@@ -56,10 +76,14 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   late final TextEditingController _demoThresholdFilterCtrl;
   late final BalanceAdjustInputGuard _demoAdjustGuard;
 
+  CurrenciesCubit? _ownedCurrenciesCubit;
+  DiagnosticsLogsCubit? _ownedDiagnosticsCubit;
+
   late int _selectedNavIndex;
   late bool _isModalEditorOpen;
   late bool _isAdaptiveDialogOpen;
   final bool _isSheetExpanded93 = false;
+  ShellSecondarySubView _activeSubView = ShellSecondarySubView.none;
 
   EditorControllerRegistry get controllers =>
       widget.editorRegistry ?? _internalRegistry;
@@ -68,6 +92,36 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       widget.toastController ?? _internalToastCtrl;
 
   BalanceAdjustInputGuard get demoAdjustGuard => _demoAdjustGuard;
+
+  ShellSecondarySubView get activeSubView => _activeSubView;
+
+  CurrenciesCubit _resolveCurrenciesCubit(BuildContext context) {
+    if (widget.currenciesCubit != null) {
+      return widget.currenciesCubit!;
+    }
+    return _ownedCurrenciesCubit ??= CurrenciesCubit(
+      apiService: CurrenciesApiService(apiClientProvider: () => null),
+      activeScopeCubit: context.read<ActiveScopeCubit>(),
+    );
+  }
+
+  DiagnosticsLogsCubit _resolveDiagnosticsCubit(BuildContext context) {
+    if (widget.diagnosticsLogsCubit != null) {
+      return widget.diagnosticsLogsCubit!;
+    }
+    BusinessModalHostCubit? modalHost;
+    try {
+      modalHost = context.read<BusinessModalHostCubit>();
+    } on Object {
+      modalHost = null;
+    }
+    return _ownedDiagnosticsCubit ??= DiagnosticsLogsCubit(
+      apiService: AuditLogsApiService(apiClientProvider: () => null),
+      activeScopeCubit: context.read<ActiveScopeCubit>(),
+      ringLogger: SanitizedRingLogger(),
+      modalHostCubit: modalHost,
+    );
+  }
 
   @override
   void initState() {
@@ -94,6 +148,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     if (widget.toastController == null) {
       _internalToastCtrl.dispose();
     }
+    _ownedCurrenciesCubit?.close();
+    _ownedDiagnosticsCubit?.close();
     _demoThresholdFilterCtrl.dispose();
     _demoAdjustGuard.dispose();
     super.dispose();
@@ -123,8 +179,27 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
   }
 
+  void showSecondarySubView(ShellSecondarySubView target) {
+    setState(() {
+      _activeSubView = _activeSubView == target
+          ? ShellSecondarySubView.none
+          : target;
+    });
+  }
+
+  void openBusinessModal(
+    BuildContext context,
+    BusinessModalKind kind, {
+    Object? payload,
+  }) {
+    context.read<BusinessModalHostCubit>().openModal(kind, payload: payload);
+  }
+
   void _selectNav(int index) {
-    setState(() => _selectedNavIndex = index);
+    setState(() {
+      _selectedNavIndex = index;
+      _activeSubView = ShellSecondarySubView.none;
+    });
     widget.onNavigateIndex?.call(index);
   }
 
@@ -159,89 +234,99 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         child: Stack(
           key: const ValueKey<String>('adaptive_posture_root_stack'),
           fit: StackFit.expand,
-        children: <Widget>[
-          // Slot 0: 姿态自适应主舞台与导航区
-          Positioned.fill(
-            child: _buildPostureStageAndNavigation(
-              context: context,
-              posture: posture,
-              semantic: semantic,
-              surfaces: surfaces,
-              l10n: l10n,
-            ),
-          ),
-
-          // Slot 1: 24pt 物理折痕禁区只读视觉隔离带（零交互控件，0px 跨越）
-          if (posture.hingeExclusionRect != null)
-            Positioned.fromRect(
-              key: const ValueKey<String>('physical_hinge_exclusion_band'),
-              rect: posture.hingeExclusionRect!,
-              child: IgnorePointer(
-                child: ColoredBox(color: surfaces.cardDivider),
+          children: <Widget>[
+            // Slot 0: 姿态自适应主舞台与导航区
+            Positioned.fill(
+              child: _buildPostureStageAndNavigation(
+                context: context,
+                posture: posture,
+                semantic: semantic,
+                surfaces: surfaces,
+                l10n: l10n,
               ),
             ),
 
-          // Slot 2: 非驻留态抽屉/Slide-Over 背景遮罩（固定槽位防索引抖动）
-          Positioned.fill(
-            child: IgnorePointer(
-              ignoring: !showEditorScrim,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: closeEditorSheet,
-                child: ColoredBox(
-                  color: HigColorTokens.oledCanvasDark.withValues(
-                    alpha: showEditorScrim ? 0.36 : 0.0,
+            // Slot 1: 24pt 物理折痕禁区只读视觉隔离带（零交互控件，0px 跨越）
+            if (posture.hingeExclusionRect != null)
+              Positioned.fromRect(
+                key: const ValueKey<String>('physical_hinge_exclusion_band'),
+                rect: posture.hingeExclusionRect!,
+                child: IgnorePointer(
+                  child: ColoredBox(color: surfaces.cardDivider),
+                ),
+              ),
+
+            // Slot 2: 非驻留态抽屉/Slide-Over 背景遮罩（固定槽位防索引抖动）
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: !showEditorScrim,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: closeEditorSheet,
+                  child: ColoredBox(
+                    color: HigColorTokens.oledCanvasDark.withValues(
+                      alpha: showEditorScrim ? 0.36 : 0.0,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
 
-          // Slot 3: 根级唯一常驻 StableEditorHost 槽位（树深度与 GlobalKey 在全姿态恒定不变！）
-          Positioned(
-            key: const ValueKey<String>('adaptive_shell_editor_positioned_slot'),
-            left: editorRect.left,
-            top: editorRect.top,
-            width: editorRect.width,
-            height: editorRect.height,
-            child: Offstage(
-              offstage: !editorVisible,
-              child: IgnorePointer(
-                ignoring: !editorVisible,
-                child: StableEditorHost(
-                  key: controllers.stableEditorHostKey,
-                  controllers: controllers,
-                  posture: posture,
-                  activeBookTitle: l10n.parentingDedicatedBook,
-                  isExpandedSheet: _isSheetExpanded93,
-                  showCollapseButton: !posture.isEditorAlwaysResident,
-                  onCollapseRequested: closeEditorSheet,
-                  onCommitSubmitted: (DecimalMoney amount) {
-                    toastController.show(
-                      '入账成功：¥ ${amount.toWireFixed2()}（参考汇率 1 USD = 7.2345 CNY）',
-                      severity: MaskedToastSeverity.success,
-                    );
-                  },
+            // Slot 3: 根级唯一常驻 StableEditorHost 槽位（树深度与 GlobalKey 在全姿态恒定不变！）
+            Positioned(
+              key: const ValueKey<String>(
+                'adaptive_shell_editor_positioned_slot',
+              ),
+              left: editorRect.left,
+              top: editorRect.top,
+              width: editorRect.width,
+              height: editorRect.height,
+              child: Offstage(
+                offstage: !editorVisible,
+                child: IgnorePointer(
+                  ignoring: !editorVisible,
+                  child: StableEditorHost(
+                    key: controllers.stableEditorHostKey,
+                    controllers: controllers,
+                    posture: posture,
+                    activeBookTitle: l10n.parentingDedicatedBook,
+                    isExpandedSheet: _isSheetExpanded93,
+                    showCollapseButton: !posture.isEditorAlwaysResident,
+                    onCollapseRequested: closeEditorSheet,
+                    onCommitSubmitted: (DecimalMoney amount) {
+                      toastController.show(
+                        '入账成功：¥ ${amount.toWireFixed2()}（参考汇率 1 USD = 7.2345 CNY）',
+                        severity: MaskedToastSeverity.success,
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
-          ),
 
-          // Slot 4: 折痕安全自适应弹窗
-          if (_isAdaptiveDialogOpen)
-            HigAdaptiveModal(
+            // Slot 4A: 折痕安全内置演示弹窗（保留供 G-M1-02 / G-M1-05 回归校验）
+            if (_isAdaptiveDialogOpen)
+              HigAdaptiveModal(
+                posture: posture,
+                title: '汇率中心与余额校准',
+                onClose: closeAdaptiveModal,
+                child: _buildDemoModalBody(semantic, surfaces),
+              ),
+
+            // Slot 4B: 16 类专属业务模态弹窗统一调度层
+            if (!_isAdaptiveDialogOpen)
+              BusinessModalDispatcher(
+                posture: posture,
+                defaultPasswordChangePayload:
+                    widget.defaultPasswordChangePayload,
+              ),
+
+            // Slot 5: 全局唯一受控脱敏 Toast 浮层
+            MaskedToastOverlay(
+              controller: toastController,
               posture: posture,
-              title: '汇率中心与余额校准',
-              onClose: closeAdaptiveModal,
-              child: _buildDemoModalBody(semantic, surfaces),
             ),
-
-          // Slot 5: 全局唯一受控脱敏 Toast 浮层
-          MaskedToastOverlay(
-            controller: toastController,
-            posture: posture,
-          ),
-        ],
+          ],
         ),
       ),
     );
@@ -296,7 +381,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Expanded(
-              child: _buildMainDashboardStage(
+              child: _buildActiveStageContent(
+                context: context,
                 semantic: semantic,
                 surfaces: surfaces,
                 l10n: l10n,
@@ -326,6 +412,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             width: topHalf.width,
             height: topHalf.height,
             child: _buildHalfFoldTopSummaryPane(
+              context: context,
               semantic: semantic,
               surfaces: surfaces,
               l10n: l10n,
@@ -350,7 +437,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Expanded(
-                  child: _buildMainDashboardStage(
+                  child: _buildActiveStageContent(
+                    context: context,
                     semantic: semantic,
                     surfaces: surfaces,
                     l10n: l10n,
@@ -381,7 +469,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
               ),
             ),
             Expanded(
-              child: _buildMainDashboardStage(
+              child: _buildActiveStageContent(
+                context: context,
                 semantic: semantic,
                 surfaces: surfaces,
                 l10n: l10n,
@@ -405,7 +494,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
               ),
             ),
             Expanded(
-              child: _buildMainDashboardStage(
+              child: _buildActiveStageContent(
+                context: context,
                 semantic: semantic,
                 surfaces: surfaces,
                 l10n: l10n,
@@ -430,7 +520,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             ),
             const SizedBox(width: 16.0),
             Expanded(
-              child: _buildMainDashboardStage(
+              child: _buildActiveStageContent(
+                context: context,
                 semantic: semantic,
                 surfaces: surfaces,
                 l10n: l10n,
@@ -439,6 +530,76 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             ),
             // 预留 16pt 栏间距 + 326pt 右侧常驻工作台空间（实际内容由顶层 Stack Slot 3 渲染）
             const SizedBox(width: 16.0 + 326.0),
+          ],
+        );
+    }
+  }
+
+  Widget _buildActiveStageContent({
+    required BuildContext context,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AppLocalizations l10n,
+    required bool showOpenEditorAction,
+  }) {
+    switch (_activeSubView) {
+      case ShellSecondarySubView.none:
+        return _buildMainDashboardStage(
+          context: context,
+          semantic: semantic,
+          surfaces: surfaces,
+          l10n: l10n,
+          showOpenEditorAction: showOpenEditorAction,
+        );
+      case ShellSecondarySubView.currenciesCenter:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 0.0),
+              child: _buildTopScopeAndActionsWrap(
+                context: context,
+                semantic: semantic,
+                l10n: l10n,
+                showOpenEditorAction: showOpenEditorAction,
+              ),
+            ),
+            Expanded(
+              child: CurrenciesCenterView(
+                cubit: _resolveCurrenciesCubit(context),
+              ),
+            ),
+          ],
+        );
+      case ShellSecondarySubView.diagnosticsAuditCenter:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 0.0),
+              child: _buildTopScopeAndActionsWrap(
+                context: context,
+                semantic: semantic,
+                l10n: l10n,
+                showOpenEditorAction: showOpenEditorAction,
+              ),
+            ),
+            Expanded(
+              child: DiagnosticsAuditCenterView(
+                cubit: _resolveDiagnosticsCubit(context),
+                onOpenPasswordChangeModal: () => openBusinessModal(
+                  context,
+                  BusinessModalKind.pwdChange,
+                  payload: widget.defaultPasswordChangePayload,
+                ),
+                onOpenHandshakeDetailModal: widget.onOpenHandshakeDetailModal ??
+                    () => openBusinessModal(
+                          context,
+                          BusinessModalKind.handshakeDetail,
+                        ),
+                onSafeLogout: widget.onSafeLogout,
+              ),
+            ),
           ],
         );
     }
@@ -637,6 +798,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
 
   /// 横向半折悬停态上半屏：作用域、含费等式预览与双行外币折算摘要。
   Widget _buildHalfFoldTopSummaryPane({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
     required AppLocalizations l10n,
@@ -649,6 +811,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           _buildTopScopeAndActionsWrap(
+            context: context,
             semantic: semantic,
             l10n: l10n,
             showOpenEditorAction: false,
@@ -699,6 +862,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   Widget _buildTopScopeAndActionsWrap({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
     required AppLocalizations l10n,
     required bool showOpenEditorAction,
@@ -725,6 +889,31 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           semanticCard: semantic.pendingAmber,
           onTap: openAdaptiveModal,
         ),
+        HigActionChip(
+          key: const ValueKey<String>('top_open_currencies_center_chip'),
+          label: '汇率中心',
+          selected: _activeSubView == ShellSecondarySubView.currenciesCenter,
+          onTap: () =>
+              showSecondarySubView(ShellSecondarySubView.currenciesCenter),
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_open_diagnostics_center_chip'),
+          label: '审计诊断',
+          selected:
+              _activeSubView == ShellSecondarySubView.diagnosticsAuditCenter,
+          onTap: () => showSecondarySubView(
+            ShellSecondarySubView.diagnosticsAuditCenter,
+          ),
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_open_pwd_change_chip'),
+          label: '修改密码',
+          onTap: () => openBusinessModal(
+            context,
+            BusinessModalKind.pwdChange,
+            payload: widget.defaultPasswordChangePayload,
+          ),
+        ),
         BlocBuilder<AmountMaskCubit, AmountMaskState>(
           builder: (BuildContext context, AmountMaskState maskState) {
             return HigActionChip(
@@ -748,6 +937,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
 
   /// 主舞台看板内容（覆盖净值主卡、收支、百分比、正反向汇率、比例条、热力图与筛选阈值 `SensitiveAmountField`）。
   Widget _buildMainDashboardStage({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
     required AppLocalizations l10n,
@@ -762,6 +952,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           _buildTopScopeAndActionsWrap(
+            context: context,
             semantic: semantic,
             l10n: l10n,
             showOpenEditorAction: showOpenEditorAction,
@@ -909,7 +1100,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                       ),
                       const SizedBox(height: 12.0),
                       SensitiveAmountField(
-                        key: const ValueKey<String>('stage_filter_min_amount_field'),
+                        key: const ValueKey<String>(
+                          'stage_filter_min_amount_field',
+                        ),
                         controller: _demoThresholdFilterCtrl,
                         labelText: '最低筛选金额',
                         hintText: '输入最低金额',
@@ -954,7 +1147,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 ),
                 const SizedBox(height: 12.0),
                 HigButton(
-                  key: const ValueKey<String>('modal_balance_adjust_submit_btn'),
+                  key: const ValueKey<String>(
+                    'modal_balance_adjust_submit_btn',
+                  ),
                   label: '确认余额校准',
                   expandFullWidth: true,
                   onPressed: canSubmit ? closeAdaptiveModal : null,

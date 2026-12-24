@@ -1,9 +1,12 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fortuneboot/app/modals/business_modal_dispatcher.dart';
 import 'package:fortuneboot/app/shell/adaptive_posture_shell.dart';
 import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
+import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
 import 'package:fortuneboot/features/bills/bills.dart';
@@ -80,10 +83,20 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     FortuneRoutePath initialPath = FortuneRoutePath.home,
     bool initialEditorOpen = false,
     bool initialModalOpen = false,
+    bool routeUnauthenticatedToOnboarding = false,
+    AuthOnboardingCubit? authOnboardingCubit,
+    CurrenciesCubit? currenciesCubit,
+    DiagnosticsLogsCubit? diagnosticsLogsCubit,
+    PasswordChangeModalPayload? defaultPasswordChangePayload,
   })  : _editorRegistry = editorRegistry,
         _toastController = toastController,
         _initialEditorOpen = initialEditorOpen,
         _initialModalOpen = initialModalOpen,
+        _routeUnauthenticatedToOnboarding = routeUnauthenticatedToOnboarding,
+        _authOnboardingCubit = authOnboardingCubit,
+        _currenciesCubit = currenciesCubit,
+        _diagnosticsLogsCubit = diagnosticsLogsCubit,
+        _defaultPasswordChangePayload = defaultPasswordChangePayload,
         _currentPath = initialPath,
         navigatorKey = GlobalKey<NavigatorState>();
 
@@ -91,6 +104,11 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   MaskedToastController _toastController;
   bool _initialEditorOpen;
   bool _initialModalOpen;
+  bool _routeUnauthenticatedToOnboarding;
+  AuthOnboardingCubit? _authOnboardingCubit;
+  CurrenciesCubit? _currenciesCubit;
+  DiagnosticsLogsCubit? _diagnosticsLogsCubit;
+  PasswordChangeModalPayload? _defaultPasswordChangePayload;
 
   EditorControllerRegistry get editorRegistry => _editorRegistry;
   MaskedToastController get toastController => _toastController;
@@ -110,11 +128,21 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     required MaskedToastController toastController,
     required bool initialEditorOpen,
     required bool initialModalOpen,
+    required bool routeUnauthenticatedToOnboarding,
+    AuthOnboardingCubit? authOnboardingCubit,
+    CurrenciesCubit? currenciesCubit,
+    DiagnosticsLogsCubit? diagnosticsLogsCubit,
+    PasswordChangeModalPayload? defaultPasswordChangePayload,
   }) {
     final bool changed = !identical(_editorRegistry, editorRegistry) ||
         !identical(_toastController, toastController) ||
         _initialEditorOpen != initialEditorOpen ||
-        _initialModalOpen != initialModalOpen;
+        _initialModalOpen != initialModalOpen ||
+        _routeUnauthenticatedToOnboarding != routeUnauthenticatedToOnboarding ||
+        !identical(_authOnboardingCubit, authOnboardingCubit) ||
+        !identical(_currenciesCubit, currenciesCubit) ||
+        !identical(_diagnosticsLogsCubit, diagnosticsLogsCubit) ||
+        _defaultPasswordChangePayload != defaultPasswordChangePayload;
     if (!changed) {
       return;
     }
@@ -122,6 +150,11 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     _toastController = toastController;
     _initialEditorOpen = initialEditorOpen;
     _initialModalOpen = initialModalOpen;
+    _routeUnauthenticatedToOnboarding = routeUnauthenticatedToOnboarding;
+    _authOnboardingCubit = authOnboardingCubit;
+    _currenciesCubit = currenciesCubit;
+    _diagnosticsLogsCubit = diagnosticsLogsCubit;
+    _defaultPasswordChangePayload = defaultPasswordChangePayload;
     notifyListeners();
   }
 
@@ -147,11 +180,51 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         MaterialPage<void>(
           // 保持单一稳定根 Page Key，避免切换四大一级页签时重建 AdaptivePostureShell 与 StableEditorHost
           key: const ValueKey<String>('fortune_adaptive_shell_root_page'),
-          child: AdaptivePostureShell(
-            editorRegistry: _editorRegistry,
-            toastController: _toastController,
-            initialEditorOpen: _initialEditorOpen,
-            initialModalOpen: _initialModalOpen,
+          child: BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
+            buildWhen: (ActiveScopeState prev, ActiveScopeState curr) =>
+                prev.snapshot.hasAuthenticatedSession !=
+                curr.snapshot.hasAuthenticatedSession,
+            builder: (BuildContext context, ActiveScopeState scopeState) {
+              final bool showAuthOnboarding =
+                  _routeUnauthenticatedToOnboarding &&
+                  !scopeState.snapshot.hasAuthenticatedSession &&
+                  _authOnboardingCubit != null;
+
+              if (showAuthOnboarding) {
+                final PostureMetrics posture =
+                    PostureMetrics.fromMediaQuery(MediaQuery.of(context));
+                return Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    AuthOnboardingScreen(cubit: _authOnboardingCubit),
+                    BusinessModalDispatcher(
+                      posture: posture,
+                      defaultPasswordChangePayload:
+                          _defaultPasswordChangePayload,
+                    ),
+                    MaskedToastOverlay(
+                      controller: _toastController,
+                      posture: posture,
+                    ),
+                  ],
+                );
+              }
+
+              return AdaptivePostureShell(
+                editorRegistry: _editorRegistry,
+                toastController: _toastController,
+                currenciesCubit: _currenciesCubit,
+                diagnosticsLogsCubit: _diagnosticsLogsCubit,
+                defaultPasswordChangePayload: _defaultPasswordChangePayload,
+                onOpenHandshakeDetailModal:
+                    _authOnboardingCubit?.openHandshakeDetailModal,
+                onSafeLogout: _authOnboardingCubit == null
+                    ? null
+                    : () => _authOnboardingCubit!.performSafeLogout(),
+                initialEditorOpen: _initialEditorOpen,
+                initialModalOpen: _initialModalOpen,
+              );
+            },
           ),
         ),
       ],

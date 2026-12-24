@@ -1,0 +1,289 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fortuneboot/core/core.dart';
+import 'package:fortuneboot/design_system/design_system.dart';
+
+/// 专属业务弹窗 `#3 applock_recovery`（绑定 `BusinessModalKind.applockRecovery` · 对齐《卷 B-02 §3.4 & §6.4 #3》）：
+/// - 只读锁定当前活跃会话 `serverOrigin + username`（严禁开放 URL 或账号编辑框防伪造服务端绕过）；
+/// - 每次打开密码与条件验证码输入框默认置空；
+/// - 复用受认证 HTTPS + RSA `POST /login`（含 `ConfigDTO.isCaptchaOn` 条件图形验证码）联机核验身份；
+/// - 验密通过后原地引导重设 `6~12` 位可变长数字本地 PIN，仅覆盖 `fortune.v3.app_lock.verifier`。
+class AppLockRecoveryModal extends StatefulWidget {
+  const AppLockRecoveryModal({
+    super.key,
+    this.onRecoveryCompleted,
+  });
+
+  final VoidCallback? onRecoveryCompleted;
+
+  @override
+  State<AppLockRecoveryModal> createState() => _AppLockRecoveryModalState();
+}
+
+class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
+  late final TextEditingController _passwordCtrl;
+  late final TextEditingController _captchaCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _passwordCtrl = TextEditingController();
+    _captchaCtrl = TextEditingController();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final AppLockController ctrl = context.read<AppLockController>();
+      if (ctrl.state.overlayMode != AppLockOverlayMode.onlineRecovery) {
+        ctrl.enterForgotCredentialOnlineRecovery();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _passwordCtrl
+      ..clear()
+      ..dispose();
+    _captchaCtrl
+      ..clear()
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final AppLockController controller = context.read<AppLockController>();
+
+    return BlocConsumer<AppLockController, AppLockViewState>(
+      listenWhen: (AppLockViewState prev, AppLockViewState curr) =>
+          (prev.isLocked && !curr.isLocked) ||
+          prev.onlineRecoveryStage != curr.onlineRecoveryStage,
+      listener: (BuildContext context, AppLockViewState state) {
+        if (state.onlineRecoveryStage ==
+            OnlineRecoveryStage.setNewPinAfterOnlineAuth) {
+          _passwordCtrl.clear();
+          _captchaCtrl.clear();
+        }
+        if (!state.isLocked) {
+          widget.onRecoveryCompleted?.call();
+        }
+      },
+      builder: (BuildContext context, AppLockViewState state) {
+        if (state.onlineRecoveryStage ==
+            OnlineRecoveryStage.setNewPinAfterOnlineAuth) {
+          final bool isFirstStep =
+              state.pinSetupStep == NewPinSetupStep.enterFirstPin;
+          return Column(
+            key: const ValueKey<String>('modal_applock_recovery_pin_setup'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                isFirstStep
+                    ? '联机身份核验通过，请设置 6~12 位纯数字新 PIN'
+                    : '请再次输入相同的数字 PIN 完成确认',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.0,
+                  fontWeight: FontWeight.w600,
+                  color: surfaces.primaryInk,
+                ),
+              ),
+              if (state.errorMessage != null) ...<Widget>[
+                const SizedBox(height: 8.0),
+                Text(
+                  state.errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w600,
+                    color: semantic.dangerCrimson.foreground,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14.0),
+              HigVariablePinKeypad(
+                enteredLength: state.setupCurrentPinBuffer.length,
+                expectedPinLength:
+                    isFirstStep ? null : state.setupFirstPinDraft.length,
+                showBiometricSlot: false,
+                enabled: !state.isBusy,
+                confirmLabel: isFirstStep ? '下一步确认 PIN' : '保存新 PIN',
+                onDigitTap: controller.appendSetupPinDigit,
+                onBackspaceTap: controller.backspaceSetupPinDigit,
+                onConfirmTap: controller.advanceOrCommitSetupPin,
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          key: const ValueKey<String>('modal_applock_recovery_root'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              '已只读锁定当前自托管节点与登录账号，经受认证 HTTPS + RSA 验密通过后可重设本机 6~12 位 PIN 锁。',
+              style: TextStyle(
+                fontSize: 12.0,
+                height: 1.35,
+                color: surfaces.secondaryInk,
+              ),
+            ),
+            const SizedBox(height: 12.0),
+            DecoratedBox(
+              key: const ValueKey<String>('modal_applock_locked_origin_box'),
+              decoration: BoxDecoration(
+                color: surfaces.insetSurface,
+                borderRadius: BorderRadius.circular(10.0),
+                border: Border.all(color: surfaces.cardDivider),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(10.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '锁定服务端节点（只读）',
+                      style: TextStyle(
+                        fontSize: 11.0,
+                        fontWeight: FontWeight.w600,
+                        color: surfaces.mutedInk,
+                      ),
+                    ),
+                    const SizedBox(height: 2.0),
+                    Text(
+                      state.lockedServerDisplayUrl.isEmpty
+                          ? '未绑定活跃节点'
+                          : state.lockedServerDisplayUrl,
+                      style: TextStyle(
+                        fontSize: 13.0,
+                        fontWeight: FontWeight.w700,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8.0),
+            DecoratedBox(
+              key: const ValueKey<String>('modal_applock_locked_username_box'),
+              decoration: BoxDecoration(
+                color: surfaces.insetSurface,
+                borderRadius: BorderRadius.circular(10.0),
+                border: Border.all(color: surfaces.cardDivider),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(10.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '锁定登录账号（只读）',
+                      style: TextStyle(
+                        fontSize: 11.0,
+                        fontWeight: FontWeight.w600,
+                        color: surfaces.mutedInk,
+                      ),
+                    ),
+                    const SizedBox(height: 2.0),
+                    Text(
+                      state.lockedUsername.isEmpty
+                          ? '未绑定活跃账号'
+                          : state.lockedUsername,
+                      style: TextStyle(
+                        fontSize: 13.0,
+                        fontWeight: FontWeight.w700,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12.0),
+            TextField(
+              key: const ValueKey<String>('modal_applock_password_field'),
+              controller: _passwordCtrl,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              enabled: !state.isBusy,
+              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
+              decoration: InputDecoration(
+                labelText: '当前账号登录密码（RSA 加密传输）',
+                hintText: '请输入登录密码核验身份',
+                hintMaxLines: 2,
+                filled: true,
+                fillColor: surfaces.insetSurface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12.0),
+                  borderSide: BorderSide(color: surfaces.inputBorder),
+                ),
+              ),
+            ),
+            if (state.isCaptchaRequired) ...<Widget>[
+              const SizedBox(height: 10.0),
+              TextField(
+                key: const ValueKey<String>('modal_applock_captcha_field'),
+                controller: _captchaCtrl,
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !state.isBusy,
+                style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
+                decoration: InputDecoration(
+                  labelText: '图形验证码',
+                  hintText: '输入图形验证码',
+                  hintMaxLines: 2,
+                  filled: true,
+                  fillColor: surfaces.insetSurface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12.0),
+                    borderSide: BorderSide(color: surfaces.inputBorder),
+                  ),
+                ),
+              ),
+            ],
+            if (state.errorMessage != null) ...<Widget>[
+              const SizedBox(height: 8.0),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: semantic.dangerCrimson.tintSurface,
+                  borderRadius: BorderRadius.circular(10.0),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: Text(
+                    state.errorMessage!,
+                    style: TextStyle(
+                      fontSize: 12.0,
+                      fontWeight: FontWeight.w600,
+                      color: semantic.dangerCrimson.foreground,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14.0),
+            HigButton(
+              key: const ValueKey<String>('modal_applock_verify_btn'),
+              label: state.isBusy ? '正在联机核验' : '联机核验登录密码',
+              isBlindHighFrequency: true,
+              expandFullWidth: true,
+              onPressed: (!state.hasLockedOnlineSession || state.isBusy)
+                  ? null
+                  : () => controller.verifyOnlineAccountPassword(
+                        plainPassword: _passwordCtrl.text,
+                        captchaCode: _captchaCtrl.text,
+                      ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

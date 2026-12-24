@@ -8,6 +8,8 @@ import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
+import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 
 /// `AppBootstrapCoordinator.bootstrap()` 产出的全栈运行时上下文句柄。
 class AppBootstrapResult {
@@ -29,7 +31,13 @@ class AppBootstrapResult {
     required this.activeScopeCubit,
     required this.receiptOwnerCubit,
     required this.amountMaskCubit,
+    required this.modalHostCubit,
     required this.appLockController,
+    required this.authOnboardingApiService,
+    required this.serverHistoryStore,
+    required this.authOnboardingCubit,
+    required this.currenciesCubit,
+    required this.diagnosticsLogsCubit,
     required this.editorRegistry,
     required this.toastController,
     required this.apiClientResolver,
@@ -67,7 +75,13 @@ class AppBootstrapResult {
   final ActiveScopeCubit activeScopeCubit;
   final ReceiptOwnerCubit receiptOwnerCubit;
   final AmountMaskCubit amountMaskCubit;
+  final BusinessModalHostCubit modalHostCubit;
   final AppLockController appLockController;
+  final AuthOnboardingApiService authOnboardingApiService;
+  final ServerHistoryStore serverHistoryStore;
+  final AuthOnboardingCubit authOnboardingCubit;
+  final CurrenciesCubit currenciesCubit;
+  final DiagnosticsLogsCubit diagnosticsLogsCubit;
   final EditorControllerRegistry editorRegistry;
   final MaskedToastController toastController;
 
@@ -101,6 +115,10 @@ class AppBootstrapResult {
     }
     editorRegistry.dispose();
     toastController.dispose();
+    await diagnosticsLogsCubit.close();
+    await currenciesCubit.close();
+    await authOnboardingCubit.close();
+    await modalHostCubit.close();
     await appLockController.close();
     await amountMaskCubit.close();
     await receiptOwnerCubit.close();
@@ -258,6 +276,7 @@ class AppBootstrapCoordinator {
       // ── Step 4: 水合会话与节点 URL（明文 http:// 零字节阻断引导 vs https:// 信道装配与吊销重放） ──
       final ActiveScopeCubit activeScopeCubit = ActiveScopeCubit();
       final ReceiptOwnerCubit receiptOwnerCubit = ReceiptOwnerCubit();
+      final BusinessModalHostCubit modalHostCubit = BusinessModalHostCubit();
 
       final String? cachedUserInfoRaw = await ports.secureVault.read(
         namespace: VaultNamespace.activeSession,
@@ -342,6 +361,7 @@ class AppBootstrapCoordinator {
             activeScopeCubit.establishAuthenticatedSession(
               serverId: rec.serverId,
               userId: rec.userId ?? userSummary.userId ?? 0,
+              username: userSummary.username ?? '',
               apiPrefix: rec.apiPrefix,
               serverTimezone: rec.serverTimezone,
               roleKey: userSummary.roleKey,
@@ -360,7 +380,7 @@ class AppBootstrapCoordinator {
       final Map<String, FortuneApiClient> clientCache =
           <String, FortuneApiClient>{};
       FortuneApiClient resolveOrCreateClient(ServerOriginKey origin) {
-        return clientCache.putIfAbsent(origin.originId, () {
+        return clientCache.putIfAbsent('${origin.originId}${origin.apiPrefix}', () {
           return FortuneApiClient(
             origin: origin,
             tlsClientFactory: tlsClientFactory,
@@ -376,6 +396,64 @@ class AppBootstrapCoordinator {
       final FortuneApiClient? activeApiClient = activeServerOrigin == null
           ? null
           : resolveOrCreateClient(activeServerOrigin);
+
+      FortuneApiClient? resolveCurrentActiveClient() {
+        final ActiveSessionRecord rec = activeSessionVault.currentRecord;
+        if (rec.serverBaseUrl.trim().isNotEmpty) {
+          try {
+            final Uri uri = Uri.parse(rec.serverBaseUrl.trim());
+            final ServerOriginKey key = ServerOriginKey.fromValidatedUri(
+              uri,
+              apiPrefix: rec.apiPrefix,
+            );
+            return resolveOrCreateClient(key);
+          } on Object {
+            return activeApiClient;
+          }
+        }
+        return activeApiClient;
+      }
+
+      final ServerHistoryStore serverHistoryStore = ServerHistoryStore(
+        preferencesDriver: ports.legacyPreferencesDriver,
+      );
+      final AuthOnboardingApiService authOnboardingApiService =
+          AuthOnboardingApiService(
+        apiClientResolver: resolveOrCreateClient,
+        tlsClientFactory: tlsClientFactory,
+        activeSessionVault: activeSessionVault,
+        outboxStore: outboxStore,
+        activeScopeCubit: activeScopeCubit,
+        secureVault: ports.secureVault,
+        ohosSnapshotBridge: ports.ohosSnapshotBridge,
+        logger: _logger,
+      );
+      final AuthOnboardingCubit authOnboardingCubit = AuthOnboardingCubit(
+        apiService: authOnboardingApiService,
+        historyStore: serverHistoryStore,
+        pinStore: pinStore,
+        outboxStore: outboxStore,
+        activeScopeCubit: activeScopeCubit,
+        modalHostCubit: modalHostCubit,
+        initialHttpUpgradeState: legacyHttpUpgradeState,
+      );
+      await authOnboardingCubit.loadLocalHistoryAndOutboxCount();
+
+      final CurrenciesCubit currenciesCubit = CurrenciesCubit(
+        apiService: CurrenciesApiService(
+          apiClientProvider: resolveCurrentActiveClient,
+        ),
+        activeScopeCubit: activeScopeCubit,
+      );
+      final DiagnosticsLogsCubit diagnosticsLogsCubit = DiagnosticsLogsCubit(
+        apiService: AuditLogsApiService(
+          apiClientProvider: resolveCurrentActiveClient,
+        ),
+        activeScopeCubit: activeScopeCubit,
+        ringLogger: _logger,
+        documentExportPort: ports.documentExport,
+        modalHostCubit: modalHostCubit,
+      );
 
       Future<OutboxFlushSummary?> flushPendingRevocationsSafely() {
         return _resumeFlushMutex.synchronized<OutboxFlushSummary?>(() async {
@@ -474,7 +552,13 @@ class AppBootstrapCoordinator {
         activeScopeCubit: activeScopeCubit,
         receiptOwnerCubit: receiptOwnerCubit,
         amountMaskCubit: amountMaskCubit,
+        modalHostCubit: modalHostCubit,
         appLockController: appLockController,
+        authOnboardingApiService: authOnboardingApiService,
+        serverHistoryStore: serverHistoryStore,
+        authOnboardingCubit: authOnboardingCubit,
+        currenciesCubit: currenciesCubit,
+        diagnosticsLogsCubit: diagnosticsLogsCubit,
         editorRegistry: editorRegistry,
         toastController: toastController,
         activeApiClient: activeApiClient,
@@ -642,11 +726,15 @@ class _ParsedEndpointConfig {
           (map?['protocol']?.toString() ?? 'https').trim().toLowerCase();
       final bool needsUpgrade =
           map?['requiresHttpsUpgrade'] == true || proto == 'http';
+      final String prefix = ServerOriginKey.normalizeApiPrefix(
+        map?['apiPrefix']?.toString() ?? '',
+      );
       if (host.isNotEmpty) {
         return _ParsedEndpointConfig(
           isLegacyPlainHttp: needsUpgrade,
           host: host,
           port: port,
+          apiPrefix: prefix,
         );
       }
     }

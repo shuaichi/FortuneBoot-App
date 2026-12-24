@@ -10,13 +10,15 @@ import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
+import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L1` 好记 v3.0 根级应用宿主组件
 ///
 /// 【零断焦三层根级总装不变量】
-/// 1. 最底层（恒定深度常驻索引 0）：`AdaptivePostureShell` + `StableEditorHost` + `MaskedToastOverlay`
-///    （锁屏或切后台时仅翻转 `ExcludeSemantics(excluding: ...)` 与 `IgnorePointer(ignoring: ...)`，
+/// 1. 最底层（恒定深度常驻索引 0）：已认证态渲染 `AdaptivePostureShell` + `StableEditorHost` + `MaskedToastOverlay`
+///    （未登录且启用引导门控时自动呈现 `AuthOnboardingScreen` Views 1.1~1.3；锁屏或切后台时仅翻转 `ExcludeSemantics` 与 `IgnorePointer`，
 ///    绝不卸载重建底层 Widget 树，100% 保护正在输入的 `TextEditingController` 算式、IME 组合态与光标选区！）；
 /// 2. 中间安全层：`HigAppLockOverlay`（`sigma=18` 毛玻璃锁盾，承载 `6~12` 位可变长 PIN、离线 `3x3` 九宫格转 PIN 与联机 RSA 恢复）；
 /// 3. 最顶瞬态层：`PrivacyBlurObserver`（`inactive / hidden / paused` 同一帧即时挂载 `sigma=18` 高斯防窥盾）。
@@ -30,23 +32,64 @@ class FortuneApp extends StatefulWidget {
     this.activeScopeCubit,
     this.receiptOwnerCubit,
     this.amountMaskCubit,
+    this.modalHostCubit,
     this.appLockController,
+    this.authOnboardingCubit,
+    this.currenciesCubit,
+    this.diagnosticsLogsCubit,
+    this.defaultPasswordChangePayload,
     this.editorRegistry,
     this.toastController,
     this.legacyHttpUpgradeState,
     this.onForegroundResumedAsync,
+    this.routeUnauthenticatedToOnboarding = false,
     this.initialEditorOpen = false,
     this.initialModalOpen = false,
   });
 
-  /// 从 `AppBootstrapCoordinator.bootstrap()` 结果一键构建全栈根宿主。
+  /// 从 `AppBootstrapCoordinator.bootstrap()` 结果一键构建全栈根宿主（默认开启未登录 -> `auth_onboarding` 自动引导流）。
   factory FortuneApp.fromBootstrap(
     AppBootstrapResult bootstrap, {
     Key? key,
     HigTypographyScale? scaleOverride,
+    bool routeUnauthenticatedToOnboarding = true,
     bool initialEditorOpen = false,
     bool initialModalOpen = false,
   }) {
+    final PasswordChangeModalPayload pwdPayload = PasswordChangeModalPayload(
+      onSubmitPasswordChange: ({
+        required String oldPassword,
+        required String newPassword,
+      }) async {
+        final Stage1FourStepProbeReport? report =
+            bootstrap.authOnboardingCubit.state.stage1Report;
+        final ServerOriginKey? origin =
+            bootstrap.authOnboardingCubit.state.connectedOrigin ??
+            _tryParseOriginFromRecord(
+              bootstrap.activeSessionVault.currentRecord,
+            );
+        if (origin == null) {
+          throw StateError('尚未连接受认证 HTTPS 节点');
+        }
+        await bootstrap.authOnboardingApiService
+            .changeLoginPasswordAndEvictSession(
+          origin: origin,
+          oldPassword: oldPassword,
+          newPassword: newPassword,
+          rsaPublicKeyBase64: report?.rsaPublicKeyBase64,
+          passwordRsaTransportSupported:
+              report?.config.passwordRsaTransportSupported,
+        );
+      },
+      onPasswordChangedReloginRequired: () {
+        bootstrap.modalHostCubit.closeModal();
+        bootstrap.toastController.show(
+          '登录密码修改成功，请使用新密码重新登录',
+          severity: MaskedToastSeverity.success,
+        );
+      },
+    );
+
     return FortuneApp(
       key: key,
       themeMode: bootstrap.themeMode,
@@ -56,14 +99,34 @@ class FortuneApp extends StatefulWidget {
       activeScopeCubit: bootstrap.activeScopeCubit,
       receiptOwnerCubit: bootstrap.receiptOwnerCubit,
       amountMaskCubit: bootstrap.amountMaskCubit,
+      modalHostCubit: bootstrap.modalHostCubit,
       appLockController: bootstrap.appLockController,
+      authOnboardingCubit: bootstrap.authOnboardingCubit,
+      currenciesCubit: bootstrap.currenciesCubit,
+      diagnosticsLogsCubit: bootstrap.diagnosticsLogsCubit,
+      defaultPasswordChangePayload: pwdPayload,
       editorRegistry: bootstrap.editorRegistry,
       toastController: bootstrap.toastController,
       legacyHttpUpgradeState: bootstrap.legacyHttpUpgradeState,
       onForegroundResumedAsync: bootstrap.onAppForegroundResumed,
+      routeUnauthenticatedToOnboarding: routeUnauthenticatedToOnboarding,
       initialEditorOpen: initialEditorOpen,
       initialModalOpen: initialModalOpen,
     );
+  }
+
+  static ServerOriginKey? _tryParseOriginFromRecord(ActiveSessionRecord rec) {
+    if (rec.serverBaseUrl.trim().isEmpty) {
+      return null;
+    }
+    try {
+      return ServerOriginKey.fromValidatedUri(
+        Uri.parse(rec.serverBaseUrl.trim()),
+        apiPrefix: rec.apiPrefix,
+      );
+    } on Object {
+      return null;
+    }
   }
 
   final ThemeMode themeMode;
@@ -73,11 +136,17 @@ class FortuneApp extends StatefulWidget {
   final ActiveScopeCubit? activeScopeCubit;
   final ReceiptOwnerCubit? receiptOwnerCubit;
   final AmountMaskCubit? amountMaskCubit;
+  final BusinessModalHostCubit? modalHostCubit;
   final AppLockController? appLockController;
+  final AuthOnboardingCubit? authOnboardingCubit;
+  final CurrenciesCubit? currenciesCubit;
+  final DiagnosticsLogsCubit? diagnosticsLogsCubit;
+  final PasswordChangeModalPayload? defaultPasswordChangePayload;
   final EditorControllerRegistry? editorRegistry;
   final MaskedToastController? toastController;
   final LegacyHttpUpgradeRequiredState? legacyHttpUpgradeState;
   final Future<void> Function()? onForegroundResumedAsync;
+  final bool routeUnauthenticatedToOnboarding;
   final bool initialEditorOpen;
   final bool initialModalOpen;
 
@@ -91,6 +160,7 @@ class _FortuneAppState extends State<FortuneApp> {
   ActiveScopeCubit? _ownedScopeCubit;
   ReceiptOwnerCubit? _ownedReceiptCubit;
   AmountMaskCubit? _ownedAmountMaskCubit;
+  BusinessModalHostCubit? _ownedModalHostCubit;
   AppLockController? _ownedAppLockController;
   EditorControllerRegistry? _ownedEditorRegistry;
   MaskedToastController? _ownedToastController;
@@ -103,6 +173,10 @@ class _FortuneAppState extends State<FortuneApp> {
 
   AmountMaskCubit get _effectiveAmountMaskCubit =>
       widget.amountMaskCubit ?? (_ownedAmountMaskCubit ??= AmountMaskCubit());
+
+  BusinessModalHostCubit get _effectiveModalHostCubit =>
+      widget.modalHostCubit ??
+      (_ownedModalHostCubit ??= BusinessModalHostCubit());
 
   AppLockController get _effectiveAppLockController =>
       widget.appLockController ??
@@ -119,6 +193,10 @@ class _FortuneAppState extends State<FortuneApp> {
       widget.toastController ??
       (_ownedToastController ??= MaskedToastController());
 
+  bool get _effectiveRouteToOnboarding =>
+      widget.routeUnauthenticatedToOnboarding ||
+      widget.authOnboardingCubit != null;
+
   @override
   void initState() {
     super.initState();
@@ -127,6 +205,11 @@ class _FortuneAppState extends State<FortuneApp> {
       toastController: _effectiveToastController,
       initialEditorOpen: widget.initialEditorOpen,
       initialModalOpen: widget.initialModalOpen,
+      routeUnauthenticatedToOnboarding: _effectiveRouteToOnboarding,
+      authOnboardingCubit: widget.authOnboardingCubit,
+      currenciesCubit: widget.currenciesCubit,
+      diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
+      defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
     );
     _routeParser = const FortuneRouteInformationParser();
   }
@@ -139,6 +222,11 @@ class _FortuneAppState extends State<FortuneApp> {
       toastController: _effectiveToastController,
       initialEditorOpen: widget.initialEditorOpen,
       initialModalOpen: widget.initialModalOpen,
+      routeUnauthenticatedToOnboarding: _effectiveRouteToOnboarding,
+      authOnboardingCubit: widget.authOnboardingCubit,
+      currenciesCubit: widget.currenciesCubit,
+      diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
+      defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
     );
   }
 
@@ -148,6 +236,7 @@ class _FortuneAppState extends State<FortuneApp> {
     _ownedScopeCubit?.close();
     _ownedReceiptCubit?.close();
     _ownedAmountMaskCubit?.close();
+    _ownedModalHostCubit?.close();
     _ownedAppLockController?.close();
     _ownedEditorRegistry?.dispose();
     _ownedToastController?.dispose();
@@ -170,9 +259,22 @@ class _FortuneAppState extends State<FortuneApp> {
         BlocProvider<ActiveScopeCubit>.value(value: _effectiveScopeCubit),
         BlocProvider<ReceiptOwnerCubit>.value(value: _effectiveReceiptCubit),
         BlocProvider<AmountMaskCubit>.value(value: _effectiveAmountMaskCubit),
+        BlocProvider<BusinessModalHostCubit>.value(
+          value: _effectiveModalHostCubit,
+        ),
         BlocProvider<AppLockController>.value(
           value: _effectiveAppLockController,
         ),
+        if (widget.authOnboardingCubit != null)
+          BlocProvider<AuthOnboardingCubit>.value(
+            value: widget.authOnboardingCubit!,
+          ),
+        if (widget.currenciesCubit != null)
+          BlocProvider<CurrenciesCubit>.value(value: widget.currenciesCubit!),
+        if (widget.diagnosticsLogsCubit != null)
+          BlocProvider<DiagnosticsLogsCubit>.value(
+            value: widget.diagnosticsLogsCubit!,
+          ),
       ],
       child: MaterialApp.router(
         debugShowCheckedModeBanner: false,
@@ -236,6 +338,9 @@ class _FortuneAppState extends State<FortuneApp> {
                                         ),
                                         child: LegacyHttpUpgradeBanner(
                                           upgradeState: upgradeState,
+                                          onStartHttpsPinningTap: widget
+                                              .authOnboardingCubit
+                                              ?.applyHttps8443QuickCorrection,
                                         ),
                                       ),
                                     ),

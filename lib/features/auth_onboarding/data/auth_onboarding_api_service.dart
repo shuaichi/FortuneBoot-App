@@ -1,0 +1,812 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/core.dart';
+import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/auth_onboarding/data/server_history_store.dart';
+import 'package:meta/meta.dart';
+
+/// 图形验证码命中 `10次/10s` 限流（HTTP `429` 或业务码 `102`）退避异常。
+class CaptchaRateLimitedException implements Exception {
+  const CaptchaRateLimitedException({
+    required this.message,
+    this.cooldownDuration = defaultCooldownDuration,
+  });
+
+  static const Duration defaultCooldownDuration = Duration(seconds: 8);
+
+  final String message;
+  final Duration cooldownDuration;
+
+  @override
+  String toString() => 'CaptchaRateLimitedException: $message';
+}
+
+/// 服务端版本低于最低要求 `1.8.1` 阻断异常。
+class IncompatibleServerVersionException implements Exception {
+  const IncompatibleServerVersionException({
+    required this.detectedVersion,
+    required this.message,
+  });
+
+  final String detectedVersion;
+  final String message;
+
+  @override
+  String toString() =>
+      'IncompatibleServerVersionException($detectedVersion): $message';
+}
+
+/// Stage 1 四步匿名探针完整执行快照（含逐项状态与完整 `ServerBootstrapConfigDto`）。
+@immutable
+class Stage1FourStepProbeReport extends Equatable {
+  const Stage1FourStepProbeReport({
+    required this.resolvedOrigin,
+    required this.apiVersion,
+    required this.config,
+    required this.icpRecordText,
+    required this.rsaPublicKeyBase64,
+    this.apiVersionStatus = HandshakeProbeStepStatus.succeeded,
+    this.configStatus = HandshakeProbeStepStatus.succeeded,
+    this.icpStatus = HandshakeProbeStepStatus.succeeded,
+    this.rsaKeyStatus = HandshakeProbeStepStatus.succeeded,
+  });
+
+  final ServerOriginKey resolvedOrigin;
+  final String apiVersion;
+  final ServerBootstrapConfigDto config;
+  final String icpRecordText;
+  final String rsaPublicKeyBase64;
+  final HandshakeProbeStepStatus apiVersionStatus;
+  final HandshakeProbeStepStatus configStatus;
+  final HandshakeProbeStepStatus icpStatus;
+  final HandshakeProbeStepStatus rsaKeyStatus;
+
+  Stage1BootstrapConfigSnapshot toCoreSnapshot() =>
+      Stage1BootstrapConfigSnapshot(
+        apiVersion: apiVersion,
+        isCaptchaOn: config.isCaptchaOn,
+        registerEnabled: config.registerEnabled != false,
+        passwordRsaTransportSupported: config.passwordRsaTransportSupported,
+        serverTimezone: config.serverTimezone,
+        icpRecordText: icpRecordText,
+        rsaPublicKeyBase64: rsaPublicKeyBase64,
+      );
+
+  @override
+  List<Object?> get props => <Object?>[
+        resolvedOrigin,
+        apiVersion,
+        config,
+        icpRecordText,
+        rsaPublicKeyBase64,
+        apiVersionStatus,
+        configStatus,
+        icpStatus,
+        rsaKeyStatus,
+      ];
+}
+
+/// 默认分组与账本引导水合快照（供登录或注册 `5.25s` 轮询消费）。
+@immutable
+class DefaultGroupBootstrapSnapshot extends Equatable {
+  const DefaultGroupBootstrapSnapshot({
+    required this.defaultGroupId,
+    required this.activeGroup,
+    required this.enabledGroups,
+    this.activeBook,
+    this.enabledBooks = const <FortuneBookSummaryDto>[],
+  });
+
+  final int defaultGroupId;
+  final FortuneGroupSummaryDto activeGroup;
+  final List<FortuneGroupSummaryDto> enabledGroups;
+  final FortuneBookSummaryDto? activeBook;
+  final List<FortuneBookSummaryDto> enabledBooks;
+
+  GroupRole get effectiveGroupRole =>
+      activeGroup.roleType ?? GroupRole.owner;
+
+  int? get effectiveBookId =>
+      activeBook?.bookId ?? activeGroup.defaultBookId;
+
+  String get effectiveBaseCurrency =>
+      activeBook?.defaultCurrency ?? activeGroup.defaultCurrency;
+
+  @override
+  List<Object?> get props => <Object?>[
+        defaultGroupId,
+        activeGroup,
+        enabledGroups,
+        activeBook,
+        enabledBooks,
+      ];
+}
+
+/// 自助注册表单提交指令（完整覆盖 `RegisterCommand` 与独立可选 `phoneNumber / email / sex`）。
+@immutable
+class RegisterAccountSubmitCommand extends Equatable {
+  const RegisterAccountSubmitCommand({
+    required this.username,
+    required this.nickname,
+    required this.roleId,
+    required this.plainPassword,
+    this.phoneNumber = '',
+    this.email = '',
+    this.sex = 0,
+    this.captchaCode = '',
+    this.captchaCodeKey = '',
+  });
+
+  final String username;
+  final String nickname;
+  final int roleId;
+  final String plainPassword;
+  final String phoneNumber;
+  final String email;
+  final int sex;
+  final String captchaCode;
+  final String captchaCodeKey;
+
+  @override
+  List<Object?> get props => <Object?>[
+        username,
+        nickname,
+        roleId,
+        plainPassword,
+        phoneNumber,
+        email,
+        sex,
+        captchaCode,
+        captchaCodeKey,
+      ];
+}
+
+/// 认证引导、注册轮询、双基线改密与安全登出数据服务（Views 1.1 ~ 1.3 & Modal #1/#2）。
+class AuthOnboardingApiService {
+  AuthOnboardingApiService({
+    required this.apiClientResolver,
+    required this.tlsClientFactory,
+    required this.activeSessionVault,
+    required this.outboxStore,
+    required this.activeScopeCubit,
+    this.secureVault,
+    this.ohosSnapshotBridge,
+    this.rsaEncryptor = const RsaPasswordEncryptor(),
+    this.endpointGuard = const HttpsOnlyEndpointGuard(),
+    this.logger,
+  });
+
+  final FortuneApiClient Function(ServerOriginKey origin) apiClientResolver;
+  final TofuTlsHttpClientFactory tlsClientFactory;
+  final ActiveSessionVault activeSessionVault;
+  final ServerRevocationOutboxStore outboxStore;
+  final ActiveScopeCubit activeScopeCubit;
+  final SecureVaultPort? secureVault;
+  final OhosDesktopSnapshotBridge? ohosSnapshotBridge;
+  final RsaPasswordEncryptor rsaEncryptor;
+  final HttpsOnlyEndpointGuard endpointGuard;
+  final SanitizedRingLogger? logger;
+
+  /// 解析并校验用户输入的节点 URL 与可选 `apiPrefix`（一切 `http://` 与云元数据地址在此零字节硬阻断）。
+  ServerOriginKey validateAndNormalizeOrigin(
+    String rawUrl, {
+    String explicitApiPrefix = '',
+  }) {
+    final Uri validated = endpointGuard.parseAndValidateUrl(rawUrl);
+    final String derivedPrefix = explicitApiPrefix.trim().isNotEmpty
+        ? ServerOriginKey.normalizeApiPrefix(explicitApiPrefix)
+        : ServerOriginKey.normalizeApiPrefix(validated.path);
+    return ServerOriginKey.fromValidatedUri(
+      validated,
+      apiPrefix: derivedPrefix,
+    );
+  }
+
+  /// Stage 0 零业务字节纯 TLS 握手提取自签 X.509 证书 64-hex 指纹。
+  Future<Stage0TlsProbeResult> probeStage0SelfSignedCert(
+    ServerOriginKey origin,
+  ) {
+    return tlsClientFactory.probeStage0Certificate(
+      origin.baseUri,
+      apiPrefix: origin.apiPrefix,
+    );
+  }
+
+  /// 核验用户粘贴的完整 64-hex 指纹或 `fortuneboot-pin://` 配对链接并落盘钉扎（硬拒 8 位短码）。
+  Future<PinnedCertRecord> verifyAndCommit64HexPin({
+    required Stage0TlsProbeResult stage0Probe,
+    required String userOutOfBandInput,
+  }) {
+    return tlsClientFactory.verifyOutOfBandAndCommitInitialPin(
+      stage0Probe: stage0Probe,
+      userOutOfBandInput: userOutOfBandInput,
+    );
+  }
+
+  /// Stage 1 四步匿名探针（自动探测并规范化根路径 `''` 与反代 `'/prod-api'` 前缀，强校版本 `>= 1.8.1`）。
+  Future<Stage1FourStepProbeReport> runStage1FourStepProbes(
+    ServerOriginKey initialOrigin, {
+    bool allowAutoProdApiFallback = true,
+    void Function({
+      required HandshakeProbeStepStatus apiVersion,
+      required HandshakeProbeStepStatus config,
+      required HandshakeProbeStepStatus icp,
+      required HandshakeProbeStepStatus rsaKey,
+    })? onStepProgress,
+  }) async {
+    try {
+      return await _runProbesOnSingleOrigin(
+        initialOrigin,
+        onStepProgress: onStepProgress,
+      );
+    } on FortuneBusinessException catch (e) {
+      final bool looksLikeMissingRootRoute = allowAutoProdApiFallback &&
+          initialOrigin.apiPrefix.isEmpty &&
+          (e.bizCode == 404 ||
+              e.bizCode == 405 ||
+              e.bizCode == -404 ||
+              e.bizCode == -405 ||
+              e.bizCode == FortuneBizCodes.notFound);
+      if (!looksLikeMissingRootRoute) {
+        rethrow;
+      }
+      final ServerOriginKey prodApiOrigin = ServerOriginKey.fromHostPort(
+        host: initialOrigin.normalizedHost,
+        port: initialOrigin.effectivePort,
+        apiPrefix: '/prod-api',
+      );
+      return await _runProbesOnSingleOrigin(
+        prodApiOrigin,
+        onStepProgress: onStepProgress,
+      );
+    } on DioException catch (e) {
+      final int? status = e.response?.statusCode;
+      final bool looksLikeNginxRoot404 = allowAutoProdApiFallback &&
+          initialOrigin.apiPrefix.isEmpty &&
+          (status == 404 || status == 405);
+      if (!looksLikeNginxRoot404) {
+        rethrow;
+      }
+      final ServerOriginKey prodApiOrigin = ServerOriginKey.fromHostPort(
+        host: initialOrigin.normalizedHost,
+        port: initialOrigin.effectivePort,
+        apiPrefix: '/prod-api',
+      );
+      return await _runProbesOnSingleOrigin(
+        prodApiOrigin,
+        onStepProgress: onStepProgress,
+      );
+    }
+  }
+
+  Future<Stage1FourStepProbeReport> _runProbesOnSingleOrigin(
+    ServerOriginKey origin, {
+    void Function({
+      required HandshakeProbeStepStatus apiVersion,
+      required HandshakeProbeStepStatus config,
+      required HandshakeProbeStepStatus icp,
+      required HandshakeProbeStepStatus rsaKey,
+    })? onStepProgress,
+  }) async {
+    final FortuneApiClient client = apiClientResolver(origin);
+
+    onStepProgress?.call(
+      apiVersion: HandshakeProbeStepStatus.running,
+      config: HandshakeProbeStepStatus.idle,
+      icp: HandshakeProbeStepStatus.idle,
+      rsaKey: HandshakeProbeStepStatus.idle,
+    );
+    final FortuneApiResponse<Object?> verResp =
+        await client.getJson('/getApiVersion');
+    final String apiVersion = _extractScalarString(verResp.data);
+    if (!ServerApiVersionChecker.isAtLeast181(apiVersion)) {
+      onStepProgress?.call(
+        apiVersion: HandshakeProbeStepStatus.failed,
+        config: HandshakeProbeStepStatus.idle,
+        icp: HandshakeProbeStepStatus.idle,
+        rsaKey: HandshakeProbeStepStatus.idle,
+      );
+      throw IncompatibleServerVersionException(
+        detectedVersion: apiVersion,
+        message: '服务端 API 版本 ($apiVersion) 低于好记 v3.0 最低兼容基线 1.8.1，请先升级服务端',
+      );
+    }
+
+    onStepProgress?.call(
+      apiVersion: HandshakeProbeStepStatus.succeeded,
+      config: HandshakeProbeStepStatus.running,
+      icp: HandshakeProbeStepStatus.idle,
+      rsaKey: HandshakeProbeStepStatus.idle,
+    );
+    final FortuneApiResponse<Object?> cfgResp =
+        await client.getJson('/getConfig');
+    final Map<String, Object?> cfgMap = _asJsonMap(cfgResp.data);
+    final ServerBootstrapConfigDto configDto =
+        ServerBootstrapConfigDto.fromJson(cfgMap);
+
+    onStepProgress?.call(
+      apiVersion: HandshakeProbeStepStatus.succeeded,
+      config: HandshakeProbeStepStatus.succeeded,
+      icp: HandshakeProbeStepStatus.running,
+      rsaKey: HandshakeProbeStepStatus.idle,
+    );
+    final FortuneApiResponse<Object?> icpResp = await client.getJson('/getIcp');
+    final String icpText = _extractScalarString(icpResp.data);
+
+    onStepProgress?.call(
+      apiVersion: HandshakeProbeStepStatus.succeeded,
+      config: HandshakeProbeStepStatus.succeeded,
+      icp: HandshakeProbeStepStatus.succeeded,
+      rsaKey: HandshakeProbeStepStatus.running,
+    );
+    final FortuneApiResponse<Object?> rsaResp =
+        await client.getJson('/getRsaPublicKey');
+    final String rsaPub = _extractScalarString(rsaResp.data);
+    if (rsaPub.isEmpty) {
+      onStepProgress?.call(
+        apiVersion: HandshakeProbeStepStatus.succeeded,
+        config: HandshakeProbeStepStatus.succeeded,
+        icp: HandshakeProbeStepStatus.succeeded,
+        rsaKey: HandshakeProbeStepStatus.failed,
+      );
+      throw StateError('Stage 1 /getRsaPublicKey 返回空公钥，拒绝建立认证信道');
+    }
+
+    onStepProgress?.call(
+      apiVersion: HandshakeProbeStepStatus.succeeded,
+      config: HandshakeProbeStepStatus.succeeded,
+      icp: HandshakeProbeStepStatus.succeeded,
+      rsaKey: HandshakeProbeStepStatus.succeeded,
+    );
+
+    return Stage1FourStepProbeReport(
+      resolvedOrigin: origin,
+      apiVersion: apiVersion,
+      config: configDto,
+      icpRecordText: icpText,
+      rsaPublicKeyBase64: rsaPub,
+    );
+  }
+
+  /// 拉取图形验证码（`GET /captchaImage`）；命中 `429` 或业务码 `102` 统一转化为 `CaptchaRateLimitedException`。
+  Future<CaptchaDto> fetchCaptcha(ServerOriginKey origin) async {
+    final FortuneApiClient client = apiClientResolver(origin);
+    try {
+      final FortuneApiResponse<Object?> resp =
+          await client.getJson('/captchaImage');
+      if (resp.httpStatus == 429 || resp.code == FortuneBizCodes.rateLimited) {
+        throw CaptchaRateLimitedException(message: resp.message);
+      }
+      return CaptchaDto.fromJson(_asJsonMap(resp.data));
+    } on FortuneBusinessException catch (e) {
+      if (e.bizCode == FortuneBizCodes.rateLimited || e.bizCode == -429) {
+        throw CaptchaRateLimitedException(message: e.message);
+      }
+      rethrow;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 429) {
+        throw const CaptchaRateLimitedException(
+          message: '图形验证码请求过于频繁，请冷却 8 秒后重试',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// RSA PKCS#1 v1.5 口令加密登录（`POST /login`），成功后原子写入 `ActiveSessionVault` 并更新 `ActiveScopeCubit`。
+  Future<TokenDto> loginAndEstablishSession({
+    required ServerOriginKey origin,
+    required String username,
+    required String plainPassword,
+    required String rsaPublicKeyBase64,
+    required bool isCaptchaOn,
+    String serverTimezone = kDefaultServerTimezone,
+    String captchaCode = '',
+    String captchaCodeKey = '',
+  }) async {
+    final String cleanUser = username.trim();
+    if (cleanUser.isEmpty || plainPassword.trim().isEmpty) {
+      throw ArgumentError('登录用户名与口令均不能为空白');
+    }
+    if (isCaptchaOn &&
+        (captchaCode.trim().isEmpty || captchaCodeKey.trim().isEmpty)) {
+      throw ArgumentError('服务端已启用图形验证码，请输入图形验证码后登录');
+    }
+
+    final PasswordTransportPayload encrypted =
+        rsaEncryptor.buildPasswordTransportPayload(
+      operation: PasswordTransportOperation.login,
+      plainPassword: plainPassword,
+      rsaPublicKeyBase64: rsaPublicKeyBase64,
+    );
+
+    final Map<String, Object?> payload = <String, Object?>{
+      'username': cleanUser,
+      'password': encrypted.passwordFieldValue,
+      if (isCaptchaOn) ...<String, Object?>{
+        'captchaCode': captchaCode.trim(),
+        'captchaCodeKey': captchaCodeKey.trim(),
+      },
+    };
+
+    final FortuneApiClient client = apiClientResolver(origin);
+    final FortuneApiResponse<Object?> resp =
+        await client.postJson('/login', body: payload);
+    final TokenDto tokenDto = TokenDto.fromJson(_asJsonMap(resp.data));
+    if (tokenDto.token.isEmpty) {
+      throw const FortuneBusinessException(
+        bizCode: -1,
+        message: '登录响应未携带有效会话令牌',
+      );
+    }
+
+    await activeSessionVault.establishSession(
+      serverId: origin.originId,
+      serverBaseUrl: 'https://${origin.uriHost}:${origin.effectivePort}',
+      userId: tokenDto.currentUser.userInfo.userId,
+      jwtToken: tokenDto.token,
+      apiPrefix: origin.apiPrefix,
+      serverTimezone: serverTimezone,
+    );
+    await secureVault?.write(
+      namespace: VaultNamespace.activeSession,
+      key: LegacyStorageKeys.v3CachedUserInfo,
+      value: tokenDto.currentUser.toJsonString(),
+    );
+
+    activeScopeCubit.establishAuthenticatedSession(
+      serverId: origin.originId,
+      userId: tokenDto.currentUser.userInfo.userId,
+      username: tokenDto.currentUser.userInfo.username,
+      currentUser: tokenDto.currentUser,
+      apiPrefix: origin.apiPrefix,
+      serverTimezone: serverTimezone,
+      roleKey: tokenDto.currentUser.roleKey,
+      permissions: tokenDto.currentUser.permissions,
+    );
+
+    logger?.info(
+      'auth_login',
+      '账号 ${tokenDto.currentUser.userInfo.username} 在节点 ${origin.originId} 建立受认证会话',
+    );
+    return tokenDto;
+  }
+
+  /// 注册用户名实时唯一性预检（`POST /{userName}/checkRepeat`；服务端返回 `true` 代表已重复占用）。
+  Future<bool> checkUsernameRepeated({
+    required ServerOriginKey origin,
+    required String username,
+  }) async {
+    final String clean = username.trim();
+    if (clean.isEmpty) {
+      return false;
+    }
+    final FortuneApiClient client = apiClientResolver(origin);
+    final String encodedUser = Uri.encodeComponent(clean);
+    final FortuneApiResponse<Object?> resp =
+        await client.postJson('/$encodedUser/checkRepeat');
+    if (resp.data is bool) {
+      return resp.data! as bool;
+    }
+    final String text = resp.data?.toString().trim().toLowerCase() ?? '';
+    return text == 'true';
+  }
+
+  /// 拉取自助注册动态多角色列表（`GET /getAllowRegisterRoles` -> `List<RoleDto>`）。
+  Future<List<RoleDto>> fetchAllowRegisterRoles(ServerOriginKey origin) async {
+    final FortuneApiClient client = apiClientResolver(origin);
+    final FortuneApiResponse<Object?> resp =
+        await client.getJson('/getAllowRegisterRoles');
+    final Object? rawList = resp.data;
+    if (rawList is! Iterable) {
+      return const <RoleDto>[];
+    }
+    final List<RoleDto> roles = <RoleDto>[];
+    for (final Object? item in rawList) {
+      if (item is Map) {
+        roles.add(
+          RoleDto.fromJson(
+            item.map(
+              (Object? k, Object? v) =>
+                  MapEntry<String, Object?>(k.toString(), v),
+            ),
+          ),
+        );
+      }
+    }
+    return List<RoleDto>.unmodifiable(roles);
+  }
+
+  /// 提交自助注册（`POST /register` · 严格按 `M0-S2 passwordRsaTransportSupported` 能力位分流）。
+  Future<void> submitRegistration({
+    required ServerOriginKey origin,
+    required RegisterAccountSubmitCommand command,
+    required bool isCaptchaOn,
+    required String? rsaPublicKeyBase64,
+    required bool? passwordRsaTransportSupported,
+  }) async {
+    final PasswordTransportPayload passwordPayload =
+        rsaEncryptor.buildPasswordTransportPayload(
+      operation: PasswordTransportOperation.register,
+      plainPassword: command.plainPassword,
+      rsaPublicKeyBase64: rsaPublicKeyBase64,
+      passwordRsaTransportSupported: passwordRsaTransportSupported,
+    );
+
+    final Map<String, Object?> body = <String, Object?>{
+      'username': command.username.trim(),
+      'nickname': command.nickname.trim(),
+      'roleId': command.roleId,
+      'password': passwordPayload.passwordFieldValue,
+      'phoneNumber': command.phoneNumber.trim(),
+      'email': command.email.trim(),
+      'sex': command.sex,
+      ...passwordPayload.toAdaptiveFlagFields(),
+      if (isCaptchaOn) ...<String, Object?>{
+        'captchaCode': command.captchaCode.trim(),
+        'captchaCodeKey': command.captchaCodeKey.trim(),
+      },
+    };
+
+    final FortuneApiClient client = apiClientResolver(origin);
+    await client.postJson('/register', body: body);
+  }
+
+  /// 单拍探测当前登录账号的默认分组与启用分组列表（`GET /fortune/group/getDefaultGroupId` + `GET /fortune/group/getEnableList`）。
+  /// 若服务端异步建组尚未落库完成，返回 `null` 由上层 `5.25s` 6 拍状态机继续退避轮询。
+  Future<DefaultGroupBootstrapSnapshot?> probeDefaultGroupOnce(
+    ServerOriginKey origin,
+  ) async {
+    final FortuneApiClient client = apiClientResolver(origin);
+    final FortuneApiResponse<Object?> defaultIdResp =
+        await client.getJson('/fortune/group/getDefaultGroupId');
+    final int? defaultGroupId = _tryParsePositiveInt(defaultIdResp.data);
+    if (defaultGroupId == null) {
+      return null;
+    }
+
+    final FortuneApiResponse<Object?> listResp =
+        await client.getJson('/fortune/group/getEnableList');
+    final List<FortuneGroupSummaryDto> groups =
+        _decodeGroupSummaryList(listResp.data);
+    if (groups.isEmpty) {
+      return null;
+    }
+
+    FortuneGroupSummaryDto? matched;
+    for (final FortuneGroupSummaryDto g in groups) {
+      if (g.groupId == defaultGroupId) {
+        matched = g;
+        break;
+      }
+    }
+    final FortuneGroupSummaryDto activeGroup = matched ?? groups.first;
+
+    List<FortuneBookSummaryDto> books = const <FortuneBookSummaryDto>[];
+    try {
+      final FortuneApiResponse<Object?> booksResp = await client.getJson(
+        '/fortune/book/base/${activeGroup.groupId}/getEnableList',
+      );
+      books = _decodeBookSummaryList(booksResp.data);
+    } on Object {
+      books = const <FortuneBookSummaryDto>[];
+    }
+
+    FortuneBookSummaryDto? activeBook;
+    if (activeGroup.defaultBookId != null) {
+      for (final FortuneBookSummaryDto b in books) {
+        if (b.bookId == activeGroup.defaultBookId) {
+          activeBook = b;
+          break;
+        }
+      }
+    }
+    activeBook ??= books.isNotEmpty ? books.first : null;
+
+    return DefaultGroupBootstrapSnapshot(
+      defaultGroupId: defaultGroupId,
+      activeGroup: activeGroup,
+      enabledGroups: groups,
+      activeBook: activeBook,
+      enabledBooks: books,
+    );
+  }
+
+  /// 修改当前登录账号密码（`PUT /system/user/profile/password`）：
+  /// 1. 严格按 `M0-S2 passwordRsaTransportSupported` 能力位分流加密 `oldPassword` 与 `newPassword`；
+  /// 2. 改密成功后立即执行 `ActiveSessionVault.evictActiveSessionAndBumpEpoch()`（`sessionEpoch++`，`jwtToken == null`）；
+  /// 3. 同步触发鸿蒙桌面卡片图 7F 墓碑清零，且 **100% 保留设备级 `fortune.v3.app_lock.verifier` 本地 PIN 锁**！
+  Future<void> changeLoginPasswordAndEvictSession({
+    required ServerOriginKey origin,
+    required String oldPassword,
+    required String newPassword,
+    required String? rsaPublicKeyBase64,
+    required bool? passwordRsaTransportSupported,
+  }) async {
+    if (oldPassword.trim().isEmpty) {
+      throw ArgumentError('原密码不能为空');
+    }
+    if (newPassword.length < 6 || newPassword.length > 50) {
+      throw ArgumentError('新密码长度必须处于 6~50 位之间');
+    }
+    if (newPassword == oldPassword) {
+      throw ArgumentError('新密码不能与原密码相同');
+    }
+
+    final PasswordTransportPayload oldPayload =
+        rsaEncryptor.buildPasswordTransportPayload(
+      operation: PasswordTransportOperation.changePassword,
+      plainPassword: oldPassword,
+      rsaPublicKeyBase64: rsaPublicKeyBase64,
+      passwordRsaTransportSupported: passwordRsaTransportSupported,
+    );
+    final PasswordTransportPayload newPayload =
+        rsaEncryptor.buildPasswordTransportPayload(
+      operation: PasswordTransportOperation.changePassword,
+      plainPassword: newPassword,
+      rsaPublicKeyBase64: rsaPublicKeyBase64,
+      passwordRsaTransportSupported: passwordRsaTransportSupported,
+    );
+
+    final Map<String, Object?> body = <String, Object?>{
+      'oldPassword': oldPayload.passwordFieldValue,
+      'newPassword': newPayload.passwordFieldValue,
+      ...newPayload.toAdaptiveFlagFields(),
+    };
+
+    final FortuneApiClient client = apiClientResolver(origin);
+    await client.putJson('/system/user/profile/password', body: body);
+
+    await activeSessionVault.evictActiveSessionAndBumpEpoch();
+    activeScopeCubit.invalidateSessionEpoch(
+      reason: 'PASSWORD_CHANGED_RELOGIN_REQUIRED',
+    );
+    if (ohosSnapshotBridge != null) {
+      await ohosSnapshotBridge!.purgeLegacyAndEnsureEmpty();
+    }
+    logger?.security(
+      'pwd_change',
+      '登录密码修改成功：已递增 sessionEpoch 清空活跃 JWT 并保留本机应用锁 verifier',
+    );
+  }
+
+  /// 安全主动退出登录（`POST /logout` + `ServerRevocationOutboxStore` 离线防丢队列 + 鸿蒙卡片墓碑清零 + 保留本机 PIN）。
+  Future<void> logoutSafely({ServerOriginKey? explicitOrigin}) async {
+    final ActiveSessionRecord currentRec = activeSessionVault.currentRecord;
+    ServerOriginKey? resolvedOrigin = explicitOrigin;
+    if (resolvedOrigin == null && currentRec.serverBaseUrl.trim().isNotEmpty) {
+      try {
+        final Uri baseUri = endpointGuard.parseAndValidateUrl(
+          currentRec.serverBaseUrl,
+        );
+        resolvedOrigin = ServerOriginKey.fromValidatedUri(
+          baseUri,
+          apiPrefix: currentRec.apiPrefix,
+        );
+      } on Object {
+        resolvedOrigin = null;
+      }
+    }
+
+    if (currentRec.hasActiveJwt && resolvedOrigin != null) {
+      await outboxStore.enqueueDeduplicatedAndVerifyReadback(
+        serverOriginKey: resolvedOrigin.originId,
+        logoutUrl: resolvedOrigin.logoutUrl,
+        oldJwt: currentRec.jwtToken!,
+        jwtExpEpochSeconds: currentRec.jwtExpiresAtEpochSeconds ??
+            ActiveSessionVault.extractJwtExpOrConservativeFallback(
+              currentRec.jwtToken!,
+            ),
+      );
+    }
+
+    await activeSessionVault.evictActiveSessionAndBumpEpoch();
+    activeScopeCubit.invalidateSessionEpoch(reason: 'USER_INITIATED_LOGOUT');
+    if (ohosSnapshotBridge != null) {
+      await ohosSnapshotBridge!.purgeLegacyAndEnsureEmpty();
+    }
+
+    try {
+      await outboxStore.flushOutbox();
+    } on Object catch (e) {
+      logger?.warning(
+        'auth_logout',
+        '主动登出时在线 POST /logout 暂未可达，旧票已安全留存于 ServerRevocationOutboxStore 待联网补发: $e',
+      );
+    }
+  }
+
+  static String _extractScalarString(Object? raw) {
+    if (raw == null) {
+      return '';
+    }
+    if (raw is String) {
+      return raw.trim();
+    }
+    if (raw is Map) {
+      final Object? nested =
+          raw['version'] ?? raw['apiVersion'] ?? raw['icp'] ?? raw['key'];
+      return nested?.toString().trim() ?? jsonEncode(raw);
+    }
+    return raw.toString().trim();
+  }
+
+  static Map<String, Object?> _asJsonMap(Object? raw) {
+    if (raw is Map) {
+      return raw.map(
+        (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
+      );
+    }
+    if (raw is String && raw.trim().startsWith('{')) {
+      try {
+        final Object? decoded = jsonDecode(raw.trim());
+        if (decoded is Map) {
+          return decoded.map(
+            (Object? k, Object? v) =>
+                MapEntry<String, Object?>(k.toString(), v),
+          );
+        }
+      } on FormatException {
+        return const <String, Object?>{};
+      }
+    }
+    return const <String, Object?>{};
+  }
+
+  static int? _tryParsePositiveInt(Object? raw) {
+    final int? parsed = switch (raw) {
+      final int v => v,
+      final num v => v.toInt(),
+      final String s => int.tryParse(s.trim()),
+      _ => null,
+    };
+    if (parsed == null || parsed <= 0) {
+      return null;
+    }
+    return parsed;
+  }
+
+  static List<FortuneGroupSummaryDto> _decodeGroupSummaryList(Object? raw) {
+    if (raw is! Iterable) {
+      return const <FortuneGroupSummaryDto>[];
+    }
+    final List<FortuneGroupSummaryDto> out = <FortuneGroupSummaryDto>[];
+    for (final Object? item in raw) {
+      if (item is Map) {
+        final FortuneGroupSummaryDto dto = FortuneGroupSummaryDto.fromJson(
+          item.map(
+            (Object? k, Object? v) =>
+                MapEntry<String, Object?>(k.toString(), v),
+          ),
+        );
+        if (dto.groupId > 0) {
+          out.add(dto);
+        }
+      }
+    }
+    return out;
+  }
+
+  static List<FortuneBookSummaryDto> _decodeBookSummaryList(Object? raw) {
+    if (raw is! Iterable) {
+      return const <FortuneBookSummaryDto>[];
+    }
+    final List<FortuneBookSummaryDto> out = <FortuneBookSummaryDto>[];
+    for (final Object? item in raw) {
+      if (item is Map) {
+        final FortuneBookSummaryDto dto = FortuneBookSummaryDto.fromJson(
+          item.map(
+            (Object? k, Object? v) =>
+                MapEntry<String, Object?>(k.toString(), v),
+          ),
+        );
+        if (dto.bookId > 0) {
+          out.add(dto);
+        }
+      }
+    }
+    return out;
+  }
+}

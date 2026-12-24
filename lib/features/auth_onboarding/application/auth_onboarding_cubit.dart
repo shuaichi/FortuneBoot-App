@@ -1,0 +1,1332 @@
+import 'dart:async';
+
+import 'package:bloc/bloc.dart';
+import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/core.dart';
+import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/auth_onboarding/data/auth_onboarding_api_service.dart';
+import 'package:fortuneboot/features/auth_onboarding/data/server_history_store.dart';
+import 'package:fortuneboot/features/auth_onboarding/legacy_http_upgrade_banner.dart';
+import 'package:meta/meta.dart';
+
+/// 认证引导三视图枚举（Views 1.1 ~ 1.3）。
+enum AuthOnboardingViewStep {
+  /// View 1.1 自托管实例连接与四步探针。
+  serverConnection,
+
+  /// View 1.2 RSA 登录与条件图形验证码。
+  login,
+
+  /// View 1.3 自助注册 6 态有限状态机。
+  register,
+}
+
+/// View 1.3 自助注册 6 态有限状态机（严格对齐《卷 B-02 §3.2》）。
+enum RegistrationFsmPhase {
+  formEditing('form_editing'),
+  submitting('submitting'),
+  poll1('poll_1'),
+  poll2('poll_2'),
+  pollReady('poll_ready'),
+  pollTimeout('poll_timeout'),
+  regClosed('reg_closed'),
+  autologinFail('autologin_fail');
+
+  const RegistrationFsmPhase(this.wireCode);
+
+  final String wireCode;
+
+  bool get isPolling =>
+      this == RegistrationFsmPhase.poll1 || this == RegistrationFsmPhase.poll2;
+}
+
+typedef TimerFactory = Timer Function(Duration duration, void Function() callback);
+
+@immutable
+class AuthOnboardingState extends Equatable {
+  const AuthOnboardingState({
+    this.viewStep = AuthOnboardingViewStep.serverConnection,
+    this.endpointUrlInput = '',
+    this.apiPrefixInput = '',
+    this.plainHttpSuggestion,
+    this.historyNodes = const <SavedHttpsServerNode>[],
+    this.isProbingServer = false,
+    this.connectedOrigin,
+    this.stage0PendingPinProbe,
+    this.pinnedSha256Fingerprint,
+    this.stage1Report,
+    this.apiVersionProbeStatus = HandshakeProbeStepStatus.idle,
+    this.configProbeStatus = HandshakeProbeStepStatus.idle,
+    this.icpProbeStatus = HandshakeProbeStepStatus.idle,
+    this.rsaKeyProbeStatus = HandshakeProbeStepStatus.idle,
+    this.pendingRevocationCount = 0,
+    this.captcha,
+    this.isLoadingCaptcha = false,
+    this.captchaCooldownSeconds = 0,
+    this.prefilledLoginUsername = '',
+    this.isLoggingIn = false,
+    this.allowRegisterRoles = const <RoleDto>[],
+    this.selectedRegisterRoleId,
+    this.isCheckingUsernameRepeat = false,
+    this.isUsernameRepeated = false,
+    this.checkedUsername,
+    this.registrationPhase = RegistrationFsmPhase.formEditing,
+    this.currentPollBeat = 0,
+    this.lastRegisteredUsername = '',
+    this.hydratedBootstrap,
+    this.statusNotice,
+    this.errorMessage,
+  });
+
+  final AuthOnboardingViewStep viewStep;
+  final String endpointUrlInput;
+  final String apiPrefixInput;
+  final PlainHttpCorrectionSuggestion? plainHttpSuggestion;
+  final List<SavedHttpsServerNode> historyNodes;
+  final bool isProbingServer;
+  final ServerOriginKey? connectedOrigin;
+  final Stage0TlsProbeResult? stage0PendingPinProbe;
+  final String? pinnedSha256Fingerprint;
+  final Stage1FourStepProbeReport? stage1Report;
+  final HandshakeProbeStepStatus apiVersionProbeStatus;
+  final HandshakeProbeStepStatus configProbeStatus;
+  final HandshakeProbeStepStatus icpProbeStatus;
+  final HandshakeProbeStepStatus rsaKeyProbeStatus;
+  final int pendingRevocationCount;
+
+  final CaptchaDto? captcha;
+  final bool isLoadingCaptcha;
+  final int captchaCooldownSeconds;
+  final String prefilledLoginUsername;
+  final bool isLoggingIn;
+
+  final List<RoleDto> allowRegisterRoles;
+  final int? selectedRegisterRoleId;
+  final bool isCheckingUsernameRepeat;
+  final bool isUsernameRepeated;
+  final String? checkedUsername;
+  final RegistrationFsmPhase registrationPhase;
+  final int currentPollBeat;
+  final String lastRegisteredUsername;
+  final DefaultGroupBootstrapSnapshot? hydratedBootstrap;
+
+  final String? statusNotice;
+  final String? errorMessage;
+
+  bool get isCaptchaRequired => stage1Report?.config.isCaptchaOn ?? false;
+
+  bool get isCaptchaInCooldown => captchaCooldownSeconds > 0;
+
+  bool get isRegistrationClosed =>
+      registrationPhase == RegistrationFsmPhase.regClosed ||
+      (stage1Report?.config.isRegistrationExplicitlyClosed ?? false);
+
+  AuthOnboardingState copyWith({
+    AuthOnboardingViewStep? viewStep,
+    String? endpointUrlInput,
+    String? apiPrefixInput,
+    PlainHttpCorrectionSuggestion? plainHttpSuggestion,
+    bool clearPlainHttpSuggestion = false,
+    List<SavedHttpsServerNode>? historyNodes,
+    bool? isProbingServer,
+    ServerOriginKey? connectedOrigin,
+    bool clearConnectedOrigin = false,
+    Stage0TlsProbeResult? stage0PendingPinProbe,
+    bool clearStage0Probe = false,
+    String? pinnedSha256Fingerprint,
+    bool clearPinnedFingerprint = false,
+    Stage1FourStepProbeReport? stage1Report,
+    bool clearStage1Report = false,
+    HandshakeProbeStepStatus? apiVersionProbeStatus,
+    HandshakeProbeStepStatus? configProbeStatus,
+    HandshakeProbeStepStatus? icpProbeStatus,
+    HandshakeProbeStepStatus? rsaKeyProbeStatus,
+    int? pendingRevocationCount,
+    CaptchaDto? captcha,
+    bool clearCaptcha = false,
+    bool? isLoadingCaptcha,
+    int? captchaCooldownSeconds,
+    String? prefilledLoginUsername,
+    bool? isLoggingIn,
+    List<RoleDto>? allowRegisterRoles,
+    int? selectedRegisterRoleId,
+    bool clearSelectedRoleId = false,
+    bool? isCheckingUsernameRepeat,
+    bool? isUsernameRepeated,
+    String? checkedUsername,
+    bool clearCheckedUsername = false,
+    RegistrationFsmPhase? registrationPhase,
+    int? currentPollBeat,
+    String? lastRegisteredUsername,
+    DefaultGroupBootstrapSnapshot? hydratedBootstrap,
+    bool clearHydratedBootstrap = false,
+    String? statusNotice,
+    bool clearStatusNotice = false,
+    String? errorMessage,
+    bool clearErrorMessage = false,
+  }) {
+    return AuthOnboardingState(
+      viewStep: viewStep ?? this.viewStep,
+      endpointUrlInput: endpointUrlInput ?? this.endpointUrlInput,
+      apiPrefixInput: apiPrefixInput ?? this.apiPrefixInput,
+      plainHttpSuggestion: clearPlainHttpSuggestion
+          ? null
+          : (plainHttpSuggestion ?? this.plainHttpSuggestion),
+      historyNodes: historyNodes ?? this.historyNodes,
+      isProbingServer: isProbingServer ?? this.isProbingServer,
+      connectedOrigin: clearConnectedOrigin
+          ? null
+          : (connectedOrigin ?? this.connectedOrigin),
+      stage0PendingPinProbe: clearStage0Probe
+          ? null
+          : (stage0PendingPinProbe ?? this.stage0PendingPinProbe),
+      pinnedSha256Fingerprint: clearPinnedFingerprint
+          ? null
+          : (pinnedSha256Fingerprint ?? this.pinnedSha256Fingerprint),
+      stage1Report:
+          clearStage1Report ? null : (stage1Report ?? this.stage1Report),
+      apiVersionProbeStatus:
+          apiVersionProbeStatus ?? this.apiVersionProbeStatus,
+      configProbeStatus: configProbeStatus ?? this.configProbeStatus,
+      icpProbeStatus: icpProbeStatus ?? this.icpProbeStatus,
+      rsaKeyProbeStatus: rsaKeyProbeStatus ?? this.rsaKeyProbeStatus,
+      pendingRevocationCount:
+          pendingRevocationCount ?? this.pendingRevocationCount,
+      captcha: clearCaptcha ? null : (captcha ?? this.captcha),
+      isLoadingCaptcha: isLoadingCaptcha ?? this.isLoadingCaptcha,
+      captchaCooldownSeconds:
+          captchaCooldownSeconds ?? this.captchaCooldownSeconds,
+      prefilledLoginUsername:
+          prefilledLoginUsername ?? this.prefilledLoginUsername,
+      isLoggingIn: isLoggingIn ?? this.isLoggingIn,
+      allowRegisterRoles: allowRegisterRoles ?? this.allowRegisterRoles,
+      selectedRegisterRoleId: clearSelectedRoleId
+          ? null
+          : (selectedRegisterRoleId ?? this.selectedRegisterRoleId),
+      isCheckingUsernameRepeat:
+          isCheckingUsernameRepeat ?? this.isCheckingUsernameRepeat,
+      isUsernameRepeated: isUsernameRepeated ?? this.isUsernameRepeated,
+      checkedUsername: clearCheckedUsername
+          ? null
+          : (checkedUsername ?? this.checkedUsername),
+      registrationPhase: registrationPhase ?? this.registrationPhase,
+      currentPollBeat: currentPollBeat ?? this.currentPollBeat,
+      lastRegisteredUsername:
+          lastRegisteredUsername ?? this.lastRegisteredUsername,
+      hydratedBootstrap: clearHydratedBootstrap
+          ? null
+          : (hydratedBootstrap ?? this.hydratedBootstrap),
+      statusNotice:
+          clearStatusNotice ? null : (statusNotice ?? this.statusNotice),
+      errorMessage:
+          clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+        viewStep,
+        endpointUrlInput,
+        apiPrefixInput,
+        plainHttpSuggestion,
+        historyNodes,
+        isProbingServer,
+        connectedOrigin,
+        stage0PendingPinProbe,
+        pinnedSha256Fingerprint,
+        stage1Report,
+        apiVersionProbeStatus,
+        configProbeStatus,
+        icpProbeStatus,
+        rsaKeyProbeStatus,
+        pendingRevocationCount,
+        captcha,
+        isLoadingCaptcha,
+        captchaCooldownSeconds,
+        prefilledLoginUsername,
+        isLoggingIn,
+        allowRegisterRoles,
+        selectedRegisterRoleId,
+        isCheckingUsernameRepeat,
+        isUsernameRepeated,
+        checkedUsername,
+        registrationPhase,
+        currentPollBeat,
+        lastRegisteredUsername,
+        hydratedBootstrap,
+        statusNotice,
+        errorMessage,
+      ];
+}
+
+/// 头尾认证引导全闭环控制器（Views 1.1 ~ 1.3：四步探针、RSA 登录、8s 限流退避与 6 态注册 5.25s 默认组轮询）。
+class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
+  AuthOnboardingCubit({
+    required AuthOnboardingApiService apiService,
+    required ServerHistoryStore historyStore,
+    required TrustedCertFingerprintStore pinStore,
+    required ServerRevocationOutboxStore outboxStore,
+    required ActiveScopeCubit activeScopeCubit,
+    BusinessModalHostCubit? modalHostCubit,
+    LegacyHttpUpgradeRequiredState? initialHttpUpgradeState,
+    TimerFactory? timerFactory,
+  })  : _apiService = apiService,
+        _historyStore = historyStore,
+        _pinStore = pinStore,
+        _outboxStore = outboxStore,
+        _activeScopeCubit = activeScopeCubit,
+        _modalHostCubit = modalHostCubit,
+        _timerFactory = timerFactory ?? Timer.new,
+        super(
+          AuthOnboardingState(
+            endpointUrlInput: initialHttpUpgradeState?.legacyHttpUrl ?? '',
+            plainHttpSuggestion: initialHttpUpgradeState == null
+                ? null
+                : PlainHttpCorrectionSuggestion(
+                    offendingHttpInput: initialHttpUpgradeState.legacyHttpUrl,
+                    suggestedHttps8443Url:
+                        initialHttpUpgradeState.suggestedHttpsUrl,
+                    extractedApiPrefix: '',
+                  ),
+            prefilledLoginUsername:
+                initialHttpUpgradeState?.cachedUsername ?? '',
+          ),
+        );
+
+  /// 冻结 6 拍默认组退避间隔（累计 `0 + 250 + 500 + 1000 + 1500 + 2000 = 5,250ms = 5.25s`）。
+  static const List<Duration> frozenSixBeatPollSchedule = <Duration>[
+    Duration.zero,
+    Duration(milliseconds: 250),
+    Duration(milliseconds: 500),
+    Duration(milliseconds: 1000),
+    Duration(milliseconds: 1500),
+    Duration(milliseconds: 2000),
+  ];
+
+  static final RegExp _emailFormatRegex =
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+  final AuthOnboardingApiService _apiService;
+  final ServerHistoryStore _historyStore;
+  final TrustedCertFingerprintStore _pinStore;
+  final ServerRevocationOutboxStore _outboxStore;
+  final ActiveScopeCubit _activeScopeCubit;
+  final BusinessModalHostCubit? _modalHostCubit;
+  final TimerFactory _timerFactory;
+
+  Timer? _captchaCooldownTimer;
+  Timer? _activePollTimer;
+  Completer<bool>? _activePollWaitCompleter;
+  int _pollGeneration = 0;
+
+  /// 初始化加载本地已保存的受认证 `https://` 历史节点与待补发 `/logout` 队列计数（全程 0 网络发包！）。
+  Future<void> loadLocalHistoryAndOutboxCount() async {
+    final List<SavedHttpsServerNode> history =
+        await _historyStore.loadVerifiedHttpsNodes();
+    final List<ServerRevocationOutboxRecord> outbox =
+        await _outboxStore.loadAllRecords();
+    if (isClosed) {
+      return;
+    }
+    String nextUrl = state.endpointUrlInput;
+    String nextPrefix = state.apiPrefixInput;
+    if (nextUrl.isEmpty && history.isNotEmpty) {
+      nextUrl = history.first.baseUrl;
+      nextPrefix = history.first.apiPrefix;
+    }
+    emit(
+      state.copyWith(
+        historyNodes: history,
+        endpointUrlInput: nextUrl,
+        apiPrefixInput: nextPrefix,
+        pendingRevocationCount: outbox.length,
+      ),
+    );
+  }
+
+  void updateEndpointInput(String rawUrl, {String? apiPrefix}) {
+    final PlainHttpCorrectionSuggestion? suggestion =
+        ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl);
+    emit(
+      state.copyWith(
+        endpointUrlInput: rawUrl,
+        apiPrefixInput: apiPrefix ?? state.apiPrefixInput,
+        plainHttpSuggestion: suggestion,
+        clearPlainHttpSuggestion: suggestion == null,
+        clearErrorMessage: true,
+      ),
+    );
+  }
+
+  /// 一键将 `http://<host>...` 纠正切换为 `https://<host>:8443`。
+  void applyHttps8443QuickCorrection() {
+    final PlainHttpCorrectionSuggestion? suggestion =
+        state.plainHttpSuggestion ??
+        ServerHistoryStore.detectPlainHttpUpgradeSuggestion(
+          state.endpointUrlInput,
+        );
+    if (suggestion == null) {
+      return;
+    }
+    final Uri? parsed = Uri.tryParse(suggestion.suggestedHttps8443Url);
+    final String cleanBase = parsed == null
+        ? suggestion.suggestedHttps8443Url
+        : 'https://${parsed.authority}';
+    emit(
+      state.copyWith(
+        endpointUrlInput: cleanBase,
+        apiPrefixInput: suggestion.extractedApiPrefix.isNotEmpty
+            ? suggestion.extractedApiPrefix
+            : state.apiPrefixInput,
+        clearPlainHttpSuggestion: true,
+        clearErrorMessage: true,
+        statusNotice: '已切换为受保护 HTTPS 8443 端点，请执行探针或核验 256-bit 指纹',
+      ),
+    );
+  }
+
+  /// View 1.1 连接并探测节点：
+  /// 1. `HttpsOnlyEndpointGuard` 零字节静态拦截一切 `http://` 与云元数据地址；
+  /// 2. 未钉扎自签节点自动走 Stage 0（0 HTTP 字节）提取证书 64-hex 指纹并唤起 `#1 handshake_detail` 弹窗；
+  /// 3. 已授信通道执行 Stage 1 四步探针，成功后持久化至 `ServerHistoryStore` 并进入 View 1.2 登录态。
+  Future<void> connectAndProbeServer({
+    String? overrideUrl,
+    String? overrideApiPrefix,
+  }) async {
+    final String rawUrl = (overrideUrl ?? state.endpointUrlInput).trim();
+    final String rawPrefix =
+        (overrideApiPrefix ?? state.apiPrefixInput).trim();
+    final PlainHttpCorrectionSuggestion? httpSuggestion =
+        ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl);
+
+    ServerOriginKey candidateOrigin;
+    try {
+      candidateOrigin = _apiService.validateAndNormalizeOrigin(
+        rawUrl,
+        explicitApiPrefix: rawPrefix,
+      );
+    } on EndpointSecurityException catch (e) {
+      emit(
+        state.copyWith(
+          endpointUrlInput: rawUrl,
+          apiPrefixInput: rawPrefix,
+          plainHttpSuggestion: httpSuggestion,
+          clearPlainHttpSuggestion: httpSuggestion == null,
+          errorMessage: e.message,
+          clearStatusNotice: true,
+        ),
+      );
+      return;
+    }
+
+    final PinnedCertRecord? existingPin =
+        await _pinStore.readPin(candidateOrigin);
+    final List<ServerRevocationOutboxRecord> outbox =
+        await _outboxStore.loadAllRecords();
+
+    emit(
+      state.copyWith(
+        endpointUrlInput:
+            'https://${candidateOrigin.uriHost}:${candidateOrigin.effectivePort}',
+        apiPrefixInput: candidateOrigin.apiPrefix,
+        clearPlainHttpSuggestion: true,
+        isProbingServer: true,
+        connectedOrigin: candidateOrigin,
+        pinnedSha256Fingerprint: existingPin?.sha256Fingerprint,
+        clearPinnedFingerprint: existingPin == null,
+        pendingRevocationCount: outbox.length,
+        clearErrorMessage: true,
+        clearStatusNotice: true,
+      ),
+    );
+
+    try {
+      final Stage1FourStepProbeReport report =
+          await _apiService.runStage1FourStepProbes(
+        candidateOrigin,
+        allowAutoProdApiFallback: rawPrefix.isEmpty,
+        onStepProgress: ({
+          required HandshakeProbeStepStatus apiVersion,
+          required HandshakeProbeStepStatus config,
+          required HandshakeProbeStepStatus icp,
+          required HandshakeProbeStepStatus rsaKey,
+        }) {
+          if (!isClosed) {
+            emit(
+              state.copyWith(
+                apiVersionProbeStatus: apiVersion,
+                configProbeStatus: config,
+                icpProbeStatus: icp,
+                rsaKeyProbeStatus: rsaKey,
+              ),
+            );
+          }
+        },
+      );
+
+      final List<SavedHttpsServerNode> updatedHistory =
+          await _historyStore.upsertVerifiedNode(
+        SavedHttpsServerNode(
+          originId: report.resolvedOrigin.originId,
+          baseUrl:
+              'https://${report.resolvedOrigin.uriHost}:${report.resolvedOrigin.effectivePort}',
+          apiPrefix: report.resolvedOrigin.apiPrefix,
+          apiVersion: report.apiVersion,
+          serverTimezone: report.config.serverTimezone,
+          isCaptchaOn: report.config.isCaptchaOn,
+          registerEnabled: report.config.registerEnabled,
+          passwordRsaTransportSupported:
+              report.config.passwordRsaTransportSupported,
+          icpRecordText: report.icpRecordText,
+          lastConnectedAtUtcIso: DateTime.now().toUtc().toIso8601String(),
+        ),
+      );
+
+      if (isClosed) {
+        return;
+      }
+
+      final RegistrationFsmPhase initialRegPhase =
+          report.config.isRegistrationExplicitlyClosed
+              ? RegistrationFsmPhase.regClosed
+              : RegistrationFsmPhase.formEditing;
+
+      emit(
+        state.copyWith(
+          isProbingServer: false,
+          connectedOrigin: report.resolvedOrigin,
+          apiPrefixInput: report.resolvedOrigin.apiPrefix,
+          stage1Report: report,
+          historyNodes: updatedHistory,
+          viewStep: AuthOnboardingViewStep.login,
+          registrationPhase: initialRegPhase,
+          clearStage0Probe: true,
+          clearErrorMessage: true,
+          statusNotice:
+              '节点连接成功（API v${report.apiVersion} · 时区 ${report.config.serverTimezone}）',
+        ),
+      );
+
+      if (report.config.isCaptchaOn) {
+        await refreshCaptcha(forceIgnoreCooldown: true);
+      }
+    } on UntrustedSelfSignedCertException {
+      // 未钉扎自签节点：执行 Stage 0（0 HTTP 字节）提取证书指纹并打开 #1 handshake_detail 弹窗
+      try {
+        final Stage0TlsProbeResult stage0 =
+            await _apiService.probeStage0SelfSignedCert(candidateOrigin);
+        if (isClosed) {
+          return;
+        }
+        emit(
+          state.copyWith(
+            isProbingServer: false,
+            stage0PendingPinProbe: stage0,
+            apiVersionProbeStatus: HandshakeProbeStepStatus.idle,
+            configProbeStatus: HandshakeProbeStepStatus.idle,
+            icpProbeStatus: HandshakeProbeStepStatus.idle,
+            rsaKeyProbeStatus: HandshakeProbeStepStatus.idle,
+            statusNotice:
+                '检测到未钉扎自签 TLS 证书（尾码 ${stage0.readOnlyOob8Suffix}），请粘贴完整 64 位 SHA-256 指纹完成 256-bit 钉扎',
+          ),
+        );
+        openHandshakeDetailModal();
+      } on Object catch (probeErr) {
+        if (!isClosed) {
+          emit(
+            state.copyWith(
+              isProbingServer: false,
+              errorMessage: 'Stage 0 自签证书握手提取失败: $probeErr',
+            ),
+          );
+        }
+      }
+    } on TlsPinMismatchException catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isProbingServer: false,
+            errorMessage:
+                'TLS 证书指纹不匹配 (${TlsPinMismatchException.classification})：已零字节熔断防中间人攻击 (${e.originId})',
+          ),
+        );
+        openHandshakeDetailModal();
+      }
+    } on IncompatibleServerVersionException catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isProbingServer: false,
+            errorMessage: e.message,
+          ),
+        );
+      }
+    } on EndpointSecurityException catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isProbingServer: false,
+            errorMessage: e.message,
+          ),
+        );
+      }
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isProbingServer: false,
+            errorMessage: '节点四步探针连接失败: $e',
+          ),
+        );
+      }
+    }
+  }
+
+  /// 在 `#1 handshake_detail` 中提交完整 64-hex 指纹或 `fortuneboot-pin://` 配对码，成功后自动继续 Stage 1 四步探针。
+  Future<void> commitOutOfBandPinAndRunStage1(String rawUserInput) async {
+    final Stage0TlsProbeResult? stage0 = state.stage0PendingPinProbe;
+    if (stage0 == null) {
+      throw const InvalidTlsPinFormatException('当前无待核验的 Stage 0 证书握手快照');
+    }
+    final PinnedCertRecord pinned = await _apiService.verifyAndCommit64HexPin(
+      stage0Probe: stage0,
+      userOutOfBandInput: rawUserInput,
+    );
+    if (isClosed) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        pinnedSha256Fingerprint: pinned.sha256Fingerprint,
+        clearStage0Probe: true,
+        clearErrorMessage: true,
+        statusNotice: '256-bit 证书指纹核验钉扎落盘成功，正在执行 Stage 1 四步探针',
+      ),
+    );
+    _modalHostCubit?.closeModal();
+    await connectAndProbeServer(
+      overrideUrl:
+          'https://${stage0.origin.uriHost}:${stage0.origin.effectivePort}',
+      overrideApiPrefix: stage0.origin.apiPrefix,
+    );
+  }
+
+  /// 唤起 `#1 handshake_detail` 模态诊断弹窗。
+  void openHandshakeDetailModal() {
+    final BusinessModalHostCubit? host = _modalHostCubit;
+    if (host == null) {
+      return;
+    }
+    final PlainHttpCorrectionSuggestion? httpBlock = state.plainHttpSuggestion;
+    host.openModal(
+      BusinessModalKind.handshakeDetail,
+      payload: HandshakeDetailModalPayload(
+        rawEndpointUrl: state.endpointUrlInput,
+        apiPrefix: state.apiPrefixInput,
+        guardPassed: httpBlock == null,
+        guardBlockReasonCode: httpBlock == null
+            ? null
+            : EndpointBlockReason.blockedPlaintextHttp.securityCode,
+        guardMessage: httpBlock == null
+            ? 'AUTHENTICATED_HTTPS 传输门禁核验通过'
+            : '已拦截明文 HTTP 地址 (${EndpointBlockReason.blockedPlaintextHttp.securityCode})',
+        origin: state.connectedOrigin,
+        stage0Probe: state.stage0PendingPinProbe,
+        pinnedSha256Fingerprint: state.pinnedSha256Fingerprint,
+        stage1Snapshot: state.stage1Report?.toCoreSnapshot(),
+        apiVersionProbeStatus: state.apiVersionProbeStatus,
+        configProbeStatus: state.configProbeStatus,
+        icpProbeStatus: state.icpProbeStatus,
+        rsaKeyProbeStatus: state.rsaKeyProbeStatus,
+        pendingRevocationCount: state.pendingRevocationCount,
+        onCommit64HexPin: commitOutOfBandPinAndRunStage1,
+        onFlushRevocationOutbox: () async {
+          final OutboxFlushSummary summary = await _outboxStore.flushOutbox();
+          if (!isClosed) {
+            emit(
+              state.copyWith(pendingRevocationCount: summary.remainingCount),
+            );
+          }
+          return summary.remainingCount;
+        },
+      ),
+    );
+  }
+
+  /// 切换至 View 1.1 节点选择页。
+  void navigateToServerConnection() {
+    _cancelActivePolling();
+    emit(
+      state.copyWith(
+        viewStep: AuthOnboardingViewStep.serverConnection,
+        clearErrorMessage: true,
+      ),
+    );
+  }
+
+  /// 切换至 View 1.2 登录页（可选携带预填用户名并在开启验证码时自动刷新新码）。
+  Future<void> navigateToLogin({
+    String? prefillUsername,
+    bool refreshNewCaptcha = false,
+    String? statusNotice,
+  }) async {
+    _cancelActivePolling();
+    emit(
+      state.copyWith(
+        viewStep: AuthOnboardingViewStep.login,
+        prefilledLoginUsername:
+            prefillUsername ?? state.prefilledLoginUsername,
+        clearErrorMessage: true,
+        statusNotice: statusNotice,
+        clearStatusNotice: statusNotice == null,
+      ),
+    );
+    if (refreshNewCaptcha && state.isCaptchaRequired) {
+      await refreshCaptcha(forceIgnoreCooldown: true);
+    }
+  }
+
+  /// 切换至 View 1.3 自助注册页（自动按 `registerEnabled` 门控并拉取 `GET /getAllowRegisterRoles`）。
+  Future<void> navigateToRegister() async {
+    _cancelActivePolling();
+    final Stage1FourStepProbeReport? report = state.stage1Report;
+    final ServerOriginKey? origin = state.connectedOrigin;
+    if (report == null || origin == null) {
+      emit(
+        state.copyWith(
+          errorMessage: '请先连接并完成自托管节点 Stage 1 四步探针',
+        ),
+      );
+      return;
+    }
+
+    final RegistrationFsmPhase targetPhase =
+        report.config.isRegistrationExplicitlyClosed
+            ? RegistrationFsmPhase.regClosed
+            : RegistrationFsmPhase.formEditing;
+
+    emit(
+      state.copyWith(
+        viewStep: AuthOnboardingViewStep.register,
+        registrationPhase: targetPhase,
+        currentPollBeat: 0,
+        clearErrorMessage: true,
+        clearStatusNotice: true,
+      ),
+    );
+
+    if (targetPhase == RegistrationFsmPhase.regClosed) {
+      return;
+    }
+
+    try {
+      final List<RoleDto> roles =
+          await _apiService.fetchAllowRegisterRoles(origin);
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            allowRegisterRoles: roles,
+            selectedRegisterRoleId: state.selectedRegisterRoleId ??
+                (roles.isNotEmpty ? roles.first.roleId : null),
+          ),
+        );
+      }
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(state.copyWith(errorMessage: '加载可注册角色列表失败: $e'));
+      }
+    }
+
+    if (report.config.isCaptchaOn && state.captcha == null) {
+      await refreshCaptcha(forceIgnoreCooldown: true);
+    }
+  }
+
+  void selectRegisterRole(int roleId) {
+    emit(state.copyWith(selectedRegisterRoleId: roleId));
+  }
+
+  /// 拉取图形验证码；命中 `429` 或业务限流码 `102` 时立即启动 **`8 秒` 原位倒计时退避**。
+  Future<void> refreshCaptcha({bool forceIgnoreCooldown = false}) async {
+    final ServerOriginKey? origin = state.connectedOrigin;
+    if (origin == null) {
+      return;
+    }
+    if (!forceIgnoreCooldown && state.isCaptchaInCooldown) {
+      return;
+    }
+
+    emit(state.copyWith(isLoadingCaptcha: true, clearErrorMessage: true));
+    try {
+      final CaptchaDto dto = await _apiService.fetchCaptcha(origin);
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            captcha: dto,
+            isLoadingCaptcha: false,
+          ),
+        );
+      }
+    } on CaptchaRateLimitedException catch (e) {
+      if (!isClosed) {
+        _startCaptchaEightSecondCooldown(e.cooldownDuration.inSeconds);
+        emit(
+          state.copyWith(
+            isLoadingCaptcha: false,
+            captchaCooldownSeconds: e.cooldownDuration.inSeconds,
+            errorMessage: '图形验证码刷新触发限流，请等待 ${e.cooldownDuration.inSeconds} 秒后重试',
+          ),
+        );
+      }
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isLoadingCaptcha: false,
+            errorMessage: '获取图形验证码失败: $e',
+          ),
+        );
+      }
+    }
+  }
+
+  void _startCaptchaEightSecondCooldown(int initialSeconds) {
+    _captchaCooldownTimer?.cancel();
+    int remaining = initialSeconds <= 0 ? 8 : initialSeconds;
+
+    void scheduleNextTick() {
+      _captchaCooldownTimer = _timerFactory(
+        const Duration(seconds: 1),
+        () {
+          if (isClosed) {
+            return;
+          }
+          remaining -= 1;
+          if (remaining <= 0) {
+            _captchaCooldownTimer = null;
+            emit(
+              state.copyWith(
+                captchaCooldownSeconds: 0,
+                clearErrorMessage: true,
+              ),
+            );
+          } else {
+            emit(state.copyWith(captchaCooldownSeconds: remaining));
+            scheduleNextTick();
+          }
+        },
+      );
+    }
+
+    scheduleNextTick();
+  }
+
+  /// View 1.2 提交 RSA 登录并在成功后水合默认组/账本作用域。
+  Future<bool> submitRsaLogin({
+    required String username,
+    required String plainPassword,
+    String captchaCode = '',
+  }) async {
+    final ServerOriginKey? origin = state.connectedOrigin;
+    final Stage1FourStepProbeReport? report = state.stage1Report;
+    if (origin == null || report == null) {
+      emit(state.copyWith(errorMessage: '尚未连接受认证 HTTPS 服务端节点'));
+      return false;
+    }
+
+    final String cleanUser = username.trim();
+    if (cleanUser.isEmpty || plainPassword.trim().isEmpty) {
+      emit(state.copyWith(errorMessage: '用户名与登录密码不能为空白'));
+      return false;
+    }
+    if (report.config.isCaptchaOn && captchaCode.trim().isEmpty) {
+      emit(state.copyWith(errorMessage: '请输入图形验证码'));
+      return false;
+    }
+
+    emit(
+      state.copyWith(
+        isLoggingIn: true,
+        clearErrorMessage: true,
+        clearStatusNotice: true,
+      ),
+    );
+
+    try {
+      await _apiService.loginAndEstablishSession(
+        origin: origin,
+        username: cleanUser,
+        plainPassword: plainPassword,
+        rsaPublicKeyBase64: report.rsaPublicKeyBase64,
+        isCaptchaOn: report.config.isCaptchaOn,
+        serverTimezone: report.config.serverTimezone,
+        captchaCode: captchaCode.trim(),
+        captchaCodeKey: state.captcha?.captchaCodeKey ?? '',
+      );
+
+      // 登录成功后探测默认组并水合 ActiveScopeCubit（非阻塞容错）
+      try {
+        final DefaultGroupBootstrapSnapshot? bootstrap =
+            await _apiService.probeDefaultGroupOnce(origin);
+        if (bootstrap != null) {
+          _hydrateActiveBookScope(bootstrap);
+          if (!isClosed) {
+            emit(
+              state.copyWith(
+                isLoggingIn: false,
+                hydratedBootstrap: bootstrap,
+              ),
+            );
+          }
+          return true;
+        }
+      } on Object {
+        // 默认组为空时交由后续分组引导页承载，已建立会话不受影响
+      }
+
+      if (!isClosed) {
+        emit(state.copyWith(isLoggingIn: false));
+      }
+      return true;
+    } on FortuneBusinessException catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isLoggingIn: false,
+            errorMessage: e.message,
+          ),
+        );
+        if (report.config.isCaptchaOn) {
+          await refreshCaptcha();
+        }
+      }
+      return false;
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isLoggingIn: false,
+            errorMessage: 'RSA 登录请求失败: $e',
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
+  /// View 1.3 注册用户名失焦/防抖唯一性预检（`POST /{userName}/checkRepeat`）。
+  Future<bool> checkRegisterUsernameRepeat(String rawUsername) async {
+    final ServerOriginKey? origin = state.connectedOrigin;
+    final String clean = rawUsername.trim();
+    if (origin == null || clean.isEmpty) {
+      return false;
+    }
+    emit(state.copyWith(isCheckingUsernameRepeat: true));
+    try {
+      final bool repeated = await _apiService.checkUsernameRepeated(
+        origin: origin,
+        username: clean,
+      );
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isCheckingUsernameRepeat: false,
+            isUsernameRepeated: repeated,
+            checkedUsername: clean,
+            errorMessage: repeated ? '用户名 "$clean" 已被注册占用' : null,
+            clearErrorMessage: !repeated,
+          ),
+        );
+      }
+      return repeated;
+    } on Object {
+      if (!isClosed) {
+        emit(state.copyWith(isCheckingUsernameRepeat: false));
+      }
+      return false;
+    }
+  }
+
+  /// 校验注册表单输入；返回 `null` 代表合法，否则返回具体校验错误文案。
+  static String? validateRegistrationInputs({
+    required String username,
+    required String nickname,
+    required int? roleId,
+    required String password,
+    required String confirmPassword,
+    required bool isCaptchaOn,
+    String phoneNumber = '',
+    String email = '',
+    String captchaCode = '',
+  }) {
+    if (username.trim().isEmpty) {
+      return '请输入注册用户名';
+    }
+    if (nickname.trim().isEmpty) {
+      return '请输入用户昵称';
+    }
+    if (nickname.trim().runes.length > 32) {
+      return '用户昵称长度不能超过 32 个字符';
+    }
+    if (roleId == null || roleId <= 0) {
+      return '请选择注册角色';
+    }
+    if (password.length < 6 || password.length > 50) {
+      return '登录密码长度必须为 6~50 位';
+    }
+    if (password != confirmPassword) {
+      return '两次输入的密码不一致';
+    }
+    final String cleanPhone = phoneNumber.trim();
+    if (cleanPhone.length > 18) {
+      return '手机号码长度不能超过 18 位';
+    }
+    final String cleanEmail = email.trim();
+    if (cleanEmail.isNotEmpty) {
+      if (cleanEmail.length > 128) {
+        return '电子邮箱长度不能超过 128 个字符';
+      }
+      if (!_emailFormatRegex.hasMatch(cleanEmail)) {
+        return '电子邮箱格式不正确';
+      }
+    }
+    if (isCaptchaOn && captchaCode.trim().isEmpty) {
+      return '请输入图形验证码';
+    }
+    return null;
+  }
+
+  /// View 1.3 提交自助注册并驱动双分支衔接与 `5.25s` 6 拍默认组轮询（严格对齐《卷 B-02 §3.2》）。
+  Future<void> submitSelfRegistration({
+    required String username,
+    required String nickname,
+    required int? roleId,
+    required String plainPassword,
+    required String confirmPassword,
+    String phoneNumber = '',
+    String email = '',
+    int sex = 0,
+    String captchaCode = '',
+  }) async {
+    final ServerOriginKey? origin = state.connectedOrigin;
+    final Stage1FourStepProbeReport? report = state.stage1Report;
+    if (origin == null || report == null) {
+      emit(state.copyWith(errorMessage: '请先完成自托管节点连接'));
+      return;
+    }
+
+    if (state.isRegistrationClosed) {
+      emit(
+        state.copyWith(
+          registrationPhase: RegistrationFsmPhase.regClosed,
+          errorMessage: '当前实例已关闭自助注册',
+        ),
+      );
+      return;
+    }
+
+    final String? validationError = validateRegistrationInputs(
+      username: username,
+      nickname: nickname,
+      roleId: roleId,
+      password: plainPassword,
+      confirmPassword: confirmPassword,
+      isCaptchaOn: report.config.isCaptchaOn,
+      phoneNumber: phoneNumber,
+      email: email,
+      captchaCode: captchaCode,
+    );
+    if (validationError != null) {
+      emit(state.copyWith(errorMessage: validationError));
+      return;
+    }
+
+    final String cleanUsername = username.trim();
+    emit(
+      state.copyWith(
+        registrationPhase: RegistrationFsmPhase.submitting,
+        lastRegisteredUsername: cleanUsername,
+        clearErrorMessage: true,
+        clearStatusNotice: true,
+      ),
+    );
+
+    try {
+      await _apiService.submitRegistration(
+        origin: origin,
+        command: RegisterAccountSubmitCommand(
+          username: cleanUsername,
+          nickname: nickname.trim(),
+          roleId: roleId!,
+          plainPassword: plainPassword,
+          phoneNumber: phoneNumber.trim(),
+          email: email.trim(),
+          sex: sex,
+          captchaCode: captchaCode.trim(),
+          captchaCodeKey: state.captcha?.captchaCodeKey ?? '',
+        ),
+        isCaptchaOn: report.config.isCaptchaOn,
+        rsaPublicKeyBase64: report.rsaPublicKeyBase64,
+        passwordRsaTransportSupported:
+            report.config.passwordRsaTransportSupported,
+      );
+    } on FortuneBusinessException catch (e) {
+      if (isClosed) {
+        return;
+      }
+      // 旧版 db214a9 节点 registerEnabled == null 时，若提交返回 10002 或 COMMON_UNSUPPORTED_OPERATION 立即固化为 reg_closed！
+      final bool isUnsupportedClosed =
+          e.bizCode == FortuneBizCodes.registerDisabled ||
+          e.message.toUpperCase().contains('COMMON_UNSUPPORTED_OPERATION') ||
+          e.message.contains('关闭注册') ||
+          e.message.contains('不支持注册');
+      if (isUnsupportedClosed) {
+        emit(
+          state.copyWith(
+            registrationPhase: RegistrationFsmPhase.regClosed,
+            errorMessage: e.message,
+          ),
+        );
+        return;
+      }
+      emit(
+        state.copyWith(
+          registrationPhase: RegistrationFsmPhase.formEditing,
+          errorMessage: e.message,
+        ),
+      );
+      if (report.config.isCaptchaOn) {
+        await refreshCaptcha();
+      }
+      return;
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            registrationPhase: RegistrationFsmPhase.formEditing,
+            errorMessage: '注册请求失败: $e',
+          ),
+        );
+      }
+      return;
+    }
+
+    if (isClosed) {
+      return;
+    }
+
+    // ── 分支 A（isCaptchaOn == true）：验证码 getAndDelete 单次核销，绝对禁止发起静默 /login！ ──
+    if (report.config.isCaptchaOn) {
+      emit(
+        state.copyWith(
+          registrationPhase: RegistrationFsmPhase.formEditing,
+          viewStep: AuthOnboardingViewStep.login,
+          prefilledLoginUsername: cleanUsername,
+          clearErrorMessage: true,
+          statusNotice: '账号 "$cleanUsername" 注册成功！请输入新刷新的图形验证码完成登录',
+        ),
+      );
+      await refreshCaptcha(forceIgnoreCooldown: true);
+      return;
+    }
+
+    // ── 分支 B（isCaptchaOn == false）：静默执行 RSA POST /login，随后启动 6 拍 5.25s 默认组轮询 ──
+    try {
+      await _apiService.loginAndEstablishSession(
+        origin: origin,
+        username: cleanUsername,
+        plainPassword: plainPassword,
+        rsaPublicKeyBase64: report.rsaPublicKeyBase64,
+        isCaptchaOn: false,
+        serverTimezone: report.config.serverTimezone,
+      );
+    } on Object catch (loginErr) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            registrationPhase: RegistrationFsmPhase.autologinFail,
+            prefilledLoginUsername: cleanUsername,
+            errorMessage: '账号已注册成功，但自动登录未完成，请携带账号返回登录页 ($loginErr)',
+          ),
+        );
+      }
+      return;
+    }
+
+    await _runSixBeatDefaultGroupPolling(origin: origin);
+  }
+
+  /// `poll_timeout` 态点击「手动重试默认账本轮询」主按钮：
+  /// **铁律：仅重新跑 6 拍 `getDefaultGroupId` + `getEnableList` 轮询，绝对禁止重发 `POST /register`！**
+  Future<void> retryDefaultGroupPollingOnly() async {
+    final ServerOriginKey? origin = state.connectedOrigin;
+    if (origin == null) {
+      return;
+    }
+    await _runSixBeatDefaultGroupPolling(origin: origin);
+  }
+
+  /// `poll_timeout` / 轮询中点击「取消并带账号回登录」按钮：
+  /// **立即销毁在途定时器句柄并递增取消代次，严禁后台迟到响应触发幽灵二次跳转！**
+  Future<void> cancelPollingAndReturnToLogin() async {
+    final String carriedUsername = state.lastRegisteredUsername.isNotEmpty
+        ? state.lastRegisteredUsername
+        : state.prefilledLoginUsername;
+    _cancelActivePolling();
+    emit(
+      state.copyWith(
+        registrationPhase: RegistrationFsmPhase.formEditing,
+        currentPollBeat: 0,
+        viewStep: AuthOnboardingViewStep.login,
+        prefilledLoginUsername: carriedUsername,
+        clearErrorMessage: true,
+        statusNotice: carriedUsername.isEmpty
+            ? null
+            : '已取消默认账本轮询，可使用账号 "$carriedUsername" 重新登录',
+      ),
+    );
+  }
+
+  Future<void> _runSixBeatDefaultGroupPolling({
+    required ServerOriginKey origin,
+  }) async {
+    _cancelActivePolling();
+    final int myGeneration = ++_pollGeneration;
+
+    for (int i = 0; i < frozenSixBeatPollSchedule.length; i++) {
+      if (isClosed || _pollGeneration != myGeneration) {
+        return;
+      }
+
+      final Duration delay = frozenSixBeatPollSchedule[i];
+      if (delay > Duration.zero) {
+        final bool timerCompletedNormally = await _waitCancellableDelay(
+          delay: delay,
+          expectedGeneration: myGeneration,
+        );
+        if (!timerCompletedNormally ||
+            isClosed ||
+            _pollGeneration != myGeneration) {
+          return;
+        }
+      }
+
+      final int beatNumber = i + 1;
+      final RegistrationFsmPhase beatPhase = beatNumber <= 3
+          ? RegistrationFsmPhase.poll1
+          : RegistrationFsmPhase.poll2;
+      emit(
+        state.copyWith(
+          registrationPhase: beatPhase,
+          currentPollBeat: beatNumber,
+          clearErrorMessage: true,
+        ),
+      );
+
+      DefaultGroupBootstrapSnapshot? snapshot;
+      try {
+        snapshot = await _apiService.probeDefaultGroupOnce(origin);
+      } on Object {
+        snapshot = null;
+      }
+
+      // 网络 await 返回后二次复核取消代次，封堵迟到幽灵跳转！
+      if (isClosed || _pollGeneration != myGeneration) {
+        return;
+      }
+
+      if (snapshot != null) {
+        _hydrateActiveBookScope(snapshot);
+        emit(
+          state.copyWith(
+            registrationPhase: RegistrationFsmPhase.pollReady,
+            currentPollBeat: beatNumber,
+            hydratedBootstrap: snapshot,
+            clearErrorMessage: true,
+            statusNotice: '默认账本作用域初始化就绪 (${snapshot.activeGroup.groupName})',
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!isClosed && _pollGeneration == myGeneration) {
+      emit(
+        state.copyWith(
+          registrationPhase: RegistrationFsmPhase.pollTimeout,
+          currentPollBeat: frozenSixBeatPollSchedule.length,
+          errorMessage: '等待默认财务分组初始化超过 5.25 秒，可仅重试分组轮询或带账号返回登录',
+        ),
+      );
+    }
+  }
+
+  Future<bool> _waitCancellableDelay({
+    required Duration delay,
+    required int expectedGeneration,
+  }) {
+    final Completer<bool> completer = Completer<bool>();
+    _activePollWaitCompleter = completer;
+    _activePollTimer = _timerFactory(delay, () {
+      _activePollTimer = null;
+      if (identical(_activePollWaitCompleter, completer)) {
+        _activePollWaitCompleter = null;
+      }
+      if (!completer.isCompleted) {
+        completer.complete(_pollGeneration == expectedGeneration && !isClosed);
+      }
+    });
+    return completer.future;
+  }
+
+  void _cancelActivePolling() {
+    _pollGeneration += 1;
+    _activePollTimer?.cancel();
+    _activePollTimer = null;
+    final Completer<bool>? pending = _activePollWaitCompleter;
+    _activePollWaitCompleter = null;
+    if (pending != null && !pending.isCompleted) {
+      pending.complete(false);
+    }
+  }
+
+  void _hydrateActiveBookScope(DefaultGroupBootstrapSnapshot bootstrap) {
+    if (!_activeScopeCubit.currentScopeSnapshot.hasAuthenticatedSession) {
+      return;
+    }
+    _activeScopeCubit.switchActiveBookScope(
+      groupId: bootstrap.activeGroup.groupId,
+      groupRole: bootstrap.effectiveGroupRole,
+      bookId: bootstrap.effectiveBookId,
+      baseCurrency: bootstrap.effectiveBaseCurrency,
+    );
+  }
+
+  /// 主动安全登出并退回 View 1.2 登录页。
+  Future<void> performSafeLogout() async {
+    _cancelActivePolling();
+    await _apiService.logoutSafely(explicitOrigin: state.connectedOrigin);
+    final List<ServerRevocationOutboxRecord> outbox =
+        await _outboxStore.loadAllRecords();
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          viewStep: state.connectedOrigin == null
+              ? AuthOnboardingViewStep.serverConnection
+              : AuthOnboardingViewStep.login,
+          pendingRevocationCount: outbox.length,
+          clearHydratedBootstrap: true,
+          statusNotice: '已安全退出登录，本机 PIN 应用锁已保留',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<void> close() {
+    _cancelActivePolling();
+    _captchaCooldownTimer?.cancel();
+    _captchaCooldownTimer = null;
+    return super.close();
+  }
+}

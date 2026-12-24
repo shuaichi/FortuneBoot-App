@@ -1,6 +1,12 @@
 import 'package:meta/meta.dart';
 
+export 'application/auth_onboarding_cubit.dart';
+export 'data/auth_onboarding_api_service.dart';
+export 'data/server_history_store.dart';
 export 'legacy_http_upgrade_banner.dart';
+export 'modals/handshake_detail_modal.dart';
+export 'modals/password_change_modal.dart';
+export 'presentation/auth_onboarding_screen.dart';
 
 /// L2 业务特性模块：`auth_onboarding`（节点受认证 HTTPS 握手、注册登录、应用锁与个人身份入口）。
 ///
