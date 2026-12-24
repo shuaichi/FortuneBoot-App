@@ -13,6 +13,10 @@ class Sha256Fingerprint {
 
   static final RegExp _full64HexPattern = RegExp(r'^[0-9a-f]{64}$');
 
+  /// 判断输入在剥离分隔符后是否为合法完整 64 位十六进制 SHA-256 指纹（8 位短码恒返回 `false`）。
+  static bool isValid64Hex(String rawInput) =>
+      const Sha256Fingerprint().normalizeAndValidateFull64Hex(rawInput) != null;
+
   /// 计算原始字节（如 `cert.der`）的 64 位小写十六进制 SHA-256 摘要。
   String computeLowerHex(Uint8List derBytes) {
     return crypto.sha256.convert(derBytes).toString().toLowerCase();

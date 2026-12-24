@@ -1,0 +1,440 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:dio/dio.dart';
+import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/calendar/trusted_clock.dart';
+import 'package:fortuneboot/core/errors/fortune_failure.dart';
+import 'package:fortuneboot/core/network/async_mutex.dart';
+import 'package:fortuneboot/core/network/tofu_tls_http_client_factory.dart';
+import 'package:fortuneboot/core/platform/secure_vault_port.dart';
+import 'package:meta/meta.dart';
+
+/// 单条待吊销旧 JWT 记录重放裁决结果。
+enum RevocationReplayOutcome {
+  /// `HTTP 200` 且合法 JSON `code == 0`：服务端已删除 `loginUserCache`，物理销毁记录。
+  revokedCode0,
+
+  /// 合法 JSON `code == 107`（`INVALID_TOKEN`）：服务端确证旧票已失效，物理销毁记录。
+  alreadyInvalidCode107,
+
+  /// 经受认证服务端 `HTTP Date` + 单调时钟确证 `trustedNow > exp + 300s`，安全销毁记录。
+  expiredByTrustedServerClock,
+
+  /// 非终态（如 `106`、`108`、反代/WAF HTML `401/403/502`、断网超时或未锚定墙钟）：强制保留待下次重放。
+  retainedRetryable,
+}
+
+/// 持久化于 `VaultNamespace.serverRevocationOutbox` 的单条隔离待注销旧会话记录。
+@immutable
+class ServerRevocationOutboxRecord extends Equatable {
+  const ServerRevocationOutboxRecord({
+    required this.dedupKeySha256,
+    required this.serverOriginKey,
+    required this.logoutUrl,
+    required this.oldJwt,
+    required this.jwtExpEpochSeconds,
+    required this.enqueuedAtEpochSeconds,
+    this.attemptCount = 0,
+    this.lastFailureReason,
+  });
+
+  factory ServerRevocationOutboxRecord.fromJsonMap(Map<String, Object?> map) {
+    return ServerRevocationOutboxRecord(
+      dedupKeySha256: map['dedupKeySha256']?.toString() ?? '',
+      serverOriginKey: map['serverOriginKey']?.toString() ?? '',
+      logoutUrl: map['logoutUrl']?.toString() ?? '',
+      oldJwt: map['oldJwt']?.toString() ?? '',
+      jwtExpEpochSeconds: (map['jwtExpEpochSeconds'] as num?)?.toInt() ?? 0,
+      enqueuedAtEpochSeconds:
+          (map['enqueuedAtEpochSeconds'] as num?)?.toInt() ?? 0,
+      attemptCount: (map['attemptCount'] as num?)?.toInt() ?? 0,
+      lastFailureReason: map['lastFailureReason']?.toString(),
+    );
+  }
+
+  /// `SHA-256(oldJwt)` 64 位小写摘要（幂等去重键，绝不在日志或索引暴露明文 JWT）。
+  final String dedupKeySha256;
+  final String serverOriginKey;
+  final String logoutUrl;
+  final String oldJwt;
+  final int jwtExpEpochSeconds;
+  final int enqueuedAtEpochSeconds;
+  final int attemptCount;
+  final String? lastFailureReason;
+
+  ServerRevocationOutboxRecord copyWith({
+    int? attemptCount,
+    String? lastFailureReason,
+  }) {
+    return ServerRevocationOutboxRecord(
+      dedupKeySha256: dedupKeySha256,
+      serverOriginKey: serverOriginKey,
+      logoutUrl: logoutUrl,
+      oldJwt: oldJwt,
+      jwtExpEpochSeconds: jwtExpEpochSeconds,
+      enqueuedAtEpochSeconds: enqueuedAtEpochSeconds,
+      attemptCount: attemptCount ?? this.attemptCount,
+      lastFailureReason: lastFailureReason ?? this.lastFailureReason,
+    );
+  }
+
+  Map<String, Object?> toJsonMap() => <String, Object?>{
+        'dedupKeySha256': dedupKeySha256,
+        'serverOriginKey': serverOriginKey,
+        'logoutUrl': logoutUrl,
+        'oldJwt': oldJwt,
+        'jwtExpEpochSeconds': jwtExpEpochSeconds,
+        'enqueuedAtEpochSeconds': enqueuedAtEpochSeconds,
+        'attemptCount': attemptCount,
+        'lastFailureReason': lastFailureReason,
+      };
+
+  @override
+  List<Object?> get props => <Object?>[
+        dedupKeySha256,
+        serverOriginKey,
+        logoutUrl,
+        oldJwt,
+        jwtExpEpochSeconds,
+        enqueuedAtEpochSeconds,
+        attemptCount,
+        lastFailureReason,
+      ];
+}
+
+/// 单轮 `flushOutbox()` 执行汇总报告。
+@immutable
+class OutboxFlushSummary extends Equatable {
+  const OutboxFlushSummary({
+    required this.outcomesByDedupKey,
+    required this.remainingCount,
+  });
+
+  final Map<String, RevocationReplayOutcome> outcomesByDedupKey;
+  final int remainingCount;
+
+  @override
+  List<Object?> get props => <Object?>[outcomesByDedupKey, remainingCount];
+}
+
+/// 隔离待注销旧 JWT 重放盒仓库（严格对齐《卷 C-01 §1.3 #3 / UML 图 5 / 图 7A》与门禁 `G-M1-04`）。
+///
+/// 【工程约束 / 防误报】
+/// 仅允许以下 3 种可确证终态物理销毁待注销记录：
+/// 1. `HTTP 200` 且合法 JSON `code == 0`；
+/// 2. 合法 JSON `code == 107`（`INVALID_TOKEN`）；
+/// 3. 经受认证服务端 `HTTP Date` + 单调时钟锚定推进的 `trustedServerNow > jwtExp + 300s`；
+/// 遇到 `code == 106`、`code == 108`、WAF/反代 HTML `401/403/500/502/503`、网络异常或单纯调快本地设备系统时钟，
+/// **100% 强制保留记录不删**！
+class ServerRevocationOutboxStore {
+  ServerRevocationOutboxStore({
+    required SecureVaultPort secureVault,
+    required TofuTlsHttpClientFactory tlsClientFactory,
+    required TrustedServerClockTracker clockTracker,
+    AsyncMutex? flushMutex,
+    this.requestTimeout = const Duration(seconds: 10),
+  })  : _vault = secureVault,
+        _tlsFactory = tlsClientFactory,
+        _clockTracker = clockTracker,
+        _flushMutex = flushMutex ?? AsyncMutex();
+
+  static const String outboxListStorageKey =
+      'fortune.v3.revocation_outbox.records_v1';
+
+  /// 隔离重放盒最大保留容量：`16` 条（超出时按最早入队时间裁剪最老溢出项，绝不覆写未达终态的近邻旧票）。
+  static const int maxOutboxCapacity = 16;
+
+  /// 过期宽限冗余秒数：`300` 秒（`exp + 300s`）。
+  static const int expiryGraceSeconds = 300;
+
+  final SecureVaultPort _vault;
+  final TofuTlsHttpClientFactory _tlsFactory;
+  final TrustedServerClockTracker _clockTracker;
+  final AsyncMutex _flushMutex;
+  final Duration requestTimeout;
+
+  static String computeTokenSha256(String jwt) =>
+      crypto.sha256.convert(utf8.encode(jwt.trim())).toString().toLowerCase();
+
+  Future<List<ServerRevocationOutboxRecord>> loadAllRecords() async {
+    final String? raw = await _vault.read(
+      namespace: VaultNamespace.serverRevocationOutbox,
+      key: outboxListStorageKey,
+    );
+    if (raw == null || raw.trim().isEmpty) {
+      return const <ServerRevocationOutboxRecord>[];
+    }
+    final Object? decoded = jsonDecode(raw);
+    if (decoded is! List) {
+      return const <ServerRevocationOutboxRecord>[];
+    }
+    return decoded
+        .whereType<Map<Object?, Object?>>()
+        .map(
+          (Map<Object?, Object?> item) =>
+              ServerRevocationOutboxRecord.fromJsonMap(
+            item.map(
+              (Object? k, Object? v) =>
+                  MapEntry<String, Object?>(k.toString(), v),
+            ),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  /// 检查给定明文 JWT 是否已处于待注销隔离盒中（用于拦截迟到的响应头滑动续期复活已驱逐旧票）。
+  Future<bool> containsJwt(String jwt) async {
+    final String targetDigest = computeTokenSha256(jwt);
+    final List<ServerRevocationOutboxRecord> all = await loadAllRecords();
+    return all.any(
+      (ServerRevocationOutboxRecord r) => r.dedupKeySha256 == targetDigest,
+    );
+  }
+
+  /// Write-Ahead 幂等去重预写：同一 `SHA-256(oldJwt)` 多次崩溃重入仅保留单条记录，落盘后强制逐字节回读核验。
+  Future<ServerRevocationOutboxRecord> enqueueDeduplicatedAndVerifyReadback({
+    required String serverOriginKey,
+    required String logoutUrl,
+    required String oldJwt,
+    required int jwtExpEpochSeconds,
+    int? enqueuedAtEpochSeconds,
+  }) async {
+    final String cleanJwt = oldJwt.trim();
+    if (cleanJwt.isEmpty) {
+      throw ArgumentError.value(oldJwt, 'oldJwt', '待吊销旧 JWT 不能为空');
+    }
+    // 校验 logoutUrl 本身必须通过 HTTPS 与元数据 SSRF 门禁
+    _tlsFactory.endpointGuard.parseAndValidateUrl(logoutUrl);
+
+    final String dedupKey = computeTokenSha256(cleanJwt);
+    final int nowSec = enqueuedAtEpochSeconds ??
+        (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000);
+
+    final List<ServerRevocationOutboxRecord> current =
+        List<ServerRevocationOutboxRecord>.of(await loadAllRecords());
+    final int existingIdx = current.indexWhere(
+      (ServerRevocationOutboxRecord r) => r.dedupKeySha256 == dedupKey,
+    );
+
+    final ServerRevocationOutboxRecord record = ServerRevocationOutboxRecord(
+      dedupKeySha256: dedupKey,
+      serverOriginKey: serverOriginKey,
+      logoutUrl: logoutUrl,
+      oldJwt: cleanJwt,
+      jwtExpEpochSeconds: jwtExpEpochSeconds,
+      enqueuedAtEpochSeconds: existingIdx >= 0
+          ? current[existingIdx].enqueuedAtEpochSeconds
+          : nowSec,
+      attemptCount: existingIdx >= 0 ? current[existingIdx].attemptCount : 0,
+      lastFailureReason:
+          existingIdx >= 0 ? current[existingIdx].lastFailureReason : null,
+    );
+
+    if (existingIdx >= 0) {
+      current[existingIdx] = record;
+    } else {
+      current.add(record);
+      while (current.length > maxOutboxCapacity) {
+        current.removeAt(0);
+      }
+    }
+
+    await _saveAllAndVerifyReadback(current);
+    return record;
+  }
+
+  /// 单飞扫描并重放待吊销队列（可选仅过滤特定 `serverOriginKey`）。
+  Future<OutboxFlushSummary> flushOutbox({
+    String? filterServerOriginKey,
+  }) {
+    return _flushMutex.synchronized<OutboxFlushSummary>(() async {
+      final List<ServerRevocationOutboxRecord> records =
+          List<ServerRevocationOutboxRecord>.of(await loadAllRecords());
+      if (records.isEmpty) {
+        return const OutboxFlushSummary(
+          outcomesByDedupKey: <String, RevocationReplayOutcome>{},
+          remainingCount: 0,
+        );
+      }
+
+      final Map<String, RevocationReplayOutcome> outcomes =
+          <String, RevocationReplayOutcome>{};
+      final List<ServerRevocationOutboxRecord> survivors =
+          <ServerRevocationOutboxRecord>[];
+
+      for (final ServerRevocationOutboxRecord record in records) {
+        if (filterServerOriginKey != null &&
+            record.serverOriginKey != filterServerOriginKey) {
+          survivors.add(record);
+          continue;
+        }
+
+        // 1. 可信服务端时钟过期裁剪（严禁使用未锚定的手机本地 DateTime.now()！）
+        final int? trustedNowSec = _clockTracker.trustedServerNowEpochSeconds;
+        if (trustedNowSec != null &&
+            trustedNowSec > record.jwtExpEpochSeconds + expiryGraceSeconds) {
+          outcomes[record.dedupKeySha256] =
+              RevocationReplayOutcome.expiredByTrustedServerClock;
+          continue;
+        }
+
+        // 2. 经独立隔离的受钉扎 HTTPS 信道发送 POST /logout（绝不污染当前 ActiveSessionVault）
+        final (
+          RevocationReplayOutcome outcome,
+          String? failureReason,
+        ) = await _sendIsolatedLogoutRequest(record);
+
+        outcomes[record.dedupKeySha256] = outcome;
+        if (outcome == RevocationReplayOutcome.retainedRetryable) {
+          survivors.add(
+            record.copyWith(
+              attemptCount: record.attemptCount + 1,
+              lastFailureReason: failureReason,
+            ),
+          );
+        }
+      }
+
+      await _saveAllAndVerifyReadback(survivors);
+      return OutboxFlushSummary(
+        outcomesByDedupKey: outcomes,
+        remainingCount: survivors.length,
+      );
+    });
+  }
+
+  /// 纯函数评估 HTTP 状态码与响应文本是否命中合法注销终态。
+  static (RevocationReplayOutcome outcome, String? failureReason)
+      evaluateHttpResponse({
+    required int? httpStatus,
+    required String rawBody,
+  }) {
+    if (httpStatus == null) {
+      return (RevocationReplayOutcome.retainedRetryable, 'missing_http_status');
+    }
+
+    Map<String, Object?>? jsonObject;
+    final String trimmed = rawBody.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        final Object? decoded = jsonDecode(trimmed);
+        if (decoded is Map) {
+          jsonObject = decoded.map(
+            (Object? k, Object? v) =>
+                MapEntry<String, Object?>(k.toString(), v),
+          );
+        }
+      } on FormatException {
+        jsonObject = null;
+      }
+    }
+
+    if (jsonObject == null) {
+      return (
+        RevocationReplayOutcome.retainedRetryable,
+        'non_json_gateway_or_waf_http_$httpStatus',
+      );
+    }
+
+    final Object? codeObj = jsonObject['code'];
+    final int? bizCode = codeObj is num
+        ? codeObj.toInt()
+        : (codeObj is String ? int.tryParse(codeObj) : null);
+
+    if (httpStatus == 200 && bizCode == FortuneBizCodes.success) {
+      return (RevocationReplayOutcome.revokedCode0, null);
+    }
+    if (bizCode == FortuneBizCodes.invalidToken) {
+      return (RevocationReplayOutcome.alreadyInvalidCode107, null);
+    }
+
+    return (
+      RevocationReplayOutcome.retainedRetryable,
+      'retained_http_${httpStatus}_biz_${bizCode ?? "unknown"}',
+    );
+  }
+
+  Future<(RevocationReplayOutcome, String?)> _sendIsolatedLogoutRequest(
+    ServerRevocationOutboxRecord record,
+  ) async {
+    final Dio logoutDio = Dio(
+      BaseOptions(
+        connectTimeout: requestTimeout,
+        receiveTimeout: requestTimeout,
+        followRedirects: false,
+        maxRedirects: 0,
+        responseType: ResponseType.plain,
+        // 接收所有非 3xx HTTP 状态体以便精确识别 JSON 106/107/108 vs WAF HTML 401/403/502
+        validateStatus: (int? status) =>
+            status != null && (status < 300 || status >= 400),
+      ),
+    )..httpClientAdapter = _tlsFactory.createDioAdapter();
+
+    try {
+      final Uri targetUri =
+          _tlsFactory.endpointGuard.parseAndValidateUrl(record.logoutUrl);
+      final Response<String> resp = await logoutDio.postUri<String>(
+        targetUri,
+        data: Uint8List(0),
+        options: Options(
+          headers: <String, Object?>{
+            'Authorization': 'Bearer ${record.oldJwt}',
+          },
+          followRedirects: false,
+          maxRedirects: 0,
+        ),
+      );
+
+      // 若为 HTTP 200 且合法 JSON ResponseDTO，同步更新受认证服务端 HTTP Date 授时锚点
+      final String body = resp.data ?? '';
+      final (RevocationReplayOutcome outcome, String? reason) =
+          evaluateHttpResponse(
+        httpStatus: resp.statusCode,
+        rawBody: body,
+      );
+      if (outcome == RevocationReplayOutcome.revokedCode0 ||
+          outcome == RevocationReplayOutcome.alreadyInvalidCode107) {
+        _clockTracker.recordAuthenticatedHttpDateHeader(
+          resp.headers.value('date'),
+        );
+      }
+      return (outcome, reason);
+    } on DioException catch (e) {
+      return (
+        RevocationReplayOutcome.retainedRetryable,
+        'network_or_tls_error:${e.type.name}',
+      );
+    } on Object catch (e) {
+      return (
+        RevocationReplayOutcome.retainedRetryable,
+        'replay_exception:${e.runtimeType}',
+      );
+    } finally {
+      logoutDio.close(force: true);
+    }
+  }
+
+  Future<void> _saveAllAndVerifyReadback(
+    List<ServerRevocationOutboxRecord> list,
+  ) async {
+    final String encoded = jsonEncode(
+      list
+          .map((ServerRevocationOutboxRecord r) => r.toJsonMap())
+          .toList(growable: false),
+    );
+    await _vault.write(
+      namespace: VaultNamespace.serverRevocationOutbox,
+      key: outboxListStorageKey,
+      value: encoded,
+    );
+    final String? readback = await _vault.read(
+      namespace: VaultNamespace.serverRevocationOutbox,
+      key: outboxListStorageKey,
+    );
+    if (readback != encoded) {
+      throw StateError('ServerRevocationOutboxStore 落盘逐字节回读校验失败');
+    }
+  }
+}

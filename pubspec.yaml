@@ -63,6 +63,7 @@ dependencies:
   path_provider_ohos:
     path: packages/path_provider_ohos
   permission_handler: ^12.0.1
+  pointycastle: ^3.9.1
   retrofit: ^4.10.0
   rxdart: ^0.28.0
   shared_preferences: ^2.5.3

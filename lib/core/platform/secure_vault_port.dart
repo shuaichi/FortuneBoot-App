@@ -28,6 +28,9 @@ enum VaultNamespace {
 
   const VaultNamespace(this.storagePrefix);
 
+  /// 语义同义静态别名（与 `revocationOutbox` 指向同一物理隔离命名空间）。
+  static const VaultNamespace serverRevocationOutbox = revocationOutbox;
+
   final String storagePrefix;
 
   String qualifyKey(String key) => '$storagePrefix::$key';
