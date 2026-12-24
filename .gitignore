@@ -50,7 +50,8 @@ ohos/oh_modules/
 ohos/**/build/
 ohos/**/.ohos/
 ohos/entry/libs/
-ohos/signing/
+ohos/signing/*
+!ohos/signing/signing.local.json.example
 
 # Android Studio will place build artifacts here
 /android/app/debug
@@ -161,6 +162,8 @@ android/keystore/
 # Keep each directory together: Markdown, JSON, images and runtime state are local.
 /docs/design-system/
 /docs/reference/
+!docs/freeze/
+!docs/freeze/*.md
 /.claude/settings.local.json
 /.skillflow/
 /.xcross/

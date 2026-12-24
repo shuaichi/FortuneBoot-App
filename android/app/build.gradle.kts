@@ -8,23 +8,33 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// 加载 local.properties 文件
+// 加载 local.properties 文件（未跟踪本机配置）
 val localProperties = Properties().apply {
     val localPropertiesFile = rootProject.file("local.properties")
     if (localPropertiesFile.exists()) {
-        load(FileInputStream(localPropertiesFile))
+        FileInputStream(localPropertiesFile).use { load(it) }
     }
 }
 
+// 【工程约束 / 防误报】G-M0-01 签名凭据零入库：优先读取 CI Secrets 环境变量（ANDROID_SIGN_*），其次回退未跟踪的 local.properties（sign.*）。
+fun resolveSigningParam(envKey: String, propKey: String): String? =
+    System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: localProperties.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+
+val resolvedSignKeyAlias = resolveSigningParam("ANDROID_SIGN_KEY_ALIAS", "sign.key.alias")
+val resolvedSignKeyPassword = resolveSigningParam("ANDROID_SIGN_KEY_PASSWORD", "sign.key.password")
+val resolvedSignStoreFile = resolveSigningParam("ANDROID_SIGN_STORE_FILE", "sign.store.file")
+val resolvedSignStorePassword = resolveSigningParam("ANDROID_SIGN_STORE_PASSWORD", "sign.store.password")
+
 val hasReleaseSigning =
-    !localProperties.getProperty("sign.key.alias").isNullOrBlank() &&
-        !localProperties.getProperty("sign.key.password").isNullOrBlank() &&
-        !localProperties.getProperty("sign.store.file").isNullOrBlank() &&
-        !localProperties.getProperty("sign.store.password").isNullOrBlank()
+    resolvedSignKeyAlias != null &&
+        resolvedSignKeyPassword != null &&
+        resolvedSignStoreFile != null &&
+        resolvedSignStorePassword != null
 
 android {
     namespace = "com.fortuneboot.intelligent"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, 36)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -37,27 +47,35 @@ android {
     }
 
     defaultConfig {
+        // 【工程约束 / 防误报】包名严禁变更以保障存量用户平滑覆盖升级零丢票、零丢锁；Android 7~9 由 v2.0-legacy-eol 维护标签承接。
         applicationId = "com.fortuneboot.intelligent"
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        minSdk = 29
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    // Android 15/16 16KB 原生内存页对齐规范
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
     }
 
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                keyAlias = localProperties.getProperty("sign.key.alias")
-                keyPassword = localProperties.getProperty("sign.key.password")
-                storeFile = file(localProperties.getProperty("sign.store.file")!!)
-                storePassword = localProperties.getProperty("sign.store.password")
+                keyAlias = resolvedSignKeyAlias
+                keyPassword = resolvedSignKeyPassword
+                storeFile = file(resolvedSignStoreFile!!)
+                storePassword = resolvedSignStorePassword
             }
         }
     }
 
     buildTypes {
         release {
-            // 配置了签名则用正式签名，否则回退 debug，便于本机直接打 APK
+            // 【工程约束 / 防误报】未配置正式签名时平滑回退 debug 签名以便本地干净克隆直接编译；正式发版由 CI Secrets 注入并经 apksigner 校验签名连续性。
             signingConfig =
                 if (hasReleaseSigning) {
                     signingConfigs.getByName("release")
