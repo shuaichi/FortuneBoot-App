@@ -184,6 +184,8 @@ abstract final class LegacyStorageKeys {
   static const String v3AppLockPreferredUnlock =
       'fortune.v3.app_lock.preferred_unlock';
   static const String v3AppLockVerifier = 'fortune.v3.app_lock.verifier';
+  static const String v3AppLockPinLength = 'fortune.v3.app_lock.pin_length';
+  static const String v3AppLockGracePeriod = 'fortune.v3.app_lock.grace_period';
   static const String v3AppLockCorruptedRecoveryRequired =
       'fortune.v3.app_lock.corrupted_recovery_required';
   static const String v3AppLockCorruptedReason =

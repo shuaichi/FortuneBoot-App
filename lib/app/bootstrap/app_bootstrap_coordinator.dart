@@ -1,0 +1,680 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:fortuneboot/app/platform/platform_port_registry.dart';
+import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
+import 'package:fortuneboot/core/core.dart';
+import 'package:fortuneboot/design_system/design_system.dart';
+import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
+
+/// `AppBootstrapCoordinator.bootstrap()` 产出的全栈运行时上下文句柄。
+class AppBootstrapResult {
+  AppBootstrapResult({
+    required this.ports,
+    required this.logger,
+    required this.migrationReport,
+    required this.recoveredPendingPinRotation,
+    required this.themeMode,
+    required this.financeColorMode,
+    required this.locale,
+    required this.screenProtectionEnabled,
+    required this.pinStore,
+    required this.clockTracker,
+    required this.tlsClientFactory,
+    required this.activeSessionVault,
+    required this.outboxStore,
+    required this.pinRotationCoordinator,
+    required this.activeScopeCubit,
+    required this.receiptOwnerCubit,
+    required this.amountMaskCubit,
+    required this.appLockController,
+    required this.editorRegistry,
+    required this.toastController,
+    required this.apiClientResolver,
+    required Future<void> Function() foregroundResumeTask,
+    this.activeApiClient,
+    this.legacyHttpUpgradeState,
+    this.initialOutboxFlushFuture,
+    List<Timer> backgroundTimers = const <Timer>[],
+  })  : _foregroundResumeTask = foregroundResumeTask,
+        _backgroundTimers = backgroundTimers {
+    _maskLogSyncSubscription = amountMaskCubit.stream.listen(
+      (AmountMaskState next) {
+        logger.maskAmountsOnIngest = next.hideAmounts;
+      },
+    );
+  }
+
+  final PlatformPortRegistry ports;
+  final SanitizedRingLogger logger;
+  final MigrationRunReport migrationReport;
+  final bool recoveredPendingPinRotation;
+
+  final ThemeMode themeMode;
+  final FinanceColorMode financeColorMode;
+  final Locale? locale;
+  final bool screenProtectionEnabled;
+
+  final TrustedCertFingerprintStore pinStore;
+  final TrustedServerClockTracker clockTracker;
+  final TofuTlsHttpClientFactory tlsClientFactory;
+  final ActiveSessionVault activeSessionVault;
+  final ServerRevocationOutboxStore outboxStore;
+  final CertPinRotationCoordinator pinRotationCoordinator;
+
+  final ActiveScopeCubit activeScopeCubit;
+  final ReceiptOwnerCubit receiptOwnerCubit;
+  final AmountMaskCubit amountMaskCubit;
+  final AppLockController appLockController;
+  final EditorControllerRegistry editorRegistry;
+  final MaskedToastController toastController;
+
+  final FortuneApiClient? activeApiClient;
+  final FortuneApiClient? Function(ServerOriginKey origin) apiClientResolver;
+  final LegacyHttpUpgradeRequiredState? legacyHttpUpgradeState;
+  final Future<OutboxFlushSummary?>? initialOutboxFlushFuture;
+
+  final Future<void> Function() _foregroundResumeTask;
+  final List<Timer> _backgroundTimers;
+  StreamSubscription<AmountMaskState>? _maskLogSyncSubscription;
+  final List<FortuneApiClient> _createdClients = <FortuneApiClient>[];
+
+  void registerOwnedApiClient(FortuneApiClient client) {
+    if (!_createdClients.contains(client)) {
+      _createdClients.add(client);
+    }
+  }
+
+  /// `AppLifecycleState.resumed` 前台恢复异步补偿入口（单飞消化待注销旧票与鸿蒙墓碑重放）。
+  Future<void> onAppForegroundResumed() => _foregroundResumeTask();
+
+  Future<void> dispose() async {
+    for (final Timer timer in _backgroundTimers) {
+      timer.cancel();
+    }
+    await _maskLogSyncSubscription?.cancel();
+    activeApiClient?.close(force: true);
+    for (final FortuneApiClient c in _createdClients) {
+      c.close(force: true);
+    }
+    editorRegistry.dispose();
+    toastController.dispose();
+    await appLockController.close();
+    await amountMaskCubit.close();
+    await receiptOwnerCubit.close();
+    await activeScopeCubit.close();
+    await activeSessionVault.dispose();
+  }
+}
+
+/// `L1` 确定性单飞五步冷启动总装协调器（严格对齐《卷 C-01 §1.4.1.1 & §3.2 UML 图 2》）。
+class AppBootstrapCoordinator {
+  AppBootstrapCoordinator({
+    required this.ports,
+    SanitizedRingLogger? logger,
+    MonotonicElapsedSource? monotonicSource,
+    DnsLookupFn? dnsLookup,
+    this.scheduleOhosCompensationTimers = false,
+  })  : _logger = logger ?? SanitizedRingLogger(),
+        _monotonic = monotonicSource ?? StopwatchMonotonicSource(),
+        _dnsLookup = dnsLookup;
+
+  final PlatformPortRegistry ports;
+  final SanitizedRingLogger _logger;
+  final MonotonicElapsedSource _monotonic;
+  final DnsLookupFn? _dnsLookup;
+
+  /// 生产环境可开启 `+200ms / +1s` 鸿蒙桌面卡片异步定时器补偿；测试默认关闭以免遗留未决 Timer。
+  final bool scheduleOhosCompensationTimers;
+
+  final AsyncMutex _bootMutex = AsyncMutex();
+  final AsyncMutex _resumeFlushMutex = AsyncMutex();
+
+  Future<AppBootstrapResult> bootstrap() {
+    return _bootMutex.synchronized<AppBootstrapResult>(() async {
+      _logger.info('bootstrap', '开始执行好记 v3.0 五步确定性冷启动流水线');
+
+      // ── Step 1: 执行 53 键五阶段崩溃安全迁移（或 COMPLETED 封账后快速核验） ──
+      final LegacyStorageMigrator migrator =
+          ports.createLegacyStorageMigrator();
+      final MigrationRunReport migrationReport =
+          await migrator.migrateIfNeeded();
+      _logger.info(
+        'migration',
+        'Step 1 迁移状态收敛完成: stage=${migrationReport.journal.stage.wireCode}, '
+            'fastPath=${migrationReport.fastPathAlreadyCompleted}, '
+            'corruptedLock=${migrationReport.journal.corruptedLockRecoveryRequired}, '
+            'ohosCleared=${migrationReport.ohosPurgeResult.confirmedCleared}',
+      );
+
+      // ── Step 2: 换证跨存储事务崩溃自愈 & 鸿蒙卡片图 7F 墓碑补偿 ──
+      final TrustedCertFingerprintStore pinStore =
+          TrustedCertFingerprintStore(secureVault: ports.secureVault);
+      final TrustedServerClockTracker clockTracker = TrustedServerClockTracker(
+        monotonicMillisProvider: () => _monotonic.elapsed.inMilliseconds,
+      );
+      final TofuTlsHttpClientFactory tlsClientFactory =
+          TofuTlsHttpClientFactory(
+        pinStore: pinStore,
+        dnsLookup: _dnsLookup,
+      );
+      final ActiveSessionVault activeSessionVault =
+          ActiveSessionVault(secureVault: ports.secureVault);
+      await activeSessionVault.loadFromVault();
+
+      final ServerRevocationOutboxStore outboxStore =
+          ServerRevocationOutboxStore(
+        secureVault: ports.secureVault,
+        tlsClientFactory: tlsClientFactory,
+        clockTracker: clockTracker,
+      );
+      final AsyncMutex sharedSessionMutex = AsyncMutex();
+      final CertPinRotationCoordinator pinRotationCoordinator =
+          CertPinRotationCoordinator(
+        secureVault: ports.secureVault,
+        activeSessionVault: activeSessionVault,
+        pinStore: pinStore,
+        outboxStore: outboxStore,
+        sessionWriteMutex: sharedSessionMutex,
+      );
+
+      final bool recoveredPendingPinRotation = await pinRotationCoordinator
+          .recoverPendingRotationIfNeeded(flushOutboxAfterRecovery: false);
+      if (recoveredPendingPinRotation) {
+        _logger.security(
+          'pin_rotation',
+          'Step 2 冷启动完成未决换证事务崩溃自愈，已消除旧活跃票驻留风险',
+        );
+      }
+
+      final List<Timer> scheduledTimers = <Timer>[];
+      if (ports.ohosSnapshotBridge.isOhosPlatform &&
+          (migrationReport.journal.ohosCompensationPending ||
+              await ports.ohosSnapshotBridge.isClearRequired())) {
+        await ports.ohosSnapshotBridge.purgeLegacyAndEnsureEmpty();
+        if (scheduleOhosCompensationTimers) {
+          scheduledTimers
+            ..add(
+              Timer(const Duration(milliseconds: 200), () {
+                unawaited(ports.ohosSnapshotBridge.purgeLegacyAndEnsureEmpty());
+              }),
+            )
+            ..add(
+              Timer(const Duration(seconds: 1), () {
+                unawaited(ports.ohosSnapshotBridge.purgeLegacyAndEnsureEmpty());
+              }),
+            );
+        }
+      }
+
+      // ── Step 3: 水合已迁移用户偏好（hideAmounts、主题、9 角色色觉档位、语言、防截屏） ──
+      final bool hideAmounts = await _readMigratedBool(
+        LegacyStorageKeys.v3DashboardHideAmounts,
+        fallback: false,
+      );
+      _logger.maskAmountsOnIngest = hideAmounts;
+      final AmountMaskCubit amountMaskCubit = AmountMaskCubit(
+        initialHideAmounts: hideAmounts,
+      );
+
+      final String? rawThemeMode = await ports.legacyPreferencesDriver
+          .readString(LegacyStorageKeys.v3ThemeMode);
+      final ThemeMode themeMode = switch (rawThemeMode) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+
+      final String? rawColorMode = await ports.legacyPreferencesDriver
+          .readString(LegacyStorageKeys.v3ColorMode);
+      final FinanceColorMode financeColorMode = switch (
+          ConvergedFinanceColorMode.fromStorageKey(rawColorMode)) {
+        ConvergedFinanceColorMode.modeA => FinanceColorMode.modeA,
+        ConvergedFinanceColorMode.modeB => FinanceColorMode.modeB,
+        ConvergedFinanceColorMode.modeC => FinanceColorMode.modeC,
+        ConvergedFinanceColorMode.modeD => FinanceColorMode.modeD,
+      };
+
+      final String? rawLocale = await ports.legacyPreferencesDriver
+          .readString(LegacyStorageKeys.v3LocaleCode);
+      final Locale? resolvedLocale = switch (rawLocale) {
+        'en' => const Locale('en'),
+        'zh' => const Locale('zh'),
+        'system' => null,
+        _ => const Locale('zh'),
+      };
+
+      final bool allowScreenCapture = await _readMigratedBool(
+        LegacyStorageKeys.v3AllowScreenCapture,
+        fallback: false,
+      );
+      final bool screenProtectionEnabled = !allowScreenCapture;
+      await ports.screenProtection.setScreenCaptureBlocked(
+        blocked: screenProtectionEnabled,
+      );
+
+      // ── Step 4: 水合会话与节点 URL（明文 http:// 零字节阻断引导 vs https:// 信道装配与吊销重放） ──
+      final ActiveScopeCubit activeScopeCubit = ActiveScopeCubit();
+      final ReceiptOwnerCubit receiptOwnerCubit = ReceiptOwnerCubit();
+
+      final String? cachedUserInfoRaw = await ports.secureVault.read(
+        namespace: VaultNamespace.activeSession,
+        key: LegacyStorageKeys.v3CachedUserInfo,
+      );
+      final _CachedUserSummary userSummary =
+          _CachedUserSummary.parse(cachedUserInfoRaw);
+
+      final String? currentEndpointJson = await ports.legacyPreferencesDriver
+          .readString(LegacyStorageKeys.v3CurrentServerEndpoint);
+      final String? pendingHttpSessionRaw = await ports.secureVault.read(
+        namespace: VaultNamespace.activeSession,
+        key: LegacyStorageKeys.v3PendingHttpsUpgradeSession,
+      );
+      final String? stagedHttpsSessionRaw = await ports.secureVault.read(
+        namespace: VaultNamespace.activeSession,
+        key: LegacyStorageKeys.v3StagedHttpsSession,
+      );
+
+      LegacyHttpUpgradeRequiredState? legacyHttpUpgradeState;
+      ServerOriginKey? activeServerOrigin;
+
+      final _ParsedEndpointConfig endpointCfg = _ParsedEndpointConfig.parse(
+        currentEndpointJson: currentEndpointJson,
+        pendingHttpSessionRaw: pendingHttpSessionRaw,
+        stagedHttpsSessionRaw: stagedHttpsSessionRaw,
+        activeRecord: activeSessionVault.currentRecord,
+      );
+
+      if (endpointCfg.isLegacyPlainHttp) {
+        // 【铁律】检出旧版 http:// 明文节点：绝不发出哪怕 1 字节探测请求，直接进入升级钉扎引导态！
+        final String hostPart = endpointCfg.host.contains(':') &&
+                !endpointCfg.host.startsWith('[')
+            ? '[${endpointCfg.host}]'
+            : endpointCfg.host;
+        final String legacyUrl = endpointCfg.port.isEmpty
+            ? 'http://$hostPart'
+            : 'http://$hostPart:${endpointCfg.port}';
+        final String suggestedHttpsUrl = 'https://$hostPart:8443';
+        legacyHttpUpgradeState = LegacyHttpUpgradeRequiredState(
+          legacyHttpUrl: legacyUrl,
+          host: endpointCfg.host,
+          legacyPort: endpointCfg.port,
+          suggestedHttpsUrl: suggestedHttpsUrl,
+          hasPendingJwt:
+              pendingHttpSessionRaw != null && pendingHttpSessionRaw.isNotEmpty,
+          cachedUsername: userSummary.username,
+        );
+        _logger.security(
+          'https_guard',
+          'Step 4 已零字节硬阻断历史明文 HTTP 节点 ($legacyUrl)，等待升级至 $suggestedHttpsUrl',
+        );
+      } else if (endpointCfg.host.isNotEmpty) {
+        try {
+          final int effectivePort =
+              int.tryParse(endpointCfg.port) ?? 443;
+          activeServerOrigin = ServerOriginKey.fromHostPort(
+            host: endpointCfg.host,
+            port: effectivePort,
+            apiPrefix: endpointCfg.apiPrefix,
+          );
+
+          // 若阶段 4 迁移暂存了合法 https 会话且活跃槽尚空，提升至 ActiveSessionVault
+          if (!activeSessionVault.currentRecord.hasActiveJwt &&
+              endpointCfg.stagedJwt != null &&
+              endpointCfg.stagedJwt!.isNotEmpty) {
+            await activeSessionVault.establishSession(
+              serverId: activeServerOrigin.originId,
+              serverBaseUrl: activeServerOrigin.baseUri.toString(),
+              userId: userSummary.userId ?? 0,
+              jwtToken: endpointCfg.stagedJwt!,
+              apiPrefix: activeServerOrigin.apiPrefix,
+            );
+            await ports.secureVault.delete(
+              namespace: VaultNamespace.activeSession,
+              key: LegacyStorageKeys.v3StagedHttpsSession,
+            );
+          }
+
+          if (activeSessionVault.currentRecord.hasActiveJwt) {
+            final ActiveSessionRecord rec = activeSessionVault.currentRecord;
+            activeScopeCubit.establishAuthenticatedSession(
+              serverId: rec.serverId,
+              userId: rec.userId ?? userSummary.userId ?? 0,
+              apiPrefix: rec.apiPrefix,
+              serverTimezone: rec.serverTimezone,
+              roleKey: userSummary.roleKey,
+              permissions: userSummary.permissions,
+            );
+          }
+        } on EndpointSecurityException catch (e) {
+          _logger.security(
+            'https_guard',
+            'Step 4 持久化节点未通过 HTTPS 安全门禁，已阻断建连: ${e.message}',
+          );
+          activeServerOrigin = null;
+        }
+      }
+
+      final Map<String, FortuneApiClient> clientCache =
+          <String, FortuneApiClient>{};
+      FortuneApiClient resolveOrCreateClient(ServerOriginKey origin) {
+        return clientCache.putIfAbsent(origin.originId, () {
+          return FortuneApiClient(
+            origin: origin,
+            tlsClientFactory: tlsClientFactory,
+            activeSessionVault: activeSessionVault,
+            outboxStore: outboxStore,
+            clockTracker: clockTracker,
+            scopeReader: activeScopeCubit,
+            sessionWriteMutex: sharedSessionMutex,
+          );
+        });
+      }
+
+      final FortuneApiClient? activeApiClient = activeServerOrigin == null
+          ? null
+          : resolveOrCreateClient(activeServerOrigin);
+
+      Future<OutboxFlushSummary?> flushPendingRevocationsSafely() {
+        return _resumeFlushMutex.synchronized<OutboxFlushSummary?>(() async {
+          final List<ServerRevocationOutboxRecord> pending =
+              await outboxStore.loadAllRecords();
+          if (pending.isEmpty) {
+            return null;
+          }
+          try {
+            final OutboxFlushSummary summary = await outboxStore.flushOutbox();
+            _logger.info(
+              'revocation_outbox',
+              '异步重放待注销旧票完成: processed=${summary.outcomesByDedupKey.length}, '
+                  'remaining=${summary.remainingCount}',
+            );
+            return summary;
+          } on Object catch (e) {
+            _logger.warning('revocation_outbox', '重放待注销旧票暂态延后: $e');
+            return null;
+          }
+        });
+      }
+
+      Future<void> onForegroundResumedTask() async {
+        if (ports.ohosSnapshotBridge.isOhosPlatform &&
+            await ports.ohosSnapshotBridge.isClearRequired()) {
+          await ports.ohosSnapshotBridge.purgeLegacyAndEnsureEmpty();
+        }
+        await flushPendingRevocationsSafely();
+      }
+
+      Future<OutboxFlushSummary?>? initialOutboxFlushFuture;
+      if (legacyHttpUpgradeState == null) {
+        initialOutboxFlushFuture = flushPendingRevocationsSafely();
+      }
+
+      // ── Step 5: 首帧前水合应用锁与 CorruptedLockRecoveryRequired（确保未解锁前 0 帧裸露） ──
+      final AppLockController appLockController = AppLockController(
+        secureVault: ports.secureVault,
+        legacyVerifierDriver: ports.legacyVerifierDriver,
+        biometricPort: ports.biometric,
+        activeSessionVault: activeSessionVault,
+        apiClientResolver: resolveOrCreateClient,
+        monotonicSource: _monotonic,
+        logger: _logger,
+        onCorruptedFlagClearedHook: () async {
+          final MigrationJournalV1 current = await migrator.readJournal();
+          if (current.corruptedLockRecoveryRequired) {
+            final MigrationJournalV1 cleared = current.copyWith(
+              corruptedLockRecoveryRequired: false,
+              clearCorruptedLockReason: true,
+            );
+            await ports.secureVault.write(
+              namespace: VaultNamespace.migrationJournal,
+              key: LegacyStorageKeys.v3MigrationJournalKey,
+              value: cleared.toJsonString(),
+            );
+          }
+        },
+        onUnauthenticatedResetHook: () async {
+          activeScopeCubit.invalidateSessionEpoch(
+            reason: 'unauthenticated_corrupted_lock_reset',
+          );
+          if (ports.ohosSnapshotBridge.isOhosPlatform) {
+            await ports.ohosSnapshotBridge.purgeLegacyAndEnsureEmpty();
+          }
+        },
+      );
+
+      await appLockController.initializeOnColdBoot(
+        lockedServerOrigin: activeServerOrigin,
+        lockedUsername: userSummary.username ?? '',
+        lockedUserId:
+            activeSessionVault.currentRecord.userId ?? userSummary.userId,
+      );
+
+      final EditorControllerRegistry editorRegistry =
+          EditorControllerRegistry();
+      final MaskedToastController toastController = MaskedToastController();
+
+      final AppBootstrapResult result = AppBootstrapResult(
+        ports: ports,
+        logger: _logger,
+        migrationReport: migrationReport,
+        recoveredPendingPinRotation: recoveredPendingPinRotation,
+        themeMode: themeMode,
+        financeColorMode: financeColorMode,
+        locale: resolvedLocale,
+        screenProtectionEnabled: screenProtectionEnabled,
+        pinStore: pinStore,
+        clockTracker: clockTracker,
+        tlsClientFactory: tlsClientFactory,
+        activeSessionVault: activeSessionVault,
+        outboxStore: outboxStore,
+        pinRotationCoordinator: pinRotationCoordinator,
+        activeScopeCubit: activeScopeCubit,
+        receiptOwnerCubit: receiptOwnerCubit,
+        amountMaskCubit: amountMaskCubit,
+        appLockController: appLockController,
+        editorRegistry: editorRegistry,
+        toastController: toastController,
+        activeApiClient: activeApiClient,
+        apiClientResolver: resolveOrCreateClient,
+        legacyHttpUpgradeState: legacyHttpUpgradeState,
+        initialOutboxFlushFuture: initialOutboxFlushFuture,
+        foregroundResumeTask: onForegroundResumedTask,
+        backgroundTimers: scheduledTimers,
+      );
+      for (final FortuneApiClient c in clientCache.values) {
+        result.registerOwnedApiClient(c);
+      }
+      return result;
+    });
+  }
+
+  Future<bool> _readMigratedBool(String key, {required bool fallback}) async {
+    final bool? directBool = await ports.legacyPreferencesDriver.readBool(key);
+    if (directBool != null) {
+      return directBool;
+    }
+    final String? rawStr = await ports.legacyPreferencesDriver.readString(key);
+    if (rawStr == 'true') {
+      return true;
+    }
+    if (rawStr == 'false') {
+      return false;
+    }
+    return fallback;
+  }
+}
+
+class _CachedUserSummary {
+  const _CachedUserSummary({
+    this.userId,
+    this.username,
+    this.roleKey = '',
+    this.permissions = const <String>{},
+  });
+
+  factory _CachedUserSummary.parse(String? rawJson) {
+    if (rawJson == null || rawJson.trim().isEmpty) {
+      return const _CachedUserSummary();
+    }
+    try {
+      final Object? decoded = jsonDecode(rawJson);
+      if (decoded is! Map) {
+        return const _CachedUserSummary();
+      }
+      final Object? nestedUser = decoded['userInfo'];
+      final Map<Object?, Object?> infoMap =
+          nestedUser is Map ? nestedUser : decoded;
+      final Object? rawId = infoMap['userId'] ?? decoded['userId'];
+      final int? uid = switch (rawId) {
+        final int v => v,
+        final num v => v.toInt(),
+        final String s => int.tryParse(s.trim()),
+        _ => null,
+      };
+      final String? uname = (infoMap['username'] ??
+              infoMap['userName'] ??
+              decoded['username'] ??
+              decoded['userName'])
+          ?.toString()
+          .trim();
+      final String rKey = decoded['roleKey']?.toString().trim() ?? '';
+      final Object? rawPerms = decoded['permissions'];
+      final Set<String> perms = rawPerms is Iterable
+          ? rawPerms
+              .map((Object? e) => e?.toString().trim() ?? '')
+              .where((String s) => s.isNotEmpty)
+              .toSet()
+          : const <String>{};
+      return _CachedUserSummary(
+        userId: uid,
+        username: (uname != null && uname.isNotEmpty) ? uname : null,
+        roleKey: rKey,
+        permissions: perms,
+      );
+    } on FormatException {
+      return const _CachedUserSummary();
+    }
+  }
+
+  final int? userId;
+  final String? username;
+  final String roleKey;
+  final Set<String> permissions;
+}
+
+class _ParsedEndpointConfig {
+  const _ParsedEndpointConfig({
+    required this.isLegacyPlainHttp,
+    required this.host,
+    required this.port,
+    this.apiPrefix = '',
+    this.stagedJwt,
+  });
+
+  factory _ParsedEndpointConfig.parse({
+    required String? currentEndpointJson,
+    required String? pendingHttpSessionRaw,
+    required String? stagedHttpsSessionRaw,
+    required ActiveSessionRecord activeRecord,
+  }) {
+    // 1. 若金库中存在待升级 HTTP 隔离会话槽，无条件判定为旧明文 HTTP 节点
+    if (pendingHttpSessionRaw != null &&
+        pendingHttpSessionRaw.trim().isNotEmpty) {
+      final Map<String, Object?>? map = _tryMap(pendingHttpSessionRaw);
+      final String host = map?['host']?.toString().trim() ?? '';
+      final String port = map?['port']?.toString().trim() ?? '';
+      if (host.isNotEmpty) {
+        return _ParsedEndpointConfig(
+          isLegacyPlainHttp: true,
+          host: host,
+          port: port,
+        );
+      }
+    }
+
+    // 2. 若 ActiveSessionVault 已存在已建立的受认证 HTTPS 会话，优先以其为准
+    if (activeRecord.serverBaseUrl.trim().isNotEmpty) {
+      final Uri? uri = Uri.tryParse(activeRecord.serverBaseUrl.trim());
+      if (uri != null && uri.host.isNotEmpty) {
+        if (uri.scheme.toLowerCase() != 'https') {
+          return _ParsedEndpointConfig(
+            isLegacyPlainHttp: true,
+            host: uri.host,
+            port: uri.hasPort ? '${uri.port}' : '',
+          );
+        }
+        return _ParsedEndpointConfig(
+          isLegacyPlainHttp: false,
+          host: uri.host,
+          port: uri.hasPort ? '${uri.port}' : '443',
+          apiPrefix: activeRecord.apiPrefix,
+          stagedJwt: activeRecord.jwtToken,
+        );
+      }
+    }
+
+    // 3. 检查阶段 4 暂存的 HTTPS 会话槽
+    if (stagedHttpsSessionRaw != null &&
+        stagedHttpsSessionRaw.trim().isNotEmpty) {
+      final Map<String, Object?>? map = _tryMap(stagedHttpsSessionRaw);
+      final String host = map?['host']?.toString().trim() ?? '';
+      final String port = map?['port']?.toString().trim() ?? '';
+      final String jwt = map?['jwt']?.toString().trim() ?? '';
+      if (host.isNotEmpty) {
+        return _ParsedEndpointConfig(
+          isLegacyPlainHttp: false,
+          host: host,
+          port: port.isEmpty ? '443' : port,
+          stagedJwt: jwt.isEmpty ? null : jwt,
+        );
+      }
+    }
+
+    // 4. 检查持久化当前节点配置 JSON
+    if (currentEndpointJson != null && currentEndpointJson.trim().isNotEmpty) {
+      final Map<String, Object?>? map = _tryMap(currentEndpointJson);
+      final String host = map?['host']?.toString().trim() ?? '';
+      final String port = map?['port']?.toString().trim() ?? '';
+      final String proto =
+          (map?['protocol']?.toString() ?? 'https').trim().toLowerCase();
+      final bool needsUpgrade =
+          map?['requiresHttpsUpgrade'] == true || proto == 'http';
+      if (host.isNotEmpty) {
+        return _ParsedEndpointConfig(
+          isLegacyPlainHttp: needsUpgrade,
+          host: host,
+          port: port,
+        );
+      }
+    }
+
+    return const _ParsedEndpointConfig(
+      isLegacyPlainHttp: false,
+      host: '',
+      port: '',
+    );
+  }
+
+  final bool isLegacyPlainHttp;
+  final String host;
+  final String port;
+  final String apiPrefix;
+  final String? stagedJwt;
+
+  static Map<String, Object?>? _tryMap(String raw) {
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return decoded.map(
+          (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
+        );
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
+}

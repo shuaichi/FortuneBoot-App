@@ -1,15 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:fortuneboot/app/bootstrap/app_bootstrap_coordinator.dart';
 import 'package:fortuneboot/app/router/fortune_router.dart';
+import 'package:fortuneboot/app/security/hig_app_lock_overlay.dart';
+import 'package:fortuneboot/app/security/privacy_blur_observer.dart';
 import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
-import 'package:fortuneboot/core/security/amount_mask_cubit.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
-/// L1 好记 v3.0 根级应用宿主组件
-/// （顶层统一注入 `ActiveScopeCubit`、`ReceiptOwnerCubit`、`AmountMaskCubit`、`EditorControllerRegistry` 与 `MaskedToastController`）。
+/// `L1` 好记 v3.0 根级应用宿主组件
+///
+/// 【零断焦三层根级总装不变量】
+/// 1. 最底层（恒定深度常驻索引 0）：`AdaptivePostureShell` + `StableEditorHost` + `MaskedToastOverlay`
+///    （锁屏或切后台时仅翻转 `ExcludeSemantics(excluding: ...)` 与 `IgnorePointer(ignoring: ...)`，
+///    绝不卸载重建底层 Widget 树，100% 保护正在输入的 `TextEditingController` 算式、IME 组合态与光标选区！）；
+/// 2. 中间安全层：`HigAppLockOverlay`（`sigma=18` 毛玻璃锁盾，承载 `6~12` 位可变长 PIN、离线 `3x3` 九宫格转 PIN 与联机 RSA 恢复）；
+/// 3. 最顶瞬态层：`PrivacyBlurObserver`（`inactive / hidden / paused` 同一帧即时挂载 `sigma=18` 高斯防窥盾）。
 class FortuneApp extends StatefulWidget {
   const FortuneApp({
     super.key,
@@ -20,11 +30,41 @@ class FortuneApp extends StatefulWidget {
     this.activeScopeCubit,
     this.receiptOwnerCubit,
     this.amountMaskCubit,
+    this.appLockController,
     this.editorRegistry,
     this.toastController,
+    this.legacyHttpUpgradeState,
+    this.onForegroundResumedAsync,
     this.initialEditorOpen = false,
     this.initialModalOpen = false,
   });
+
+  /// 从 `AppBootstrapCoordinator.bootstrap()` 结果一键构建全栈根宿主。
+  factory FortuneApp.fromBootstrap(
+    AppBootstrapResult bootstrap, {
+    Key? key,
+    HigTypographyScale? scaleOverride,
+    bool initialEditorOpen = false,
+    bool initialModalOpen = false,
+  }) {
+    return FortuneApp(
+      key: key,
+      themeMode: bootstrap.themeMode,
+      financeColorMode: bootstrap.financeColorMode,
+      locale: bootstrap.locale,
+      scaleOverride: scaleOverride,
+      activeScopeCubit: bootstrap.activeScopeCubit,
+      receiptOwnerCubit: bootstrap.receiptOwnerCubit,
+      amountMaskCubit: bootstrap.amountMaskCubit,
+      appLockController: bootstrap.appLockController,
+      editorRegistry: bootstrap.editorRegistry,
+      toastController: bootstrap.toastController,
+      legacyHttpUpgradeState: bootstrap.legacyHttpUpgradeState,
+      onForegroundResumedAsync: bootstrap.onAppForegroundResumed,
+      initialEditorOpen: initialEditorOpen,
+      initialModalOpen: initialModalOpen,
+    );
+  }
 
   final ThemeMode themeMode;
   final FinanceColorMode financeColorMode;
@@ -33,8 +73,11 @@ class FortuneApp extends StatefulWidget {
   final ActiveScopeCubit? activeScopeCubit;
   final ReceiptOwnerCubit? receiptOwnerCubit;
   final AmountMaskCubit? amountMaskCubit;
+  final AppLockController? appLockController;
   final EditorControllerRegistry? editorRegistry;
   final MaskedToastController? toastController;
+  final LegacyHttpUpgradeRequiredState? legacyHttpUpgradeState;
+  final Future<void> Function()? onForegroundResumedAsync;
   final bool initialEditorOpen;
   final bool initialModalOpen;
 
@@ -48,6 +91,7 @@ class _FortuneAppState extends State<FortuneApp> {
   ActiveScopeCubit? _ownedScopeCubit;
   ReceiptOwnerCubit? _ownedReceiptCubit;
   AmountMaskCubit? _ownedAmountMaskCubit;
+  AppLockController? _ownedAppLockController;
   EditorControllerRegistry? _ownedEditorRegistry;
   MaskedToastController? _ownedToastController;
 
@@ -59,6 +103,13 @@ class _FortuneAppState extends State<FortuneApp> {
 
   AmountMaskCubit get _effectiveAmountMaskCubit =>
       widget.amountMaskCubit ?? (_ownedAmountMaskCubit ??= AmountMaskCubit());
+
+  AppLockController get _effectiveAppLockController =>
+      widget.appLockController ??
+      (_ownedAppLockController ??= AppLockController(
+        secureVault: InMemorySecureVault(),
+        legacyVerifierDriver: InMemoryLegacyVerifierDriver(),
+      ));
 
   EditorControllerRegistry get _effectiveEditorRegistry =>
       widget.editorRegistry ??
@@ -97,6 +148,7 @@ class _FortuneAppState extends State<FortuneApp> {
     _ownedScopeCubit?.close();
     _ownedReceiptCubit?.close();
     _ownedAmountMaskCubit?.close();
+    _ownedAppLockController?.close();
     _ownedEditorRegistry?.dispose();
     _ownedToastController?.dispose();
     super.dispose();
@@ -118,10 +170,14 @@ class _FortuneAppState extends State<FortuneApp> {
         BlocProvider<ActiveScopeCubit>.value(value: _effectiveScopeCubit),
         BlocProvider<ReceiptOwnerCubit>.value(value: _effectiveReceiptCubit),
         BlocProvider<AmountMaskCubit>.value(value: _effectiveAmountMaskCubit),
+        BlocProvider<AppLockController>.value(
+          value: _effectiveAppLockController,
+        ),
       ],
       child: MaterialApp.router(
         debugShowCheckedModeBanner: false,
-        onGenerateTitle: (BuildContext ctx) => AppLocalizations.of(ctx).appTitle,
+        onGenerateTitle: (BuildContext ctx) =>
+            AppLocalizations.of(ctx).appTitle,
         locale: widget.locale,
         themeMode: widget.themeMode,
         theme: lightTheme,
@@ -139,9 +195,65 @@ class _FortuneAppState extends State<FortuneApp> {
           final MediaQueryData mq = MediaQuery.of(context);
           final HigTypographyScale effectiveScale = widget.scaleOverride ??
               HigTypographyScale.fromSystemScaler(mq.textScaler);
+
           return MediaQuery(
             data: mq.copyWith(textScaler: effectiveScale),
-            child: child ?? const SizedBox.shrink(),
+            child: PrivacyBlurObserver(
+              appLockController: _effectiveAppLockController,
+              onForegroundResumedAsync: widget.onForegroundResumedAsync,
+              child: BlocBuilder<AppLockController, AppLockViewState>(
+                buildWhen: (AppLockViewState prev, AppLockViewState curr) =>
+                    prev.isLocked != curr.isLocked,
+                builder: (BuildContext context, AppLockViewState lockState) {
+                  final LegacyHttpUpgradeRequiredState? upgradeState =
+                      widget.legacyHttpUpgradeState;
+
+                  return Stack(
+                    key: const ValueKey<String>('fortune_root_security_stack'),
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      // 底层常驻索引 0：永不因锁屏开关改变深度或重建 EditableTextState
+                      ExcludeSemantics(
+                        excluding: lockState.isLocked,
+                        child: IgnorePointer(
+                          ignoring: lockState.isLocked,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: <Widget>[
+                              child ?? const SizedBox.shrink(),
+                              if (upgradeState != null)
+                                Positioned(
+                                  left: 16.0,
+                                  right: 16.0,
+                                  top: 16.0,
+                                  child: SafeArea(
+                                    bottom: false,
+                                    child: Align(
+                                      alignment: Alignment.topCenter,
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 520.0,
+                                        ),
+                                        child: LegacyHttpUpgradeBanner(
+                                          upgradeState: upgradeState,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      // 中层应用锁毛玻璃盾
+                      const Positioned.fill(
+                        child: HigAppLockOverlay(),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
           );
         },
       ),

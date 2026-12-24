@@ -285,6 +285,10 @@ class TofuTlsHttpClientFactory {
         }
       }();
 
+      // 防止同步/同微任务拒绝的 Future 在移交 dart:_http 挂载监听前触发 Zone 未捕获误报；
+      // ConnectionTask.fromSocket 仍会向调用方原样传播全部安全阻断与握手异常。
+      secureSocketFuture.ignore();
+
       return ConnectionTask.fromSocket(
         secureSocketFuture,
         () {
