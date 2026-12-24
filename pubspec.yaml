@@ -13,83 +13,79 @@ environment:
 
 dependencies:
   bloc: ^9.0.0
+  bloc_concurrency: ^0.3.0
+  collection: ^1.19.1
+  crypto: ^3.0.7
+  cryptography: ^2.9.0
   cupertino_icons: ^1.0.3
+  # 【工程约束 / 防误报】会计金额定点十进制唯一基础库，严禁使用 double 进行账务加减乘除。
+  decimal: ^3.2.6
   dio: ^5.10.0
   encrypt: ^5.0.3
-  flutter:
-    sdk: flutter
-  flutter_intl: ^0.0.1
-  flutter_localizations:
-    sdk: flutter
-  url_launcher: ^6.3.3
-  in_app_purchase: ^3.2.3
-  # 安卓：FA 11 + flutter_login 7（IconData 为 final，需 .data）
-  flutter_login: ^7.0.0
-  font_awesome_flutter: ^11.0.0
-
-  # 同 major 非破坏性升级（4.9 → 4.12），与 json_serializable/retrofit_generator 配套
-  json_annotation: ^4.12.0
-  logger: ^2.5.0
-  # 同 major 非破坏性升级（4.7 → 4.10）
-  retrofit: ^4.10.0
-  shared_preferences: ^2.5.3
-  # 鸿蒙实现与官方插件并存：安卓走 pub.dev，HAP 走 packages/*_ohos。
-  shared_preferences_ohos:
-    path: packages/shared_preferences_ohos
-  flutter_bloc: ^9.1.0
-  sticky_grouped_list: ^3.1.0
-  bloc_concurrency: ^0.3.0
-  # dropdown_flutter: ^1.0.1
-  multi_dropdown: ^3.0.1
-  accordion: ^2.6.0
-  # awesome_select_plus: ^1.0.0
-  omni_datetime_picker: ^2.3.1
-
-  package_info_plus: ^9.0.0
-  # 附件上传相关依赖
+  equatable: ^2.0.5
   file_picker: ^10.3.3
-  image_picker: ^1.1.2
-  image_picker_ohos:
-    path: packages/image_picker_ohos
   file_selector: ^1.0.3
   file_selector_ohos:
     path: packages/file_selector_ohos
-  path: ^1.9.0
+  fl_chart: ^0.68.0
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.0
+  flutter_intl: ^0.0.1
+  flutter_localizations:
+    sdk: flutter
+  flutter_login: ^7.0.0
+  flutter_randomcolor: ^1.0.18
+  # 【工程约束 / 防误报】精确锁死 10.3.4，锚定旧版 v1.6.1 Android Keystore / iOS Keychain 原容器参数，防止升级漂移造成存量用户丢票或丢锁。
+  flutter_secure_storage: "10.3.4"
+  font_awesome_flutter: ^11.0.0
+  fortuneboot_ohos_security:
+    path: packages/fortuneboot_ohos_security
+  image_gallery_saver_plus: ^4.0.1
+  image_picker: ^1.1.2
+  image_picker_ohos:
+    path: packages/image_picker_ohos
+  in_app_purchase: ^3.2.3
+  intl: ^0.20.2
+  json_annotation: ^4.12.0
+  local_auth: ^2.3.0
+  logger: ^2.5.0
+  lunar: ^1.7.8
+  meta: ^1.17.0
   mime: ^2.0.0
-  permission_handler: ^12.0.1
+  money2: ^6.0.8
+  multi_dropdown: ^3.0.1
+  accordion: ^2.6.0
+  omni_datetime_picker: ^2.3.1
+  package_info_plus: ^9.0.0
+  path: ^1.9.0
   path_provider: ^2.1.5
   path_provider_ohos:
     path: packages/path_provider_ohos
-  image_gallery_saver_plus: ^4.0.1
-  visibility_detector: ^0.4.0+2
+  permission_handler: ^12.0.1
+  retrofit: ^4.10.0
   rxdart: ^0.28.0
+  shared_preferences: ^2.5.3
+  # 鸿蒙实现与官方插件并存：安卓/iOS 走 pub，HAP 走 packages/*_ohos。
+  shared_preferences_ohos:
+    path: packages/shared_preferences_ohos
+  sticky_grouped_list: ^3.1.0
   stream_transform: ^2.1.1
   time: ^2.1.5
-  flutter_randomcolor: ^1.0.18
-  intl: ^0.20.2
-  money2: ^6.0.8
-  equatable: ^2.0.5
-  fl_chart: ^0.68.0
-  lunar: ^1.7.8
+  url_launcher: ^6.3.3
+  visibility_detector: ^0.4.0+2
   xml: ^6.3.0
-  cryptography: ^2.9.0
-  flutter_secure_storage: ^10.3.1
-  local_auth: ^2.3.0
-  fortuneboot_ohos_security:
-    path: packages/fortuneboot_ohos_security
 
 dev_dependencies:
   build_runner: ^2.4.0
-  # flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
   flutter_test:
     sdk: flutter
-  # 同 major 非破坏性升级（6.11 → 6.14），与 retrofit_generator 配套
+  intl_utils: 2.8.14
   json_serializable: ^6.14.1
   lint: ^2.1.2
-  flutter_launcher_icons: ^0.14.4
-  # 同 major 非破坏性升级（10.0 → 10.2），与 json_serializable 配套
   retrofit_generator: ^10.2.9
-  intl_utils: 2.8.14
+  yaml: ^3.1.4
 
 # 生成应用图标：dart run flutter_launcher_icons
 flutter_icons:
@@ -107,13 +103,9 @@ dependency_overrides:
   country_pickers:
     path: packages/country_pickers
 
-# 鸿蒙分层图标（1024x1024 前景/背景）:
-# ohos/AppScope/resources/base/media/{foreground,background,layered_image}.json
-# ohos/entry/src/main/resources/base/media/{foreground,background,layered_image}.json
-# 可用 scripts/make_ohos_layered_icons.py 从 scripts/app_icon_source.png 重新生成
-
+# 【工程约束 / 防误报】v3.0 废除对未跟踪目录 lib/generated/ 的依赖，改由受 Git 跟踪的 lib/l10n/AppLocalizations 承载强类型双语文案。
 flutter_intl:
-    enabled: true
+  enabled: false
 
 flutter:
   uses-material-design: true
