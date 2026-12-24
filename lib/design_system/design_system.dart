@@ -1,6 +1,11 @@
 /// L4A 设计系统层统一导出入口（严格仅依赖 Flutter SDK 与 L4B `lib/core/`，零 L1/L2/L3 依赖）。
 library;
 
+export 'components/hig_adaptive_modal.dart';
+export 'components/hig_numeric_keypad.dart';
+export 'components/hig_touch_targets.dart';
+export 'components/masked_toast_overlay.dart';
+export 'components/sensitive_amount_widgets.dart';
 export 'layout/posture_metrics.dart';
 export 'theme/finance_color_mode.dart';
 export 'theme/fortune_semantic_theme.dart';

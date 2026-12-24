@@ -26,6 +26,27 @@ enum LayoutProfile {
   tabletThreeColumnWorkspace,
 }
 
+/// 外壳层 `P01~P06` 姿态槽位枚举（细分手机竖屏 `P01` 与手机横屏 `P02`，对齐 `AdaptivePostureShell` 六档契约）。
+enum ShellPostureSlot {
+  /// P01: 手机竖屏紧凑态（如 `390×844`）。
+  p01CompactPortrait,
+
+  /// P02: 手机横屏紧凑单栏态（如 `932×430`，`shortestSide < 500` 锁单栏整舱滚动）。
+  p02CompactLandscape,
+
+  /// P03: 书本式横向半折桌面悬停态（上半屏摘要 + `24pt` 横折痕 + 下半屏双手触控舱）。
+  p03FoldableHalfFold,
+
+  /// P04: 书本式纵向折痕双屏展开态（左翼主舞台 + `24pt` 纵折痕 + 右翼整屏常驻工作台）。
+  p04FoldableDualScreen,
+
+  /// P05: 平板双栏态（`600~713pt` 渲染 `72pt` 紧凑图标轨，`714~1055pt` 渲染 `214pt` 账本树 + 右侧 `336pt` Slide-Over）。
+  p05TabletDualColumn,
+
+  /// P06: 平板全宽三栏工作台（`>= 1056pt`：`214pt` 左树 + `16pt` + `>= 484pt` 主舞台 + `16pt` + `326pt` 常驻工作台）。
+  p06TabletThreeColumn,
+}
+
 /// 三维硬件姿态唯一算术解析结果（`PhysicalHinge × ShortestSide × WindowWidth` 零重叠矩阵）。
 @immutable
 class PostureMetrics extends Equatable {
@@ -236,9 +257,36 @@ class PostureMetrics extends Equatable {
 
   bool get hasPhysicalHingeExclusion => hingeExclusionRect != null;
 
+  bool get isCompactLandscape =>
+      layoutProfile == LayoutProfile.phoneCompact &&
+      viewportSize.width > viewportSize.height;
+
+  ShellPostureSlot get shellSlot {
+    switch (layoutProfile) {
+      case LayoutProfile.phoneCompact:
+        return isCompactLandscape
+            ? ShellPostureSlot.p02CompactLandscape
+            : ShellPostureSlot.p01CompactPortrait;
+      case LayoutProfile.foldableTabletopHalfOpened:
+        return ShellPostureSlot.p03FoldableHalfFold;
+      case LayoutProfile.foldableDualScreen:
+        return ShellPostureSlot.p04FoldableDualScreen;
+      case LayoutProfile.tabletDualPaneCompactRail:
+      case LayoutProfile.tabletDualPaneExpandedTree:
+        return ShellPostureSlot.p05TabletDualColumn;
+      case LayoutProfile.tabletThreeColumnWorkspace:
+        return ShellPostureSlot.p06TabletThreeColumn;
+    }
+  }
+
   bool get hasPersistentRightWorkbench =>
       layoutProfile == LayoutProfile.foldableDualScreen ||
       layoutProfile == LayoutProfile.tabletThreeColumnWorkspace;
+
+  /// 编辑宿主在该姿态下是否常驻展开（双屏右翼、三栏右工作台、半折下半屏恒常驻）。
+  bool get isEditorAlwaysResident =>
+      hasPersistentRightWorkbench ||
+      layoutProfile == LayoutProfile.foldableTabletopHalfOpened;
 
   bool isOverlayFreeFromHingeCrossing(Rect overlayRect) {
     final Rect? hinge = hingeExclusionRect;

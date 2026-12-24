@@ -1,0 +1,969 @@
+import 'dart:math' as math;
+
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
+import 'package:fortuneboot/app/shell/stable_editor_host.dart';
+import 'package:fortuneboot/core/money/decimal_money.dart';
+import 'package:fortuneboot/core/security/amount_mask_cubit.dart';
+import 'package:fortuneboot/design_system/design_system.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
+
+/// 五姿态六档自适应应用外壳（`AdaptivePostureShell` · 对齐《卷 A-02 §2.1》与《卷 C-01 §5 UML 图 4》）。
+///
+/// 【工程约束 / 防误报】
+/// 采用**单顶层扁平 `Stack` 固定槽位架构**：
+/// - `Slot 0`：主舞台背景与姿态专属导航（底部四槽 + 52pt 拇指球 / 左翼四槽 / 72pt 紧凑图标轨 / 214pt 账本树边栏 / 半折上半屏摘要）；
+/// - `Slot 1`：物理折痕禁区视觉分隔层（仅在双折痕姿态渲染，零交互控件，确保 `24pt` 折痕禁区 `0px` 跨越）；
+/// - `Slot 2`：抽屉遮罩层（仅在手机底部抽屉或平板双栏 `336pt` Slide-Over 打开时激活点击收起）；
+/// - `Slot 3`：**唯一固定 `Positioned -> Offstage -> IgnorePointer -> StableEditorHost(GlobalKey)` 编辑槽位**！
+///   在全部 6 组布局 Profile 间连续动态切换时，仅调整 `Positioned` 几何矩形，底层 `EditableTextState` 重建次数恒为 `0`！
+/// - `Slot 4`：折痕安全自适应业务弹窗层（`HigAdaptiveModal`）；
+/// - `Slot 5`：受控全币种脱敏 Toast 层（`MaskedToastOverlay`）。
+class AdaptivePostureShell extends StatefulWidget {
+  const AdaptivePostureShell({
+    super.key,
+    this.editorRegistry,
+    this.toastController,
+    this.initialNavIndex = 0,
+    this.initialEditorOpen = false,
+    this.initialModalOpen = false,
+    this.onNavigateIndex,
+  });
+
+  final EditorControllerRegistry? editorRegistry;
+  final MaskedToastController? toastController;
+  final int initialNavIndex;
+  final bool initialEditorOpen;
+  final bool initialModalOpen;
+  final ValueChanged<int>? onNavigateIndex;
+
+  @override
+  State<AdaptivePostureShell> createState() => AdaptivePostureShellState();
+}
+
+class AdaptivePostureShellState extends State<AdaptivePostureShell> {
+  static final DecimalMoney _demoNetWorth = DecimalMoney.parse('128450.60');
+  static final DecimalMoney _demoPeriodInflow = DecimalMoney.parse('32000.00');
+  static final DecimalMoney _demoPeriodOutflow = DecimalMoney.parse('-8640.25');
+  static final Decimal _demoSavingsPercent = Decimal.parse('73.00');
+  static final Decimal _demoForwardUsd = Decimal.parse('7.2345');
+  static final Decimal _demoReverseUsd = Decimal.parse('0.1382');
+
+  late final EditorControllerRegistry _internalRegistry;
+  late final MaskedToastController _internalToastCtrl;
+  late final TextEditingController _demoThresholdFilterCtrl;
+  late final BalanceAdjustInputGuard _demoAdjustGuard;
+
+  late int _selectedNavIndex;
+  late bool _isModalEditorOpen;
+  late bool _isAdaptiveDialogOpen;
+  final bool _isSheetExpanded93 = false;
+
+  EditorControllerRegistry get controllers =>
+      widget.editorRegistry ?? _internalRegistry;
+
+  MaskedToastController get toastController =>
+      widget.toastController ?? _internalToastCtrl;
+
+  BalanceAdjustInputGuard get demoAdjustGuard => _demoAdjustGuard;
+
+  @override
+  void initState() {
+    super.initState();
+    _internalRegistry = widget.editorRegistry ?? EditorControllerRegistry();
+    _internalToastCtrl = widget.toastController ?? MaskedToastController();
+    _demoThresholdFilterCtrl = TextEditingController(text: '500.00');
+    _demoAdjustGuard = BalanceAdjustInputGuard()
+      ..openForAccount(
+        accountType: 1,
+        accountId: 101,
+        currentBookBalance: DecimalMoney.parse('3200.00'),
+      );
+    _selectedNavIndex = widget.initialNavIndex;
+    _isModalEditorOpen = widget.initialEditorOpen;
+    _isAdaptiveDialogOpen = widget.initialModalOpen;
+  }
+
+  @override
+  void dispose() {
+    if (widget.editorRegistry == null) {
+      _internalRegistry.dispose();
+    }
+    if (widget.toastController == null) {
+      _internalToastCtrl.dispose();
+    }
+    _demoThresholdFilterCtrl.dispose();
+    _demoAdjustGuard.dispose();
+    super.dispose();
+  }
+
+  void openEditorSheet() {
+    if (!_isModalEditorOpen) {
+      setState(() => _isModalEditorOpen = true);
+    }
+  }
+
+  void closeEditorSheet() {
+    if (_isModalEditorOpen) {
+      setState(() => _isModalEditorOpen = false);
+    }
+  }
+
+  void openAdaptiveModal() {
+    if (!_isAdaptiveDialogOpen) {
+      setState(() => _isAdaptiveDialogOpen = true);
+    }
+  }
+
+  void closeAdaptiveModal() {
+    if (_isAdaptiveDialogOpen) {
+      setState(() => _isAdaptiveDialogOpen = false);
+    }
+  }
+
+  void _selectNav(int index) {
+    setState(() => _selectedNavIndex = index);
+    widget.onNavigateIndex?.call(index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final MediaQueryData mq = MediaQuery.of(context);
+    final PostureMetrics posture = PostureMetrics.fromMediaQuery(mq);
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
+
+    final bool editorVisible =
+        posture.isEditorAlwaysResident || _isModalEditorOpen;
+    final bool showEditorScrim =
+        !posture.isEditorAlwaysResident && _isModalEditorOpen;
+
+    // 在横向半折悬停 + >=1.35x（含 3.0x）大字阶下，为确保下半屏 15 键键盘底行 `0` 与 `完成入账` 必达且零越界，
+    // 下半屏编辑槽自身拥有独立整舱纵向滚动且严格锚定于 secondaryPaneRect（0px 跨折痕）。
+    final Rect editorRect = _computeEditorSlotRect(
+      posture: posture,
+      expandedScale: expandedScale,
+    );
+
+    return Scaffold(
+      backgroundColor: surfaces.groupedCanvas,
+      body: SizedBox.expand(
+        child: Stack(
+          key: const ValueKey<String>('adaptive_posture_root_stack'),
+          fit: StackFit.expand,
+        children: <Widget>[
+          // Slot 0: 姿态自适应主舞台与导航区
+          Positioned.fill(
+            child: _buildPostureStageAndNavigation(
+              context: context,
+              posture: posture,
+              semantic: semantic,
+              surfaces: surfaces,
+              l10n: l10n,
+            ),
+          ),
+
+          // Slot 1: 24pt 物理折痕禁区只读视觉隔离带（零交互控件，0px 跨越）
+          if (posture.hingeExclusionRect != null)
+            Positioned.fromRect(
+              key: const ValueKey<String>('physical_hinge_exclusion_band'),
+              rect: posture.hingeExclusionRect!,
+              child: IgnorePointer(
+                child: ColoredBox(color: surfaces.cardDivider),
+              ),
+            ),
+
+          // Slot 2: 非驻留态抽屉/Slide-Over 背景遮罩（固定槽位防索引抖动）
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: !showEditorScrim,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: closeEditorSheet,
+                child: ColoredBox(
+                  color: HigColorTokens.oledCanvasDark.withValues(
+                    alpha: showEditorScrim ? 0.36 : 0.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // Slot 3: 根级唯一常驻 StableEditorHost 槽位（树深度与 GlobalKey 在全姿态恒定不变！）
+          Positioned(
+            key: const ValueKey<String>('adaptive_shell_editor_positioned_slot'),
+            left: editorRect.left,
+            top: editorRect.top,
+            width: editorRect.width,
+            height: editorRect.height,
+            child: Offstage(
+              offstage: !editorVisible,
+              child: IgnorePointer(
+                ignoring: !editorVisible,
+                child: StableEditorHost(
+                  key: controllers.stableEditorHostKey,
+                  controllers: controllers,
+                  posture: posture,
+                  activeBookTitle: l10n.parentingDedicatedBook,
+                  isExpandedSheet: _isSheetExpanded93,
+                  showCollapseButton: !posture.isEditorAlwaysResident,
+                  onCollapseRequested: closeEditorSheet,
+                  onCommitSubmitted: (DecimalMoney amount) {
+                    toastController.show(
+                      '入账成功：¥ ${amount.toWireFixed2()}（参考汇率 1 USD = 7.2345 CNY）',
+                      severity: MaskedToastSeverity.success,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+
+          // Slot 4: 折痕安全自适应弹窗
+          if (_isAdaptiveDialogOpen)
+            HigAdaptiveModal(
+              posture: posture,
+              title: '汇率中心与余额校准',
+              onClose: closeAdaptiveModal,
+              child: _buildDemoModalBody(semantic, surfaces),
+            ),
+
+          // Slot 5: 全局唯一受控脱敏 Toast 浮层
+          MaskedToastOverlay(
+            controller: toastController,
+            posture: posture,
+          ),
+        ],
+        ),
+      ),
+    );
+  }
+
+  Rect _computeEditorSlotRect({
+    required PostureMetrics posture,
+    required bool expandedScale,
+  }) {
+    final Size vp = posture.viewportSize;
+    switch (posture.shellSlot) {
+      case ShellPostureSlot.p01CompactPortrait:
+        final double ratio =
+            (_isSheetExpanded93 || expandedScale) ? 0.90 : 0.64;
+        final double h = vp.height * ratio;
+        return Rect.fromLTWH(0.0, vp.height - h, vp.width, h);
+
+      case ShellPostureSlot.p02CompactLandscape:
+        final double w = math.min(560.0, vp.width);
+        final double left = (vp.width - w) / 2.0;
+        final double h = vp.height * 0.92;
+        return Rect.fromLTWH(left, vp.height - h, w, h);
+
+      case ShellPostureSlot.p03FoldableHalfFold:
+        return posture.secondaryPaneRect ??
+            Rect.fromLTWH(0.0, vp.height * 0.52, vp.width, vp.height * 0.48);
+
+      case ShellPostureSlot.p04FoldableDualScreen:
+        return posture.secondaryPaneRect ??
+            Rect.fromLTWH(vp.width * 0.52, 0.0, vp.width * 0.48, vp.height);
+
+      case ShellPostureSlot.p05TabletDualColumn:
+        final double w = math.min(336.0, vp.width);
+        return Rect.fromLTWH(vp.width - w, 0.0, w, vp.height);
+
+      case ShellPostureSlot.p06TabletThreeColumn:
+        return posture.secondaryPaneRect ??
+            Rect.fromLTWH(vp.width - 326.0, 0.0, 326.0, vp.height);
+    }
+  }
+
+  Widget _buildPostureStageAndNavigation({
+    required BuildContext context,
+    required PostureMetrics posture,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AppLocalizations l10n,
+  }) {
+    switch (posture.layoutProfile) {
+      case LayoutProfile.phoneCompact:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: _buildMainDashboardStage(
+                semantic: semantic,
+                surfaces: surfaces,
+                l10n: l10n,
+                showOpenEditorAction: true,
+              ),
+            ),
+            _buildBottomFourSlotNavBar(
+              semantic: semantic,
+              surfaces: surfaces,
+              l10n: l10n,
+              includeCenterThumbFab: true,
+            ),
+          ],
+        );
+
+      case LayoutProfile.foldableTabletopHalfOpened:
+        final Rect topHalf = posture.primaryPaneRect ??
+            Rect.fromLTWH(
+              0.0,
+              0.0,
+              posture.viewportSize.width,
+              posture.viewportSize.height * 0.45,
+            );
+        return Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: topHalf.width,
+            height: topHalf.height,
+            child: _buildHalfFoldTopSummaryPane(
+              semantic: semantic,
+              surfaces: surfaces,
+              l10n: l10n,
+            ),
+          ),
+        );
+
+      case LayoutProfile.foldableDualScreen:
+        final Rect leftWing = posture.primaryPaneRect ??
+            Rect.fromLTWH(
+              0.0,
+              0.0,
+              posture.viewportSize.width * 0.48,
+              posture.viewportSize.height,
+            );
+        return Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: leftWing.width,
+            height: leftWing.height,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  child: _buildMainDashboardStage(
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    l10n: l10n,
+                    showOpenEditorAction: false,
+                  ),
+                ),
+                _buildBottomFourSlotNavBar(
+                  semantic: semantic,
+                  surfaces: surfaces,
+                  l10n: l10n,
+                  includeCenterThumbFab: false,
+                ),
+              ],
+            ),
+          ),
+        );
+
+      case LayoutProfile.tabletDualPaneCompactRail:
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SizedBox(
+              width: 72.0,
+              child: _buildCompact72IconRail(
+                semantic: semantic,
+                surfaces: surfaces,
+                l10n: l10n,
+              ),
+            ),
+            Expanded(
+              child: _buildMainDashboardStage(
+                semantic: semantic,
+                surfaces: surfaces,
+                l10n: l10n,
+                showOpenEditorAction: true,
+              ),
+            ),
+          ],
+        );
+
+      case LayoutProfile.tabletDualPaneExpandedTree:
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SizedBox(
+              width: 214.0,
+              child: _buildExpanded214LedgerTreeSidebar(
+                semantic: semantic,
+                surfaces: surfaces,
+                l10n: l10n,
+                showOpenEditorButton: true,
+              ),
+            ),
+            Expanded(
+              child: _buildMainDashboardStage(
+                semantic: semantic,
+                surfaces: surfaces,
+                l10n: l10n,
+                showOpenEditorAction: true,
+              ),
+            ),
+          ],
+        );
+
+      case LayoutProfile.tabletThreeColumnWorkspace:
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SizedBox(
+              width: 214.0,
+              child: _buildExpanded214LedgerTreeSidebar(
+                semantic: semantic,
+                surfaces: surfaces,
+                l10n: l10n,
+                showOpenEditorButton: false,
+              ),
+            ),
+            const SizedBox(width: 16.0),
+            Expanded(
+              child: _buildMainDashboardStage(
+                semantic: semantic,
+                surfaces: surfaces,
+                l10n: l10n,
+                showOpenEditorAction: false,
+              ),
+            ),
+            // 预留 16pt 栏间距 + 326pt 右侧常驻工作台空间（实际内容由顶层 Stack Slot 3 渲染）
+            const SizedBox(width: 16.0 + 326.0),
+          ],
+        );
+    }
+  }
+
+  List<(IconData, String)> _navItems(AppLocalizations l10n) =>
+      <(IconData, String)>[
+        (Icons.dashboard_outlined, l10n.navDashboard),
+        (Icons.receipt_long_outlined, l10n.navBills),
+        (Icons.account_balance_wallet_outlined, l10n.navAssets),
+        (Icons.insights_outlined, l10n.navInsights),
+      ];
+
+  /// 手机底部 / 折叠屏左翼底部四槽导航栏（四槽均 `>= 48×48pt`，紧凑态中间含 `52×52pt` 拇指记账球）。
+  Widget _buildBottomFourSlotNavBar({
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AppLocalizations l10n,
+    required bool includeCenterThumbFab,
+  }) {
+    final List<(IconData, String)> items = _navItems(l10n);
+    return DecoratedBox(
+      key: const ValueKey<String>('shell_bottom_nav_bar'),
+      decoration: BoxDecoration(
+        color: surfaces.elevatedBarSurface,
+        border: Border(top: BorderSide(color: surfaces.cardDivider)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 6.0),
+        child: Row(
+          children: <Widget>[
+            for (int i = 0; i < 2; i++)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2.0),
+                  child: HigPrimaryNavItem(
+                    key: ValueKey<String>('primary_nav_slot_$i'),
+                    icon: items[i].$1,
+                    label: items[i].$2,
+                    selected: _selectedNavIndex == i,
+                    onTap: () => _selectNav(i),
+                  ),
+                ),
+              ),
+            if (includeCenterThumbFab) ...<Widget>[
+              const SizedBox(width: 4.0),
+              HigThumbFab(
+                key: const ValueKey<String>('shell_mobile_thumb_fab'),
+                onTap: openEditorSheet,
+              ),
+              const SizedBox(width: 4.0),
+            ],
+            for (int i = 2; i < 4; i++)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2.0),
+                  child: HigPrimaryNavItem(
+                    key: ValueKey<String>('primary_nav_slot_$i'),
+                    icon: items[i].$1,
+                    label: items[i].$2,
+                    selected: _selectedNavIndex == i,
+                    onTap: () => _selectNav(i),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 平板窄分屏（`600~713pt`，如 `640×716pt`）`72pt` 紧凑图标轨（全部 7 钮均严格 `>= 48×48pt`）。
+  Widget _buildCompact72IconRail({
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AppLocalizations l10n,
+  }) {
+    final List<(IconData, String)> items = _navItems(l10n);
+    return DecoratedBox(
+      key: const ValueKey<String>('shell_compact_72_rail'),
+      decoration: BoxDecoration(
+        color: surfaces.elevatedBarSurface,
+        border: Border(right: BorderSide(color: surfaces.cardDivider)),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 12.0),
+        child: Column(
+          children: <Widget>[
+            for (int i = 0; i < items.length; i++) ...<Widget>[
+              HigPrimaryNavItem(
+                key: ValueKey<String>('compact_rail_nav_$i'),
+                icon: items[i].$1,
+                label: items[i].$2,
+                selected: _selectedNavIndex == i,
+                compactIconOnly: true,
+                onTap: () => _selectNav(i),
+              ),
+              const SizedBox(height: 8.0),
+            ],
+            HigIconButton(
+              key: const ValueKey<String>('compact_rail_quick_add_btn'),
+              icon: Icons.add,
+              semanticsLabel: '打开记账抽屉',
+              minDimension: HigTouchTargets.minBlindControlDimension,
+              selected: _isModalEditorOpen,
+              onPressed: openEditorSheet,
+            ),
+            const SizedBox(height: 8.0),
+            BlocBuilder<AmountMaskCubit, AmountMaskState>(
+              builder: (BuildContext context, AmountMaskState maskState) {
+                return HigIconButton(
+                  key: const ValueKey<String>('compact_rail_privacy_btn'),
+                  icon: maskState.hideAmounts
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  semanticsLabel: maskState.hideAmounts ? '显示金额' : '隐藏金额',
+                  minDimension: HigTouchTargets.minBlindControlDimension,
+                  onPressed: () =>
+                      context.read<AmountMaskCubit>().toggleHideAmounts(),
+                );
+              },
+            ),
+            const SizedBox(height: 8.0),
+            HigIconButton(
+              key: const ValueKey<String>('compact_rail_modal_btn'),
+              icon: Icons.currency_exchange,
+              semanticsLabel: '汇率与余额校准弹窗',
+              minDimension: HigTouchTargets.minBlindControlDimension,
+              onPressed: openAdaptiveModal,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 平板宽双栏（`714~1055pt`）与全宽三栏（`>= 1056pt`）左侧 `214pt` 账本树边栏。
+  Widget _buildExpanded214LedgerTreeSidebar({
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AppLocalizations l10n,
+    required bool showOpenEditorButton,
+  }) {
+    final List<(IconData, String)> items = _navItems(l10n);
+    return DecoratedBox(
+      key: const ValueKey<String>('shell_expanded_214_sidebar'),
+      decoration: BoxDecoration(
+        color: surfaces.elevatedBarSurface,
+        border: Border(right: BorderSide(color: surfaces.cardDivider)),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            HigActionChip(
+              key: const ValueKey<String>('sidebar_private_node_chip'),
+              label: l10n.privateNodeConnection,
+              semanticCard: semantic.systemSuccessTeal,
+              onTap: openAdaptiveModal,
+            ),
+            const SizedBox(height: 8.0),
+            HigActionChip(
+              key: const ValueKey<String>('sidebar_active_book_chip'),
+              label: l10n.parentingDedicatedBook,
+              selected: true,
+              onTap: openAdaptiveModal,
+            ),
+            const SizedBox(height: 12.0),
+            for (int i = 0; i < items.length; i++) ...<Widget>[
+              HigPrimaryNavItem(
+                key: ValueKey<String>('sidebar_tree_nav_$i'),
+                icon: items[i].$1,
+                label: items[i].$2,
+                selected: _selectedNavIndex == i,
+                horizontalSidebarLayout: true,
+                onTap: () => _selectNav(i),
+              ),
+              const SizedBox(height: 6.0),
+            ],
+            if (showOpenEditorButton) ...<Widget>[
+              const SizedBox(height: 8.0),
+              HigButton(
+                key: const ValueKey<String>('sidebar_open_slide_over_btn'),
+                label: '新建记账',
+                isBlindHighFrequency: true,
+                expandFullWidth: true,
+                onPressed: openEditorSheet,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 横向半折悬停态上半屏：作用域、含费等式预览与双行外币折算摘要。
+  Widget _buildHalfFoldTopSummaryPane({
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AppLocalizations l10n,
+  }) {
+    const HigTextStyles textStyles = HigTextStyles();
+    return SingleChildScrollView(
+      key: const ValueKey<String>('half_fold_top_summary_scroll'),
+      padding: const EdgeInsets.all(14.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _buildTopScopeAndActionsWrap(
+            semantic: semantic,
+            l10n: l10n,
+            showOpenEditorAction: false,
+          ),
+          const SizedBox(height: 10.0),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: surfaces.heroNavyGradientStops,
+              ),
+              borderRadius: BorderRadius.circular(18.0),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  BalancedCjkLabel(
+                    l10n.parentingDedicatedBook,
+                    style: textStyles.badgeMicroFloor(
+                      color: HigColorTokens.cardPrimaryLight,
+                    ),
+                  ),
+                  const SizedBox(height: 6.0),
+                  SensitiveAmountText(
+                    money: _demoNetWorth,
+                    style: textStyles.heroNetWorthInteger(
+                      color: HigColorTokens.cardPrimaryLight,
+                    ),
+                  ),
+                  const SizedBox(height: 6.0),
+                  SensitiveRateText.reference(
+                    fromCurrency: 'USD',
+                    toCurrency: 'CNY',
+                    forwardRate: _demoForwardUsd,
+                    style: const TextStyle(
+                      fontSize: 12.0,
+                      color: HigColorTokens.cardPrimaryLight,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopScopeAndActionsWrap({
+    required FortuneSemanticTheme semantic,
+    required AppLocalizations l10n,
+    required bool showOpenEditorAction,
+  }) {
+    return Wrap(
+      spacing: 8.0,
+      runSpacing: 8.0,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        HigActionChip(
+          key: const ValueKey<String>('top_scope_book_chip'),
+          label: l10n.parentingDedicatedBook,
+          onTap: openAdaptiveModal,
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_private_node_chip'),
+          label: l10n.privateNodeConnection,
+          semanticCard: semantic.systemSuccessTeal,
+          onTap: openAdaptiveModal,
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_pending_review_chip'),
+          label: '待核对单据',
+          semanticCard: semantic.pendingAmber,
+          onTap: openAdaptiveModal,
+        ),
+        BlocBuilder<AmountMaskCubit, AmountMaskState>(
+          builder: (BuildContext context, AmountMaskState maskState) {
+            return HigActionChip(
+              key: const ValueKey<String>('top_toggle_hide_amounts_chip'),
+              label: maskState.hideAmounts ? '显示金额' : '隐藏金额',
+              selected: maskState.hideAmounts,
+              onTap: () =>
+                  context.read<AmountMaskCubit>().toggleHideAmounts(),
+            );
+          },
+        ),
+        if (showOpenEditorAction)
+          HigButton(
+            key: const ValueKey<String>('stage_open_editor_btn'),
+            label: '新建记账',
+            onPressed: openEditorSheet,
+          ),
+      ],
+    );
+  }
+
+  /// 主舞台看板内容（覆盖净值主卡、收支、百分比、正反向汇率、比例条、热力图与筛选阈值 `SensitiveAmountField`）。
+  Widget _buildMainDashboardStage({
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AppLocalizations l10n,
+    required bool showOpenEditorAction,
+  }) {
+    const HigTextStyles textStyles = HigTextStyles();
+
+    return SingleChildScrollView(
+      key: const ValueKey<String>('main_dashboard_stage_scroll'),
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _buildTopScopeAndActionsWrap(
+            semantic: semantic,
+            l10n: l10n,
+            showOpenEditorAction: showOpenEditorAction,
+          ),
+          const SizedBox(height: 14.0),
+          // 深海黑曜总览净资产主卡（最坏色标对比度 >= 9.96:1 AAA）
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: surfaces.heroNavyGradientStops,
+              ),
+              borderRadius: BorderRadius.circular(18.0),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  BalancedCjkLabel(
+                    '当前分组净资产',
+                    style: textStyles.bodyPrimary(
+                      color: HigColorTokens.cardPrimaryLight,
+                    ),
+                  ),
+                  const SizedBox(height: 6.0),
+                  SensitiveAmountText(
+                    key: const ValueKey<String>('hero_net_worth_amount'),
+                    money: _demoNetWorth,
+                    style: textStyles.heroNetWorthInteger(
+                      color: HigColorTokens.cardPrimaryLight,
+                    ),
+                  ),
+                  const SizedBox(height: 10.0),
+                  Wrap(
+                    spacing: 16.0,
+                    runSpacing: 8.0,
+                    children: <Widget>[
+                      SensitiveAmountText(
+                        money: _demoPeriodInflow,
+                        forcePlusSign: true,
+                        style: const TextStyle(
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.w600,
+                          color: HigColorTokens.cardPrimaryLight,
+                        ),
+                      ),
+                      SensitiveAmountText(
+                        money: _demoPeriodOutflow,
+                        style: const TextStyle(
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.w600,
+                          color: HigColorTokens.cardPrimaryLight,
+                        ),
+                      ),
+                      SensitivePercentageText(
+                        percent: _demoSavingsPercent,
+                        signed: true,
+                        style: const TextStyle(
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.w600,
+                          color: HigColorTokens.cardPrimaryLight,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14.0),
+          // 汇率中心正反向比值 + 构成比例条与热力图中性化预览卡
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: surfaces.cardPrimary,
+              borderRadius: BorderRadius.circular(16.0),
+              border: Border.all(color: surfaces.cardDivider),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: BlocBuilder<AmountMaskCubit, AmountMaskState>(
+                builder: (BuildContext context, AmountMaskState maskState) {
+                  final double barShare = maskState.masker.neutralizeShareRatio(
+                    0.72,
+                    itemCount: 3,
+                  );
+                  final int heatBucket =
+                      maskState.masker.neutralizeHeatmapIntensity(4);
+                  final Color heatCellColor = heatBucket == 0
+                      ? surfaces.insetSurface
+                      : semantic.focusBlue.tintSurface;
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      BalancedCjkLabel(
+                        '全球参考汇率与筛选门禁',
+                        style: textStyles.cardTitle(color: surfaces.primaryInk),
+                      ),
+                      const SizedBox(height: 8.0),
+                      SensitiveRateText.forwardReverse(
+                        key: const ValueKey<String>('fx_forward_reverse_text'),
+                        forwardRate: _demoForwardUsd,
+                        reverseRate: _demoReverseUsd,
+                      ),
+                      const SizedBox(height: 10.0),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6.0),
+                        child: SizedBox(
+                          height: 8.0,
+                          child: ColoredBox(
+                            color: surfaces.insetSurface,
+                            child: FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: barShare,
+                              child: ColoredBox(
+                                color: semantic.focusBlue.solidFill,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10.0),
+                      Row(
+                        children: <Widget>[
+                          Container(
+                            key: const ValueKey<String>('heatmap_sample_cell'),
+                            width: 24.0,
+                            height: 24.0,
+                            decoration: BoxDecoration(
+                              color: heatCellColor,
+                              borderRadius: BorderRadius.circular(6.0),
+                              border: Border.all(color: surfaces.cardDivider),
+                            ),
+                          ),
+                          const SizedBox(width: 10.0),
+                          Expanded(
+                            child: BalancedCjkLabel(
+                              '消费热力日历档位',
+                              style: textStyles.bodyPrimary(
+                                color: surfaces.mutedInk,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12.0),
+                      SensitiveAmountField(
+                        key: const ValueKey<String>('stage_filter_min_amount_field'),
+                        controller: _demoThresholdFilterCtrl,
+                        labelText: '最低筛选金额',
+                        hintText: '输入最低金额',
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDemoModalBody(
+    FortuneSemanticTheme semantic,
+    FortuneSurfacePalette surfaces,
+  ) {
+    return ListenableBuilder(
+      listenable: _demoAdjustGuard,
+      builder: (BuildContext context, _) {
+        return BlocBuilder<AmountMaskCubit, AmountMaskState>(
+          builder: (BuildContext context, AmountMaskState maskState) {
+            final bool canSubmit = _demoAdjustGuard.canSubmit(
+              hideAmounts: maskState.hideAmounts,
+            );
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                SensitiveRateText.forwardReverse(
+                  forwardRate: _demoForwardUsd,
+                  reverseRate: _demoReverseUsd,
+                ),
+                const SizedBox(height: 12.0),
+                SensitiveAmountField(
+                  key: const ValueKey<String>('modal_balance_adjust_field'),
+                  controller: _demoAdjustGuard.targetBalanceController,
+                  labelText: '目标实盘余额',
+                  hintText: '输入实盘余额',
+                ),
+                const SizedBox(height: 12.0),
+                HigButton(
+                  key: const ValueKey<String>('modal_balance_adjust_submit_btn'),
+                  label: '确认余额校准',
+                  expandFullWidth: true,
+                  onPressed: canSubmit ? closeAdaptiveModal : null,
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}

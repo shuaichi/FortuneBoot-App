@@ -10,5 +10,6 @@ export 'money/decimal_money.dart';
 export 'money/expression_ast_evaluator.dart';
 export 'network/anonymous_endpoint_whitelist.dart';
 export 'platform/platform_ports.dart';
+export 'security/amount_mask_cubit.dart';
 export 'security/app_lock_verifier_format.dart';
 export 'storage/draft_slot_key.dart';

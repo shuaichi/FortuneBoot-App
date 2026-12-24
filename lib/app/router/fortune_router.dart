@@ -1,6 +1,8 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:fortuneboot/app/shell/adaptive_posture_shell.dart';
+import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
@@ -15,7 +17,6 @@ import 'package:fortuneboot/features/quick_add/quick_add.dart';
 import 'package:fortuneboot/features/recurring_bills/recurring_bills.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/features/stats_insights/stats_insights.dart';
-import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// L1 声明式路由状态对象（基于 Flutter SDK 原生 `RouterDelegate` + `RouteInformationParser`，零外部未缓存路由包）。
 @immutable
@@ -74,9 +75,27 @@ class FortuneRouteInformationParser
 class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     with ChangeNotifier, PopNavigatorRouterDelegateMixin<FortuneRoutePath> {
   FortuneRouterDelegate({
+    required EditorControllerRegistry editorRegistry,
+    required MaskedToastController toastController,
     FortuneRoutePath initialPath = FortuneRoutePath.home,
-  })  : _currentPath = initialPath,
+    bool initialEditorOpen = false,
+    bool initialModalOpen = false,
+  })  : _editorRegistry = editorRegistry,
+        _toastController = toastController,
+        _initialEditorOpen = initialEditorOpen,
+        _initialModalOpen = initialModalOpen,
+        _currentPath = initialPath,
         navigatorKey = GlobalKey<NavigatorState>();
+
+  EditorControllerRegistry _editorRegistry;
+  MaskedToastController _toastController;
+  bool _initialEditorOpen;
+  bool _initialModalOpen;
+
+  EditorControllerRegistry get editorRegistry => _editorRegistry;
+  MaskedToastController get toastController => _toastController;
+  bool get initialEditorOpen => _initialEditorOpen;
+  bool get initialModalOpen => _initialModalOpen;
 
   @override
   final GlobalKey<NavigatorState> navigatorKey;
@@ -85,6 +104,26 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
 
   @override
   FortuneRoutePath get currentConfiguration => _currentPath;
+
+  void updateHostBindings({
+    required EditorControllerRegistry editorRegistry,
+    required MaskedToastController toastController,
+    required bool initialEditorOpen,
+    required bool initialModalOpen,
+  }) {
+    final bool changed = !identical(_editorRegistry, editorRegistry) ||
+        !identical(_toastController, toastController) ||
+        _initialEditorOpen != initialEditorOpen ||
+        _initialModalOpen != initialModalOpen;
+    if (!changed) {
+      return;
+    }
+    _editorRegistry = editorRegistry;
+    _toastController = toastController;
+    _initialEditorOpen = initialEditorOpen;
+    _initialModalOpen = initialModalOpen;
+    notifyListeners();
+  }
 
   void navigateTo(FortuneRoutePath target) {
     if (_currentPath == target) {
@@ -106,94 +145,17 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
       key: navigatorKey,
       pages: <Page<void>>[
         MaterialPage<void>(
-          key: ValueKey<String>(_currentPath.location),
-          child: FortuneBootstrapStageView(activeRoute: _currentPath),
+          // 保持单一稳定根 Page Key，避免切换四大一级页签时重建 AdaptivePostureShell 与 StableEditorHost
+          key: const ValueKey<String>('fortune_adaptive_shell_root_page'),
+          child: AdaptivePostureShell(
+            editorRegistry: _editorRegistry,
+            toastController: _toastController,
+            initialEditorOpen: _initialEditorOpen,
+            initialModalOpen: _initialModalOpen,
+          ),
         ),
       ],
       onDidRemovePage: (Page<Object?> page) {},
-    );
-  }
-}
-
-/// M1-P1 最小可引导五姿态自适应基座占位壳（全字阶开启平滑纵向滚动，确保 `3.0x` 零越界）。
-class FortuneBootstrapStageView extends StatelessWidget {
-  const FortuneBootstrapStageView({
-    required this.activeRoute,
-    super.key,
-  });
-
-  final FortuneRoutePath activeRoute;
-
-  @override
-  Widget build(BuildContext context) {
-    const HigTextStyles textStyles = HigTextStyles();
-    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
-    final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final PostureMetrics posture = PostureMetrics.fromMediaQuery(
-      MediaQuery.of(context),
-    );
-
-    return Scaffold(
-      backgroundColor: surfaces.groupedCanvas,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20.0),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520.0),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: surfaces.cardPrimary,
-                  borderRadius: BorderRadius.circular(16.0),
-                  border: Border.all(color: surfaces.cardDivider),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: semantic.systemSuccessTeal.tintSurface,
-                          borderRadius: BorderRadius.circular(8.0),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10.0,
-                            vertical: 6.0,
-                          ),
-                          child: BalancedCjkLabel(
-                            l10n.authenticatedHttpsBadge,
-                            style: textStyles.badgeMicroFloor(
-                              color: semantic.systemSuccessTeal.foreground,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12.0),
-                      BalancedCjkLabel(
-                        l10n.shellStageHeadline,
-                        style: textStyles.pageTitleH2(
-                          color: surfaces.primaryInk,
-                        ),
-                      ),
-                      const SizedBox(height: 8.0),
-                      BalancedCjkLabel(
-                        '${posture.layoutProfile.name} · ${activeRoute.location}',
-                        style: textStyles.bodyPrimary(
-                          color: surfaces.mutedInk,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
