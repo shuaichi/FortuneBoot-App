@@ -3,6 +3,7 @@ library;
 
 export 'components/hig_adaptive_modal.dart';
 export 'components/hig_app_lock_primitives.dart';
+export 'components/hig_decoupled_skeleton.dart';
 export 'components/hig_numeric_keypad.dart';
 export 'components/hig_touch_targets.dart';
 export 'components/masked_toast_overlay.dart';

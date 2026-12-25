@@ -81,10 +81,13 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     required EditorControllerRegistry editorRegistry,
     required MaskedToastController toastController,
     FortuneRoutePath initialPath = FortuneRoutePath.home,
+    int initialNavIndex = 0,
     bool initialEditorOpen = false,
     bool initialModalOpen = false,
     bool routeUnauthenticatedToOnboarding = false,
     AuthOnboardingCubit? authOnboardingCubit,
+    DashboardCubit? dashboardCubit,
+    BillsStreamCubit? billsStreamCubit,
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
     DictionariesCubit? dictionariesCubit,
@@ -93,10 +96,13 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     PasswordChangeModalPayload? defaultPasswordChangePayload,
   })  : _editorRegistry = editorRegistry,
         _toastController = toastController,
+        _initialNavIndex = initialNavIndex,
         _initialEditorOpen = initialEditorOpen,
         _initialModalOpen = initialModalOpen,
         _routeUnauthenticatedToOnboarding = routeUnauthenticatedToOnboarding,
         _authOnboardingCubit = authOnboardingCubit,
+        _dashboardCubit = dashboardCubit,
+        _billsStreamCubit = billsStreamCubit,
         _groupsBooksCubit = groupsBooksCubit,
         _accountsCubit = accountsCubit,
         _dictionariesCubit = dictionariesCubit,
@@ -108,10 +114,13 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
 
   EditorControllerRegistry _editorRegistry;
   MaskedToastController _toastController;
+  int _initialNavIndex;
   bool _initialEditorOpen;
   bool _initialModalOpen;
   bool _routeUnauthenticatedToOnboarding;
   AuthOnboardingCubit? _authOnboardingCubit;
+  DashboardCubit? _dashboardCubit;
+  BillsStreamCubit? _billsStreamCubit;
   GroupsBooksCubit? _groupsBooksCubit;
   AccountsCubit? _accountsCubit;
   DictionariesCubit? _dictionariesCubit;
@@ -135,10 +144,13 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   void updateHostBindings({
     required EditorControllerRegistry editorRegistry,
     required MaskedToastController toastController,
+    required int initialNavIndex,
     required bool initialEditorOpen,
     required bool initialModalOpen,
     required bool routeUnauthenticatedToOnboarding,
     AuthOnboardingCubit? authOnboardingCubit,
+    DashboardCubit? dashboardCubit,
+    BillsStreamCubit? billsStreamCubit,
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
     DictionariesCubit? dictionariesCubit,
@@ -148,10 +160,13 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   }) {
     final bool changed = !identical(_editorRegistry, editorRegistry) ||
         !identical(_toastController, toastController) ||
+        _initialNavIndex != initialNavIndex ||
         _initialEditorOpen != initialEditorOpen ||
         _initialModalOpen != initialModalOpen ||
         _routeUnauthenticatedToOnboarding != routeUnauthenticatedToOnboarding ||
         !identical(_authOnboardingCubit, authOnboardingCubit) ||
+        !identical(_dashboardCubit, dashboardCubit) ||
+        !identical(_billsStreamCubit, billsStreamCubit) ||
         !identical(_groupsBooksCubit, groupsBooksCubit) ||
         !identical(_accountsCubit, accountsCubit) ||
         !identical(_dictionariesCubit, dictionariesCubit) ||
@@ -163,10 +178,13 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     }
     _editorRegistry = editorRegistry;
     _toastController = toastController;
+    _initialNavIndex = initialNavIndex;
     _initialEditorOpen = initialEditorOpen;
     _initialModalOpen = initialModalOpen;
     _routeUnauthenticatedToOnboarding = routeUnauthenticatedToOnboarding;
     _authOnboardingCubit = authOnboardingCubit;
+    _dashboardCubit = dashboardCubit;
+    _billsStreamCubit = billsStreamCubit;
     _groupsBooksCubit = groupsBooksCubit;
     _accountsCubit = accountsCubit;
     _dictionariesCubit = dictionariesCubit;
@@ -230,6 +248,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
               return AdaptivePostureShell(
                 editorRegistry: _editorRegistry,
                 toastController: _toastController,
+                dashboardCubit: _dashboardCubit,
+                billsStreamCubit: _billsStreamCubit,
                 groupsBooksCubit: _groupsBooksCubit,
                 accountsCubit: _accountsCubit,
                 dictionariesCubit: _dictionariesCubit,
@@ -241,6 +261,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
                 onSafeLogout: _authOnboardingCubit == null
                     ? null
                     : () => _authOnboardingCubit!.performSafeLogout(),
+                initialNavIndex: _initialNavIndex,
                 initialEditorOpen: _initialEditorOpen,
                 initialModalOpen: _initialModalOpen,
               );

@@ -11,6 +11,7 @@ import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
 import 'package:fortuneboot/features/bills/bills.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/goods_keeper/goods_keeper.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
@@ -38,6 +39,9 @@ class AppBootstrapResult {
     required this.receiptOwnerCubit,
     required this.amountMaskCubit,
     required this.modalHostCubit,
+    required this.billStreamCoordinationCubit,
+    required this.dashboardCubit,
+    required this.billsStreamCubit,
     required this.appLockController,
     required this.authOnboardingApiService,
     required this.serverHistoryStore,
@@ -88,6 +92,9 @@ class AppBootstrapResult {
   final ReceiptOwnerCubit receiptOwnerCubit;
   final AmountMaskCubit amountMaskCubit;
   final BusinessModalHostCubit modalHostCubit;
+  final BillStreamCoordinationCubit billStreamCoordinationCubit;
+  final DashboardCubit dashboardCubit;
+  final BillsStreamCubit billsStreamCubit;
   final AppLockController appLockController;
   final AuthOnboardingApiService authOnboardingApiService;
   final ServerHistoryStore serverHistoryStore;
@@ -133,6 +140,9 @@ class AppBootstrapResult {
     }
     editorRegistry.dispose();
     toastController.dispose();
+    await billsStreamCubit.close();
+    await dashboardCubit.close();
+    await billStreamCoordinationCubit.close();
     await diagnosticsLogsCubit.close();
     await currenciesCubit.close();
     await dictionariesCubit.close();
@@ -478,12 +488,56 @@ class AppBootstrapCoordinator {
         activeScopeCubit: activeScopeCubit,
         modalHostCubit: modalHostCubit,
       );
+      final DictionariesApiService dictionariesApiService =
+          DictionariesApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
       final DictionariesCubit dictionariesCubit = DictionariesCubit(
-        apiService: DictionariesApiService(
+        apiService: dictionariesApiService,
+        activeScopeCubit: activeScopeCubit,
+        modalHostCubit: modalHostCubit,
+      );
+
+      final BillStreamCoordinationCubit billStreamCoordinationCubit =
+          BillStreamCoordinationCubit();
+      ServerNodeBaselineInfo resolveNodeBaseline() {
+        final Stage1FourStepProbeReport? probe =
+            authOnboardingCubit.state.stage1Report;
+        if (probe == null) {
+          return const ServerNodeBaselineInfo.modernFreeze();
+        }
+        return ServerNodeBaselineInfo.fromProbe(
+          apiVersion: probe.apiVersion,
+          registerEnabled: probe.config.registerEnabled,
+          passwordRsaTransportSupported:
+              probe.config.passwordRsaTransportSupported,
+        );
+      }
+
+      final DashboardCubit dashboardCubit = DashboardCubit(
+        apiService: DashboardApiService(
           apiClientProvider: resolveCurrentActiveClient,
         ),
         activeScopeCubit: activeScopeCubit,
+        preferencesStore: DashboardPreferencesStore(
+          preferencesDriver: ports.legacyPreferencesDriver,
+        ),
+        coordinationCubit: billStreamCoordinationCubit,
         modalHostCubit: modalHostCubit,
+        nodeBaselineProvider: resolveNodeBaseline,
+      );
+      final BillsStreamCubit billsStreamCubit = BillsStreamCubit(
+        apiService: BillsApiService(
+          apiClientProvider: resolveCurrentActiveClient,
+        ),
+        activeScopeCubit: activeScopeCubit,
+        dictionariesLookupPort: dictionariesApiService,
+        accountsLookupPort: accountsApiService,
+        receiptOwnerCubit: receiptOwnerCubit,
+        coordinationCubit: billStreamCoordinationCubit,
+        modalHostCubit: modalHostCubit,
+        nodeBaselineProvider: resolveNodeBaseline,
+        autoProbeMultiBillTypesWhenUnknown: true,
       );
 
       final CurrenciesCubit currenciesCubit = CurrenciesCubit(
@@ -613,6 +667,9 @@ class AppBootstrapCoordinator {
         receiptOwnerCubit: receiptOwnerCubit,
         amountMaskCubit: amountMaskCubit,
         modalHostCubit: modalHostCubit,
+        billStreamCoordinationCubit: billStreamCoordinationCubit,
+        dashboardCubit: dashboardCubit,
+        billsStreamCubit: billsStreamCubit,
         appLockController: appLockController,
         authOnboardingApiService: authOnboardingApiService,
         serverHistoryStore: serverHistoryStore,

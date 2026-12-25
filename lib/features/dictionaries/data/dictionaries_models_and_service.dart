@@ -1679,7 +1679,7 @@ final class DictionaryHierarchyEngine {
 /// 2. 全部 `getPage` / `getList` / `getListPage` 查询均显式携带 `bookId` 与布尔 `recycleBin`；
 /// 3. 分类/标签回收站查询统一调用扁平分页 `getListPage(recycleBin: true, pageSize: 500)` 自动翻页拉齐，确保父级未入回收站的孤立 `L2/L3` 子树 100% 可见；
 /// 4. [restoreTreeNodeWithSerialAncestors] 严格按 `L1 -> L2 -> L3` 顺序逐条 `await` 串行 `putBack`，任一中间节点失败立即中止后续发包。
-class DictionariesApiService {
+class DictionariesApiService implements BookFilterDictionariesLookupPort {
   DictionariesApiService({
     required FortuneApiClient? Function() apiClientProvider,
   }) : _apiClientProvider = apiClientProvider;
@@ -2734,6 +2734,164 @@ class DictionariesApiService {
       plannedQueue: plannedQueue,
       restoredSteps: restored,
     );
+  }
+
+  /// 实现 `L3 BookFilterDictionariesLookupPort`：并行预热当前账本筛选字典（分类树、标签树、启用商户、启用成员，对齐 UML 图 7B）。
+  @override
+  Future<BookFilterDictionariesSnapshot> fetchBookFilterDictionaries({
+    required int bookId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+  }) async {
+    authorizer.requireBookVisitor(targetGroupRole: targetGroupRole);
+    _validatePositiveId(bookId, '账本 ID');
+
+    final List<Object> results = await Future.wait<Object>(<Future<Object>>[
+      getCategoriesTreeList(
+        bookId: bookId,
+        recycleBin: false,
+        authorizer: authorizer,
+        targetGroupRole: targetGroupRole,
+      ),
+      getTagsTreeList(
+        bookId: bookId,
+        recycleBin: false,
+        authorizer: authorizer,
+        targetGroupRole: targetGroupRole,
+      ),
+      getEnabledPayees(
+        bookId: bookId,
+        authorizer: authorizer,
+        targetGroupRole: targetGroupRole,
+      ),
+      getEnabledMembers(
+        bookId: bookId,
+        authorizer: authorizer,
+        targetGroupRole: targetGroupRole,
+      ),
+    ]);
+
+    final List<FortuneCategoryVo> rawCategories =
+        results[0] as List<FortuneCategoryVo>;
+    final List<FortuneTagVo> rawTags = results[1] as List<FortuneTagVo>;
+    final List<FortunePayeeVo> rawPayees = results[2] as List<FortunePayeeVo>;
+    final List<FortuneMemberVo> rawMembers =
+        results[3] as List<FortuneMemberVo>;
+
+    final List<FilterDictionaryOptionDto> categoryOptions =
+        _flattenCategoryFilterOptions(rawCategories);
+    final List<FilterDictionaryOptionDto> tagOptions =
+        _flattenTagFilterOptions(rawTags);
+    final List<FilterDictionaryOptionDto> payeeOptions = rawPayees
+        .where((FortunePayeeVo p) => p.payeeId > 0)
+        .map(
+          (FortunePayeeVo p) => FilterDictionaryOptionDto(
+            id: p.payeeId,
+            name: p.payeeName,
+            icon: p.icon,
+            enable: p.enable,
+          ),
+        )
+        .toList(growable: false);
+    final List<FilterDictionaryOptionDto> memberOptions = rawMembers
+        .where((FortuneMemberVo m) => m.memberId > 0)
+        .map(
+          (FortuneMemberVo m) => FilterDictionaryOptionDto(
+            id: m.memberId,
+            name: m.memberName,
+            icon: m.icon,
+            enable: m.enable,
+          ),
+        )
+        .toList(growable: false);
+
+    return BookFilterDictionariesSnapshot(
+      bookId: bookId,
+      categories: categoryOptions,
+      tags: tagOptions,
+      payees: payeeOptions,
+      members: memberOptions,
+    );
+  }
+
+  static List<FilterDictionaryOptionDto> _flattenCategoryFilterOptions(
+    List<FortuneCategoryVo> roots,
+  ) {
+    final List<FortuneCategoryVo> flat =
+        FortuneCategoryVo.flattenNestedList(roots);
+    final Map<int, FortuneCategoryVo> byId = <int, FortuneCategoryVo>{
+      for (final FortuneCategoryVo c in flat) c.categoryId: c,
+    };
+    final List<FilterDictionaryOptionDto> out = <FilterDictionaryOptionDto>[];
+    for (final FortuneCategoryVo node in flat) {
+      if (node.categoryId <= 0 || node.recycleBin) {
+        continue;
+      }
+      final List<String> chain = <String>[node.categoryName];
+      int curParent = node.parentId;
+      int depth = 1;
+      final Set<int> guard = <int>{node.categoryId};
+      while (curParent > 0 &&
+          byId.containsKey(curParent) &&
+          guard.add(curParent)) {
+        final FortuneCategoryVo parent = byId[curParent]!;
+        chain.insert(0, parent.categoryName);
+        curParent = parent.parentId;
+        depth += 1;
+      }
+      out.add(
+        FilterDictionaryOptionDto(
+          id: node.categoryId,
+          name: node.categoryName,
+          parentId: node.parentId,
+          depth: depth,
+          breadcrumbPath: chain.join(' / '),
+          categoryType: node.categoryType,
+          icon: node.icon,
+          enable: node.enable,
+        ),
+      );
+    }
+    return out;
+  }
+
+  static List<FilterDictionaryOptionDto> _flattenTagFilterOptions(
+    List<FortuneTagVo> roots,
+  ) {
+    final List<FortuneTagVo> flat = FortuneTagVo.flattenNestedList(roots);
+    final Map<int, FortuneTagVo> byId = <int, FortuneTagVo>{
+      for (final FortuneTagVo t in flat) t.tagId: t,
+    };
+    final List<FilterDictionaryOptionDto> out = <FilterDictionaryOptionDto>[];
+    for (final FortuneTagVo node in flat) {
+      if (node.tagId <= 0 || node.recycleBin) {
+        continue;
+      }
+      final List<String> chain = <String>[node.tagName];
+      int curParent = node.parentId;
+      int depth = 1;
+      final Set<int> guard = <int>{node.tagId};
+      while (curParent > 0 &&
+          byId.containsKey(curParent) &&
+          guard.add(curParent)) {
+        final FortuneTagVo parent = byId[curParent]!;
+        chain.insert(0, parent.tagName);
+        curParent = parent.parentId;
+        depth += 1;
+      }
+      out.add(
+        FilterDictionaryOptionDto(
+          id: node.tagId,
+          name: node.tagName,
+          parentId: node.parentId,
+          depth: depth,
+          breadcrumbPath: chain.join(' / '),
+          icon: node.icon,
+          enable: node.enable,
+        ),
+      );
+    }
+    return out;
   }
 
   static void _ensureSuccess(

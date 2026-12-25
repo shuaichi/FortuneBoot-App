@@ -11,7 +11,9 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
+import 'package:fortuneboot/features/bills/bills.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
@@ -36,8 +38,11 @@ class FortuneApp extends StatefulWidget {
     this.receiptOwnerCubit,
     this.amountMaskCubit,
     this.modalHostCubit,
+    this.billStreamCoordinationCubit,
     this.appLockController,
     this.authOnboardingCubit,
+    this.dashboardCubit,
+    this.billsStreamCubit,
     this.groupsBooksCubit,
     this.accountsCubit,
     this.dictionariesCubit,
@@ -49,6 +54,7 @@ class FortuneApp extends StatefulWidget {
     this.legacyHttpUpgradeState,
     this.onForegroundResumedAsync,
     this.routeUnauthenticatedToOnboarding = false,
+    this.initialNavIndex = 0,
     this.initialEditorOpen = false,
     this.initialModalOpen = false,
   });
@@ -59,6 +65,7 @@ class FortuneApp extends StatefulWidget {
     Key? key,
     HigTypographyScale? scaleOverride,
     bool routeUnauthenticatedToOnboarding = true,
+    int initialNavIndex = 0,
     bool initialEditorOpen = false,
     bool initialModalOpen = false,
   }) {
@@ -106,8 +113,11 @@ class FortuneApp extends StatefulWidget {
       receiptOwnerCubit: bootstrap.receiptOwnerCubit,
       amountMaskCubit: bootstrap.amountMaskCubit,
       modalHostCubit: bootstrap.modalHostCubit,
+      billStreamCoordinationCubit: bootstrap.billStreamCoordinationCubit,
       appLockController: bootstrap.appLockController,
       authOnboardingCubit: bootstrap.authOnboardingCubit,
+      dashboardCubit: bootstrap.dashboardCubit,
+      billsStreamCubit: bootstrap.billsStreamCubit,
       groupsBooksCubit: bootstrap.groupsBooksCubit,
       accountsCubit: bootstrap.accountsCubit,
       dictionariesCubit: bootstrap.dictionariesCubit,
@@ -119,6 +129,7 @@ class FortuneApp extends StatefulWidget {
       legacyHttpUpgradeState: bootstrap.legacyHttpUpgradeState,
       onForegroundResumedAsync: bootstrap.onAppForegroundResumed,
       routeUnauthenticatedToOnboarding: routeUnauthenticatedToOnboarding,
+      initialNavIndex: initialNavIndex,
       initialEditorOpen: initialEditorOpen,
       initialModalOpen: initialModalOpen,
     );
@@ -146,8 +157,11 @@ class FortuneApp extends StatefulWidget {
   final ReceiptOwnerCubit? receiptOwnerCubit;
   final AmountMaskCubit? amountMaskCubit;
   final BusinessModalHostCubit? modalHostCubit;
+  final BillStreamCoordinationCubit? billStreamCoordinationCubit;
   final AppLockController? appLockController;
   final AuthOnboardingCubit? authOnboardingCubit;
+  final DashboardCubit? dashboardCubit;
+  final BillsStreamCubit? billsStreamCubit;
   final GroupsBooksCubit? groupsBooksCubit;
   final AccountsCubit? accountsCubit;
   final DictionariesCubit? dictionariesCubit;
@@ -159,6 +173,7 @@ class FortuneApp extends StatefulWidget {
   final LegacyHttpUpgradeRequiredState? legacyHttpUpgradeState;
   final Future<void> Function()? onForegroundResumedAsync;
   final bool routeUnauthenticatedToOnboarding;
+  final int initialNavIndex;
   final bool initialEditorOpen;
   final bool initialModalOpen;
 
@@ -173,6 +188,7 @@ class _FortuneAppState extends State<FortuneApp> {
   ReceiptOwnerCubit? _ownedReceiptCubit;
   AmountMaskCubit? _ownedAmountMaskCubit;
   BusinessModalHostCubit? _ownedModalHostCubit;
+  BillStreamCoordinationCubit? _ownedCoordinationCubit;
   AppLockController? _ownedAppLockController;
   EditorControllerRegistry? _ownedEditorRegistry;
   MaskedToastController? _ownedToastController;
@@ -189,6 +205,10 @@ class _FortuneAppState extends State<FortuneApp> {
   BusinessModalHostCubit get _effectiveModalHostCubit =>
       widget.modalHostCubit ??
       (_ownedModalHostCubit ??= BusinessModalHostCubit());
+
+  BillStreamCoordinationCubit get _effectiveCoordinationCubit =>
+      widget.billStreamCoordinationCubit ??
+      (_ownedCoordinationCubit ??= BillStreamCoordinationCubit());
 
   AppLockController get _effectiveAppLockController =>
       widget.appLockController ??
@@ -215,10 +235,13 @@ class _FortuneAppState extends State<FortuneApp> {
     _routerDelegate = FortuneRouterDelegate(
       editorRegistry: _effectiveEditorRegistry,
       toastController: _effectiveToastController,
+      initialNavIndex: widget.initialNavIndex,
       initialEditorOpen: widget.initialEditorOpen,
       initialModalOpen: widget.initialModalOpen,
       routeUnauthenticatedToOnboarding: _effectiveRouteToOnboarding,
       authOnboardingCubit: widget.authOnboardingCubit,
+      dashboardCubit: widget.dashboardCubit,
+      billsStreamCubit: widget.billsStreamCubit,
       groupsBooksCubit: widget.groupsBooksCubit,
       accountsCubit: widget.accountsCubit,
       dictionariesCubit: widget.dictionariesCubit,
@@ -235,10 +258,13 @@ class _FortuneAppState extends State<FortuneApp> {
     _routerDelegate.updateHostBindings(
       editorRegistry: _effectiveEditorRegistry,
       toastController: _effectiveToastController,
+      initialNavIndex: widget.initialNavIndex,
       initialEditorOpen: widget.initialEditorOpen,
       initialModalOpen: widget.initialModalOpen,
       routeUnauthenticatedToOnboarding: _effectiveRouteToOnboarding,
       authOnboardingCubit: widget.authOnboardingCubit,
+      dashboardCubit: widget.dashboardCubit,
+      billsStreamCubit: widget.billsStreamCubit,
       groupsBooksCubit: widget.groupsBooksCubit,
       accountsCubit: widget.accountsCubit,
       dictionariesCubit: widget.dictionariesCubit,
@@ -255,6 +281,7 @@ class _FortuneAppState extends State<FortuneApp> {
     _ownedReceiptCubit?.close();
     _ownedAmountMaskCubit?.close();
     _ownedModalHostCubit?.close();
+    _ownedCoordinationCubit?.close();
     _ownedAppLockController?.close();
     _ownedEditorRegistry?.dispose();
     _ownedToastController?.dispose();
@@ -280,6 +307,9 @@ class _FortuneAppState extends State<FortuneApp> {
         BlocProvider<BusinessModalHostCubit>.value(
           value: _effectiveModalHostCubit,
         ),
+        BlocProvider<BillStreamCoordinationCubit>.value(
+          value: _effectiveCoordinationCubit,
+        ),
         BlocProvider<AppLockController>.value(
           value: _effectiveAppLockController,
         ),
@@ -287,6 +317,10 @@ class _FortuneAppState extends State<FortuneApp> {
           BlocProvider<AuthOnboardingCubit>.value(
             value: widget.authOnboardingCubit!,
           ),
+        if (widget.dashboardCubit != null)
+          BlocProvider<DashboardCubit>.value(value: widget.dashboardCubit!),
+        if (widget.billsStreamCubit != null)
+          BlocProvider<BillsStreamCubit>.value(value: widget.billsStreamCubit!),
         if (widget.groupsBooksCubit != null)
           BlocProvider<GroupsBooksCubit>.value(
             value: widget.groupsBooksCubit!,

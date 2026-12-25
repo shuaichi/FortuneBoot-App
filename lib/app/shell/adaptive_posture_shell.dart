@@ -10,7 +10,9 @@ import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
+import 'package:fortuneboot/features/bills/bills.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
@@ -42,6 +44,8 @@ class AdaptivePostureShell extends StatefulWidget {
     super.key,
     this.editorRegistry,
     this.toastController,
+    this.dashboardCubit,
+    this.billsStreamCubit,
     this.groupsBooksCubit,
     this.accountsCubit,
     this.dictionariesCubit,
@@ -58,6 +62,8 @@ class AdaptivePostureShell extends StatefulWidget {
 
   final EditorControllerRegistry? editorRegistry;
   final MaskedToastController? toastController;
+  final DashboardCubit? dashboardCubit;
+  final BillsStreamCubit? billsStreamCubit;
   final GroupsBooksCubit? groupsBooksCubit;
   final AccountsCubit? accountsCubit;
   final DictionariesCubit? dictionariesCubit;
@@ -88,6 +94,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   late final TextEditingController _demoThresholdFilterCtrl;
   late final BalanceAdjustInputGuard _demoAdjustGuard;
 
+  BillStreamCoordinationCubit? _ownedCoordinationCubit;
+  DashboardCubit? _ownedDashboardCubit;
+  BillsStreamCubit? _ownedBillsStreamCubit;
   GroupsBooksCubit? _ownedGroupsBooksCubit;
   AccountsCubit? _ownedAccountsCubit;
   DictionariesCubit? _ownedDictionariesCubit;
@@ -115,6 +124,58 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       return context.read<BusinessModalHostCubit>();
     } on Object {
       return null;
+    }
+  }
+
+  BillStreamCoordinationCubit _resolveCoordinationCubit(BuildContext context) {
+    try {
+      return context.read<BillStreamCoordinationCubit>();
+    } on Object {
+      return _ownedCoordinationCubit ??= BillStreamCoordinationCubit();
+    }
+  }
+
+  ReceiptOwnerCubit? _tryReadReceiptOwner(BuildContext context) {
+    try {
+      return context.read<ReceiptOwnerCubit>();
+    } on Object {
+      return null;
+    }
+  }
+
+  DashboardCubit _resolveDashboardCubit(BuildContext context) {
+    if (widget.dashboardCubit != null) {
+      return widget.dashboardCubit!;
+    }
+    try {
+      return context.read<DashboardCubit>();
+    } on Object {
+      return _ownedDashboardCubit ??= DashboardCubit(
+        apiService: DashboardApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        coordinationCubit: _resolveCoordinationCubit(context),
+        modalHostCubit: _tryReadModalHost(context),
+      );
+    }
+  }
+
+  BillsStreamCubit _resolveBillsStreamCubit(BuildContext context) {
+    if (widget.billsStreamCubit != null) {
+      return widget.billsStreamCubit!;
+    }
+    try {
+      return context.read<BillsStreamCubit>();
+    } on Object {
+      return _ownedBillsStreamCubit ??= BillsStreamCubit(
+        apiService: BillsApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        dictionariesLookupPort:
+            DictionariesApiService(apiClientProvider: () => null),
+        accountsLookupPort: AccountsApiService(apiClientProvider: () => null),
+        receiptOwnerCubit: _tryReadReceiptOwner(context),
+        coordinationCubit: _resolveCoordinationCubit(context),
+        modalHostCubit: _tryReadModalHost(context),
+      );
     }
   }
 
@@ -213,6 +274,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     if (widget.toastController == null) {
       _internalToastCtrl.dispose();
     }
+    _ownedBillsStreamCubit?.close();
+    _ownedDashboardCubit?.close();
+    _ownedCoordinationCubit?.close();
     _ownedGroupsBooksCubit?.close();
     _ownedAccountsCubit?.close();
     _ownedDictionariesCubit?.close();
@@ -294,9 +358,25 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       expandedScale: expandedScale,
     );
 
-    return Scaffold(
-      backgroundColor: surfaces.groupedCanvas,
-      body: SizedBox.expand(
+    return BlocListener<BillStreamCoordinationCubit,
+        BillStreamCoordinationState>(
+      bloc: _resolveCoordinationCubit(context),
+      listenWhen: (
+        BillStreamCoordinationState prev,
+        BillStreamCoordinationState curr,
+      ) =>
+          curr.pendingNavigationIntent != null &&
+          prev.pendingNavigationIntent?.intentNonce !=
+              curr.pendingNavigationIntent?.intentNonce,
+      listener: (BuildContext context, BillStreamCoordinationState coord) {
+        if (_selectedNavIndex != 1 ||
+            _activeSubView != ShellSecondarySubView.none) {
+          _selectNav(1);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: surfaces.groupedCanvas,
+        body: SizedBox.expand(
         child: Stack(
           key: const ValueKey<String>('adaptive_posture_root_stack'),
           fit: StackFit.expand,
@@ -394,6 +474,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -633,6 +714,31 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }) {
     switch (_activeSubView) {
       case ShellSecondarySubView.none:
+        if (_selectedNavIndex == 0) {
+          return DashboardScreen(
+            cubit: _resolveDashboardCubit(context),
+            topHeaderSlot: _buildTopScopeAndActionsWrap(
+              context: context,
+              semantic: semantic,
+              l10n: l10n,
+              showOpenEditorAction: showOpenEditorAction,
+            ),
+            onNavigateToBillsTab: () => _selectNav(1),
+            onOpenQuickAddSheet: openEditorSheet,
+          );
+        }
+        if (_selectedNavIndex == 1) {
+          return BillsStreamScreen(
+            cubit: _resolveBillsStreamCubit(context),
+            topHeaderSlot: _buildTopScopeAndActionsWrap(
+              context: context,
+              semantic: semantic,
+              l10n: l10n,
+              showOpenEditorAction: showOpenEditorAction,
+            ),
+            onOpenQuickAddSheet: openEditorSheet,
+          );
+        }
         if (_selectedNavIndex == 2) {
           return _buildSubViewWithTopHeader(
             context: context,

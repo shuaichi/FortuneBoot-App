@@ -2,6 +2,7 @@
 library;
 
 export 'auth/auth_models.dart';
+export 'bills/bill_stream_contracts.dart';
 export 'capabilities/bill_type_capability.dart';
 export 'capabilities/order_action_capability.dart';
 export 'master_data/dictionaries_and_insights_contracts.dart';
