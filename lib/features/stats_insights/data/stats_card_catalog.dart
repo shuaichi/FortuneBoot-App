@@ -355,6 +355,7 @@ class StatsPreferencesStore {
 
   Future<int> readBillingMonthStartDay() async {
     for (final String key in <String>[
+      LegacyStorageKeys.calendarMonthStartDayAlias,
       LegacyStorageKeys.legacyBillingMonthStartDay,
       LegacyStorageKeys.v3BillingMonthStartDay,
     ]) {
@@ -371,6 +372,22 @@ class StatsPreferencesStore {
       }
     }
     return 1;
+  }
+
+  Future<void> writeBillingMonthStartDay(int day) async {
+    final int clamped = day.clamp(1, 31);
+    await _driver.writeInt(
+      LegacyStorageKeys.calendarMonthStartDayAlias,
+      clamped,
+    );
+    await _driver.writeInt(
+      LegacyStorageKeys.legacyBillingMonthStartDay,
+      clamped,
+    );
+    await _driver.writeInt(
+      LegacyStorageKeys.v3BillingMonthStartDay,
+      clamped,
+    );
   }
 }
 

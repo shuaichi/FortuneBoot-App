@@ -10,6 +10,7 @@ import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
+import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
 import 'package:fortuneboot/features/bills/bills.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
 import 'package:fortuneboot/features/dashboard/dashboard.dart';
@@ -26,6 +27,8 @@ import 'package:fortuneboot/l10n/app_localizations.dart';
 /// 主舞台内嵌二级子视图枚举（Views 2.1~2.3 分组账本治理、Views 3.1~3.4 四类字典与回收站治理、View 4.1 资金账户、View 5.3 全球汇率中心、View 6.3 审计日志与诊断中心）。
 enum ShellSecondarySubView {
   none,
+  userProfileCenter,
+  globalPreferencesCenter,
   groupsBooksGovernance,
   dictionariesGovernance,
   accountsCenter,
@@ -53,6 +56,8 @@ class AdaptivePostureShell extends StatefulWidget {
     super.key,
     this.editorRegistry,
     this.toastController,
+    this.userProfileCubit,
+    this.appPreferencesCubit,
     this.dashboardCubit,
     this.billsStreamCubit,
     this.quickAddCubit,
@@ -77,6 +82,8 @@ class AdaptivePostureShell extends StatefulWidget {
 
   final EditorControllerRegistry? editorRegistry;
   final MaskedToastController? toastController;
+  final UserProfileCubit? userProfileCubit;
+  final AppPreferencesCubit? appPreferencesCubit;
   final DashboardCubit? dashboardCubit;
   final BillsStreamCubit? billsStreamCubit;
   final QuickAddCubit? quickAddCubit;
@@ -129,6 +136,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   BillImportExportCubit? _ownedBillImportExportCubit;
   StatsInsightsCubit? _ownedStatsInsightsCubit;
   DiagnosticsLogsCubit? _ownedDiagnosticsCubit;
+  UserProfileCubit? _ownedUserProfileCubit;
+  AppPreferencesCubit? _ownedAppPreferencesCubit;
 
   late int _selectedNavIndex;
   late bool _isModalEditorOpen;
@@ -387,12 +396,68 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     if (widget.diagnosticsLogsCubit != null) {
       return widget.diagnosticsLogsCubit!;
     }
-    return _ownedDiagnosticsCubit ??= DiagnosticsLogsCubit(
-      apiService: AuditLogsApiService(apiClientProvider: () => null),
-      activeScopeCubit: context.read<ActiveScopeCubit>(),
-      ringLogger: SanitizedRingLogger(),
-      modalHostCubit: _tryReadModalHost(context),
-    );
+    try {
+      return context.read<DiagnosticsLogsCubit>();
+    } on Object {
+      return _ownedDiagnosticsCubit ??= DiagnosticsLogsCubit(
+        apiService: AuditLogsApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        ringLogger: SanitizedRingLogger(),
+        modalHostCubit: _tryReadModalHost(context),
+      );
+    }
+  }
+
+  UserProfileCubit _resolveUserProfileCubit(BuildContext context) {
+    if (widget.userProfileCubit != null) {
+      return widget.userProfileCubit!;
+    }
+    try {
+      return context.read<UserProfileCubit>();
+    } on Object {
+      final InMemorySecureVault fallbackVault = InMemorySecureVault();
+      final ActiveScopeCubit scope = context.read<ActiveScopeCubit>();
+      final SysProfileApiService fallbackSvc = SysProfileApiService(
+        apiClientProvider: () => null,
+        activeSessionVault: ActiveSessionVault(secureVault: fallbackVault),
+        outboxStore: ServerRevocationOutboxStore(
+          secureVault: fallbackVault,
+          tlsClientFactory: TofuTlsHttpClientFactory(
+            pinStore: TrustedCertFingerprintStore(secureVault: fallbackVault),
+          ),
+          clockTracker: TrustedServerClockTracker(
+            monotonicMillisProvider: () => 0,
+          ),
+        ),
+        activeScopeCubit: scope,
+      );
+      return _ownedUserProfileCubit ??= UserProfileCubit(
+        profilePort: fallbackSvc,
+        activeScopeCubit: scope,
+        groupsPrecheckPort:
+            GroupsBooksApiService(apiClientProvider: () => null),
+        modalHostCubit: _tryReadModalHost(context),
+        toastController: toastController,
+      );
+    }
+  }
+
+  AppPreferencesCubit _resolveAppPreferencesCubit(BuildContext context) {
+    if (widget.appPreferencesCubit != null) {
+      return widget.appPreferencesCubit!;
+    }
+    try {
+      return context.read<AppPreferencesCubit>();
+    } on Object {
+      final DashboardCubit dash = _resolveDashboardCubit(context);
+      final StatsInsightsCubit stats = _resolveStatsInsightsCubit(context);
+      return _ownedAppPreferencesCubit ??= AppPreferencesCubit(
+        amountMaskCubit: context.read<AmountMaskCubit>(),
+        dashboardLayoutResetPort: dash,
+        statsLayoutResetPort: stats,
+        monthStartDaySyncListeners: <MonthStartDaySyncPort>[dash, stats],
+      );
+    }
   }
 
   @override
@@ -434,6 +499,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     _ownedBillImportExportCubit?.close();
     _ownedStatsInsightsCubit?.close();
     _ownedDiagnosticsCubit?.close();
+    _ownedUserProfileCubit?.close();
+    _ownedAppPreferencesCubit?.close();
     _demoThresholdFilterCtrl.dispose();
     _demoAdjustGuard.dispose();
     super.dispose();
@@ -1055,6 +1122,46 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           showOpenEditorAction: showOpenEditorAction,
         );
 
+      case ShellSecondarySubView.userProfileCenter:
+        return _buildSubViewWithTopHeader(
+          context: context,
+          semantic: semantic,
+          l10n: l10n,
+          showOpenEditorAction: showOpenEditorAction,
+          child: UserProfileDangerView(
+            cubit: _resolveUserProfileCubit(context),
+            onNavigateToGlobalPreferences: () => showSecondarySubView(
+              ShellSecondarySubView.globalPreferencesCenter,
+            ),
+            onSafeLogout: widget.onSafeLogout,
+          ),
+        );
+
+      case ShellSecondarySubView.globalPreferencesCenter:
+        return _buildSubViewWithTopHeader(
+          context: context,
+          semantic: semantic,
+          l10n: l10n,
+          showOpenEditorAction: showOpenEditorAction,
+          child: GlobalPreferencesView(
+            cubit: _resolveAppPreferencesCubit(context),
+            onOpenUserProfile: () => showSecondarySubView(
+              ShellSecondarySubView.userProfileCenter,
+            ),
+            onOpenPasswordChangeModal: () => openBusinessModal(
+              context,
+              BusinessModalKind.pwdChange,
+              payload: widget.defaultPasswordChangePayload,
+            ),
+            onOpenIncludePolicyModal: () =>
+                _resolveStatsInsightsCubit(context).openIncludePolicyModal(),
+            onOpenDiagnosticsAuditCenter: () => showSecondarySubView(
+              ShellSecondarySubView.diagnosticsAuditCenter,
+            ),
+            onSafeLogout: widget.onSafeLogout,
+          ),
+        );
+
       case ShellSecondarySubView.groupsBooksGovernance:
         return _buildSubViewWithTopHeader(
           context: context,
@@ -1159,6 +1266,12 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           showOpenEditorAction: showOpenEditorAction,
           child: DiagnosticsAuditCenterView(
             cubit: _resolveDiagnosticsCubit(context),
+            onOpenUserProfile: () => showSecondarySubView(
+              ShellSecondarySubView.userProfileCenter,
+            ),
+            onOpenGlobalPreferences: () => showSecondarySubView(
+              ShellSecondarySubView.globalPreferencesCenter,
+            ),
             onOpenPasswordChangeModal: () => openBusinessModal(
               context,
               BusinessModalKind.pwdChange,
@@ -1536,6 +1649,32 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
               _activeSubView == ShellSecondarySubView.billImportExportCenter,
           onTap: () => showSecondarySubView(
             ShellSecondarySubView.billImportExportCenter,
+          ),
+        ),
+        BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
+          builder: (BuildContext context, ActiveScopeState scopeState) {
+            final UserDto? u = scopeState.currentUser?.userInfo;
+            final String displayLabel = (u?.nickname.isNotEmpty == true)
+                ? '个人资料 (${u!.nickname})'
+                : '个人资料';
+            return HigActionChip(
+              key: const ValueKey<String>('top_open_user_profile_chip'),
+              label: displayLabel,
+              selected:
+                  _activeSubView == ShellSecondarySubView.userProfileCenter,
+              onTap: () => showSecondarySubView(
+                ShellSecondarySubView.userProfileCenter,
+              ),
+            );
+          },
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_open_global_preferences_chip'),
+          label: '偏好设置',
+          selected:
+              _activeSubView == ShellSecondarySubView.globalPreferencesCenter,
+          onTap: () => showSecondarySubView(
+            ShellSecondarySubView.globalPreferencesCenter,
           ),
         ),
         HigActionChip(

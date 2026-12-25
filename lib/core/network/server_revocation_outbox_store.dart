@@ -36,19 +36,23 @@ class ServerRevocationOutboxRecord extends Equatable {
     required this.oldJwt,
     required this.jwtExpEpochSeconds,
     required this.enqueuedAtEpochSeconds,
+    this.userId,
     this.attemptCount = 0,
     this.lastFailureReason,
   });
 
   factory ServerRevocationOutboxRecord.fromJsonMap(Map<String, Object?> map) {
+    final String rawJwt = map['oldJwt']?.toString() ?? '';
+    final int? explicitUid = (map['userId'] as num?)?.toInt();
     return ServerRevocationOutboxRecord(
       dedupKeySha256: map['dedupKeySha256']?.toString() ?? '',
       serverOriginKey: map['serverOriginKey']?.toString() ?? '',
       logoutUrl: map['logoutUrl']?.toString() ?? '',
-      oldJwt: map['oldJwt']?.toString() ?? '',
+      oldJwt: rawJwt,
       jwtExpEpochSeconds: (map['jwtExpEpochSeconds'] as num?)?.toInt() ?? 0,
       enqueuedAtEpochSeconds:
           (map['enqueuedAtEpochSeconds'] as num?)?.toInt() ?? 0,
+      userId: explicitUid ?? tryExtractUserIdFromJwt(rawJwt),
       attemptCount: (map['attemptCount'] as num?)?.toInt() ?? 0,
       lastFailureReason: map['lastFailureReason']?.toString(),
     );
@@ -61,10 +65,58 @@ class ServerRevocationOutboxRecord extends Equatable {
   final String oldJwt;
   final int jwtExpEpochSeconds;
   final int enqueuedAtEpochSeconds;
+  final int? userId;
   final int attemptCount;
   final String? lastFailureReason;
 
+  /// 从三段式 JWT payload 中尽力提取整型 `userId`（用于图 7E 自助注销按 `(serverId, userId)` 作用域精确擦除）。
+  static int? tryExtractUserIdFromJwt(String jwt) {
+    final List<String> parts = jwt.trim().split('.');
+    if (parts.length != 3) {
+      return null;
+    }
+    try {
+      final String normalized = base64Url.normalize(parts[1]);
+      final String decoded = utf8.decode(base64Url.decode(normalized));
+      final Object? json = jsonDecode(decoded);
+      if (json is! Map) {
+        return null;
+      }
+      final Object? rawUid =
+          json['userId'] ?? json['user_id'] ?? json['uid'] ?? json['sub'];
+      return switch (rawUid) {
+        final int v when v > 0 => v,
+        final num v when v > 0 => v.toInt(),
+        final String s => int.tryParse(s.trim()),
+        _ => null,
+      };
+    } on Object {
+      return null;
+    }
+  }
+
+  bool matchesUserScope({
+    required String targetServerOriginKey,
+    int? targetUserId,
+    Set<String> targetTokenDigests = const <String>{},
+  }) {
+    if (serverOriginKey.trim() != targetServerOriginKey.trim()) {
+      return false;
+    }
+    if (targetTokenDigests.contains(dedupKeySha256)) {
+      return true;
+    }
+    final int? resolvedUid = userId ?? tryExtractUserIdFromJwt(oldJwt);
+    if (targetUserId != null && targetUserId > 0) {
+      // 当记录能解析出明确 userId 时按精确 userId 匹配，绝不误删同节点另一账号的待注销记录；
+      // 若旧票 payload 无 userId 声明，则按同 serverOriginKey 安全归属当前注销槽清扫。
+      return resolvedUid == null || resolvedUid == targetUserId;
+    }
+    return true;
+  }
+
   ServerRevocationOutboxRecord copyWith({
+    int? userId,
     int? attemptCount,
     String? lastFailureReason,
   }) {
@@ -75,6 +127,7 @@ class ServerRevocationOutboxRecord extends Equatable {
       oldJwt: oldJwt,
       jwtExpEpochSeconds: jwtExpEpochSeconds,
       enqueuedAtEpochSeconds: enqueuedAtEpochSeconds,
+      userId: userId ?? this.userId,
       attemptCount: attemptCount ?? this.attemptCount,
       lastFailureReason: lastFailureReason ?? this.lastFailureReason,
     );
@@ -87,6 +140,7 @@ class ServerRevocationOutboxRecord extends Equatable {
         'oldJwt': oldJwt,
         'jwtExpEpochSeconds': jwtExpEpochSeconds,
         'enqueuedAtEpochSeconds': enqueuedAtEpochSeconds,
+        if (userId != null) 'userId': userId,
         'attemptCount': attemptCount,
         'lastFailureReason': lastFailureReason,
       };
@@ -99,6 +153,7 @@ class ServerRevocationOutboxRecord extends Equatable {
         oldJwt,
         jwtExpEpochSeconds,
         enqueuedAtEpochSeconds,
+        userId,
         attemptCount,
         lastFailureReason,
       ];
@@ -119,10 +174,10 @@ class OutboxFlushSummary extends Equatable {
   List<Object?> get props => <Object?>[outcomesByDedupKey, remainingCount];
 }
 
-/// 隔离待注销旧 JWT 重放盒仓库（严格对齐《卷 C-01 §1.3 #3 / UML 图 5 / 图 7A》与门禁 `G-M1-04`）。
+/// 隔离待注销旧 JWT 重放盒仓库（严格对齐《卷 C-01 §1.3 #3 / UML 图 5 / 图 7A / 图 7E》与门禁 `G-M1-04 / G-M5-04`）。
 ///
 /// 【工程约束 / 防误报】
-/// 仅允许以下 3 种可确证终态物理销毁待注销记录：
+/// 仅允许以下 3 种可确证终态（加账号自助注销 `DELETE /system/user/profile` 成功后的作用域粉碎）物理销毁待注销记录：
 /// 1. `HTTP 200` 且合法 JSON `code == 0`；
 /// 2. 合法 JSON `code == 107`（`INVALID_TOKEN`）；
 /// 3. 经受认证服务端 `HTTP Date` + 单调时钟锚定推进的 `trustedServerNow > jwtExp + 300s`；
@@ -199,6 +254,7 @@ class ServerRevocationOutboxStore {
     required String logoutUrl,
     required String oldJwt,
     required int jwtExpEpochSeconds,
+    int? userId,
     int? enqueuedAtEpochSeconds,
   }) async {
     final String cleanJwt = oldJwt.trim();
@@ -211,6 +267,8 @@ class ServerRevocationOutboxStore {
     final String dedupKey = computeTokenSha256(cleanJwt);
     final int nowSec = enqueuedAtEpochSeconds ??
         (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000);
+    final int? resolvedUserId =
+        userId ?? ServerRevocationOutboxRecord.tryExtractUserIdFromJwt(cleanJwt);
 
     final List<ServerRevocationOutboxRecord> current =
         List<ServerRevocationOutboxRecord>.of(await loadAllRecords());
@@ -227,6 +285,8 @@ class ServerRevocationOutboxStore {
       enqueuedAtEpochSeconds: existingIdx >= 0
           ? current[existingIdx].enqueuedAtEpochSeconds
           : nowSec,
+      userId: resolvedUserId ??
+          (existingIdx >= 0 ? current[existingIdx].userId : null),
       attemptCount: existingIdx >= 0 ? current[existingIdx].attemptCount : 0,
       lastFailureReason:
           existingIdx >= 0 ? current[existingIdx].lastFailureReason : null,
@@ -243,6 +303,67 @@ class ServerRevocationOutboxStore {
 
     await _saveAllAndVerifyReadback(current);
     return record;
+  }
+
+  /// 按 `(serverOriginKey, userId)` 作用域统计残留待注销记录条数（供 `G-M5-04` 自助注销回读核验）。
+  Future<int> countRecordsForUserScope({
+    required String serverOriginKey,
+    int? userId,
+    Iterable<String> matchingJwts = const <String>[],
+  }) async {
+    final Set<String> digests = <String>{
+      for (final String jwt in matchingJwts)
+        if (jwt.trim().isNotEmpty) computeTokenSha256(jwt),
+    };
+    final List<ServerRevocationOutboxRecord> all = await loadAllRecords();
+    return all
+        .where(
+          (ServerRevocationOutboxRecord r) => r.matchesUserScope(
+            targetServerOriginKey: serverOriginKey,
+            targetUserId: userId,
+            targetTokenDigests: digests,
+          ),
+        )
+        .length;
+  }
+
+  /// 图 7E 账号自助注销（`DELETE /system/user/profile` 返回 `HTTP 200 & code == 0`）后，
+  /// 物理擦除当前 `(serverOriginKey, userId)` 作用域内的隔离待注销记录并逐项回读核验（保留其他账号记录）。
+  Future<int> purgeRecordsForUserScopeAndVerifyReadback({
+    required String serverOriginKey,
+    int? userId,
+    Iterable<String> matchingJwts = const <String>[],
+  }) {
+    return _flushMutex.synchronized<int>(() async {
+      final Set<String> digests = <String>{
+        for (final String jwt in matchingJwts)
+          if (jwt.trim().isNotEmpty) computeTokenSha256(jwt),
+      };
+      final List<ServerRevocationOutboxRecord> all = await loadAllRecords();
+      final List<ServerRevocationOutboxRecord> survivors = all
+          .where(
+            (ServerRevocationOutboxRecord r) => !r.matchesUserScope(
+              targetServerOriginKey: serverOriginKey,
+              targetUserId: userId,
+              targetTokenDigests: digests,
+            ),
+          )
+          .toList(growable: false);
+      final int removedCount = all.length - survivors.length;
+      await _saveAllAndVerifyReadback(survivors);
+
+      final int readbackRemaining = await countRecordsForUserScope(
+        serverOriginKey: serverOriginKey,
+        userId: userId,
+        matchingJwts: matchingJwts,
+      );
+      if (readbackRemaining != 0) {
+        throw StateError(
+          'ServerRevocationOutboxStore 作用域擦除后回读仍残留 $readbackRemaining 条记录',
+        );
+      }
+      return removedCount;
+    });
   }
 
   /// 单飞扫描并重放待吊销队列（可选仅过滤特定 `serverOriginKey`）。

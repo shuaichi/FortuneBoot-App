@@ -730,7 +730,10 @@ class FortuneBookModifyCommand extends Equatable {
 }
 
 /// `FortuneGroupRest`（17 端点）与 `FortuneBookRest`（12 端点）完整数据服务。
-class GroupsBooksApiService implements GroupBookScopeGovernanceLookupPort {
+class GroupsBooksApiService
+    implements
+        GroupBookScopeGovernanceLookupPort,
+        UserGroupsDeletionPrecheckPort {
   const GroupsBooksApiService({
     required this.apiClientProvider,
   });
@@ -1324,6 +1327,75 @@ class GroupsBooksApiService implements GroupBookScopeGovernanceLookupPort {
     authorizer.requireBookOwner(targetGroupRole: targetGroupRole);
     final FortuneApiClient client = _requireClient();
     await client.deleteJson('/fortune/book/base/$bookId/remove');
+  }
+
+  /// 实时读取当前用户全部分组及各组成员关系，逐组解算注销三分支影响（对齐 `UserApplicationService.cleanupUserGroups:170-214`）。
+  @override
+  Future<List<GroupSelfDeletionImpactItem>> inspectUserGroupsForSelfDeletion({
+    required int currentUserId,
+    required String currentUsername,
+    required OrthogonalRbacAuthorizer authorizer,
+  }) async {
+    final Map<int, FortuneGroupDetailVo> groupsById =
+        <int, FortuneGroupDetailVo>{};
+    try {
+      final MasterDataPageDto<FortuneGroupDetailVo> page =
+          await getGroupPage();
+      for (final FortuneGroupDetailVo g in page.rows) {
+        if (g.groupId > 0) {
+          groupsById[g.groupId] = g;
+        }
+      }
+    } on Object {
+      // 回退读取已启用分组列表
+    }
+    try {
+      final List<FortuneGroupDetailVo> enabled = await getEnabledGroups();
+      for (final FortuneGroupDetailVo g in enabled) {
+        if (g.groupId > 0) {
+          groupsById[g.groupId] = g.withFallbackRoleFrom(groupsById[g.groupId]);
+        }
+      }
+    } on Object {
+      // 若两个列表均为空则返回空列表
+    }
+
+    final List<GroupSelfDeletionImpactItem> impacts =
+        <GroupSelfDeletionImpactItem>[];
+    for (final FortuneGroupDetailVo group in groupsById.values) {
+      List<FortuneGroupMemberVo> rawMembers = const <FortuneGroupMemberVo>[];
+      try {
+        rawMembers = await getGroupUsers(
+          group.groupId,
+          authorizer: authorizer,
+          targetGroupRole: group.roleType ?? GroupRole.visitor,
+        );
+      } on Object {
+        rawMembers = const <FortuneGroupMemberVo>[];
+      }
+      final List<GroupDeletionMemberSnapshot> snapshots = rawMembers
+          .map(
+            (FortuneGroupMemberVo m) => GroupDeletionMemberSnapshot(
+              relationId: m.userGroupRelationId,
+              userId: m.userId,
+              username: m.username,
+              nickname: m.nickname,
+              roleType: m.roleType,
+            ),
+          )
+          .toList(growable: false);
+      impacts.add(
+        GroupSelfDeletionPrecheckResolver.evaluateSingleGroup(
+          groupId: group.groupId,
+          groupName: group.groupName,
+          fallbackGroupRole: group.roleType,
+          members: snapshots,
+          currentUserId: currentUserId,
+          currentUsername: currentUsername,
+        ),
+      );
+    }
+    return List<GroupSelfDeletionImpactItem>.unmodifiable(impacts);
   }
 
   /// 判断异常是否为服务端 `21006 GROUP_CANNOT_DISABLE_DEFAULT_GROUP` 跨成员默认分组占用。

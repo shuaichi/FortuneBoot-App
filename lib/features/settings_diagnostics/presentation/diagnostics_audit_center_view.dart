@@ -14,6 +14,8 @@ class DiagnosticsAuditCenterView extends StatefulWidget {
   const DiagnosticsAuditCenterView({
     required this.cubit,
     super.key,
+    this.onOpenUserProfile,
+    this.onOpenGlobalPreferences,
     this.onOpenPasswordChangeModal,
     this.onOpenHandshakeDetailModal,
     this.onOpenImportExportCenter,
@@ -22,6 +24,8 @@ class DiagnosticsAuditCenterView extends StatefulWidget {
   });
 
   final DiagnosticsLogsCubit cubit;
+  final VoidCallback? onOpenUserProfile;
+  final VoidCallback? onOpenGlobalPreferences;
   final VoidCallback? onOpenPasswordChangeModal;
   final VoidCallback? onOpenHandshakeDetailModal;
   final VoidCallback? onOpenImportExportCenter;
@@ -110,7 +114,9 @@ class _DiagnosticsAuditCenterViewState
                               color: surfaces.secondaryInk,
                             ),
                           ),
-                          if (widget.onOpenPasswordChangeModal != null ||
+                          if (widget.onOpenUserProfile != null ||
+                              widget.onOpenGlobalPreferences != null ||
+                              widget.onOpenPasswordChangeModal != null ||
                               widget.onOpenHandshakeDetailModal != null ||
                               widget.onOpenImportExportCenter != null ||
                               widget.onOpenRecurringBillsCenter != null ||
@@ -120,6 +126,23 @@ class _DiagnosticsAuditCenterViewState
                               spacing: 8.0,
                               runSpacing: 8.0,
                               children: <Widget>[
+                                if (widget.onOpenUserProfile != null)
+                                  HigActionChip(
+                                    key: const ValueKey<String>(
+                                      'settings_open_user_profile_btn',
+                                    ),
+                                    label: '个人资料与账号安全',
+                                    semanticCard: semantic.focusBlue,
+                                    onTap: widget.onOpenUserProfile,
+                                  ),
+                                if (widget.onOpenGlobalPreferences != null)
+                                  HigActionChip(
+                                    key: const ValueKey<String>(
+                                      'settings_open_global_prefs_btn',
+                                    ),
+                                    label: '全局偏好设置',
+                                    onTap: widget.onOpenGlobalPreferences,
+                                  ),
                                 if (widget.onOpenPasswordChangeModal != null)
                                   HigActionChip(
                                     key: const ValueKey<String>(

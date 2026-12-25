@@ -3,97 +3,160 @@ import FormExtensionAbility from '@ohos.app.form.FormExtensionAbility';
 import formProvider from '@ohos.app.form.formProvider';
 import Want from '@ohos.app.ability.Want';
 import { DesktopWidgetCalendarSync } from '../widget/DesktopWidgetCalendarSync';
-import { DesktopWidgetChannel } from '../widget/DesktopWidgetChannel';
-import { DesktopWidgetEvents } from '../widget/DesktopWidgetEvents';
 import { DesktopWidgetOrderSync } from '../widget/DesktopWidgetOrderSync';
-import { DesktopWidgetStore } from '../widget/DesktopWidgetStore';
+import {
+  DesktopWidgetStore,
+  WidgetCursorRow,
+} from '../widget/DesktopWidgetStore';
 
+/**
+ * 鸿蒙桌面卡片独立扩展进程 `EntryFormAbility`（严格对齐《卷 C-01 §7.6 UML 图 7F 场景 B》）：
+ * 1. `onAddForm` / `onUpdateForm` / `onFormEvent` 首步必查原子墓碑 `clearRequired` 与 `widget_meta_v3.cleared_tombstone`：
+ *    只要任一为 `true`，立即无条件刷新并返回 `loggedOutEmptyCard`（零财务数值、零账本/单据标题残留）；
+ * 2. 跨进程操作均在 `1.5s` 非阻塞退避锁内执行：一旦 `1.5s` 获锁超时，立即降级渲染 `loggedOutEmptyCard`；
+ * 3. 翻月 / 翻年 / 切单据交互**仅允许更新 `widget_cursors_v3` 游标表**，严禁写入 `widget_snapshot_v3` 或发起任何网络请求！
+ */
 export default class EntryFormAbility extends FormExtensionAbility {
   onAddForm(want: Want): formBindingData.FormBindingData {
     const formId = DesktopWidgetStore.formIdFromWant(want);
     const formName = DesktopWidgetStore.formNameFromWant(want);
     console.info(`EntryFormAbility.onAddForm formId=${formId} formName=${formName}`);
 
-    const snapshot = DesktopWidgetStore.createDefaultSnapshot();
-    const binding = DesktopWidgetStore.bindingForFormName(snapshot, formName, formId);
-    this.refreshFormAsync(formId, formName);
-    return binding;
+    // 同步首帧默认先返回零数值脱敏空卡防止未校验前闪现旧文本，随后异步走图 7F 场景 B 校验填充
+    const safeInitialBinding = DesktopWidgetStore.createLoggedOutEmptyBinding(formName);
+    this.renderWithTombstoneAndLockGuard(formId, formName, new NavDelta());
+    return safeInitialBinding;
   }
 
   onUpdateForm(formId: string): void {
     console.info(`EntryFormAbility.onUpdateForm formId=${formId}`);
-    this.refreshFormAsync(formId);
+    this.renderWithTombstoneAndLockGuard(formId, '', new NavDelta());
   }
 
   onFormEvent(formId: string, message: string): void {
     console.info(`EntryFormAbility.onFormEvent formId=${formId} message=${message}`);
     const nav = EntryFormAbility.parseNav(message);
-    if (nav.kind === 'none') {
-      this.refreshFormAsync(formId);
-      return;
-    }
-
-    if (nav.kind === 'order') {
-      const orderDelta = nav.delta;
-      DesktopWidgetStore.resolveFormName(this.context, formId)
-        .then((formName) => DesktopWidgetStore.addFormId(this.context, formId, formName))
-        .then(() => DesktopWidgetOrderSync.cycleOrder(this.context, formId, orderDelta))
-        .catch((e: Object) => {
-          console.error(`EntryFormAbility.cycleOrder failed: ${String(e)}`);
-        });
-      return;
-    }
-
-    DesktopWidgetStore.resolveFormName(this.context, formId)
-      .then((formName) => DesktopWidgetStore.addFormId(this.context, formId, formName)
-        .then(() => {
-          if (nav.kind === 'year') {
-            return DesktopWidgetStore.shiftCalendarYear(this.context, nav.delta)
-              .then(async (snapshot) => {
-                await formProvider.updateForm(
-                  formId,
-                  DesktopWidgetStore.toYearBindingData(snapshot),
-                );
-                DesktopWidgetEvents.publishMonthChanged(snapshot.yearViewYear, 1);
-                DesktopWidgetChannel.notifyMonthChanged(snapshot.yearViewYear, 1);
-                const synced = await DesktopWidgetCalendarSync.refreshAfterYearChange(
-                  this.context,
-                  snapshot.yearViewYear,
-                );
-                if (!synced) {
-                  console.warn('EntryFormAbility native year sync skipped/failed');
-                }
-                return formProvider.setFormNextRefreshTime(formId, 5);
-              });
-          }
-          return DesktopWidgetStore.shiftCalendarMonth(this.context, nav.delta)
-            .then(async (snapshot) => {
-              await formProvider.updateForm(
-                formId,
-                DesktopWidgetStore.toDayBindingData(snapshot),
-              );
-              DesktopWidgetEvents.publishMonthChanged(snapshot.calendarYear, snapshot.calendarMonth);
-              DesktopWidgetChannel.notifyMonthChanged(snapshot.calendarYear, snapshot.calendarMonth);
-              const synced = await DesktopWidgetCalendarSync.refreshAfterMonthChange(
-                this.context,
-                snapshot.calendarYear,
-                snapshot.calendarMonth,
-              );
-              if (!synced) {
-                console.warn('EntryFormAbility native month sync skipped/failed');
-              }
-              return formProvider.setFormNextRefreshTime(formId, 5);
-            });
-        }))
-      .catch((e: Object) => {
-        console.error(`EntryFormAbility.onFormEvent shift failed: ${String(e)}`);
-      });
+    this.renderWithTombstoneAndLockGuard(formId, '', nav);
   }
 
   onRemoveForm(formId: string): void {
-    DesktopWidgetStore.removeFormId(this.context, formId).catch((e: Object) => {
-      console.error(`EntryFormAbility.onRemoveForm failed: ${String(e)}`);
+    DesktopWidgetStore.tryAcquireCrossProcessLock(this.context, 1500)
+      .then(async (acquired: boolean) => {
+        if (!acquired) {
+          return;
+        }
+        try {
+          await DesktopWidgetStore.removeFormCursorEl2(this.context, formId);
+        } finally {
+          await DesktopWidgetStore.releaseCrossProcessLock(this.context);
+        }
+      })
+      .catch((e: Object) => {
+        console.error(`EntryFormAbility.onRemoveForm failed: ${String(e)}`);
+      });
+  }
+
+  private renderWithTombstoneAndLockGuard(
+    formId: string,
+    knownFormName: string,
+    nav: NavDelta,
+  ): void {
+    if (!formId || formId.trim().length === 0) {
+      return;
+    }
+    this.executeScenarioBAsync(formId.trim(), knownFormName, nav).catch((e: Object) => {
+      console.error(`EntryFormAbility.executeScenarioBAsync failed: ${String(e)}`);
     });
+  }
+
+  private async executeScenarioBAsync(
+    formId: string,
+    knownFormName: string,
+    nav: NavDelta,
+  ): Promise<void> {
+    const formName = knownFormName.length > 0
+      ? knownFormName
+      : await DesktopWidgetStore.resolveFormName(this.context, formId);
+
+    // 场景 B 第 1 步：首步读取 clearRequired 与 cleared_tombstone，任一为 true 立即无条件刷为未登录脱敏空卡！
+    if (await DesktopWidgetStore.isTombstoneActive(this.context)) {
+      await formProvider.updateForm(
+        formId,
+        DesktopWidgetStore.createLoggedOutEmptyBinding(formName),
+      );
+      return;
+    }
+
+    // 场景 B 第 2 步：1.5s 非阻塞退避获锁，超时立即降级渲染未登录脱敏引导空卡
+    const lockAcquired = await DesktopWidgetStore.tryAcquireCrossProcessLock(this.context, 1500);
+    if (!lockAcquired) {
+      await formProvider.updateForm(
+        formId,
+        DesktopWidgetStore.createLoggedOutEmptyBinding(formName),
+      );
+      return;
+    }
+
+    try {
+      // 获锁后二次复核墓碑，防止等锁期间主进程刚触发登出/改密/注销
+      if (await DesktopWidgetStore.isTombstoneActive(this.context)) {
+        await formProvider.updateForm(
+          formId,
+          DesktopWidgetStore.createLoggedOutEmptyBinding(formName),
+        );
+        return;
+      }
+
+      // 场景 B 第 3 步：仅登记/更新 widget_cursors_v3 游标表，严禁写入 widget_snapshot_v3
+      if (nav.kind === 'month') {
+        const snapshot = await DesktopWidgetCalendarSync.shiftMonthCursorOnly(
+          this.context,
+          formId,
+          formName,
+          nav.delta,
+        );
+        await formProvider.updateForm(
+          formId,
+          DesktopWidgetStore.toDayBindingData(snapshot),
+        );
+      } else if (nav.kind === 'year') {
+        const snapshot = await DesktopWidgetCalendarSync.shiftYearCursorOnly(
+          this.context,
+          formId,
+          formName,
+          nav.delta,
+        );
+        await formProvider.updateForm(
+          formId,
+          DesktopWidgetStore.toYearBindingData(snapshot),
+        );
+      } else if (nav.kind === 'order') {
+        const snapshot = await DesktopWidgetOrderSync.cycleOrderCursorOnly(
+          this.context,
+          formId,
+          nav.delta,
+        );
+        await formProvider.updateForm(
+          formId,
+          DesktopWidgetStore.toOrderBindingData(snapshot),
+        );
+      } else {
+        const cursors = await DesktopWidgetStore.readWidgetCursorsEl2(this.context);
+        if (cursors[formId] === undefined) {
+          const initCursor = new WidgetCursorRow();
+          initCursor.formId = formId;
+          initCursor.formName = formName;
+          await DesktopWidgetStore.upsertWidgetCursorOnlyEl2(this.context, initCursor);
+        }
+        const combined = await DesktopWidgetStore.readCombinedSnapshotForForm(this.context, formId);
+        await formProvider.updateForm(
+          formId,
+          DesktopWidgetStore.bindingForFormName(combined, formName),
+        );
+      }
+    } finally {
+      await DesktopWidgetStore.releaseCrossProcessLock(this.context);
+    }
   }
 
   private static parseNav(message: string): NavDelta {
@@ -159,41 +222,6 @@ export default class EntryFormAbility extends FormExtensionAbility {
       }
     }
     return result;
-  }
-
-  private refreshFormAsync(formId: string, knownFormName: string = ''): void {
-    const namePromise = knownFormName.length > 0
-      ? Promise.resolve(knownFormName)
-      : DesktopWidgetStore.resolveFormName(this.context, formId);
-
-    namePromise
-      .then((formName) => DesktopWidgetStore.addFormId(this.context, formId, formName)
-        .then(() => DesktopWidgetStore.readSnapshot(this.context))
-        .then(async (snapshot) => {
-          await formProvider.updateForm(
-            formId,
-            DesktopWidgetStore.bindingForFormName(snapshot, formName, formId),
-          );
-          if (DesktopWidgetStore.isOrderForm(formName)) {
-            await DesktopWidgetOrderSync.refreshOrders(this.context);
-          } else if (DesktopWidgetStore.isMonthForm(formName)) {
-            const year = snapshot.yearViewYear >= 1900
-              ? snapshot.yearViewYear
-              : new Date().getFullYear();
-            await DesktopWidgetCalendarSync.refreshAfterYearChange(this.context, year);
-          } else if (DesktopWidgetStore.isDayForm(formName) ||
-            (snapshot.calendarYear >= 1900 && snapshot.calendarMonth >= 1)) {
-            await DesktopWidgetCalendarSync.refreshAfterMonthChange(
-              this.context,
-              snapshot.calendarYear,
-              snapshot.calendarMonth,
-            );
-          }
-          return formProvider.setFormNextRefreshTime(formId, 5);
-        }))
-      .catch((e: Object) => {
-        console.error(`EntryFormAbility.refreshFormAsync failed: ${String(e)}`);
-      });
   }
 }
 

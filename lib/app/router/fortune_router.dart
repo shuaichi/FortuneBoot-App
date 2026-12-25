@@ -86,6 +86,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     bool initialModalOpen = false,
     bool routeUnauthenticatedToOnboarding = false,
     AuthOnboardingCubit? authOnboardingCubit,
+    UserProfileCubit? userProfileCubit,
+    AppPreferencesCubit? appPreferencesCubit,
     DashboardCubit? dashboardCubit,
     BillsStreamCubit? billsStreamCubit,
     QuickAddCubit? quickAddCubit,
@@ -107,6 +109,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _initialModalOpen = initialModalOpen,
         _routeUnauthenticatedToOnboarding = routeUnauthenticatedToOnboarding,
         _authOnboardingCubit = authOnboardingCubit,
+        _userProfileCubit = userProfileCubit,
+        _appPreferencesCubit = appPreferencesCubit,
         _dashboardCubit = dashboardCubit,
         _billsStreamCubit = billsStreamCubit,
         _quickAddCubit = quickAddCubit,
@@ -131,6 +135,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   bool _initialModalOpen;
   bool _routeUnauthenticatedToOnboarding;
   AuthOnboardingCubit? _authOnboardingCubit;
+  UserProfileCubit? _userProfileCubit;
+  AppPreferencesCubit? _appPreferencesCubit;
   DashboardCubit? _dashboardCubit;
   BillsStreamCubit? _billsStreamCubit;
   QuickAddCubit? _quickAddCubit;
@@ -167,6 +173,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     required bool initialModalOpen,
     required bool routeUnauthenticatedToOnboarding,
     AuthOnboardingCubit? authOnboardingCubit,
+    UserProfileCubit? userProfileCubit,
+    AppPreferencesCubit? appPreferencesCubit,
     DashboardCubit? dashboardCubit,
     BillsStreamCubit? billsStreamCubit,
     QuickAddCubit? quickAddCubit,
@@ -189,6 +197,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _initialModalOpen != initialModalOpen ||
         _routeUnauthenticatedToOnboarding != routeUnauthenticatedToOnboarding ||
         !identical(_authOnboardingCubit, authOnboardingCubit) ||
+        !identical(_userProfileCubit, userProfileCubit) ||
+        !identical(_appPreferencesCubit, appPreferencesCubit) ||
         !identical(_dashboardCubit, dashboardCubit) ||
         !identical(_billsStreamCubit, billsStreamCubit) ||
         !identical(_quickAddCubit, quickAddCubit) ||
@@ -213,6 +223,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     _initialModalOpen = initialModalOpen;
     _routeUnauthenticatedToOnboarding = routeUnauthenticatedToOnboarding;
     _authOnboardingCubit = authOnboardingCubit;
+    _userProfileCubit = userProfileCubit;
+    _appPreferencesCubit = appPreferencesCubit;
     _dashboardCubit = dashboardCubit;
     _billsStreamCubit = billsStreamCubit;
     _quickAddCubit = quickAddCubit;
@@ -284,6 +296,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
               return AdaptivePostureShell(
                 editorRegistry: _editorRegistry,
                 toastController: _toastController,
+                userProfileCubit: _userProfileCubit,
+                appPreferencesCubit: _appPreferencesCubit,
                 dashboardCubit: _dashboardCubit,
                 billsStreamCubit: _billsStreamCubit,
                 quickAddCubit: _quickAddCubit,

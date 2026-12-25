@@ -46,6 +46,8 @@ class FortuneApp extends StatefulWidget {
     this.billStreamCoordinationCubit,
     this.appLockController,
     this.authOnboardingCubit,
+    this.userProfileCubit,
+    this.appPreferencesCubit,
     this.dashboardCubit,
     this.billsStreamCubit,
     this.quickAddCubit,
@@ -81,28 +83,15 @@ class FortuneApp extends StatefulWidget {
     bool initialModalOpen = false,
   }) {
     final PasswordChangeModalPayload pwdPayload = PasswordChangeModalPayload(
+      passwordRsaTransportSupported: bootstrap.authOnboardingCubit.state
+          .stage1Report?.config.passwordRsaTransportSupported,
       onSubmitPasswordChange: ({
         required String oldPassword,
         required String newPassword,
       }) async {
-        final Stage1FourStepProbeReport? report =
-            bootstrap.authOnboardingCubit.state.stage1Report;
-        final ServerOriginKey? origin =
-            bootstrap.authOnboardingCubit.state.connectedOrigin ??
-            _tryParseOriginFromRecord(
-              bootstrap.activeSessionVault.currentRecord,
-            );
-        if (origin == null) {
-          throw StateError('尚未连接受认证 HTTPS 节点');
-        }
-        await bootstrap.authOnboardingApiService
-            .changeLoginPasswordAndEvictSession(
-          origin: origin,
+        await bootstrap.sysProfileApiService.updatePasswordAndEvictSession(
           oldPassword: oldPassword,
           newPassword: newPassword,
-          rsaPublicKeyBase64: report?.rsaPublicKeyBase64,
-          passwordRsaTransportSupported:
-              report?.config.passwordRsaTransportSupported,
         );
       },
       onPasswordChangedReloginRequired: () {
@@ -127,6 +116,8 @@ class FortuneApp extends StatefulWidget {
       billStreamCoordinationCubit: bootstrap.billStreamCoordinationCubit,
       appLockController: bootstrap.appLockController,
       authOnboardingCubit: bootstrap.authOnboardingCubit,
+      userProfileCubit: bootstrap.userProfileCubit,
+      appPreferencesCubit: bootstrap.appPreferencesCubit,
       dashboardCubit: bootstrap.dashboardCubit,
       billsStreamCubit: bootstrap.billsStreamCubit,
       quickAddCubit: bootstrap.quickAddCubit,
@@ -152,19 +143,25 @@ class FortuneApp extends StatefulWidget {
     );
   }
 
-  static ServerOriginKey? _tryParseOriginFromRecord(ActiveSessionRecord rec) {
-    if (rec.serverBaseUrl.trim().isEmpty) {
-      return null;
-    }
-    try {
-      return ServerOriginKey.fromValidatedUri(
-        Uri.parse(rec.serverBaseUrl.trim()),
-        apiPrefix: rec.apiPrefix,
-      );
-    } on Object {
-      return null;
-    }
-  }
+  static ThemeMode _mapThemeMode(AppThemePreferenceMode mode) => switch (mode) {
+        AppThemePreferenceMode.light => ThemeMode.light,
+        AppThemePreferenceMode.dark => ThemeMode.dark,
+        AppThemePreferenceMode.system => ThemeMode.system,
+      };
+
+  static FinanceColorMode _mapFinanceColorMode(ConvergedFinanceColorMode mode) =>
+      switch (mode) {
+        ConvergedFinanceColorMode.modeA => FinanceColorMode.modeA,
+        ConvergedFinanceColorMode.modeB => FinanceColorMode.modeB,
+        ConvergedFinanceColorMode.modeC => FinanceColorMode.modeC,
+        ConvergedFinanceColorMode.modeD => FinanceColorMode.modeD,
+      };
+
+  static Locale? _mapLocale(AppLocalePreference pref) => switch (pref) {
+        AppLocalePreference.en => const Locale('en'),
+        AppLocalePreference.zh => const Locale('zh'),
+        AppLocalePreference.system => null,
+      };
 
   final ThemeMode themeMode;
   final FinanceColorMode financeColorMode;
@@ -177,6 +174,8 @@ class FortuneApp extends StatefulWidget {
   final BillStreamCoordinationCubit? billStreamCoordinationCubit;
   final AppLockController? appLockController;
   final AuthOnboardingCubit? authOnboardingCubit;
+  final UserProfileCubit? userProfileCubit;
+  final AppPreferencesCubit? appPreferencesCubit;
   final DashboardCubit? dashboardCubit;
   final BillsStreamCubit? billsStreamCubit;
   final QuickAddCubit? quickAddCubit;
@@ -263,6 +262,8 @@ class _FortuneAppState extends State<FortuneApp> {
       initialModalOpen: widget.initialModalOpen,
       routeUnauthenticatedToOnboarding: _effectiveRouteToOnboarding,
       authOnboardingCubit: widget.authOnboardingCubit,
+      userProfileCubit: widget.userProfileCubit,
+      appPreferencesCubit: widget.appPreferencesCubit,
       dashboardCubit: widget.dashboardCubit,
       billsStreamCubit: widget.billsStreamCubit,
       quickAddCubit: widget.quickAddCubit,
@@ -292,6 +293,8 @@ class _FortuneAppState extends State<FortuneApp> {
       initialModalOpen: widget.initialModalOpen,
       routeUnauthenticatedToOnboarding: _effectiveRouteToOnboarding,
       authOnboardingCubit: widget.authOnboardingCubit,
+      userProfileCubit: widget.userProfileCubit,
+      appPreferencesCubit: widget.appPreferencesCubit,
       dashboardCubit: widget.dashboardCubit,
       billsStreamCubit: widget.billsStreamCubit,
       quickAddCubit: widget.quickAddCubit,
@@ -323,17 +326,107 @@ class _FortuneAppState extends State<FortuneApp> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildMaterialRouterApp({
+    required ThemeMode resolvedThemeMode,
+    required FinanceColorMode resolvedColorMode,
+    required Locale? resolvedLocale,
+  }) {
     final ThemeData lightTheme = buildFortuneThemeData(
       brightness: Brightness.light,
-      financeColorMode: widget.financeColorMode,
+      financeColorMode: resolvedColorMode,
     );
     final ThemeData darkTheme = buildFortuneThemeData(
       brightness: Brightness.dark,
-      financeColorMode: widget.financeColorMode,
+      financeColorMode: resolvedColorMode,
     );
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      onGenerateTitle: (BuildContext ctx) =>
+          AppLocalizations.of(ctx).appTitle,
+      locale: resolvedLocale,
+      themeMode: resolvedThemeMode,
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      routerDelegate: _routerDelegate,
+      routeInformationParser: _routeParser,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (BuildContext context, Widget? child) {
+        final MediaQueryData mq = MediaQuery.of(context);
+        final HigTypographyScale effectiveScale = widget.scaleOverride ??
+            HigTypographyScale.fromSystemScaler(mq.textScaler);
 
+        return MediaQuery(
+          data: mq.copyWith(textScaler: effectiveScale),
+          child: PrivacyBlurObserver(
+            appLockController: _effectiveAppLockController,
+            onForegroundResumedAsync: widget.onForegroundResumedAsync,
+            child: BlocBuilder<AppLockController, AppLockViewState>(
+              buildWhen: (AppLockViewState prev, AppLockViewState curr) =>
+                  prev.isLocked != curr.isLocked,
+              builder: (BuildContext context, AppLockViewState lockState) {
+                final LegacyHttpUpgradeRequiredState? upgradeState =
+                    widget.legacyHttpUpgradeState;
+
+                return Stack(
+                  key: const ValueKey<String>('fortune_root_security_stack'),
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    ExcludeSemantics(
+                      excluding: lockState.isLocked,
+                      child: IgnorePointer(
+                        ignoring: lockState.isLocked,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            child ?? const SizedBox.shrink(),
+                            if (upgradeState != null)
+                              Positioned(
+                                left: 16.0,
+                                right: 16.0,
+                                top: 16.0,
+                                child: SafeArea(
+                                  bottom: false,
+                                  child: Align(
+                                    alignment: Alignment.topCenter,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 520.0,
+                                      ),
+                                      child: LegacyHttpUpgradeBanner(
+                                        upgradeState: upgradeState,
+                                        onStartHttpsPinningTap: widget
+                                            .authOnboardingCubit
+                                            ?.applyHttps8443QuickCorrection,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const Positioned.fill(
+                      child: HigAppLockOverlay(),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: <BlocProvider<dynamic>>[
         BlocProvider<ActiveScopeCubit>.value(value: _effectiveScopeCubit),
@@ -351,6 +444,14 @@ class _FortuneAppState extends State<FortuneApp> {
         if (widget.authOnboardingCubit != null)
           BlocProvider<AuthOnboardingCubit>.value(
             value: widget.authOnboardingCubit!,
+          ),
+        if (widget.userProfileCubit != null)
+          BlocProvider<UserProfileCubit>.value(
+            value: widget.userProfileCubit!,
+          ),
+        if (widget.appPreferencesCubit != null)
+          BlocProvider<AppPreferencesCubit>.value(
+            value: widget.appPreferencesCubit!,
           ),
         if (widget.dashboardCubit != null)
           BlocProvider<DashboardCubit>.value(value: widget.dashboardCubit!),
@@ -391,90 +492,24 @@ class _FortuneAppState extends State<FortuneApp> {
             value: widget.diagnosticsLogsCubit!,
           ),
       ],
-      child: MaterialApp.router(
-        debugShowCheckedModeBanner: false,
-        onGenerateTitle: (BuildContext ctx) =>
-            AppLocalizations.of(ctx).appTitle,
-        locale: widget.locale,
-        themeMode: widget.themeMode,
-        theme: lightTheme,
-        darkTheme: darkTheme,
-        routerDelegate: _routerDelegate,
-        routeInformationParser: _routeParser,
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        builder: (BuildContext context, Widget? child) {
-          final MediaQueryData mq = MediaQuery.of(context);
-          final HigTypographyScale effectiveScale = widget.scaleOverride ??
-              HigTypographyScale.fromSystemScaler(mq.textScaler);
-
-          return MediaQuery(
-            data: mq.copyWith(textScaler: effectiveScale),
-            child: PrivacyBlurObserver(
-              appLockController: _effectiveAppLockController,
-              onForegroundResumedAsync: widget.onForegroundResumedAsync,
-              child: BlocBuilder<AppLockController, AppLockViewState>(
-                buildWhen: (AppLockViewState prev, AppLockViewState curr) =>
-                    prev.isLocked != curr.isLocked,
-                builder: (BuildContext context, AppLockViewState lockState) {
-                  final LegacyHttpUpgradeRequiredState? upgradeState =
-                      widget.legacyHttpUpgradeState;
-
-                  return Stack(
-                    key: const ValueKey<String>('fortune_root_security_stack'),
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      ExcludeSemantics(
-                        excluding: lockState.isLocked,
-                        child: IgnorePointer(
-                          ignoring: lockState.isLocked,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: <Widget>[
-                              child ?? const SizedBox.shrink(),
-                              if (upgradeState != null)
-                                Positioned(
-                                  left: 16.0,
-                                  right: 16.0,
-                                  top: 16.0,
-                                  child: SafeArea(
-                                    bottom: false,
-                                    child: Align(
-                                      alignment: Alignment.topCenter,
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 520.0,
-                                        ),
-                                        child: LegacyHttpUpgradeBanner(
-                                          upgradeState: upgradeState,
-                                          onStartHttpsPinningTap: widget
-                                              .authOnboardingCubit
-                                              ?.applyHttps8443QuickCorrection,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const Positioned.fill(
-                        child: HigAppLockOverlay(),
-                      ),
-                    ],
-                  );
-                },
-              ),
+      child: widget.appPreferencesCubit == null
+          ? _buildMaterialRouterApp(
+              resolvedThemeMode: widget.themeMode,
+              resolvedColorMode: widget.financeColorMode,
+              resolvedLocale: widget.locale,
+            )
+          : BlocBuilder<AppPreferencesCubit, AppPreferencesState>(
+              bloc: widget.appPreferencesCubit,
+              builder: (BuildContext ctx, AppPreferencesState prefs) {
+                return _buildMaterialRouterApp(
+                  resolvedThemeMode: FortuneApp._mapThemeMode(prefs.themeMode),
+                  resolvedColorMode:
+                      FortuneApp._mapFinanceColorMode(prefs.financeColorMode),
+                  resolvedLocale:
+                      FortuneApp._mapLocale(prefs.localePreference),
+                );
+              },
             ),
-          );
-        },
-      ),
     );
   }
 }

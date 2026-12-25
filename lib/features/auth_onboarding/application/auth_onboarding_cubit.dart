@@ -1322,6 +1322,28 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     }
   }
 
+  /// 改密成功或账号自助注销完成后退回 View 1.2 登录页（改密携带当前用户名引导用新密码重新登录，注销则清空用户名）。
+  void routeToLoginAfterCredentialLifecycle({
+    String prefillUsername = '',
+    String? notice,
+  }) {
+    _cancelActivePolling();
+    if (isClosed) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        viewStep: state.connectedOrigin == null && state.historyNodes.isEmpty
+            ? AuthOnboardingViewStep.serverConnection
+            : AuthOnboardingViewStep.login,
+        prefilledLoginUsername: prefillUsername.trim(),
+        clearHydratedBootstrap: true,
+        clearErrorMessage: true,
+        statusNotice: notice,
+      ),
+    );
+  }
+
   @override
   Future<void> close() {
     _cancelActivePolling();

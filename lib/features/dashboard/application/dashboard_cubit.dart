@@ -155,7 +155,8 @@ class DashboardState extends Equatable {
 }
 
 /// `L2` 总览工作台状态机（并行三接口互斥聚合 + 局部模块重试 + 7 卡布局持久化 + 作用域防串数）。
-class DashboardCubit extends Cubit<DashboardState> {
+class DashboardCubit extends Cubit<DashboardState>
+    implements CardLayoutPreferencesResetPort, MonthStartDaySyncPort {
   DashboardCubit({
     required DashboardApiService apiService,
     required ActiveScopeCubit activeScopeCubit,
@@ -646,6 +647,13 @@ class DashboardCubit extends Cubit<DashboardState> {
     await _persistAndEmitLayout(DashboardCardCatalog.defaultConfig);
   }
 
+  @override
+  Future<void> resetLayoutToDefault() => resetLayoutToCanonicalDefault();
+
+  @override
+  Future<void> onMonthStartDayChanged(int nextMonthStartDay) =>
+      updateBillingMonthStartDay(nextMonthStartDay);
+
   Future<void> _persistAndEmitLayout(DashboardLayoutConfig next) async {
     emit(state.copyWith(layoutConfig: next));
     await _preferencesStore.writeLayoutConfig(next);
@@ -703,16 +711,52 @@ class DashboardCubit extends Cubit<DashboardState> {
     );
   }
 
-  /// 唤起 `#16 include_policy` 服务端统计口径说明生产弹窗。
-  void openIncludePolicyModal() {
-    _modalHostCubit?.openModal(
+  /// 唤起 `#16 include_policy` 服务端统计口径说明生产弹窗（Cubit 层先行拉取，杜绝 Widget.initState 陷入 FakeAsync 阻塞）。
+  Future<void> openIncludePolicyModal() async {
+    final BusinessModalHostCubit? modalHost = _modalHostCubit;
+    if (modalHost == null) {
+      return;
+    }
+    if (!_apiService.hasConnectedClient) {
+      modalHost.openModal(
+        BusinessModalKind.includePolicy,
+        payload: const IncludePolicyModalPayload(
+          initialSnapshot: IncludePolicySnapshotDto.defaultContract,
+        ),
+      );
+      return;
+    }
+    modalHost.openModal(
       BusinessModalKind.includePolicy,
-      payload: IncludePolicyModalPayload(
-        onLoadPolicySnapshot: _apiService.hasConnectedClient
-            ? _apiService.fetchIncludePolicySnapshot
-            : null,
+      payload: const IncludePolicyModalPayload(
+        initialSnapshot: IncludePolicySnapshotDto.defaultContract,
+        initialLoading: true,
       ),
     );
+    try {
+      final IncludePolicySnapshotDto fresh =
+          await _apiService.fetchIncludePolicySnapshot();
+      if (modalHost.state.activeRequest?.kind !=
+          BusinessModalKind.includePolicy) {
+        return;
+      }
+      modalHost.openModal(
+        BusinessModalKind.includePolicy,
+        payload: IncludePolicyModalPayload(initialSnapshot: fresh),
+      );
+    } on Object {
+      if (modalHost.state.activeRequest?.kind !=
+          BusinessModalKind.includePolicy) {
+        return;
+      }
+      modalHost.openModal(
+        BusinessModalKind.includePolicy,
+        payload: IncludePolicyModalPayload(
+          initialSnapshot: IncludePolicySnapshotDto.defaultContract,
+          onLoadPolicySnapshot: _apiService.fetchIncludePolicySnapshot,
+        ),
+      );
+    }
   }
 
   static String _formatError(Object error) {

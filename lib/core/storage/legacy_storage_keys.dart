@@ -13,12 +13,15 @@ enum ConvergedFinanceColorMode {
   final String storageKey;
 
   static ConvergedFinanceColorMode fromStorageKey(String? raw) {
-    for (final ConvergedFinanceColorMode item in values) {
-      if (item.storageKey == raw) {
-        return item;
-      }
-    }
-    return ConvergedFinanceColorMode.modeA;
+    final String normalized = (raw ?? '').trim().toLowerCase();
+    return switch (normalized) {
+      'mode_a' || 'modea' || 'default' => ConvergedFinanceColorMode.modeA,
+      'mode_b' || 'modeb' => ConvergedFinanceColorMode.modeB,
+      'mode_c' || 'modec' || 'deuteranopia' || 'protanopia' =>
+        ConvergedFinanceColorMode.modeC,
+      'mode_d' || 'moded' || 'tritanopia' => ConvergedFinanceColorMode.modeD,
+      _ => ConvergedFinanceColorMode.modeA,
+    };
   }
 }
 
@@ -80,6 +83,9 @@ abstract final class LegacyStorageKeys {
   // ── 域 3：常规与布局偏好（SharedPreferences · 8 键） ──
   static const String legacyBillingMonthStartDay =
       'fortune.preferences.billing.monthStartDay';
+  /// View 6.4 账期日历月起始日兼容别名键（读写时与 `billing.monthStartDay` 及 `v3BillingMonthStartDay` 三键双向同步）。
+  static const String calendarMonthStartDayAlias =
+      'fortune.preferences.calendar.monthStartDay';
   static const String legacyBillingCopyUsesCurrentTime =
       'fortune.preferences.billing.copyUsesCurrentTime';
   static const String legacyThemeMode = 'fortune.preferences.theme.mode';

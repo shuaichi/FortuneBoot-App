@@ -781,6 +781,52 @@ class FortuneApiClient {
     }
   }
 
+  /// 发送单文件分片 Multipart 请求并按标准 `ResponseDTO` JSON 解码（专供 `POST /system/user/profile/avatar` 的 `avatarfile` 等接口）。
+  Future<FortuneApiResponse<Object?>> postSingleMultipartFileJson(
+    String pathOrUrl, {
+    required String fieldName,
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    String? clientRequestId,
+  }) async {
+    final String trimmedTarget = pathOrUrl.trim();
+    if (trimmedTarget.contains('://')) {
+      _tlsFactory.endpointGuard.parseAndValidateUrl(trimmedTarget);
+    }
+
+    final FormData formData = FormData();
+    formData.files.add(
+      MapEntry<String, MultipartFile>(
+        fieldName,
+        MultipartFile.fromBytes(
+          bytes,
+          filename: fileName,
+          contentType: DioMediaType.parse(mimeType),
+        ),
+      ),
+    );
+
+    try {
+      final Response<String> resp = await _dio.request<String>(
+        trimmedTarget,
+        data: formData,
+        options: Options(
+          method: 'POST',
+          followRedirects: false,
+          maxRedirects: 0,
+          extra: <String, Object?>{
+            IdempotencyHeaderInterceptor.extraClientRequestIdKey:
+                ?clientRequestId,
+          },
+        ),
+      );
+      return _decodeStandardResponse(resp);
+    } on DioException catch (e) {
+      _unwrapAndThrowTypedSecurityOrBizException(e);
+    }
+  }
+
   /// 发送 Spring Boot `@RequestPart("data") application/json` + `@RequestPart("files") List<MultipartFile>` 的 `POST` 请求。
   ///
   /// 【工程约束 / 防误报】`data` 分片必须显式声明 `Content-Type: application/json`，

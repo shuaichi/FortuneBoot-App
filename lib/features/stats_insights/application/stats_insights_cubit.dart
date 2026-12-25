@@ -575,7 +575,7 @@ class StatsInsightsState extends Equatable {
 
 /// `L2` `stats_insights` 全量 30 维统计洞察协调控制器（同时实现 `L3 CardLayoutPreferencesResetPort`）。
 class StatsInsightsCubit extends Cubit<StatsInsightsState>
-    implements CardLayoutPreferencesResetPort {
+    implements CardLayoutPreferencesResetPort, MonthStartDaySyncPort {
   StatsInsightsCubit({
     required StatsInsightsApiService apiService,
     required ActiveScopeCubit activeScopeCubit,
@@ -747,6 +747,33 @@ class StatsInsightsCubit extends Cubit<StatsInsightsState>
       return;
     }
     emit(state.copyWith(layoutConfig: def));
+  }
+
+  @override
+  Future<void> onMonthStartDayChanged(int nextMonthStartDay) async {
+    final int clamped = nextMonthStartDay.clamp(1, 31);
+    await _preferencesStore.writeBillingMonthStartDay(clamped);
+    if (isClosed) {
+      return;
+    }
+    final String tz = _activeScopeCubit.state.snapshot.serverTimezone;
+    final ({
+      String startDate,
+      String endDate,
+      int year,
+      int month,
+    }) cycle = _computeBillingPeriod(
+      monthStartDay: clamped,
+      serverTimezone: tz,
+    );
+    emit(
+      state.copyWith(
+        monthStartDay: clamped,
+        startDate: state.periodMode == 1 ? cycle.startDate : state.startDate,
+        endDate: state.periodMode == 1 ? cycle.endDate : state.endDate,
+      ),
+    );
+    await refreshAllInsights(preserveCurrentDateWindow: true);
   }
 
   // ===========================================================================

@@ -1,4 +1,6 @@
 import common from '@ohos.app.ability.common';
+import formProvider from '@ohos.app.form.formProvider';
+import { BusinessError } from '@ohos.base';
 import { FlutterEngine } from '@ohos/flutter_ohos';
 import MethodCall from '@ohos/flutter_ohos/src/main/ets/plugin/common/MethodCall';
 import MethodChannel, {
@@ -7,12 +9,15 @@ import MethodChannel, {
 } from '@ohos/flutter_ohos/src/main/ets/plugin/common/MethodChannel';
 import {
   CalendarMonthAnchor,
-  DesktopWidgetSnapshot,
   DesktopWidgetStore,
+  FORM_NAME_DAY,
+  PendingSnapshotMetaRecord,
   UpdateFormsResult,
+  WidgetCursorRow,
 } from './DesktopWidgetStore';
 
 const CHANNEL_NAME: string = 'fortuneboot/ohos_desktop_widget';
+const FORM_NOT_EXIST_CODE: number = 16501001;
 const MANUAL_ADD_MESSAGE: string =
   '请长按桌面空白处，选择服务卡片 → 好记 →「统计收支日历」（6×4）';
 
@@ -22,11 +27,14 @@ class AddDesktopResult {
   message: string = MANUAL_ADD_MESSAGE;
 }
 
+/**
+ * 鸿蒙主进程 `MethodChannel('fortuneboot/ohos_desktop_widget')` 原生桥接处理器
+ * （1:1 对齐 Flutter L4B `MethodChannelOhosWidgetNativeDriver` 与 UML 图 7F 场景 A/C）。
+ */
 export class DesktopWidgetChannel implements MethodCallHandler {
   private static active: DesktopWidgetChannel | null = null;
   private channel: MethodChannel | null = null;
   private context: common.Context | null = null;
-  private updateChain: Promise<number> = Promise.resolve(0);
 
   static register(engine: FlutterEngine, context: common.Context): DesktopWidgetChannel {
     const bridge = new DesktopWidgetChannel();
@@ -59,229 +67,242 @@ export class DesktopWidgetChannel implements MethodCallHandler {
       return;
     }
 
-    if (call.method === 'updateSnapshot') {
-      this.handleUpdateSnapshot(context, call, result);
-      return;
+    switch (call.method) {
+      case 'readClearRequired':
+        DesktopWidgetStore.readClearRequired(context)
+          .then((val: boolean) => result.success(val))
+          .catch((e: Object) => result.error('read_tombstone_failed', String(e), null));
+        return;
+
+      case 'writeClearRequired': {
+        const flagRaw: boolean | string | number | null = call.argument('clearRequired');
+        const flag = flagRaw === true || flagRaw === 'true' || flagRaw === 1;
+        DesktopWidgetStore.writeClearRequired(context, flag)
+          .then(() => result.success(null))
+          .catch((e: Object) => result.error('write_tombstone_failed', String(e), null));
+        return;
+      }
+
+      case 'readPendingSnapshotMeta':
+        DesktopWidgetStore.readPendingSnapshotMeta(context)
+          .then((meta: PendingSnapshotMetaRecord) => {
+            const out: Record<string, Object> = {
+              'snapshotCaptured': meta.snapshotCaptured,
+              'pendingFormIds': meta.pendingFormIds,
+              'widgetGeneration': meta.widgetGeneration,
+              'clearedTombstone': meta.clearedTombstone,
+            };
+            result.success(out);
+          })
+          .catch((e: Object) => result.error('read_meta_failed', String(e), null));
+        return;
+
+      case 'writePendingSnapshotMeta': {
+        const meta = new PendingSnapshotMetaRecord();
+        meta.snapshotCaptured = call.argument('snapshotCaptured') === true;
+        const rawIds: Object | null = call.argument('pendingFormIds');
+        if (Array.isArray(rawIds)) {
+          const parsedIds: string[] = [];
+          for (let i = 0; i < rawIds.length; i++) {
+            const idStr = String(rawIds[i]).trim();
+            if (idStr.length > 0) {
+              parsedIds.push(idStr);
+            }
+          }
+          meta.pendingFormIds = parsedIds;
+        }
+        const genRaw: number | string | null = call.argument('widgetGeneration');
+        meta.widgetGeneration = typeof genRaw === 'number' ? genRaw : (Number(genRaw) || 0);
+        meta.clearedTombstone = call.argument('clearedTombstone') === true;
+        DesktopWidgetStore.writePendingSnapshotMeta(context, meta)
+          .then(() => result.success(null))
+          .catch((e: Object) => result.error('write_meta_failed', String(e), null));
+        return;
+      }
+
+      case 'tryAcquireFlock': {
+        const timeoutRaw: number | string | null = call.argument('timeoutMs');
+        const timeoutMs = typeof timeoutRaw === 'number'
+          ? timeoutRaw
+          : (Number(timeoutRaw) || 1500);
+        DesktopWidgetStore.tryAcquireCrossProcessLock(context, timeoutMs)
+          .then((acquired: boolean) => result.success(acquired))
+          .catch(() => result.success(false));
+        return;
+      }
+
+      case 'releaseFlock':
+        DesktopWidgetStore.releaseCrossProcessLock(context)
+          .then(() => result.success(null))
+          .catch(() => result.success(null));
+        return;
+
+      case 'readLegacy23Preferences':
+        DesktopWidgetStore.readLegacy23Preferences(context)
+          .then((prefsMap: Record<string, Object | null>) => result.success(prefsMap))
+          .catch((e: Object) => result.error('read_legacy_failed', String(e), null));
+        return;
+
+      case 'deleteLegacy23Preferences':
+        DesktopWidgetStore.deleteLegacy23Preferences(context)
+          .then(() => result.success(null))
+          .catch((e: Object) => result.error('delete_legacy_failed', String(e), null));
+        return;
+
+      case 'queryHostActiveFormIds':
+        DesktopWidgetStore.queryHostActiveFormIds()
+          .then((ids: string[]) => result.success(ids))
+          .catch(() => result.success([]));
+        return;
+
+      case 'clearRdbThreeTables': {
+        const genRaw: number | string | null = call.argument('widgetGeneration');
+        const gen = typeof genRaw === 'number' ? genRaw : (Number(genRaw) || 1);
+        const tomb = call.argument('clearedTombstone') !== false;
+        DesktopWidgetStore.clearRdbThreeTablesEl2(context, gen, tomb)
+          .then(() => result.success(null))
+          .catch((e: Object) => result.error('clear_rdb_failed', String(e), null));
+        return;
+      }
+
+      case 'readRdbThreeTableRowCounts':
+        DesktopWidgetStore.readRdbThreeTableBusinessRowCountsEl2(context)
+          .then((counts: Record<string, number>) => result.success(counts))
+          .catch((e: Object) => result.error('read_counts_failed', String(e), null));
+        return;
+
+      case 'writeDesensitizedSnapshot': {
+        const genRaw: number | string | null = call.argument('widgetGeneration');
+        const gen = typeof genRaw === 'number' ? genRaw : (Number(genRaw) || 1);
+        const payloadObj: Object | null = call.argument('payload');
+        const payloadMap = (payloadObj !== null && typeof payloadObj === 'object')
+          ? (payloadObj as Record<string, Object>)
+          : ({} as Record<string, Object>);
+        DesktopWidgetStore.writeDesensitizedSnapshotEl2(context, gen, payloadMap)
+          .then(() => result.success(null))
+          .catch((e: Object) => result.error('write_snapshot_failed', String(e), null));
+        return;
+      }
+
+      case 'readDesensitizedSnapshot':
+        DesktopWidgetStore.readDesensitizedSnapshotMapEl2(context)
+          .then((snapMap: Record<string, Object> | null) => result.success(snapMap))
+          .catch(() => result.success(null));
+        return;
+
+      case 'readWidgetCursors':
+        DesktopWidgetStore.readWidgetCursorsEl2(context)
+          .then((cursors: Record<string, WidgetCursorRow>) => {
+            const out: Record<string, Object> = {};
+            const keys = Object.keys(cursors);
+            for (let i = 0; i < keys.length; i++) {
+              const c = cursors[keys[i]];
+              const item: Record<string, Object> = {
+                'formId': c.formId,
+                'formName': c.formName,
+                'calendarYear': c.calendarYear,
+                'calendarMonth': c.calendarMonth,
+                'yearViewYear': c.yearViewYear,
+                'selectedOrderId': c.selectedOrderId,
+              };
+              out[keys[i]] = item;
+            }
+            result.success(out);
+          })
+          .catch(() => result.success({}));
+        return;
+
+      case 'upsertWidgetCursorOnly': {
+        const cursor = new WidgetCursorRow();
+        const formIdRaw: string | null = call.argument('formId');
+        cursor.formId = formIdRaw !== null ? String(formIdRaw).trim() : '';
+        const formNameRaw: string | null = call.argument('formName');
+        cursor.formName = formNameRaw !== null && String(formNameRaw).length > 0
+          ? String(formNameRaw)
+          : FORM_NAME_DAY;
+        cursor.calendarYear = Number(call.argument('calendarYear')) || 0;
+        cursor.calendarMonth = Number(call.argument('calendarMonth')) || 0;
+        cursor.yearViewYear = Number(call.argument('yearViewYear')) || 0;
+        cursor.selectedOrderId = Number(call.argument('selectedOrderId')) || 0;
+        DesktopWidgetStore.upsertWidgetCursorOnlyEl2(context, cursor)
+          .then(() => result.success(null))
+          .catch((e: Object) => result.error('upsert_cursor_failed', String(e), null));
+        return;
+      }
+
+      case 'updateForm':
+        this.handleSingleFormIpcUpdate(context, call, result);
+        return;
+
+      case 'publishNow':
+        DesktopWidgetStore.publishToForms(context)
+          .then((updated: number) => {
+            const payload = new UpdateFormsResult();
+            payload.updated = updated;
+            result.success(payload);
+          })
+          .catch((e: Object) => result.error('publish_failed', String(e), null));
+        return;
+
+      case 'requestAddToDesktop': {
+        const payload = new AddDesktopResult();
+        result.success(payload);
+        return;
+      }
+
+      case 'isSupported':
+        result.success(true);
+        return;
+
+      default:
+        result.notImplemented();
     }
-    if (call.method === 'publishNow') {
-      this.updateChain = this.updateChain
-        .catch(() => 0)
-        .then(() => DesktopWidgetStore.publishToForms(context));
-      this.updateChain
-        .then((updated: number) => {
-          const payload = new UpdateFormsResult();
-          payload.updated = updated;
-          result.success(payload);
-        })
-        .catch((e: Object) => {
-          result.error('publish_failed', String(e), null);
-        });
-      return;
-    }
-    if (call.method === 'getCalendarMonth') {
-      DesktopWidgetStore.readCalendarAnchor(context)
-        .then((anchor: CalendarMonthAnchor) => {
-          result.success(anchor);
-        })
-        .catch((e: Object) => {
-          result.error('get_month_failed', String(e), null);
-        });
-      return;
-    }
-    if (call.method === 'getCalendarYear') {
-      DesktopWidgetStore.readSnapshot(context)
-        .then((snapshot: DesktopWidgetSnapshot) => {
-          const payload = new CalendarMonthAnchor();
-          payload.year = snapshot.yearViewYear > 0
-            ? snapshot.yearViewYear
-            : new Date().getFullYear();
-          payload.month = 1;
-          result.success(payload);
-        })
-        .catch((e: Object) => {
-          result.error('get_year_failed', String(e), null);
-        });
-      return;
-    }
-    if (call.method === 'requestAddToDesktop') {
-      this.handleRequestAddToDesktop(result);
-      return;
-    }
-    if (call.method === 'isSupported') {
-      result.success(true);
-      return;
-    }
-    result.notImplemented();
   }
 
-  private handleUpdateSnapshot(
+  private handleSingleFormIpcUpdate(
     context: common.Context,
     call: MethodCall,
     result: MethodResult,
   ): void {
-    this.updateChain = this.updateChain
-      .catch(() => 0)
-      .then(() => DesktopWidgetStore.readSnapshot(context))
-      .then((snapshot: DesktopWidgetSnapshot) => {
-        this.applyCallArgs(snapshot, call);
-        return DesktopWidgetStore.writeSnapshot(context, snapshot)
-          .then(() => DesktopWidgetStore.publishToForms(context));
-      });
-    this.updateChain
-      .then((updated: number) => {
-        console.info(`DesktopWidgetChannel.updateSnapshot updated=${updated}`);
-        const payload = new UpdateFormsResult();
-        payload.updated = updated;
-        result.success(payload);
+    const formIdRaw: string | number | null = call.argument('formId');
+    const formId = formIdRaw !== null ? String(formIdRaw).trim() : '';
+    if (formId.length === 0) {
+      result.error('invalid_form_id', 'formId is empty', null);
+      return;
+    }
+    const payloadObj: Object | null = call.argument('payload');
+    const payloadMap = (payloadObj !== null && typeof payloadObj === 'object')
+      ? (payloadObj as Record<string, Object>)
+      : ({} as Record<string, Object>);
+
+    const isEmptyCard = payloadMap['state'] === 'loggedOutEmptyCard' ||
+      payloadMap['clearedTombstone'] === true;
+
+    DesktopWidgetStore.resolveFormName(context, formId)
+      .then(async (formName: string) => {
+        const binding = isEmptyCard
+          ? DesktopWidgetStore.createLoggedOutEmptyBinding(formName)
+          : DesktopWidgetStore.bindingForFormName(
+              DesktopWidgetStore.snapshotFromMap(payloadMap),
+              formName,
+            );
+        await formProvider.updateForm(formId, binding);
+        result.success(0);
       })
-      .catch((e: Object) => {
-        console.error(`DesktopWidgetChannel.updateSnapshot failed: ${String(e)}`);
-        result.error('update_failed', String(e), null);
+      .catch((err: Object) => {
+        const bizErr = err as BusinessError;
+        if (bizErr && bizErr.code === FORM_NOT_EXIST_CODE) {
+          DesktopWidgetStore.removeFormCursorEl2(context, formId).catch(() => {});
+          result.success(FORM_NOT_EXIST_CODE);
+          return;
+        }
+        const errMsg = String(err);
+        if (errMsg.indexOf(`${FORM_NOT_EXIST_CODE}`) >= 0) {
+          DesktopWidgetStore.removeFormCursorEl2(context, formId).catch(() => {});
+          result.success(FORM_NOT_EXIST_CODE);
+          return;
+        }
+        result.error('ipc_update_failed', errMsg, null);
       });
-  }
-
-  private applyCallArgs(snapshot: DesktopWidgetSnapshot, call: MethodCall): void {
-    const subtitle = DesktopWidgetChannel.asString(call.argument('subtitle'));
-    const hideAmountsRaw: boolean | string | number | null = call.argument('hideAmounts');
-    const updatedAt = DesktopWidgetChannel.asString(call.argument('updatedAt'));
-    const bookIdValue: number | string | null = call.argument('bookId');
-    const monthTitle = DesktopWidgetChannel.asString(call.argument('monthTitle'));
-    const weekdays = DesktopWidgetChannel.asString(call.argument('weekdays'));
-    const cellsJson = DesktopWidgetChannel.asString(call.argument('cellsJson'));
-    const monthIncomeText = DesktopWidgetChannel.asString(call.argument('monthIncomeText'));
-    const monthExpenseText = DesktopWidgetChannel.asString(call.argument('monthExpenseText'));
-    const netAssetsText = DesktopWidgetChannel.asString(call.argument('netAssetsText'));
-    const yearTitle = DesktopWidgetChannel.asString(call.argument('yearTitle'));
-    const yearCellsJson = DesktopWidgetChannel.asString(call.argument('yearCellsJson'));
-    const yearIncomeText = DesktopWidgetChannel.asString(call.argument('yearIncomeText'));
-    const yearExpenseText = DesktopWidgetChannel.asString(call.argument('yearExpenseText'));
-    const ordersPacked = DesktopWidgetChannel.asString(call.argument('ordersPacked'));
-    const orderSelections = DesktopWidgetChannel.asString(call.argument('orderSelections'));
-    const groupIdValue: number | string | null = call.argument('groupId');
-    const calendarYearRaw: number | string | null = call.argument('calendarYear');
-    const calendarMonthRaw: number | string | null = call.argument('calendarMonth');
-    const yearViewYearRaw: number | string | null = call.argument('yearViewYear');
-    const defaultOrderIdRaw: number | string | null = call.argument('defaultOrderId');
-
-    if (subtitle !== null) {
-      snapshot.subtitle = subtitle;
-    }
-    if (typeof hideAmountsRaw === 'boolean') {
-      snapshot.hideAmounts = hideAmountsRaw;
-    } else if (hideAmountsRaw === 'true' || hideAmountsRaw === 1) {
-      snapshot.hideAmounts = true;
-    } else if (hideAmountsRaw === 'false' || hideAmountsRaw === 0) {
-      snapshot.hideAmounts = false;
-    }
-    if (updatedAt !== null) {
-      snapshot.updatedAt = updatedAt;
-    }
-    if (typeof bookIdValue === 'number') {
-      snapshot.bookId = bookIdValue;
-    } else if (typeof bookIdValue === 'string') {
-      const parsed = Number(bookIdValue);
-      if (!Number.isNaN(parsed)) {
-        snapshot.bookId = parsed;
-      }
-    }
-    if (typeof groupIdValue === 'number') {
-      snapshot.groupId = groupIdValue;
-    } else if (typeof groupIdValue === 'string') {
-      const parsedGroup = Number(groupIdValue);
-      if (!Number.isNaN(parsedGroup)) {
-        snapshot.groupId = parsedGroup;
-      }
-    }
-    if (monthTitle !== null) {
-      snapshot.monthTitle = monthTitle;
-    }
-    if (weekdays !== null) {
-      snapshot.weekdays = weekdays;
-    }
-    if (cellsJson !== null) {
-      snapshot.cellsJson = cellsJson;
-      console.info(`DesktopWidgetChannel.cellsJson len=${cellsJson.length}`);
-    }
-    if (monthIncomeText !== null) {
-      snapshot.monthIncomeText = monthIncomeText;
-    }
-    if (monthExpenseText !== null) {
-      snapshot.monthExpenseText = monthExpenseText;
-    }
-    if (netAssetsText !== null) {
-      snapshot.netAssetsText = netAssetsText;
-    }
-    if (yearTitle !== null) {
-      snapshot.yearTitle = yearTitle;
-    }
-    if (yearCellsJson !== null) {
-      snapshot.yearCellsJson = yearCellsJson;
-    }
-    if (yearIncomeText !== null) {
-      snapshot.yearIncomeText = yearIncomeText;
-    }
-    if (yearExpenseText !== null) {
-      snapshot.yearExpenseText = yearExpenseText;
-    }
-    if (ordersPacked !== null) {
-      snapshot.ordersPacked = ordersPacked;
-    }
-    if (orderSelections !== null) {
-      snapshot.orderSelections = orderSelections;
-    }
-    const year = DesktopWidgetChannel.asNumber(calendarYearRaw);
-    const month = DesktopWidgetChannel.asNumber(calendarMonthRaw);
-    const yearView = DesktopWidgetChannel.asNumber(yearViewYearRaw);
-    const defaultOrderId = DesktopWidgetChannel.asNumber(defaultOrderIdRaw);
-    if (year !== null && year >= 1900 && year <= 2100) {
-      snapshot.calendarYear = year;
-    }
-    if (month !== null && month >= 1 && month <= 12) {
-      snapshot.calendarMonth = month;
-    }
-    if (yearView !== null && yearView >= 1900 && yearView <= 2100) {
-      snapshot.yearViewYear = yearView;
-    }
-    if (defaultOrderId !== null && defaultOrderId > 0) {
-      snapshot.defaultOrderId = defaultOrderId;
-    }
-  }
-
-  private static asNumber(value: number | string | null): number | null {
-    if (typeof value === 'number' && !Number.isNaN(value)) {
-      return value;
-    }
-    if (typeof value === 'string') {
-      const parsed = Number(value);
-      if (!Number.isNaN(parsed)) {
-        return parsed;
-      }
-    }
-    return null;
-  }
-
-  private static asString(value: Object | string | number | boolean | null): string | null {
-    if (value === null) {
-      return null;
-    }
-    if (typeof value === 'string') {
-      return value;
-    }
-    if (typeof value === 'number' || typeof value === 'boolean') {
-      return String(value);
-    }
-    try {
-      return String(value);
-    } catch (_e) {
-      return null;
-    }
-  }
-
-  private handleRequestAddToDesktop(result: MethodResult): void {
-    const payload = new AddDesktopResult();
-    payload.ok = false;
-    payload.mode = 'manual';
-    payload.message = MANUAL_ADD_MESSAGE;
-    result.success(payload);
   }
 }

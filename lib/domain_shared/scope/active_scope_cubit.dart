@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/contracts/request_scope_snapshot.dart';
 import 'package:fortuneboot/core/contracts/session_scope_reader.dart';
 import 'package:fortuneboot/domain_shared/auth/auth_models.dart';
+import 'package:fortuneboot/domain_shared/auth/user_profile_lifecycle_contracts.dart';
 import 'package:fortuneboot/domain_shared/rbac/orthogonal_rbac_authorizer.dart';
 import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
 import 'package:meta/meta.dart';
@@ -198,6 +199,82 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
         permissions: currentUser.permissions,
         username: currentUser.userInfo.username,
         currentUser: currentUser,
+      ),
+    );
+  }
+
+  /// View 1.4 `GET/PUT /system/user/profile` 成功后原位合并最新资料快照（完整保留既有 `roleKey` 与 `permissions`）。
+  void syncUserProfileDetail(UserProfileDetailDto detail) {
+    if (!state.snapshot.hasAuthenticatedSession) {
+      return;
+    }
+    final UserDto? prevUser = state.currentUser?.userInfo;
+    final UserDto nextUser = UserDto(
+      userId: detail.userId > 0
+          ? detail.userId
+          : (prevUser?.userId ?? state.snapshot.userId ?? 0),
+      roleId: detail.roleId ?? prevUser?.roleId,
+      roleName: detail.roleName.isNotEmpty
+          ? detail.roleName
+          : (prevUser?.roleName ?? ''),
+      username: detail.username.isNotEmpty
+          ? detail.username
+          : (prevUser?.username ?? state.username),
+      nickname: detail.nickname,
+      userType: prevUser?.userType ?? 0,
+      email: detail.email,
+      phoneNumber: detail.phoneNumber,
+      sex: detail.sex,
+      avatar: detail.avatar.isNotEmpty
+          ? detail.avatar
+          : (prevUser?.avatar ?? ''),
+      status: prevUser?.status ?? 1,
+      loginIp: detail.loginIp.isNotEmpty
+          ? detail.loginIp
+          : (prevUser?.loginIp ?? ''),
+      remark: detail.remark.isNotEmpty
+          ? detail.remark
+          : (prevUser?.remark ?? ''),
+    );
+    updateAuthenticatedUserProfile(
+      CurrentLoginUserDto(
+        userInfo: nextUser,
+        roleKey: state.roleKey,
+        permissions: state.permissions,
+      ),
+    );
+  }
+
+  /// View 1.4 `POST /system/user/profile/avatar` 成功后即时更新当前活跃用户头像 URL。
+  void syncUserAvatarUrl(String imgUrl) {
+    if (!state.snapshot.hasAuthenticatedSession) {
+      return;
+    }
+    final UserDto prevUser = state.currentUser?.userInfo ??
+        UserDto(
+          userId: state.snapshot.userId ?? 0,
+          username: state.username,
+        );
+    final UserDto nextUser = UserDto(
+      userId: prevUser.userId,
+      roleId: prevUser.roleId,
+      roleName: prevUser.roleName,
+      username: prevUser.username,
+      nickname: prevUser.nickname,
+      userType: prevUser.userType,
+      email: prevUser.email,
+      phoneNumber: prevUser.phoneNumber,
+      sex: prevUser.sex,
+      avatar: imgUrl.trim(),
+      status: prevUser.status,
+      loginIp: prevUser.loginIp,
+      remark: prevUser.remark,
+    );
+    updateAuthenticatedUserProfile(
+      CurrentLoginUserDto(
+        userInfo: nextUser,
+        roleKey: state.roleKey,
+        permissions: state.permissions,
       ),
     );
   }

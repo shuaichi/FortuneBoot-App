@@ -524,6 +524,149 @@ class AppLockController extends Cubit<AppLockViewState> {
     emit(state.copyWith(gracePeriod: next));
   }
 
+  /// View 6.4 隐私与安全中心：切换本地生物识别辅助解锁开关并落盘回读。
+  Future<void> setBiometricUnlockEnabled(bool enabled) async {
+    final String nextPreferred = enabled ? 'biometric' : 'pin';
+    await _persistVaultEntryWithReadback(
+      LegacyStorageKeys.v3AppLockBiometricEnabled,
+      '$enabled',
+    );
+    await _persistVaultEntryWithReadback(
+      LegacyStorageKeys.v3AppLockPreferredUnlock,
+      nextPreferred,
+    );
+    emit(
+      state.copyWith(
+        biometricEnabled: enabled,
+        preferredUnlock: nextPreferred,
+      ),
+    );
+  }
+
+  /// View 6.4 隐私与安全中心：在已解锁状态下首次启用或修改 `6~12` 位可变长数字 PIN。
+  Future<bool> configurePinFromSettings({
+    String? currentPin,
+    required String newPin,
+    required String confirmPin,
+  }) async {
+    if (state.isLocked || state.corruptedRecoveryRequired) {
+      emit(state.copyWith(errorMessage: '请先解锁应用锁后再修改 PIN 码'));
+      return false;
+    }
+    if (!Pbkdf2AppLockCredentialCodec.isValidPinFormat(newPin)) {
+      emit(state.copyWith(errorMessage: '新 PIN 码必须为 6~12 位纯数字'));
+      return false;
+    }
+    if (newPin != confirmPin) {
+      emit(state.copyWith(errorMessage: '两次输入的新 PIN 码不一致'));
+      return false;
+    }
+    if (state.enabled) {
+      final String candidateOld = (currentPin ?? '').trim();
+      if (!Pbkdf2AppLockCredentialCodec.isValidPinFormat(candidateOld)) {
+        emit(state.copyWith(errorMessage: '请输入当前正在使用的 6~12 位 PIN 码'));
+        return false;
+      }
+      final String? storedVerifier = await _vault.read(
+        namespace: VaultNamespace.appLockVerifier,
+        key: LegacyStorageKeys.v3AppLockVerifier,
+      );
+      if (storedVerifier == null ||
+          !await _codec.verifyCredential(
+            method: LegacyLockMethod.pin,
+            rawCredential: candidateOld,
+            storedVerifier: storedVerifier,
+          )) {
+        emit(state.copyWith(errorMessage: '当前 PIN 码校验未通过'));
+        return false;
+      }
+    }
+
+    final String newVerifier = await _codec.createPinVerifier(newPin);
+    final String nextPreferred = state.biometricEnabled ? 'biometric' : 'pin';
+    await _persistVaultEntryWithReadback(
+      LegacyStorageKeys.v3AppLockEnabled,
+      'true',
+    );
+    await _persistVaultEntryWithReadback(
+      LegacyStorageKeys.v3AppLockMethod,
+      'pin',
+    );
+    await _persistVaultEntryWithReadback(
+      LegacyStorageKeys.v3AppLockPreferredUnlock,
+      nextPreferred,
+    );
+    await _persistVaultEntryWithReadback(
+      LegacyStorageKeys.v3AppLockVerifier,
+      newVerifier,
+    );
+    await _persistVaultEntryWithReadback(
+      LegacyStorageKeys.v3AppLockPinLength,
+      '${newPin.length}',
+    );
+    emit(
+      state.copyWith(
+        enabled: true,
+        isLocked: false,
+        method: LegacyLockMethod.pin,
+        preferredUnlock: nextPreferred,
+        knownPinLength: newPin.length,
+        clearError: true,
+        statusNotice: '已保存 ${newPin.length} 位应用锁 PIN 码',
+      ),
+    );
+    return true;
+  }
+
+  /// View 6.4 隐私与安全中心：验证当前 PIN 后关闭设备级应用锁。
+  Future<bool> disableAppLockFromSettings({required String currentPin}) async {
+    if (!state.enabled) {
+      return true;
+    }
+    if (state.isLocked || state.corruptedRecoveryRequired) {
+      emit(state.copyWith(errorMessage: '锁定状态下不可直接关闭应用锁'));
+      return false;
+    }
+    final String candidate = currentPin.trim();
+    final String? storedVerifier = await _vault.read(
+      namespace: VaultNamespace.appLockVerifier,
+      key: LegacyStorageKeys.v3AppLockVerifier,
+    );
+    if (storedVerifier == null ||
+        !await _codec.verifyCredential(
+          method: LegacyLockMethod.pin,
+          rawCredential: candidate,
+          storedVerifier: storedVerifier,
+        )) {
+      emit(state.copyWith(errorMessage: '当前 PIN 码不正确，无法关闭应用锁'));
+      return false;
+    }
+    await _persistVaultEntryWithReadback(
+      LegacyStorageKeys.v3AppLockEnabled,
+      'false',
+    );
+    await _vault.delete(
+      namespace: VaultNamespace.appLockVerifier,
+      key: LegacyStorageKeys.v3AppLockVerifier,
+    );
+    await _vault.delete(
+      namespace: VaultNamespace.appLockVerifier,
+      key: LegacyStorageKeys.v3AppLockPinLength,
+    );
+    emit(
+      state.copyWith(
+        enabled: false,
+        isLocked: false,
+        biometricEnabled: false,
+        clearKnownPinLength: true,
+        overlayMode: AppLockOverlayMode.unlocked,
+        clearError: true,
+        statusNotice: '已关闭设备级应用锁',
+      ),
+    );
+    return true;
+  }
+
   /// 应用切入 `inactive / hidden / paused` 后台生命周期钩子（同步执行，零帧延迟）。
   void onAppBackgrounded() {
     if (state.isBiometricAuthenticating) {

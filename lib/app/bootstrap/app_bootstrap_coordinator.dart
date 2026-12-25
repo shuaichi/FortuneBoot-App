@@ -50,6 +50,9 @@ class AppBootstrapResult {
     required this.authOnboardingApiService,
     required this.serverHistoryStore,
     required this.authOnboardingCubit,
+    required this.sysProfileApiService,
+    required this.userProfileCubit,
+    required this.appPreferencesCubit,
     required this.groupsBooksCubit,
     required this.accountsCubit,
     required this.financeOrdersApiService,
@@ -113,6 +116,9 @@ class AppBootstrapResult {
   final AuthOnboardingApiService authOnboardingApiService;
   final ServerHistoryStore serverHistoryStore;
   final AuthOnboardingCubit authOnboardingCubit;
+  final SysProfileApiService sysProfileApiService;
+  final UserProfileCubit userProfileCubit;
+  final AppPreferencesCubit appPreferencesCubit;
   final GroupsBooksCubit groupsBooksCubit;
   final AccountsCubit accountsCubit;
   final FinanceOrdersApiService financeOrdersApiService;
@@ -177,6 +183,8 @@ class AppBootstrapResult {
     await financeOrdersCubit.close();
     await accountsCubit.close();
     await groupsBooksCubit.close();
+    await userProfileCubit.close();
+    await appPreferencesCubit.close();
     await authOnboardingCubit.close();
     await modalHostCubit.close();
     await appLockController.close();
@@ -773,6 +781,16 @@ class AppBootstrapCoordinator {
         toastController: toastController,
       );
 
+      // 共享五元组 AES-256-GCM 双槽草稿主密钥环与持久化仓库（确保极速记账落盘与自助销户作用域粉碎 100% 同源）
+      final DraftKeyringStore draftKeyringStore = DraftKeyringStore(
+        secureVault: ports.secureVault,
+      );
+      final EncryptedDraftAndPendingStore encryptedDraftStore =
+          EncryptedDraftAndPendingStore(
+        preferencesDriver: ports.legacyPreferencesDriver,
+        keyringStore: draftKeyringStore,
+      );
+
       final QuickAddCubit quickAddCubit = QuickAddCubit(
         apiService: QuickAddApiService(
           apiClientProvider: resolveCurrentActiveClient,
@@ -786,11 +804,74 @@ class AppBootstrapCoordinator {
         filePickerPort: ports.filePicker,
         preferencesDriver: ports.legacyPreferencesDriver,
         secureVault: ports.secureVault,
+        encryptedStore: encryptedDraftStore,
         receiptOwnerCubit: receiptOwnerCubit,
         coordinationCubit: billStreamCoordinationCubit,
         toastController: toastController,
         clockTrackerProvider: () => clockTracker,
         nodeBaselineProvider: resolveNodeBaseline,
+      );
+
+      final SysProfileApiService sysProfileApiService = SysProfileApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+        activeSessionVault: activeSessionVault,
+        outboxStore: outboxStore,
+        activeScopeCubit: activeScopeCubit,
+        draftAndPendingStore: encryptedDraftStore,
+        draftKeyringStore: draftKeyringStore,
+        secureVault: ports.secureVault,
+        ohosSnapshotBridge: ports.ohosSnapshotBridge,
+        endpointGuard: endpointGuard,
+        passwordRsaTransportSupportedProvider: () =>
+            authOnboardingCubit.state.stage1Report?.config
+                .passwordRsaTransportSupported,
+        cachedRsaPublicKeyProvider: () =>
+            authOnboardingCubit.state.stage1Report?.rsaPublicKeyBase64,
+        onReloginRequiredWithUsername: (String username) {
+          authOnboardingCubit.routeToLoginAfterCredentialLifecycle(
+            prefillUsername: username,
+            notice: '登录密码已更新，请使用新密码重新登录',
+          );
+        },
+        onAccountDeletedRoutedToLogin: () {
+          authOnboardingCubit.routeToLoginAfterCredentialLifecycle(
+            notice: '当前账号已完成自助注销与本机作用域级数据粉碎',
+          );
+        },
+        logger: _logger,
+      );
+
+      final UserProfileCubit userProfileCubit = UserProfileCubit(
+        profilePort: sysProfileApiService,
+        activeScopeCubit: activeScopeCubit,
+        groupsPrecheckPort: groupsBooksApiService,
+        filePickerPort: ports.filePicker,
+        modalHostCubit: modalHostCubit,
+        toastController: toastController,
+        passwordRsaTransportSupportedProvider: () =>
+            authOnboardingCubit.state.stage1Report?.config
+                .passwordRsaTransportSupported,
+      );
+
+      final AppPreferencesStore appPreferencesStore = AppPreferencesStore(
+        preferencesDriver: ports.legacyPreferencesDriver,
+      );
+      final AppPreferencesState initialPrefsState =
+          await appPreferencesStore.loadInitialState();
+      final AppPreferencesCubit appPreferencesCubit = AppPreferencesCubit(
+        store: appPreferencesStore,
+        initialState: initialPrefsState,
+        amountMaskCubit: amountMaskCubit,
+        screenProtectionPort: ports.screenProtection,
+        ohosSnapshotBridge: ports.ohosSnapshotBridge,
+        dashboardLayoutResetPort: dashboardCubit,
+        statsLayoutResetPort: statsInsightsCubit,
+        monthStartDaySyncListeners: <MonthStartDaySyncPort>[
+          dashboardCubit,
+          statsInsightsCubit,
+        ],
+        serverDisplayConfigLoader: () => statsInsightsApiService
+            .fetchDisplayConfig(authorizer: activeScopeCubit.state.authorizer),
       );
 
       final AppBootstrapResult result = AppBootstrapResult(
@@ -820,6 +901,9 @@ class AppBootstrapCoordinator {
         authOnboardingApiService: authOnboardingApiService,
         serverHistoryStore: serverHistoryStore,
         authOnboardingCubit: authOnboardingCubit,
+        sysProfileApiService: sysProfileApiService,
+        userProfileCubit: userProfileCubit,
+        appPreferencesCubit: appPreferencesCubit,
         groupsBooksCubit: groupsBooksCubit,
         accountsCubit: accountsCubit,
         financeOrdersApiService: financeOrdersApiService,
