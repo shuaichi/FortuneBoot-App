@@ -119,7 +119,7 @@ class AuthOnboardingState extends Equatable {
 
   bool get isRegistrationClosed =>
       registrationPhase == RegistrationFsmPhase.regClosed ||
-      (stage1Report?.config.isRegistrationExplicitlyClosed ?? false);
+          (stage1Report?.config.isRegistrationExplicitlyClosed ?? false);
 
   AuthOnboardingState copyWith({
     AuthOnboardingViewStep? viewStep,
@@ -184,27 +184,27 @@ class AuthOnboardingState extends Equatable {
           ? null
           : (pinnedSha256Fingerprint ?? this.pinnedSha256Fingerprint),
       stage1Report:
-          clearStage1Report ? null : (stage1Report ?? this.stage1Report),
+      clearStage1Report ? null : (stage1Report ?? this.stage1Report),
       apiVersionProbeStatus:
-          apiVersionProbeStatus ?? this.apiVersionProbeStatus,
+      apiVersionProbeStatus ?? this.apiVersionProbeStatus,
       configProbeStatus: configProbeStatus ?? this.configProbeStatus,
       icpProbeStatus: icpProbeStatus ?? this.icpProbeStatus,
       rsaKeyProbeStatus: rsaKeyProbeStatus ?? this.rsaKeyProbeStatus,
       pendingRevocationCount:
-          pendingRevocationCount ?? this.pendingRevocationCount,
+      pendingRevocationCount ?? this.pendingRevocationCount,
       captcha: clearCaptcha ? null : (captcha ?? this.captcha),
       isLoadingCaptcha: isLoadingCaptcha ?? this.isLoadingCaptcha,
       captchaCooldownSeconds:
-          captchaCooldownSeconds ?? this.captchaCooldownSeconds,
+      captchaCooldownSeconds ?? this.captchaCooldownSeconds,
       prefilledLoginUsername:
-          prefilledLoginUsername ?? this.prefilledLoginUsername,
+      prefilledLoginUsername ?? this.prefilledLoginUsername,
       isLoggingIn: isLoggingIn ?? this.isLoggingIn,
       allowRegisterRoles: allowRegisterRoles ?? this.allowRegisterRoles,
       selectedRegisterRoleId: clearSelectedRoleId
           ? null
           : (selectedRegisterRoleId ?? this.selectedRegisterRoleId),
       isCheckingUsernameRepeat:
-          isCheckingUsernameRepeat ?? this.isCheckingUsernameRepeat,
+      isCheckingUsernameRepeat ?? this.isCheckingUsernameRepeat,
       isUsernameRepeated: isUsernameRepeated ?? this.isUsernameRepeated,
       checkedUsername: clearCheckedUsername
           ? null
@@ -212,51 +212,51 @@ class AuthOnboardingState extends Equatable {
       registrationPhase: registrationPhase ?? this.registrationPhase,
       currentPollBeat: currentPollBeat ?? this.currentPollBeat,
       lastRegisteredUsername:
-          lastRegisteredUsername ?? this.lastRegisteredUsername,
+      lastRegisteredUsername ?? this.lastRegisteredUsername,
       hydratedBootstrap: clearHydratedBootstrap
           ? null
           : (hydratedBootstrap ?? this.hydratedBootstrap),
       statusNotice:
-          clearStatusNotice ? null : (statusNotice ?? this.statusNotice),
+      clearStatusNotice ? null : (statusNotice ?? this.statusNotice),
       errorMessage:
-          clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
     );
   }
 
   @override
   List<Object?> get props => <Object?>[
-        viewStep,
-        endpointUrlInput,
-        apiPrefixInput,
-        plainHttpSuggestion,
-        historyNodes,
-        isProbingServer,
-        connectedOrigin,
-        stage0PendingPinProbe,
-        pinnedSha256Fingerprint,
-        stage1Report,
-        apiVersionProbeStatus,
-        configProbeStatus,
-        icpProbeStatus,
-        rsaKeyProbeStatus,
-        pendingRevocationCount,
-        captcha,
-        isLoadingCaptcha,
-        captchaCooldownSeconds,
-        prefilledLoginUsername,
-        isLoggingIn,
-        allowRegisterRoles,
-        selectedRegisterRoleId,
-        isCheckingUsernameRepeat,
-        isUsernameRepeated,
-        checkedUsername,
-        registrationPhase,
-        currentPollBeat,
-        lastRegisteredUsername,
-        hydratedBootstrap,
-        statusNotice,
-        errorMessage,
-      ];
+    viewStep,
+    endpointUrlInput,
+    apiPrefixInput,
+    plainHttpSuggestion,
+    historyNodes,
+    isProbingServer,
+    connectedOrigin,
+    stage0PendingPinProbe,
+    pinnedSha256Fingerprint,
+    stage1Report,
+    apiVersionProbeStatus,
+    configProbeStatus,
+    icpProbeStatus,
+    rsaKeyProbeStatus,
+    pendingRevocationCount,
+    captcha,
+    isLoadingCaptcha,
+    captchaCooldownSeconds,
+    prefilledLoginUsername,
+    isLoggingIn,
+    allowRegisterRoles,
+    selectedRegisterRoleId,
+    isCheckingUsernameRepeat,
+    isUsernameRepeated,
+    checkedUsername,
+    registrationPhase,
+    currentPollBeat,
+    lastRegisteredUsername,
+    hydratedBootstrap,
+    statusNotice,
+    errorMessage,
+  ];
 }
 
 /// 头尾认证引导全闭环控制器（Views 1.1 ~ 1.3：四步探针、RSA 登录、8s 限流退避与 6 态注册 5.25s 默认组轮询）。
@@ -278,20 +278,20 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         _modalHostCubit = modalHostCubit,
         _timerFactory = timerFactory ?? Timer.new,
         super(
-          AuthOnboardingState(
-            endpointUrlInput: initialHttpUpgradeState?.legacyHttpUrl ?? '',
-            plainHttpSuggestion: initialHttpUpgradeState == null
-                ? null
-                : PlainHttpCorrectionSuggestion(
-                    offendingHttpInput: initialHttpUpgradeState.legacyHttpUrl,
-                    suggestedHttps8443Url:
-                        initialHttpUpgradeState.suggestedHttpsUrl,
-                    extractedApiPrefix: '',
-                  ),
-            prefilledLoginUsername:
-                initialHttpUpgradeState?.cachedUsername ?? '',
+        AuthOnboardingState(
+          endpointUrlInput: initialHttpUpgradeState?.legacyHttpUrl ?? '',
+          plainHttpSuggestion: initialHttpUpgradeState == null
+              ? null
+              : PlainHttpCorrectionSuggestion(
+            offendingHttpInput: initialHttpUpgradeState.legacyHttpUrl,
+            suggestedHttps8443Url:
+            initialHttpUpgradeState.suggestedHttpsUrl,
+            extractedApiPrefix: '',
           ),
-        );
+          prefilledLoginUsername:
+          initialHttpUpgradeState?.cachedUsername ?? '',
+        ),
+      );
 
   /// 冻结 6 拍默认组退避间隔（累计 `0 + 250 + 500 + 1000 + 1500 + 2000 = 5,250ms = 5.25s`）。
   static const List<Duration> frozenSixBeatPollSchedule = <Duration>[
@@ -304,7 +304,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   ];
 
   static final RegExp _emailFormatRegex =
-      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+  RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
   final AuthOnboardingApiService _apiService;
   final ServerHistoryStore _historyStore;
@@ -322,9 +322,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   /// 初始化加载本地已保存的受认证 `https://` 历史节点与待补发 `/logout` 队列计数（全程 0 网络发包！）。
   Future<void> loadLocalHistoryAndOutboxCount() async {
     final List<SavedHttpsServerNode> history =
-        await _historyStore.loadVerifiedHttpsNodes();
+    await _historyStore.loadVerifiedHttpsNodes();
     final List<ServerRevocationOutboxRecord> outbox =
-        await _outboxStore.loadAllRecords();
+    await _outboxStore.loadAllRecords();
     if (isClosed) {
       return;
     }
@@ -346,7 +346,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
 
   void updateEndpointInput(String rawUrl, {String? apiPrefix}) {
     final PlainHttpCorrectionSuggestion? suggestion =
-        ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl);
+    ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl);
     emit(
       state.copyWith(
         endpointUrlInput: rawUrl,
@@ -362,9 +362,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   void applyHttps8443QuickCorrection() {
     final PlainHttpCorrectionSuggestion? suggestion =
         state.plainHttpSuggestion ??
-        ServerHistoryStore.detectPlainHttpUpgradeSuggestion(
-          state.endpointUrlInput,
-        );
+            ServerHistoryStore.detectPlainHttpUpgradeSuggestion(
+              state.endpointUrlInput,
+            );
     if (suggestion == null) {
       return;
     }
@@ -395,9 +395,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   }) async {
     final String rawUrl = (overrideUrl ?? state.endpointUrlInput).trim();
     final String rawPrefix =
-        (overrideApiPrefix ?? state.apiPrefixInput).trim();
+    (overrideApiPrefix ?? state.apiPrefixInput).trim();
     final PlainHttpCorrectionSuggestion? httpSuggestion =
-        ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl);
+    ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl);
 
     ServerOriginKey candidateOrigin;
     try {
@@ -420,14 +420,13 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     }
 
     final PinnedCertRecord? existingPin =
-        await _pinStore.readPin(candidateOrigin);
+    await _pinStore.readPin(candidateOrigin);
     final List<ServerRevocationOutboxRecord> outbox =
-        await _outboxStore.loadAllRecords();
+    await _outboxStore.loadAllRecords();
 
     emit(
       state.copyWith(
-        endpointUrlInput:
-            'https://${candidateOrigin.uriHost}:${candidateOrigin.effectivePort}',
+        endpointUrlInput: candidateOrigin.originUrl,
         apiPrefixInput: candidateOrigin.apiPrefix,
         clearPlainHttpSuggestion: true,
         isProbingServer: true,
@@ -442,7 +441,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
 
     try {
       final Stage1FourStepProbeReport report =
-          await _apiService.runStage1FourStepProbes(
+      await _apiService.runStage1FourStepProbes(
         candidateOrigin,
         allowAutoProdApiFallback: rawPrefix.isEmpty,
         onStepProgress: ({
@@ -465,18 +464,18 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       );
 
       final List<SavedHttpsServerNode> updatedHistory =
-          await _historyStore.upsertVerifiedNode(
+      await _historyStore.upsertVerifiedNode(
         SavedHttpsServerNode(
           originId: report.resolvedOrigin.originId,
           baseUrl:
-              'https://${report.resolvedOrigin.uriHost}:${report.resolvedOrigin.effectivePort}',
+          report.resolvedOrigin.originUrl,
           apiPrefix: report.resolvedOrigin.apiPrefix,
           apiVersion: report.apiVersion,
           serverTimezone: report.config.serverTimezone,
           isCaptchaOn: report.config.isCaptchaOn,
           registerEnabled: report.config.registerEnabled,
           passwordRsaTransportSupported:
-              report.config.passwordRsaTransportSupported,
+          report.config.passwordRsaTransportSupported,
           icpRecordText: report.icpRecordText,
           lastConnectedAtUtcIso: DateTime.now().toUtc().toIso8601String(),
         ),
@@ -487,9 +486,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       }
 
       final RegistrationFsmPhase initialRegPhase =
-          report.config.isRegistrationExplicitlyClosed
-              ? RegistrationFsmPhase.regClosed
-              : RegistrationFsmPhase.formEditing;
+      report.config.isRegistrationExplicitlyClosed
+          ? RegistrationFsmPhase.regClosed
+          : RegistrationFsmPhase.formEditing;
 
       emit(
         state.copyWith(
@@ -503,7 +502,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           clearStage0Probe: true,
           clearErrorMessage: true,
           statusNotice:
-              '节点连接成功（API v${report.apiVersion} · 时区 ${report.config.serverTimezone}）',
+          '节点连接成功（API v${report.apiVersion} · 时区 ${report.config.serverTimezone}）',
         ),
       );
 
@@ -514,7 +513,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       // 未钉扎自签节点：执行 Stage 0（0 HTTP 字节）提取证书指纹并打开 #1 handshake_detail 弹窗
       try {
         final Stage0TlsProbeResult stage0 =
-            await _apiService.probeStage0SelfSignedCert(candidateOrigin);
+        await _apiService.probeStage0SelfSignedCert(candidateOrigin);
         if (isClosed) {
           return;
         }
@@ -527,7 +526,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
             icpProbeStatus: HandshakeProbeStepStatus.idle,
             rsaKeyProbeStatus: HandshakeProbeStepStatus.idle,
             statusNotice:
-                '检测到未钉扎自签 TLS 证书（尾码 ${stage0.readOnlyOob8Suffix}），请粘贴完整 64 位 SHA-256 指纹完成 256-bit 钉扎',
+            '检测到未钉扎自签 TLS 证书（尾码 ${stage0.readOnlyOob8Suffix}），请粘贴完整 64 位 SHA-256 指纹完成 256-bit 钉扎',
           ),
         );
         openHandshakeDetailModal();
@@ -547,7 +546,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           state.copyWith(
             isProbingServer: false,
             errorMessage:
-                'TLS 证书指纹不匹配 (${TlsPinMismatchException.classification})：已零字节熔断防中间人攻击 (${e.originId})',
+            'TLS 证书指纹不匹配 (${TlsPinMismatchException.classification})：已零字节熔断防中间人攻击 (${e.originId})',
           ),
         );
         openHandshakeDetailModal();
@@ -606,7 +605,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     _modalHostCubit?.closeModal();
     await connectAndProbeServer(
       overrideUrl:
-          'https://${stage0.origin.uriHost}:${stage0.origin.effectivePort}',
+      stage0.origin.originUrl,
       overrideApiPrefix: stage0.origin.apiPrefix,
     );
   }
@@ -675,7 +674,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       state.copyWith(
         viewStep: AuthOnboardingViewStep.login,
         prefilledLoginUsername:
-            prefillUsername ?? state.prefilledLoginUsername,
+        prefillUsername ?? state.prefilledLoginUsername,
         clearErrorMessage: true,
         statusNotice: statusNotice,
         clearStatusNotice: statusNotice == null,
@@ -701,9 +700,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     }
 
     final RegistrationFsmPhase targetPhase =
-        report.config.isRegistrationExplicitlyClosed
-            ? RegistrationFsmPhase.regClosed
-            : RegistrationFsmPhase.formEditing;
+    report.config.isRegistrationExplicitlyClosed
+        ? RegistrationFsmPhase.regClosed
+        : RegistrationFsmPhase.formEditing;
 
     emit(
       state.copyWith(
@@ -721,7 +720,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
 
     try {
       final List<RoleDto> roles =
-          await _apiService.fetchAllowRegisterRoles(origin);
+      await _apiService.fetchAllowRegisterRoles(origin);
       if (!isClosed) {
         emit(
           state.copyWith(
@@ -797,7 +796,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     void scheduleNextTick() {
       _captchaCooldownTimer = _timerFactory(
         const Duration(seconds: 1),
-        () {
+            () {
           if (isClosed) {
             return;
           }
@@ -867,7 +866,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       // 登录成功后探测默认组并水合 ActiveScopeCubit（非阻塞容错）
       try {
         final DefaultGroupBootstrapSnapshot? bootstrap =
-            await _apiService.probeDefaultGroupOnce(origin);
+        await _apiService.probeDefaultGroupOnce(origin);
         if (bootstrap != null) {
           _hydrateActiveBookScope(bootstrap);
           if (!isClosed) {
@@ -1068,7 +1067,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         isCaptchaOn: report.config.isCaptchaOn,
         rsaPublicKeyBase64: report.rsaPublicKeyBase64,
         passwordRsaTransportSupported:
-            report.config.passwordRsaTransportSupported,
+        report.config.passwordRsaTransportSupported,
       );
     } on FortuneBusinessException catch (e) {
       if (isClosed) {
@@ -1077,9 +1076,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       // 旧版 db214a9 节点 registerEnabled == null 时，若提交返回 10002 或 COMMON_UNSUPPORTED_OPERATION 立即固化为 reg_closed！
       final bool isUnsupportedClosed =
           e.bizCode == FortuneBizCodes.registerDisabled ||
-          e.message.toUpperCase().contains('COMMON_UNSUPPORTED_OPERATION') ||
-          e.message.contains('关闭注册') ||
-          e.message.contains('不支持注册');
+              e.message.toUpperCase().contains('COMMON_UNSUPPORTED_OPERATION') ||
+              e.message.contains('关闭注册') ||
+              e.message.contains('不支持注册');
       if (isUnsupportedClosed) {
         emit(
           state.copyWith(
@@ -1307,7 +1306,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     _cancelActivePolling();
     await _apiService.logoutSafely(explicitOrigin: state.connectedOrigin);
     final List<ServerRevocationOutboxRecord> outbox =
-        await _outboxStore.loadAllRecords();
+    await _outboxStore.loadAllRecords();
     if (!isClosed) {
       emit(
         state.copyWith(

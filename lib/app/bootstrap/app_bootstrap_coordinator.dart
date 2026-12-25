@@ -68,7 +68,7 @@ class AppBootstrapResult {
   })  : _foregroundResumeTask = foregroundResumeTask,
         _backgroundTimers = backgroundTimers {
     _maskLogSyncSubscription = amountMaskCubit.stream.listen(
-      (AmountMaskState next) {
+          (AmountMaskState next) {
         logger.maskAmountsOnIngest = next.hideAmounts;
       },
     );
@@ -194,9 +194,9 @@ class AppBootstrapCoordinator {
 
       // ── Step 1: 执行 53 键五阶段崩溃安全迁移（或 COMPLETED 封账后快速核验） ──
       final LegacyStorageMigrator migrator =
-          ports.createLegacyStorageMigrator();
+      ports.createLegacyStorageMigrator();
       final MigrationRunReport migrationReport =
-          await migrator.migrateIfNeeded();
+      await migrator.migrateIfNeeded();
       _logger.info(
         'migration',
         'Step 1 迁移状态收敛完成: stage=${migrationReport.journal.stage.wireCode}, '
@@ -207,28 +207,28 @@ class AppBootstrapCoordinator {
 
       // ── Step 2: 换证跨存储事务崩溃自愈 & 鸿蒙卡片图 7F 墓碑补偿 ──
       final TrustedCertFingerprintStore pinStore =
-          TrustedCertFingerprintStore(secureVault: ports.secureVault);
+      TrustedCertFingerprintStore(secureVault: ports.secureVault);
       final TrustedServerClockTracker clockTracker = TrustedServerClockTracker(
         monotonicMillisProvider: () => _monotonic.elapsed.inMilliseconds,
       );
       final TofuTlsHttpClientFactory tlsClientFactory =
-          TofuTlsHttpClientFactory(
+      TofuTlsHttpClientFactory(
         pinStore: pinStore,
         dnsLookup: _dnsLookup,
       );
       final ActiveSessionVault activeSessionVault =
-          ActiveSessionVault(secureVault: ports.secureVault);
+      ActiveSessionVault(secureVault: ports.secureVault);
       await activeSessionVault.loadFromVault();
 
       final ServerRevocationOutboxStore outboxStore =
-          ServerRevocationOutboxStore(
+      ServerRevocationOutboxStore(
         secureVault: ports.secureVault,
         tlsClientFactory: tlsClientFactory,
         clockTracker: clockTracker,
       );
       final AsyncMutex sharedSessionMutex = AsyncMutex();
       final CertPinRotationCoordinator pinRotationCoordinator =
-          CertPinRotationCoordinator(
+      CertPinRotationCoordinator(
         secureVault: ports.secureVault,
         activeSessionVault: activeSessionVault,
         pinStore: pinStore,
@@ -286,7 +286,7 @@ class AppBootstrapCoordinator {
       final String? rawColorMode = await ports.legacyPreferencesDriver
           .readString(LegacyStorageKeys.v3ColorMode);
       final FinanceColorMode financeColorMode = switch (
-          ConvergedFinanceColorMode.fromStorageKey(rawColorMode)) {
+      ConvergedFinanceColorMode.fromStorageKey(rawColorMode)) {
         ConvergedFinanceColorMode.modeA => FinanceColorMode.modeA,
         ConvergedFinanceColorMode.modeB => FinanceColorMode.modeB,
         ConvergedFinanceColorMode.modeC => FinanceColorMode.modeC,
@@ -321,7 +321,7 @@ class AppBootstrapCoordinator {
         key: LegacyStorageKeys.v3CachedUserInfo,
       );
       final _CachedUserSummary userSummary =
-          _CachedUserSummary.parse(cachedUserInfoRaw);
+      _CachedUserSummary.parse(cachedUserInfoRaw);
 
       final String? currentEndpointJson = await ports.legacyPreferencesDriver
           .readString(LegacyStorageKeys.v3CurrentServerEndpoint);
@@ -347,7 +347,7 @@ class AppBootstrapCoordinator {
       if (endpointCfg.isLegacyPlainHttp) {
         // 【铁律】检出旧版 http:// 明文节点：绝不发出哪怕 1 字节探测请求，直接进入升级钉扎引导态！
         final String hostPart = endpointCfg.host.contains(':') &&
-                !endpointCfg.host.startsWith('[')
+            !endpointCfg.host.startsWith('[')
             ? '[${endpointCfg.host}]'
             : endpointCfg.host;
         final String legacyUrl = endpointCfg.port.isEmpty
@@ -360,7 +360,7 @@ class AppBootstrapCoordinator {
           legacyPort: endpointCfg.port,
           suggestedHttpsUrl: suggestedHttpsUrl,
           hasPendingJwt:
-              pendingHttpSessionRaw != null && pendingHttpSessionRaw.isNotEmpty,
+          pendingHttpSessionRaw != null && pendingHttpSessionRaw.isNotEmpty,
           cachedUsername: userSummary.username,
         );
         _logger.security(
@@ -369,12 +369,13 @@ class AppBootstrapCoordinator {
         );
       } else if (endpointCfg.host.isNotEmpty) {
         try {
-          final int effectivePort =
-              int.tryParse(endpointCfg.port) ?? 443;
+          final int effectivePort = int.tryParse(endpointCfg.port) ??
+              (endpointCfg.scheme == 'http' ? 80 : 443);
           activeServerOrigin = ServerOriginKey.fromHostPort(
             host: endpointCfg.host,
             port: effectivePort,
             apiPrefix: endpointCfg.apiPrefix,
+            scheme: endpointCfg.scheme,
           );
 
           // 若阶段 4 迁移暂存了合法 https 会话且活跃槽尚空，提升至 ActiveSessionVault
@@ -416,7 +417,7 @@ class AppBootstrapCoordinator {
       }
 
       final Map<String, FortuneApiClient> clientCache =
-          <String, FortuneApiClient>{};
+      <String, FortuneApiClient>{};
       FortuneApiClient resolveOrCreateClient(ServerOriginKey origin) {
         return clientCache.putIfAbsent('${origin.originId}${origin.apiPrefix}', () {
           return FortuneApiClient(
@@ -456,7 +457,7 @@ class AppBootstrapCoordinator {
         preferencesDriver: ports.legacyPreferencesDriver,
       );
       final AuthOnboardingApiService authOnboardingApiService =
-          AuthOnboardingApiService(
+      AuthOnboardingApiService(
         apiClientResolver: resolveOrCreateClient,
         tlsClientFactory: tlsClientFactory,
         activeSessionVault: activeSessionVault,
@@ -497,7 +498,7 @@ class AppBootstrapCoordinator {
         modalHostCubit: modalHostCubit,
       );
       final DictionariesApiService dictionariesApiService =
-          DictionariesApiService(
+      DictionariesApiService(
         apiClientProvider: resolveCurrentActiveClient,
       );
       final DictionariesCubit dictionariesCubit = DictionariesCubit(
@@ -507,7 +508,7 @@ class AppBootstrapCoordinator {
       );
 
       final BillStreamCoordinationCubit billStreamCoordinationCubit =
-          BillStreamCoordinationCubit();
+      BillStreamCoordinationCubit();
       ServerNodeBaselineInfo resolveNodeBaseline() {
         final Stage1FourStepProbeReport? probe =
             authOnboardingCubit.state.stage1Report;
@@ -518,7 +519,7 @@ class AppBootstrapCoordinator {
           apiVersion: probe.apiVersion,
           registerEnabled: probe.config.registerEnabled,
           passwordRsaTransportSupported:
-              probe.config.passwordRsaTransportSupported,
+          probe.config.passwordRsaTransportSupported,
         );
       }
 
@@ -538,7 +539,7 @@ class AppBootstrapCoordinator {
         apiClientProvider: resolveCurrentActiveClient,
       );
       final BillImportExportApiService billImportExportApiService =
-          BillImportExportApiService(
+      BillImportExportApiService(
         apiClientProvider: resolveCurrentActiveClient,
         billsApiService: billsApiService,
       );
@@ -574,15 +575,15 @@ class AppBootstrapCoordinator {
       );
 
       final GoodsAttachmentsApiService goodsAttachmentsApiService =
-          GoodsAttachmentsApiService(
+      GoodsAttachmentsApiService(
         apiClientProvider: resolveCurrentActiveClient,
       );
       final ImportedBillsResolutionService importedBillsResolutionService =
-          ImportedBillsResolutionService(
+      ImportedBillsResolutionService(
         apiClientProvider: resolveCurrentActiveClient,
       );
       final BillImportExportCubit billImportExportCubit =
-          BillImportExportCubit(
+      BillImportExportCubit(
         apiService: billImportExportApiService,
         activeScopeCubit: activeScopeCubit,
         importedBillsResolutionService: importedBillsResolutionService,
@@ -593,14 +594,14 @@ class AppBootstrapCoordinator {
         nodeBaselineProvider: resolveNodeBaseline,
       );
       final StatsInsightsModalsApiService statsInsightsModalsApiService =
-          StatsInsightsModalsApiService(
+      StatsInsightsModalsApiService(
         apiClientProvider: resolveCurrentActiveClient,
       );
 
       Future<OutboxFlushSummary?> flushPendingRevocationsSafely() {
         return _resumeFlushMutex.synchronized<OutboxFlushSummary?>(() async {
           final List<ServerRevocationOutboxRecord> pending =
-              await outboxStore.loadAllRecords();
+          await outboxStore.loadAllRecords();
           if (pending.isEmpty) {
             return null;
           }
@@ -669,11 +670,11 @@ class AppBootstrapCoordinator {
         lockedServerOrigin: activeServerOrigin,
         lockedUsername: userSummary.username ?? '',
         lockedUserId:
-            activeSessionVault.currentRecord.userId ?? userSummary.userId,
+        activeSessionVault.currentRecord.userId ?? userSummary.userId,
       );
 
       final EditorControllerRegistry editorRegistry =
-          EditorControllerRegistry();
+      EditorControllerRegistry();
       final MaskedToastController toastController = MaskedToastController();
 
       final QuickAddCubit quickAddCubit = QuickAddCubit(
@@ -782,7 +783,7 @@ class _CachedUserSummary {
       }
       final Object? nestedUser = decoded['userInfo'];
       final Map<Object?, Object?> infoMap =
-          nestedUser is Map ? nestedUser : decoded;
+      nestedUser is Map ? nestedUser : decoded;
       final Object? rawId = infoMap['userId'] ?? decoded['userId'];
       final int? uid = switch (rawId) {
         final int v => v,
@@ -791,18 +792,18 @@ class _CachedUserSummary {
         _ => null,
       };
       final String? uname = (infoMap['username'] ??
-              infoMap['userName'] ??
-              decoded['username'] ??
-              decoded['userName'])
+          infoMap['userName'] ??
+          decoded['username'] ??
+          decoded['userName'])
           ?.toString()
           .trim();
       final String rKey = decoded['roleKey']?.toString().trim() ?? '';
       final Object? rawPerms = decoded['permissions'];
       final Set<String> perms = rawPerms is Iterable
           ? rawPerms
-              .map((Object? e) => e?.toString().trim() ?? '')
-              .where((String s) => s.isNotEmpty)
-              .toSet()
+          .map((Object? e) => e?.toString().trim() ?? '')
+          .where((String s) => s.isNotEmpty)
+          .toSet()
           : const <String>{};
       return _CachedUserSummary(
         userId: uid,
@@ -824,6 +825,7 @@ class _CachedUserSummary {
 class _ParsedEndpointConfig {
   const _ParsedEndpointConfig({
     required this.isLegacyPlainHttp,
+    this.scheme = 'https',
     required this.host,
     required this.port,
     this.apiPrefix = '',
@@ -853,7 +855,9 @@ class _ParsedEndpointConfig {
     if (activeRecord.serverBaseUrl.trim().isNotEmpty) {
       final Uri? uri = Uri.tryParse(activeRecord.serverBaseUrl.trim());
       if (uri != null && uri.host.isNotEmpty) {
-        if (uri.scheme.toLowerCase() != 'https') {
+        final String scheme = uri.scheme.toLowerCase();
+        if (scheme != 'https' &&
+            !HttpsOnlyEndpointGuard.isDebugLocalHttpAllowed(uri)) {
           return _ParsedEndpointConfig(
             isLegacyPlainHttp: true,
             host: uri.host,
@@ -862,8 +866,9 @@ class _ParsedEndpointConfig {
         }
         return _ParsedEndpointConfig(
           isLegacyPlainHttp: false,
+          scheme: scheme,
           host: uri.host,
-          port: uri.hasPort ? '${uri.port}' : '443',
+          port: uri.hasPort ? '${uri.port}' : (scheme == 'http' ? '80' : '443'),
           apiPrefix: activeRecord.apiPrefix,
           stagedJwt: activeRecord.jwtToken,
         );
@@ -891,15 +896,22 @@ class _ParsedEndpointConfig {
       final String host = map?['host']?.toString().trim() ?? '';
       final String port = map?['port']?.toString().trim() ?? '';
       final String proto =
-          (map?['protocol']?.toString() ?? 'https').trim().toLowerCase();
-      final bool needsUpgrade =
-          map?['requiresHttpsUpgrade'] == true || proto == 'http';
+      (map?['protocol']?.toString() ?? 'https').trim().toLowerCase();
+      final Uri? probeUri = Uri.tryParse(
+        '$proto://${host.contains(':') && !host.startsWith('[') ? '[$host]' : host}'
+            '${port.isEmpty ? '' : ':$port'}',
+      );
+      final bool allowDebugHttp = probeUri != null &&
+          HttpsOnlyEndpointGuard.isDebugLocalHttpAllowed(probeUri);
+      final bool needsUpgrade = map?['requiresHttpsUpgrade'] == true ||
+          (proto == 'http' && !allowDebugHttp);
       final String prefix = ServerOriginKey.normalizeApiPrefix(
         map?['apiPrefix']?.toString() ?? '',
       );
       if (host.isNotEmpty) {
         return _ParsedEndpointConfig(
           isLegacyPlainHttp: needsUpgrade,
+          scheme: proto == 'http' && allowDebugHttp ? 'http' : 'https',
           host: host,
           port: port,
           apiPrefix: prefix,
@@ -915,6 +927,7 @@ class _ParsedEndpointConfig {
   }
 
   final bool isLegacyPlainHttp;
+  final String scheme;
   final String host;
   final String port;
   final String apiPrefix;
@@ -925,7 +938,7 @@ class _ParsedEndpointConfig {
       final Object? decoded = jsonDecode(raw);
       if (decoded is Map) {
         return decoded.map(
-          (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
+              (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
         );
       }
     } on FormatException {

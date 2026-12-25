@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:fortuneboot/core/errors/fortune_failure.dart';
 import 'package:meta/meta.dart';
 
@@ -38,7 +39,8 @@ class EndpointSecurityException implements Exception {
 
   String get securityCode => reason.securityCode;
 
-  NetworkSecurityFailure toFailure() => NetworkSecurityFailure(
+  NetworkSecurityFailure toFailure() =>
+      NetworkSecurityFailure(
         securityCode: securityCode,
         message: message,
       );
@@ -46,29 +48,32 @@ class EndpointSecurityException implements Exception {
   @override
   String toString() =>
       'EndpointSecurityException($securityCode): $message '
-      '${offendingInput == null ? "" : "[input=$offendingInput]"}';
+          '${offendingInput == null ? "" : "[input=$offendingInput]"}';
 }
 
 /// 规范化服务端源标识值对象（统一 `<host>:<effectivePort>` 与 `apiPrefix`）。
 @immutable
 class ServerOriginKey extends Equatable {
   const ServerOriginKey._({
+    this.scheme = 'https',
     required this.normalizedHost,
     required this.effectivePort,
     required this.apiPrefix,
   });
 
-  factory ServerOriginKey.fromValidatedUri(
-    Uri uri, {
+  factory ServerOriginKey.fromValidatedUri(Uri uri, {
     String apiPrefix = '',
   }) {
     const HttpsOnlyEndpointGuard guard = HttpsOnlyEndpointGuard();
     guard.validateUri(uri);
+    final String scheme = uri.scheme.trim().toLowerCase();
     final String cleanHost = HttpsOnlyEndpointGuard.stripBracketsAndLower(
       uri.host,
     );
-    final int port = uri.hasPort && uri.port > 0 ? uri.port : 443;
+    final int defaultPort = scheme == 'http' ? 80 : 443;
+    final int port = uri.hasPort && uri.port > 0 ? uri.port : defaultPort;
     return ServerOriginKey._(
+      scheme: scheme,
       normalizedHost: cleanHost,
       effectivePort: port,
       apiPrefix: normalizeApiPrefix(apiPrefix),
@@ -79,42 +84,50 @@ class ServerOriginKey extends Equatable {
     required String host,
     int port = 443,
     String apiPrefix = '',
+    String scheme = 'https',
   }) {
+    final String normalizedScheme = scheme.trim().toLowerCase();
     final String cleanHost = HttpsOnlyEndpointGuard.stripBracketsAndLower(host);
     final String uriHost =
-        cleanHost.contains(':') ? '[$cleanHost]' : cleanHost;
-    final Uri probe = Uri.parse('https://$uriHost:$port/');
+    cleanHost.contains(':') ? '[$cleanHost]' : cleanHost;
+    final Uri probe = Uri.parse('$normalizedScheme://$uriHost:$port/');
     return ServerOriginKey.fromValidatedUri(probe, apiPrefix: apiPrefix);
   }
+
+  /// 协议方案（生产恒为 `https`，仅 `kDebugMode` 本机回环调试允许 `http`）。
+  final String scheme;
 
   /// 小写规范主机名（IPv6 字面量不含方括号，例如 `::1` 或 `ledger.example.com`）。
   final String normalizedHost;
 
-  /// 生效 HTTPS 端口（默认 `443`）。
+  /// 生效端口（HTTPS 默认 `443`，Debug 回环 HTTP 默认 `80`）。
   final int effectivePort;
 
   /// 规范化路由前缀（`''` 或 `'/prod-api'`，无尾斜杠）。
   final String apiPrefix;
 
   /// 证书钉扎与会话隔离唯一主键（如 `127.0.0.1:8443`、`[::1]:8443`、`nas.example.com:443`）。
-  String get originId => normalizedHost.contains(':')
-      ? '[$normalizedHost]:$effectivePort'
-      : '$normalizedHost:$effectivePort';
+  String get originId =>
+      normalizedHost.contains(':')
+          ? '[$normalizedHost]:$effectivePort'
+          : '$normalizedHost:$effectivePort';
 
   String get uriHost =>
       normalizedHost.contains(':') ? '[$normalizedHost]' : normalizedHost;
 
-  Uri get baseUri => Uri.parse('https://$uriHost:$effectivePort$apiPrefix');
+  /// 规范化源地址（不含 `apiPrefix`，如 `https://nas.example.com:8443` 或 Debug 下的 `http://localhost:8080`）。
+  String get originUrl => '$scheme://$uriHost:$effectivePort';
 
-  Uri buildEndpointUri(
-    String endpointPath, {
+  Uri get baseUri => Uri.parse('$scheme://$uriHost:$effectivePort$apiPrefix');
+
+  Uri buildEndpointUri(String endpointPath, {
     Map<String, String>? queryParameters,
   }) {
     final String cleanPath = endpointPath.startsWith('/')
         ? endpointPath
         : '/$endpointPath';
     final Uri built = Uri.parse(
-      'https://$uriHost:$effectivePort$apiPrefix$cleanPath',
+      '$scheme://$uriHost:$effectivePort$apiPrefix$cleanPath',
     );
     if (queryParameters == null || queryParameters.isEmpty) {
       return built;
@@ -138,7 +151,7 @@ class ServerOriginKey extends Equatable {
 
   @override
   List<Object?> get props =>
-      <Object?>[normalizedHost, effectivePort, apiPrefix];
+      <Object?>[scheme, normalizedHost, effectivePort, apiPrefix];
 }
 
 /// 全场景强制 `AUTHENTICATED_HTTPS` 门禁与反 DNS 重绑定 SSRF 守卫（对齐《卷 C-01 §1.3 & UML 图 5》）。
@@ -147,9 +160,22 @@ class HttpsOnlyEndpointGuard {
   const HttpsOnlyEndpointGuard();
 
   static final RegExp _canonicalDecimalOctetRegex =
-      RegExp(r'^(?:0|[1-9]\d{0,2})$');
+  RegExp(r'^(?:0|[1-9]\d{0,2})$');
   static final RegExp _numericOrHexLabelRegex =
-      RegExp(r'^(?:\d+|0[xX][0-9a-fA-F]+)$');
+  RegExp(r'^(?:\d+|0[xX][0-9a-fA-F]+)$');
+
+  /// 仅在 Debug 构建下放行本机回环明文 HTTP（`localhost` / `127.0.0.1` / `::1`），
+  /// Release 生产包中 `kDebugMode` 为编译期常量 `false`，保持 100% 零字节硬阻断。
+  static bool isDebugLocalHttpAllowed(Uri uri) {
+    if (!kDebugMode) {
+      return false;
+    }
+    if (uri.scheme.trim().toLowerCase() != 'http') {
+      return false;
+    }
+    final String host = _stripIpv6ZoneId(stripBracketsAndLower(uri.host));
+    return host == 'localhost' || host == '127.0.0.1' || host == '::1';
+  }
 
   /// 解析并校验原始 URL 字符串（在 `Uri.parse` 前额外捕获未转义 `%eth0` Zone ID 等畸形元数据地址）。
   Uri parseAndValidateUrl(String rawUrl) {
@@ -168,7 +194,8 @@ class HttpsOnlyEndpointGuard {
     final RegExpMatch? zoneMatch = unescapedZonePattern.firstMatch(trimmed);
     if (zoneMatch != null) {
       final String rewritten =
-          '${zoneMatch.group(1)}://[${zoneMatch.group(2)}]${zoneMatch.group(3)}';
+          '${zoneMatch.group(1)}://[${zoneMatch.group(2)}]${zoneMatch.group(
+          3)}';
       final Uri parsedRewritten = _tryParseUriOrThrow(rewritten, trimmed);
       validateUri(parsedRewritten);
       return parsedRewritten;
@@ -189,7 +216,7 @@ class HttpsOnlyEndpointGuard {
         offendingInput: uri.toString(),
       );
     }
-    if (scheme != 'https') {
+    if (scheme != 'https' && !isDebugLocalHttpAllowed(uri)) {
       throw EndpointSecurityException(
         reason: EndpointBlockReason.blockedPlaintextHttp,
         message: '好记 v3.0 全场景硬阻断非 HTTPS 明文连接: "$scheme://"',
@@ -227,8 +254,20 @@ class HttpsOnlyEndpointGuard {
     // 1. IPv6 字面量路径（含剥离 %25eth0 / %eth0 Zone ID 后执行 16 字节二进制网段检查）
     if (rawHost.contains(':')) {
       final String ipv6WithoutZone = _stripIpv6ZoneId(rawHost);
+      if (kIsWeb) {
+        if (ipv6WithoutZone == '::' ||
+            ipv6WithoutZone.startsWith('fe80:') ||
+            ipv6WithoutZone.startsWith('fd00:ec2:')) {
+          throw EndpointSecurityException(
+            reason: EndpointBlockReason.blockedMetadataSsrf,
+            message: '硬阻断受限 IPv6 地址: "$rawHost"',
+            offendingInput: uri.toString(),
+          );
+        }
+        return;
+      }
       final InternetAddress? parsedIpv6 =
-          InternetAddress.tryParse(ipv6WithoutZone);
+      InternetAddress.tryParse(ipv6WithoutZone);
       if (parsedIpv6 == null ||
           parsedIpv6.type != InternetAddressType.IPv6) {
         throw EndpointSecurityException(
@@ -252,7 +291,7 @@ class HttpsOnlyEndpointGuard {
     }
 
     final bool allLabelsNumericOrHex =
-        labels.every(_numericOrHexLabelRegex.hasMatch);
+    labels.every(_numericOrHexLabelRegex.hasMatch);
     if (allLabelsNumericOrHex) {
       if (!_isCanonicalDecimalIpv4(labels)) {
         throw EndpointSecurityException(
@@ -260,6 +299,17 @@ class HttpsOnlyEndpointGuard {
           message: '硬阻断非标准变形数值 IPv4 字面量（防八进制/十六进制/单整数 SSRF 绕过）: "$rawHost"',
           offendingInput: uri.toString(),
         );
+      }
+      if (kIsWeb) {
+        final List<int> octets = labels.map(int.parse).toList(growable: false);
+        if (_isBlockedIpv4Bytes(octets[0], octets[1], octets[2], octets[3])) {
+          throw EndpointSecurityException(
+            reason: EndpointBlockReason.blockedMetadataSsrf,
+            message: '硬阻断云元数据/链路本地/未指定 IPv4 地址: $rawHost',
+            offendingInput: uri.toString(),
+          );
+        }
+        return;
       }
       final InternetAddress? parsedIpv4 = InternetAddress.tryParse(rawHost);
       if (parsedIpv4 == null) {
@@ -275,8 +325,7 @@ class HttpsOnlyEndpointGuard {
 
   /// 执行单次 DNS 解析并校验返回的**全部** `A / AAAA` 候选 IP：
   /// 任一候选记录命中云元数据或链路本地网段，立即在 `Socket.connect` 前整体抛 `blockedMetadataSsrf` 熔断！
-  Future<List<InternetAddress>> resolveAndValidateAllIps(
-    Uri uri, {
+  Future<List<InternetAddress>> resolveAndValidateAllIps(Uri uri, {
     DnsLookupFn? dnsLookup,
   }) async {
     validateUri(uri);
@@ -305,8 +354,7 @@ class HttpsOnlyEndpointGuard {
   }
 
   /// 校验单个 `InternetAddress` 的 4 字节 / 16 字节原始二进制地址未落入云元数据或链路本地禁区。
-  void assertIpAddressSafe(
-    InternetAddress address, {
+  void assertIpAddressSafe(InternetAddress address, {
     String? contextLabel,
   }) {
     final Uint8List bytes = address.rawAddress;
@@ -314,7 +362,8 @@ class HttpsOnlyEndpointGuard {
       if (_isBlockedIpv4Bytes(bytes[0], bytes[1], bytes[2], bytes[3])) {
         throw EndpointSecurityException(
           reason: EndpointBlockReason.blockedMetadataSsrf,
-          message: '硬阻断云元数据/链路本地/未指定 IPv4 地址: ${address.address}',
+          message: '硬阻断云元数据/链路本地/未指定 IPv4 地址: ${address
+              .address}',
           offendingInput: contextLabel ?? address.address,
         );
       }

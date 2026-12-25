@@ -76,16 +76,16 @@ class Stage1FourStepProbeReport extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        resolvedOrigin,
-        apiVersion,
-        config,
-        icpRecordText,
-        rsaPublicKeyBase64,
-        apiVersionStatus,
-        configStatus,
-        icpStatus,
-        rsaKeyStatus,
-      ];
+    resolvedOrigin,
+    apiVersion,
+    config,
+    icpRecordText,
+    rsaPublicKeyBase64,
+    apiVersionStatus,
+    configStatus,
+    icpStatus,
+    rsaKeyStatus,
+  ];
 }
 
 /// 默认分组与账本引导水合快照（供登录或注册 `5.25s` 轮询消费）。
@@ -116,12 +116,12 @@ class DefaultGroupBootstrapSnapshot extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        defaultGroupId,
-        activeGroup,
-        enabledGroups,
-        activeBook,
-        enabledBooks,
-      ];
+    defaultGroupId,
+    activeGroup,
+    enabledGroups,
+    activeBook,
+    enabledBooks,
+  ];
 }
 
 /// 自助注册表单提交指令（完整覆盖 `RegisterCommand` 与独立可选 `phoneNumber / email / sex`）。
@@ -151,16 +151,16 @@ class RegisterAccountSubmitCommand extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        username,
-        nickname,
-        roleId,
-        plainPassword,
-        phoneNumber,
-        email,
-        sex,
-        captchaCode,
-        captchaCodeKey,
-      ];
+    username,
+    nickname,
+    roleId,
+    plainPassword,
+    phoneNumber,
+    email,
+    sex,
+    captchaCode,
+    captchaCodeKey,
+  ];
 }
 
 /// 认证引导、注册轮询、双基线改密与安全登出数据服务（Views 1.1 ~ 1.3 & Modal #1/#2）。
@@ -191,9 +191,9 @@ class AuthOnboardingApiService {
 
   /// 解析并校验用户输入的节点 URL 与可选 `apiPrefix`（一切 `http://` 与云元数据地址在此零字节硬阻断）。
   ServerOriginKey validateAndNormalizeOrigin(
-    String rawUrl, {
-    String explicitApiPrefix = '',
-  }) {
+      String rawUrl, {
+        String explicitApiPrefix = '',
+      }) {
     final Uri validated = endpointGuard.parseAndValidateUrl(rawUrl);
     final String derivedPrefix = explicitApiPrefix.trim().isNotEmpty
         ? ServerOriginKey.normalizeApiPrefix(explicitApiPrefix)
@@ -206,8 +206,8 @@ class AuthOnboardingApiService {
 
   /// Stage 0 零业务字节纯 TLS 握手提取自签 X.509 证书 64-hex 指纹。
   Future<Stage0TlsProbeResult> probeStage0SelfSignedCert(
-    ServerOriginKey origin,
-  ) {
+      ServerOriginKey origin,
+      ) {
     return tlsClientFactory.probeStage0Certificate(
       origin.baseUri,
       apiPrefix: origin.apiPrefix,
@@ -227,15 +227,15 @@ class AuthOnboardingApiService {
 
   /// Stage 1 四步匿名探针（自动探测并规范化根路径 `''` 与反代 `'/prod-api'` 前缀，强校版本 `>= 1.8.1`）。
   Future<Stage1FourStepProbeReport> runStage1FourStepProbes(
-    ServerOriginKey initialOrigin, {
-    bool allowAutoProdApiFallback = true,
-    void Function({
-      required HandshakeProbeStepStatus apiVersion,
-      required HandshakeProbeStepStatus config,
-      required HandshakeProbeStepStatus icp,
-      required HandshakeProbeStepStatus rsaKey,
-    })? onStepProgress,
-  }) async {
+      ServerOriginKey initialOrigin, {
+        bool allowAutoProdApiFallback = true,
+        void Function({
+        required HandshakeProbeStepStatus apiVersion,
+        required HandshakeProbeStepStatus config,
+        required HandshakeProbeStepStatus icp,
+        required HandshakeProbeStepStatus rsaKey,
+        })? onStepProgress,
+      }) async {
     try {
       return await _runProbesOnSingleOrigin(
         initialOrigin,
@@ -256,6 +256,7 @@ class AuthOnboardingApiService {
         host: initialOrigin.normalizedHost,
         port: initialOrigin.effectivePort,
         apiPrefix: '/prod-api',
+        scheme: initialOrigin.scheme,
       );
       return await _runProbesOnSingleOrigin(
         prodApiOrigin,
@@ -273,6 +274,7 @@ class AuthOnboardingApiService {
         host: initialOrigin.normalizedHost,
         port: initialOrigin.effectivePort,
         apiPrefix: '/prod-api',
+        scheme: initialOrigin.scheme,
       );
       return await _runProbesOnSingleOrigin(
         prodApiOrigin,
@@ -282,14 +284,14 @@ class AuthOnboardingApiService {
   }
 
   Future<Stage1FourStepProbeReport> _runProbesOnSingleOrigin(
-    ServerOriginKey origin, {
-    void Function({
-      required HandshakeProbeStepStatus apiVersion,
-      required HandshakeProbeStepStatus config,
-      required HandshakeProbeStepStatus icp,
-      required HandshakeProbeStepStatus rsaKey,
-    })? onStepProgress,
-  }) async {
+      ServerOriginKey origin, {
+        void Function({
+        required HandshakeProbeStepStatus apiVersion,
+        required HandshakeProbeStepStatus config,
+        required HandshakeProbeStepStatus icp,
+        required HandshakeProbeStepStatus rsaKey,
+        })? onStepProgress,
+      }) async {
     final FortuneApiClient client = apiClientResolver(origin);
 
     onStepProgress?.call(
@@ -299,7 +301,7 @@ class AuthOnboardingApiService {
       rsaKey: HandshakeProbeStepStatus.idle,
     );
     final FortuneApiResponse<Object?> verResp =
-        await client.getJson('/getApiVersion');
+    await client.getJson('/getApiVersion');
     final String apiVersion = _extractScalarString(verResp.data);
     if (!ServerApiVersionChecker.isAtLeast181(apiVersion)) {
       onStepProgress?.call(
@@ -321,10 +323,10 @@ class AuthOnboardingApiService {
       rsaKey: HandshakeProbeStepStatus.idle,
     );
     final FortuneApiResponse<Object?> cfgResp =
-        await client.getJson('/getConfig');
+    await client.getJson('/getConfig');
     final Map<String, Object?> cfgMap = _asJsonMap(cfgResp.data);
     final ServerBootstrapConfigDto configDto =
-        ServerBootstrapConfigDto.fromJson(cfgMap);
+    ServerBootstrapConfigDto.fromJson(cfgMap);
 
     onStepProgress?.call(
       apiVersion: HandshakeProbeStepStatus.succeeded,
@@ -342,7 +344,7 @@ class AuthOnboardingApiService {
       rsaKey: HandshakeProbeStepStatus.running,
     );
     final FortuneApiResponse<Object?> rsaResp =
-        await client.getJson('/getRsaPublicKey');
+    await client.getJson('/getRsaPublicKey');
     final String rsaPub = _extractScalarString(rsaResp.data);
     if (rsaPub.isEmpty) {
       onStepProgress?.call(
@@ -375,7 +377,7 @@ class AuthOnboardingApiService {
     final FortuneApiClient client = apiClientResolver(origin);
     try {
       final FortuneApiResponse<Object?> resp =
-          await client.getJson('/captchaImage');
+      await client.getJson('/captchaImage');
       if (resp.httpStatus == 429 || resp.code == FortuneBizCodes.rateLimited) {
         throw CaptchaRateLimitedException(message: resp.message);
       }
@@ -416,7 +418,7 @@ class AuthOnboardingApiService {
     }
 
     final PasswordTransportPayload encrypted =
-        rsaEncryptor.buildPasswordTransportPayload(
+    rsaEncryptor.buildPasswordTransportPayload(
       operation: PasswordTransportOperation.login,
       plainPassword: plainPassword,
       rsaPublicKeyBase64: rsaPublicKeyBase64,
@@ -433,7 +435,7 @@ class AuthOnboardingApiService {
 
     final FortuneApiClient client = apiClientResolver(origin);
     final FortuneApiResponse<Object?> resp =
-        await client.postJson('/login', body: payload);
+    await client.postJson('/login', body: payload);
     final TokenDto tokenDto = TokenDto.fromJson(_asJsonMap(resp.data));
     if (tokenDto.token.isEmpty) {
       throw const FortuneBusinessException(
@@ -444,7 +446,7 @@ class AuthOnboardingApiService {
 
     await activeSessionVault.establishSession(
       serverId: origin.originId,
-      serverBaseUrl: 'https://${origin.uriHost}:${origin.effectivePort}',
+      serverBaseUrl: origin.originUrl,
       userId: tokenDto.currentUser.userInfo.userId,
       jwtToken: tokenDto.token,
       apiPrefix: origin.apiPrefix,
@@ -486,7 +488,7 @@ class AuthOnboardingApiService {
     final FortuneApiClient client = apiClientResolver(origin);
     final String encodedUser = Uri.encodeComponent(clean);
     final FortuneApiResponse<Object?> resp =
-        await client.postJson('/$encodedUser/checkRepeat');
+    await client.postJson('/$encodedUser/checkRepeat');
     if (resp.data is bool) {
       return resp.data! as bool;
     }
@@ -498,7 +500,7 @@ class AuthOnboardingApiService {
   Future<List<RoleDto>> fetchAllowRegisterRoles(ServerOriginKey origin) async {
     final FortuneApiClient client = apiClientResolver(origin);
     final FortuneApiResponse<Object?> resp =
-        await client.getJson('/getAllowRegisterRoles');
+    await client.getJson('/getAllowRegisterRoles');
     final Object? rawList = resp.data;
     if (rawList is! Iterable) {
       return const <RoleDto>[];
@@ -509,7 +511,7 @@ class AuthOnboardingApiService {
         roles.add(
           RoleDto.fromJson(
             item.map(
-              (Object? k, Object? v) =>
+                  (Object? k, Object? v) =>
                   MapEntry<String, Object?>(k.toString(), v),
             ),
           ),
@@ -528,7 +530,7 @@ class AuthOnboardingApiService {
     required bool? passwordRsaTransportSupported,
   }) async {
     final PasswordTransportPayload passwordPayload =
-        rsaEncryptor.buildPasswordTransportPayload(
+    rsaEncryptor.buildPasswordTransportPayload(
       operation: PasswordTransportOperation.register,
       plainPassword: command.plainPassword,
       rsaPublicKeyBase64: rsaPublicKeyBase64,
@@ -557,20 +559,20 @@ class AuthOnboardingApiService {
   /// 单拍探测当前登录账号的默认分组与启用分组列表（`GET /fortune/group/getDefaultGroupId` + `GET /fortune/group/getEnableList`）。
   /// 若服务端异步建组尚未落库完成，返回 `null` 由上层 `5.25s` 6 拍状态机继续退避轮询。
   Future<DefaultGroupBootstrapSnapshot?> probeDefaultGroupOnce(
-    ServerOriginKey origin,
-  ) async {
+      ServerOriginKey origin,
+      ) async {
     final FortuneApiClient client = apiClientResolver(origin);
     final FortuneApiResponse<Object?> defaultIdResp =
-        await client.getJson('/fortune/group/getDefaultGroupId');
+    await client.getJson('/fortune/group/getDefaultGroupId');
     final int? defaultGroupId = _tryParsePositiveInt(defaultIdResp.data);
     if (defaultGroupId == null) {
       return null;
     }
 
     final FortuneApiResponse<Object?> listResp =
-        await client.getJson('/fortune/group/getEnableList');
+    await client.getJson('/fortune/group/getEnableList');
     final List<FortuneGroupSummaryDto> groups =
-        _decodeGroupSummaryList(listResp.data);
+    _decodeGroupSummaryList(listResp.data);
     if (groups.isEmpty) {
       return null;
     }
@@ -636,14 +638,14 @@ class AuthOnboardingApiService {
     }
 
     final PasswordTransportPayload oldPayload =
-        rsaEncryptor.buildPasswordTransportPayload(
+    rsaEncryptor.buildPasswordTransportPayload(
       operation: PasswordTransportOperation.changePassword,
       plainPassword: oldPassword,
       rsaPublicKeyBase64: rsaPublicKeyBase64,
       passwordRsaTransportSupported: passwordRsaTransportSupported,
     );
     final PasswordTransportPayload newPayload =
-        rsaEncryptor.buildPasswordTransportPayload(
+    rsaEncryptor.buildPasswordTransportPayload(
       operation: PasswordTransportOperation.changePassword,
       plainPassword: newPassword,
       rsaPublicKeyBase64: rsaPublicKeyBase64,
@@ -736,7 +738,7 @@ class AuthOnboardingApiService {
   static Map<String, Object?> _asJsonMap(Object? raw) {
     if (raw is Map) {
       return raw.map(
-        (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
+            (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
       );
     }
     if (raw is String && raw.trim().startsWith('{')) {
@@ -744,7 +746,7 @@ class AuthOnboardingApiService {
         final Object? decoded = jsonDecode(raw.trim());
         if (decoded is Map) {
           return decoded.map(
-            (Object? k, Object? v) =>
+                (Object? k, Object? v) =>
                 MapEntry<String, Object?>(k.toString(), v),
           );
         }
@@ -777,7 +779,7 @@ class AuthOnboardingApiService {
       if (item is Map) {
         final FortuneGroupSummaryDto dto = FortuneGroupSummaryDto.fromJson(
           item.map(
-            (Object? k, Object? v) =>
+                (Object? k, Object? v) =>
                 MapEntry<String, Object?>(k.toString(), v),
           ),
         );
@@ -798,7 +800,7 @@ class AuthOnboardingApiService {
       if (item is Map) {
         final FortuneBookSummaryDto dto = FortuneBookSummaryDto.fromJson(
           item.map(
-            (Object? k, Object? v) =>
+                (Object? k, Object? v) =>
                 MapEntry<String, Object?>(k.toString(), v),
           ),
         );

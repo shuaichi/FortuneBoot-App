@@ -78,13 +78,13 @@ class SavedHttpsServerNode extends Equatable {
       ),
       apiVersion: json['apiVersion']?.toString().trim() ?? '',
       serverTimezone:
-          json['serverTimezone']?.toString().trim() ?? kDefaultServerTimezone,
+      json['serverTimezone']?.toString().trim() ?? kDefaultServerTimezone,
       isCaptchaOn: json['isCaptchaOn'] == true,
       registerEnabled: regEnabled,
       passwordRsaTransportSupported: rsaSupported,
       icpRecordText: json['icpRecordText']?.toString().trim() ?? '',
       lastConnectedAtUtcIso:
-          json['lastConnectedAtUtcIso']?.toString().trim() ?? '',
+      json['lastConnectedAtUtcIso']?.toString().trim() ?? '',
     );
   }
 
@@ -105,31 +105,31 @@ class SavedHttpsServerNode extends Equatable {
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'originId': originId,
-        'baseUrl': baseUrl,
-        'apiPrefix': apiPrefix,
-        'apiVersion': apiVersion,
-        'serverTimezone': serverTimezone,
-        'isCaptchaOn': isCaptchaOn,
-        'registerEnabled': registerEnabled,
-        'passwordRsaTransportSupported': passwordRsaTransportSupported,
-        'icpRecordText': icpRecordText,
-        'lastConnectedAtUtcIso': lastConnectedAtUtcIso,
-      };
+    'originId': originId,
+    'baseUrl': baseUrl,
+    'apiPrefix': apiPrefix,
+    'apiVersion': apiVersion,
+    'serverTimezone': serverTimezone,
+    'isCaptchaOn': isCaptchaOn,
+    'registerEnabled': registerEnabled,
+    'passwordRsaTransportSupported': passwordRsaTransportSupported,
+    'icpRecordText': icpRecordText,
+    'lastConnectedAtUtcIso': lastConnectedAtUtcIso,
+  };
 
   @override
   List<Object?> get props => <Object?>[
-        originId,
-        baseUrl,
-        apiPrefix,
-        apiVersion,
-        serverTimezone,
-        isCaptchaOn,
-        registerEnabled,
-        passwordRsaTransportSupported,
-        icpRecordText,
-        lastConnectedAtUtcIso,
-      ];
+    originId,
+    baseUrl,
+    apiPrefix,
+    apiVersion,
+    serverTimezone,
+    isCaptchaOn,
+    registerEnabled,
+    passwordRsaTransportSupported,
+    icpRecordText,
+    lastConnectedAtUtcIso,
+  ];
 }
 
 /// 明文 `http://` 输入阻断与一键升级 `https://<host>:8443` 快捷纠正结果。
@@ -147,10 +147,10 @@ class PlainHttpCorrectionSuggestion extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        offendingHttpInput,
-        suggestedHttps8443Url,
-        extractedApiPrefix,
-      ];
+    offendingHttpInput,
+    suggestedHttps8443Url,
+    extractedApiPrefix,
+  ];
 }
 
 /// View 1.1 受认证 `https://` 自托管节点历史仓库（严禁任何 `http://` 明文节点落盘）。
@@ -168,8 +168,8 @@ class ServerHistoryStore {
 
   /// 检测用户输入是否为明文 `http://` 地址；若是则生成「一键切换为 `https://<host>:8443`」纠正建议。
   static PlainHttpCorrectionSuggestion? detectPlainHttpUpgradeSuggestion(
-    String rawInput,
-  ) {
+      String rawInput,
+      ) {
     final String trimmed = rawInput.trim();
     if (!trimmed.toLowerCase().startsWith('http://')) {
       return null;
@@ -179,7 +179,7 @@ class ServerHistoryStore {
       return PlainHttpCorrectionSuggestion(
         offendingHttpInput: trimmed,
         suggestedHttps8443Url:
-            'https://${trimmed.substring('http://'.length)}:8443',
+        'https://${trimmed.substring('http://'.length)}:8443',
         extractedApiPrefix: '',
       );
     }
@@ -187,9 +187,9 @@ class ServerHistoryStore {
       parsed.host,
     );
     final String hostFormatted =
-        rawHost.contains(':') ? '[$rawHost]' : rawHost;
+    rawHost.contains(':') ? '[$rawHost]' : rawHost;
     final String extractedPrefix =
-        ServerOriginKey.normalizeApiPrefix(parsed.path);
+    ServerOriginKey.normalizeApiPrefix(parsed.path);
     final String upgradedUrl =
         'https://$hostFormatted:8443$extractedPrefix';
     return PlainHttpCorrectionSuggestion(
@@ -202,7 +202,7 @@ class ServerHistoryStore {
   /// 读取全部已验证的 `https://` 历史节点列表（自动过滤任何损坏或非 `https://` 脏条目）。
   Future<List<SavedHttpsServerNode>> loadVerifiedHttpsNodes() async {
     final String? raw =
-        await _prefs.readString(LegacyStorageKeys.v3ServerUrlHistory);
+    await _prefs.readString(LegacyStorageKeys.v3ServerUrlHistory);
     if (raw == null || raw.trim().isEmpty) {
       return const <SavedHttpsServerNode>[];
     }
@@ -217,7 +217,7 @@ class ServerHistoryStore {
           continue;
         }
         final Map<String, Object?> map = entry.map(
-          (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
+              (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
         );
         final String candidateUrl = _extractHttpsUrlFromMap(map);
         if (candidateUrl.isEmpty) {
@@ -235,7 +235,7 @@ class ServerHistoryStore {
           valid.add(
             SavedHttpsServerNode(
               originId: key.originId,
-              baseUrl: 'https://${key.uriHost}:${key.effectivePort}',
+              baseUrl: key.originUrl,
               apiPrefix: key.apiPrefix,
               apiVersion: map['apiVersion']?.toString().trim() ?? '',
               serverTimezone: map['serverTimezone']?.toString().trim() ??
@@ -245,12 +245,12 @@ class ServerHistoryStore {
                   ? map['registerEnabled']! as bool
                   : null,
               passwordRsaTransportSupported:
-                  map['passwordRsaTransportSupported'] is bool
-                      ? map['passwordRsaTransportSupported']! as bool
-                      : null,
+              map['passwordRsaTransportSupported'] is bool
+                  ? map['passwordRsaTransportSupported']! as bool
+                  : null,
               icpRecordText: map['icpRecordText']?.toString().trim() ?? '',
               lastConnectedAtUtcIso:
-                  map['lastConnectedAtUtcIso']?.toString().trim() ?? '',
+              map['lastConnectedAtUtcIso']?.toString().trim() ?? '',
             ),
           );
         } on EndpointSecurityException {
@@ -265,8 +265,8 @@ class ServerHistoryStore {
 
   /// 将通过 Stage 1 四步探针核验的 `https://` 节点置顶写入历史仓库并同步当前节点指针。
   Future<List<SavedHttpsServerNode>> upsertVerifiedNode(
-    SavedHttpsServerNode node,
-  ) async {
+      SavedHttpsServerNode node,
+      ) async {
     final Uri validated = _guard.parseAndValidateUrl(node.baseUrl);
     final ServerOriginKey key = ServerOriginKey.fromValidatedUri(
       validated,
@@ -274,7 +274,7 @@ class ServerHistoryStore {
     );
     final SavedHttpsServerNode normalizedNode = SavedHttpsServerNode(
       originId: key.originId,
-      baseUrl: 'https://${key.uriHost}:${key.effectivePort}',
+      baseUrl: key.originUrl,
       apiPrefix: key.apiPrefix,
       apiVersion: node.apiVersion,
       serverTimezone: node.serverTimezone,
@@ -288,10 +288,10 @@ class ServerHistoryStore {
     );
 
     final List<SavedHttpsServerNode> current =
-        List<SavedHttpsServerNode>.of(await loadVerifiedHttpsNodes());
+    List<SavedHttpsServerNode>.of(await loadVerifiedHttpsNodes());
     current.removeWhere(
-      (SavedHttpsServerNode item) =>
-          item.originId == normalizedNode.originId &&
+          (SavedHttpsServerNode item) =>
+      item.originId == normalizedNode.originId &&
           item.apiPrefix == normalizedNode.apiPrefix,
     );
     current.insert(0, normalizedNode);
@@ -310,7 +310,7 @@ class ServerHistoryStore {
     await _prefs.writeString(
       LegacyStorageKeys.v3CurrentServerEndpoint,
       jsonEncode(<String, Object?>{
-        'protocol': 'https',
+        'protocol': key.scheme,
         'host': key.normalizedHost,
         'port': '${key.effectivePort}',
         'apiPrefix': key.apiPrefix,
@@ -325,10 +325,10 @@ class ServerHistoryStore {
     String? apiPrefix,
   }) async {
     final List<SavedHttpsServerNode> current =
-        List<SavedHttpsServerNode>.of(await loadVerifiedHttpsNodes());
+    List<SavedHttpsServerNode>.of(await loadVerifiedHttpsNodes());
     current.removeWhere(
-      (SavedHttpsServerNode item) =>
-          item.originId == originId &&
+          (SavedHttpsServerNode item) =>
+      item.originId == originId &&
           (apiPrefix == null || item.apiPrefix == apiPrefix),
     );
     await _prefs.writeString(
@@ -348,7 +348,7 @@ class ServerHistoryStore {
       return baseUrl;
     }
     final String proto =
-        (map['protocol']?.toString() ?? '').trim().toLowerCase();
+    (map['protocol']?.toString() ?? '').trim().toLowerCase();
     final String host = (map['host']?.toString() ?? '').trim();
     final String port = (map['port']?.toString() ?? '').trim();
     if (proto != 'https' || host.isEmpty || map['requiresHttpsUpgrade'] == true) {
@@ -356,7 +356,7 @@ class ServerHistoryStore {
     }
     final String cleanHost = HttpsOnlyEndpointGuard.stripBracketsAndLower(host);
     final String uriHost =
-        cleanHost.contains(':') ? '[$cleanHost]' : cleanHost;
+    cleanHost.contains(':') ? '[$cleanHost]' : cleanHost;
     final String effectivePort = port.isEmpty ? '443' : port;
     return 'https://$uriHost:$effectivePort';
   }
