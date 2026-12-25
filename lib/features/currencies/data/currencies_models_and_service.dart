@@ -77,8 +77,8 @@ class FortuneCurrencyVo extends Equatable {
   List<Object?> get props => <Object?>[currencyName, rate, baseCurrency];
 }
 
-/// `FortuneCurrencyRest` 接口客户端服务（包含 `GET /fortune/currency` 与 `*:*:*` 硬门控 `POST /fortune/currency/refresh`）。
-class CurrenciesApiService {
+/// `FortuneCurrencyRest` 接口客户端服务（包含 `GET /fortune/currency`、`*:*:*` 硬门控 `POST /fortune/currency/refresh` 及 `L3` `FxReferenceRateLookupPort`）。
+class CurrenciesApiService implements FxReferenceRateLookupPort {
   const CurrenciesApiService({
     required this.apiClientProvider,
   });
@@ -127,6 +127,90 @@ class CurrenciesApiService {
       }
     }
     return List<FortuneCurrencyVo>.unmodifiable(parsed);
+  }
+
+  /// 查询 `1 <fromCurrency> = ? <toCurrency>` 高精度参考汇率（零 `double` 运算，支持正向直出、反向求倒数与同基准交叉换算）。
+  @override
+  Future<Decimal?> lookupReferenceRate({
+    required String fromCurrency,
+    required String toCurrency,
+  }) async {
+    final String from = fromCurrency.trim().toUpperCase();
+    final String to = toCurrency.trim().toUpperCase();
+    if (from.isEmpty || to.isEmpty) {
+      return null;
+    }
+    if (from == to) {
+      return Decimal.one;
+    }
+    final FortuneApiClient? client = apiClientProvider();
+    if (client == null) {
+      return null;
+    }
+    try {
+      final List<FortuneCurrencyVo> rates =
+          await fetchCurrencyRates(baseCurrency: from);
+      return resolveCrossRateFromList(
+        rates: rates,
+        fromCurrency: from,
+        toCurrency: to,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  /// 纯函数汇率解析：优先匹配 `base == from && target == to`，次选 `base == to && target == from` 求倒数，再次同 `base` 交叉比值（`HALF_UP` 4 位）。
+  static Decimal? resolveCrossRateFromList({
+    required List<FortuneCurrencyVo> rates,
+    required String fromCurrency,
+    required String toCurrency,
+  }) {
+    final String from = fromCurrency.trim().toUpperCase();
+    final String to = toCurrency.trim().toUpperCase();
+    if (from == to) {
+      return Decimal.one;
+    }
+    for (final FortuneCurrencyVo vo in rates) {
+      if (vo.baseCurrency == from &&
+          vo.currencyName == to &&
+          vo.rate > Decimal.zero) {
+        return vo.rateMoney.roundHalfUp(scale: 4).value;
+      }
+    }
+    for (final FortuneCurrencyVo vo in rates) {
+      if (vo.baseCurrency == to &&
+          vo.currencyName == from &&
+          vo.rate > Decimal.zero) {
+        return DecimalMoney(Decimal.one)
+            .divideHalfUp(vo.rate, scale: 4)
+            .value;
+      }
+    }
+    final Map<String, Map<String, Decimal>> byBase =
+        <String, Map<String, Decimal>>{};
+    for (final FortuneCurrencyVo vo in rates) {
+      if (vo.rate > Decimal.zero) {
+        byBase.putIfAbsent(vo.baseCurrency, () => <String, Decimal>{})[
+            vo.currencyName] = vo.rate;
+      }
+    }
+    for (final MapEntry<String, Map<String, Decimal>> entry in byBase.entries) {
+      final String base = entry.key;
+      final Map<String, Decimal> targets = entry.value;
+      final Decimal? baseToFrom =
+          base == from ? Decimal.one : targets[from];
+      final Decimal? baseToTo = base == to ? Decimal.one : targets[to];
+      if (baseToFrom != null &&
+          baseToFrom > Decimal.zero &&
+          baseToTo != null &&
+          baseToTo > Decimal.zero) {
+        return DecimalMoney(baseToTo)
+            .divideHalfUp(baseToFrom, scale: 4)
+            .value;
+      }
+    }
+    return null;
   }
 
   /// 手动刷新全局汇率（`POST /fortune/currency/refresh`）：

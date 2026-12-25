@@ -15,6 +15,7 @@ import 'package:fortuneboot/features/currencies/currencies.dart';
 import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
+import 'package:fortuneboot/features/quick_add/quick_add.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
@@ -46,6 +47,7 @@ class AdaptivePostureShell extends StatefulWidget {
     this.toastController,
     this.dashboardCubit,
     this.billsStreamCubit,
+    this.quickAddCubit,
     this.groupsBooksCubit,
     this.accountsCubit,
     this.dictionariesCubit,
@@ -64,6 +66,7 @@ class AdaptivePostureShell extends StatefulWidget {
   final MaskedToastController? toastController;
   final DashboardCubit? dashboardCubit;
   final BillsStreamCubit? billsStreamCubit;
+  final QuickAddCubit? quickAddCubit;
   final GroupsBooksCubit? groupsBooksCubit;
   final AccountsCubit? accountsCubit;
   final DictionariesCubit? dictionariesCubit;
@@ -97,6 +100,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   BillStreamCoordinationCubit? _ownedCoordinationCubit;
   DashboardCubit? _ownedDashboardCubit;
   BillsStreamCubit? _ownedBillsStreamCubit;
+  QuickAddCubit? _ownedQuickAddCubit;
   GroupsBooksCubit? _ownedGroupsBooksCubit;
   AccountsCubit? _ownedAccountsCubit;
   DictionariesCubit? _ownedDictionariesCubit;
@@ -175,6 +179,27 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         receiptOwnerCubit: _tryReadReceiptOwner(context),
         coordinationCubit: _resolveCoordinationCubit(context),
         modalHostCubit: _tryReadModalHost(context),
+      );
+    }
+  }
+
+  QuickAddCubit _resolveQuickAddCubit(BuildContext context) {
+    if (widget.quickAddCubit != null) {
+      return widget.quickAddCubit!;
+    }
+    try {
+      return context.read<QuickAddCubit>();
+    } on Object {
+      return _ownedQuickAddCubit ??= QuickAddCubit(
+        apiService: QuickAddApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        dictionariesLookupPort:
+            DictionariesApiService(apiClientProvider: () => null),
+        accountsLookupPort: AccountsApiService(apiClientProvider: () => null),
+        fxRateLookupPort: CurrenciesApiService(apiClientProvider: () => null),
+        receiptOwnerCubit: _tryReadReceiptOwner(context),
+        coordinationCubit: _resolveCoordinationCubit(context),
+        toastController: toastController,
       );
     }
   }
@@ -274,6 +299,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     if (widget.toastController == null) {
       _internalToastCtrl.dispose();
     }
+    _ownedQuickAddCubit?.close();
     _ownedBillsStreamCubit?.close();
     _ownedDashboardCubit?.close();
     _ownedCoordinationCubit?.close();
@@ -294,6 +320,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   void closeEditorSheet() {
+    if (mounted) {
+      _resolveQuickAddCubit(context).onEditorHostCollapsed();
+    }
     if (_isModalEditorOpen) {
       setState(() => _isModalEditorOpen = false);
     }
@@ -358,20 +387,38 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       expandedScale: expandedScale,
     );
 
+    final QuickAddCubit activeQuickAddCubit = _resolveQuickAddCubit(context);
+    final BillStreamCoordinationCubit activeCoordCubit =
+        _resolveCoordinationCubit(context);
+
     return BlocListener<BillStreamCoordinationCubit,
         BillStreamCoordinationState>(
-      bloc: _resolveCoordinationCubit(context),
+      bloc: activeCoordCubit,
       listenWhen: (
         BillStreamCoordinationState prev,
         BillStreamCoordinationState curr,
       ) =>
-          curr.pendingNavigationIntent != null &&
-          prev.pendingNavigationIntent?.intentNonce !=
-              curr.pendingNavigationIntent?.intentNonce,
-      listener: (BuildContext context, BillStreamCoordinationState coord) {
-        if (_selectedNavIndex != 1 ||
-            _activeSubView != ShellSecondarySubView.none) {
-          _selectNav(1);
+          (curr.pendingNavigationIntent != null &&
+              prev.pendingNavigationIntent?.intentNonce !=
+                  curr.pendingNavigationIntent?.intentNonce) ||
+          (curr.pendingQuickAddIntent != null &&
+              prev.pendingQuickAddIntent?.intentNonce !=
+                  curr.pendingQuickAddIntent?.intentNonce),
+      listener: (BuildContext context, BillStreamCoordinationState coord) async {
+        if (coord.pendingNavigationIntent != null) {
+          if (_selectedNavIndex != 1 ||
+              _activeSubView != ShellSecondarySubView.none) {
+            _selectNav(1);
+          }
+        }
+        final QuickAddLaunchIntent? launchIntent = coord.pendingQuickAddIntent;
+        if (launchIntent != null) {
+          activeCoordCubit.consumeQuickAddIntent(launchIntent.intentNonce);
+          final bool allowed =
+              await activeQuickAddCubit.handleLaunchIntent(launchIntent);
+          if (allowed && mounted) {
+            openEditorSheet();
+          }
         }
       },
       child: Scaffold(
@@ -435,6 +482,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     key: controllers.stableEditorHostKey,
                     controllers: controllers,
                     posture: posture,
+                    quickAddCubit: activeQuickAddCubit,
                     activeBookTitle: l10n.parentingDedicatedBook,
                     isExpandedSheet: _isSheetExpanded93,
                     showCollapseButton: !posture.isEditorAlwaysResident,
@@ -466,6 +514,19 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 defaultPasswordChangePayload:
                     widget.defaultPasswordChangePayload,
               ),
+
+            // Slot 4C: 全局唯一高对比青绿入账回执卡（再记一笔 / 按 #billId 查看此笔流水）
+            GlobalUniqueReceiptBanner(
+              posture: posture,
+              quickAddCubit: activeQuickAddCubit,
+              onRecordAnotherRequested: openEditorSheet,
+            ),
+
+            // Slot 4D: 待确认单据分录 (confirm == false) 按 #billId 直达详情弹窗
+            QuickAddPendingOrderReceiptDetailModal(
+              posture: posture,
+              quickAddCubit: activeQuickAddCubit,
+            ),
 
             // Slot 5: 全局唯一受控脱敏 Toast 浮层
             MaskedToastOverlay(

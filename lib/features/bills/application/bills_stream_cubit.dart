@@ -60,6 +60,7 @@ class BillsStreamState extends Equatable {
     this.watermarkReanchorMessage,
     this.reanchorTriggerCount = 0,
     this.highlightedBillId,
+    this.detailSheetBillId,
     this.pendingDeleteConfirmBillId,
     this.mutatingBillId,
     this.pageErrorMessage,
@@ -118,6 +119,9 @@ class BillsStreamState extends Equatable {
 
   /// `ReceiptOwnerCubit` 或总览穿透触发的 `#billId` 青绿高亮聚焦目标。
   final int? highlightedBillId;
+
+  /// 入账回执卡按 `#billId` 直达或点击查看详情展开的目标流水 `billId`。
+  final int? detailSheetBillId;
 
   /// 行级删除二次确认展开目标 `billId`。
   final int? pendingDeleteConfirmBillId;
@@ -225,6 +229,8 @@ class BillsStreamState extends Equatable {
     int? reanchorTriggerCount,
     int? highlightedBillId,
     bool clearHighlightedBillId = false,
+    int? detailSheetBillId,
+    bool clearDetailSheetBillId = false,
     int? pendingDeleteConfirmBillId,
     bool clearPendingDeleteConfirmBillId = false,
     int? mutatingBillId,
@@ -278,6 +284,9 @@ class BillsStreamState extends Equatable {
       highlightedBillId: clearHighlightedBillId
           ? null
           : (highlightedBillId ?? this.highlightedBillId),
+      detailSheetBillId: clearDetailSheetBillId
+          ? null
+          : (detailSheetBillId ?? this.detailSheetBillId),
       pendingDeleteConfirmBillId: clearPendingDeleteConfirmBillId
           ? null
           : (pendingDeleteConfirmBillId ?? this.pendingDeleteConfirmBillId),
@@ -322,6 +331,7 @@ class BillsStreamState extends Equatable {
         watermarkReanchorMessage,
         reanchorTriggerCount,
         highlightedBillId,
+        detailSheetBillId,
         pendingDeleteConfirmBillId,
         mutatingBillId,
         pageErrorMessage,
@@ -393,6 +403,7 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
   StreamSubscription<BillStreamCoordinationState>? _coordSubscription;
 
   int _lastObservedScopeRevision = -1;
+  int _lastObservedBookMutationCounter = 0;
   LegacyMergedBillsSnapshot? _cachedLegacyMergedSnapshot;
   final Map<String, bool> _probedMultiBillTypesCache = <String, bool>{};
 
@@ -430,11 +441,23 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
   }
 
   void _onCoordinationChanged(BillStreamCoordinationState coord) {
-    final BillStreamNavigationIntent? intent = coord.pendingNavigationIntent;
-    if (intent == null || isClosed) {
+    if (isClosed) {
       return;
     }
     final int? activeBookId = _activeScopeCubit.currentScopeSnapshot.bookId;
+    if (coord.bookMutationCounter != _lastObservedBookMutationCounter) {
+      _lastObservedBookMutationCounter = coord.bookMutationCounter;
+      if (coord.lastMutationAction.startsWith('quick_add_') &&
+          (activeBookId == null || coord.lastMutatedBookId == activeBookId)) {
+        _cachedLegacyMergedSnapshot = null;
+        unawaited(loadFirstPage());
+      }
+    }
+
+    final BillStreamNavigationIntent? intent = coord.pendingNavigationIntent;
+    if (intent == null) {
+      return;
+    }
     if (activeBookId != null && intent.bookId != activeBookId) {
       return;
     }
@@ -446,11 +469,63 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
         recycleBinMode: intent.openRecycleBin,
         highlightedBillId: intent.focusBillId,
         clearHighlightedBillId: intent.focusBillId == null,
+        detailSheetBillId: intent.openDetailSheet ? intent.focusBillId : null,
+        clearDetailSheetBillId: !intent.openDetailSheet,
         clearValidationOrActionError: true,
         clearPageErrorMessage: true,
       ),
     );
     unawaited(loadFirstPage());
+  }
+
+  /// 从主流水行发起「编辑流水」（`4/6` 与孤立 `7..12` 前置 0 包阻断）。
+  void requestEditBillInQuickAdd(FortuneBillDto bill) {
+    if (bill.billType == 4 ||
+        bill.billType == 6 ||
+        (bill.capability.requiresOrderV2ForEditOrCopy && bill.orderId == null)) {
+      emit(
+        state.copyWith(
+          validationOrActionError:
+              '${bill.capability.labelZh} 不支持在记账台编辑',
+        ),
+      );
+      return;
+    }
+    _coordinationCubit?.requestOpenQuickAdd(
+      kind: QuickAddLaunchKind.editExisting,
+      bookId: bill.bookId,
+      groupId: _activeScopeCubit.currentScopeSnapshot.groupId,
+      initialBillType: bill.billType,
+      sourceBill: bill,
+    );
+  }
+
+  /// 从主流水行发起「复制同款」（`4/6` 与孤立 `7..12` 前置 0 包阻断）。
+  void requestCopyBillInQuickAdd(FortuneBillDto bill) {
+    if (bill.billType == 4 ||
+        bill.billType == 6 ||
+        (bill.capability.requiresOrderV2ForEditOrCopy && bill.orderId == null)) {
+      emit(
+        state.copyWith(
+          validationOrActionError:
+              '${bill.capability.labelZh} 不支持复制同款',
+        ),
+      );
+      return;
+    }
+    _coordinationCubit?.requestOpenQuickAdd(
+      kind: QuickAddLaunchKind.copySameStyle,
+      bookId: bill.bookId,
+      groupId: _activeScopeCubit.currentScopeSnapshot.groupId,
+      initialBillType: bill.billType,
+      sourceBill: bill,
+    );
+  }
+
+  void closeFocusedBillDetailSheet() {
+    if (state.detailSheetBillId != null) {
+      emit(state.copyWith(clearDetailSheetBillId: true));
+    }
   }
 
   /// 进入或切换账本时并行预热筛选字典与首页主流水。

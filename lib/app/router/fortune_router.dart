@@ -88,6 +88,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     AuthOnboardingCubit? authOnboardingCubit,
     DashboardCubit? dashboardCubit,
     BillsStreamCubit? billsStreamCubit,
+    QuickAddCubit? quickAddCubit,
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
     DictionariesCubit? dictionariesCubit,
@@ -103,6 +104,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _authOnboardingCubit = authOnboardingCubit,
         _dashboardCubit = dashboardCubit,
         _billsStreamCubit = billsStreamCubit,
+        _quickAddCubit = quickAddCubit,
         _groupsBooksCubit = groupsBooksCubit,
         _accountsCubit = accountsCubit,
         _dictionariesCubit = dictionariesCubit,
@@ -121,6 +123,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   AuthOnboardingCubit? _authOnboardingCubit;
   DashboardCubit? _dashboardCubit;
   BillsStreamCubit? _billsStreamCubit;
+  QuickAddCubit? _quickAddCubit;
   GroupsBooksCubit? _groupsBooksCubit;
   AccountsCubit? _accountsCubit;
   DictionariesCubit? _dictionariesCubit;
@@ -151,6 +154,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     AuthOnboardingCubit? authOnboardingCubit,
     DashboardCubit? dashboardCubit,
     BillsStreamCubit? billsStreamCubit,
+    QuickAddCubit? quickAddCubit,
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
     DictionariesCubit? dictionariesCubit,
@@ -167,6 +171,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         !identical(_authOnboardingCubit, authOnboardingCubit) ||
         !identical(_dashboardCubit, dashboardCubit) ||
         !identical(_billsStreamCubit, billsStreamCubit) ||
+        !identical(_quickAddCubit, quickAddCubit) ||
         !identical(_groupsBooksCubit, groupsBooksCubit) ||
         !identical(_accountsCubit, accountsCubit) ||
         !identical(_dictionariesCubit, dictionariesCubit) ||
@@ -185,6 +190,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     _authOnboardingCubit = authOnboardingCubit;
     _dashboardCubit = dashboardCubit;
     _billsStreamCubit = billsStreamCubit;
+    _quickAddCubit = quickAddCubit;
     _groupsBooksCubit = groupsBooksCubit;
     _accountsCubit = accountsCubit;
     _dictionariesCubit = dictionariesCubit;
@@ -250,6 +256,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
                 toastController: _toastController,
                 dashboardCubit: _dashboardCubit,
                 billsStreamCubit: _billsStreamCubit,
+                quickAddCubit: _quickAddCubit,
                 groupsBooksCubit: _groupsBooksCubit,
                 accountsCubit: _accountsCubit,
                 dictionariesCubit: _dictionariesCubit,

@@ -256,6 +256,7 @@ class FortuneAccountVo extends Equatable {
       canTransferIn: canTransferIn,
       enable: enable,
       include: include,
+      recycleBin: recycleBin,
       icon: icon,
       cardNo: cardNo,
     );
@@ -682,8 +683,9 @@ class FortuneAccountAdjustCommand extends Equatable {
       ];
 }
 
-/// `FortuneAccountRest` 全量 20 个端点客户端 API 服务（同时实现 `L3` `GroupEnabledAccountsLookupPort`）。
-class AccountsApiService implements GroupEnabledAccountsLookupPort {
+/// `FortuneAccountRest` 全量 20 个端点客户端 API 服务（同时实现 `L3` `GroupEnabledAccountsLookupPort` 与 `GroupQuickAddAccountsLookupPort`）。
+class AccountsApiService
+    implements GroupEnabledAccountsLookupPort, GroupQuickAddAccountsLookupPort {
   const AccountsApiService({
     required FortuneApiClient? Function() apiClientProvider,
   }) : _apiClientProvider = apiClientProvider;
@@ -761,6 +763,57 @@ class AccountsApiService implements GroupEnabledAccountsLookupPort {
         .where((FortuneAccountVo a) => a.enable && !a.recycleBin)
         .map((FortuneAccountVo a) => a.toEnabledOptionDto())
         .toList(growable: false);
+  }
+
+  @override
+  Future<GroupQuickAddAccountsSnapshot> fetchQuickAddAccountsSnapshot({
+    required int groupId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+    Set<int> inspectAccountIds = const <int>{},
+  }) async {
+    final List<FortuneAccountVo> rawEnabled = await getEnabledAccounts(
+      groupId,
+      authorizer: authorizer,
+      targetGroupRole: targetGroupRole,
+    );
+    final List<EnabledAccountOptionDto> enabledOptions = <EnabledAccountOptionDto>[];
+    final Map<int, EnabledAccountOptionDto> allKnown =
+        <int, EnabledAccountOptionDto>{};
+    for (final FortuneAccountVo vo in rawEnabled) {
+      final EnabledAccountOptionDto dto = vo.toEnabledOptionDto();
+      allKnown[dto.accountId] = dto;
+      if (dto.enable && !dto.recycleBin) {
+        enabledOptions.add(dto);
+      }
+    }
+
+    final bool hasMissingInspectId = inspectAccountIds
+        .any((int id) => id > 0 && !allKnown.containsKey(id));
+    if (hasMissingInspectId) {
+      for (final bool inRecycle in const <bool>[false, true]) {
+        try {
+          final AccountsPageDto page = await getAccountPage(
+            groupId: groupId,
+            recycleBin: inRecycle,
+            authorizer: authorizer,
+            targetGroupRole: targetGroupRole,
+          );
+          for (final FortuneAccountVo vo in page.rows) {
+            final EnabledAccountOptionDto dto = vo.toEnabledOptionDto();
+            allKnown[dto.accountId] = dto;
+          }
+        } on Object {
+          // 若最小化测试桩仅挂载 getEnableList，保留 allKnown 既有诊断集合优雅降级
+        }
+      }
+    }
+
+    return GroupQuickAddAccountsSnapshot(
+      groupId: groupId,
+      enabledAccounts: enabledOptions,
+      allKnownAccountsById: allKnown,
+    );
   }
 
   /// 辅助净资产读取 `GET /fortune/include/{groupId}/getFortuneAssetsLiabilities`。

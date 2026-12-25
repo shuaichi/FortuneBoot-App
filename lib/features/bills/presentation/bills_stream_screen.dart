@@ -1044,8 +1044,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     spacing: 10.0,
                     runSpacing: 4.0,
                     children: <Widget>[
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           Text(
                             '日收 ',
@@ -1054,16 +1054,19 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                               color: surfaces.mutedInk,
                             ),
                           ),
-                          SensitiveAmountText(
-                            money: sec.dayInflowSubtotal,
-                            currencyPrefix: basePrefix,
-                            tone: AmountSemanticTone.positiveInflow,
-                            style: const TextStyle(fontSize: 12.0),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: SensitiveAmountText(
+                              money: sec.dayInflowSubtotal,
+                              currencyPrefix: basePrefix,
+                              tone: AmountSemanticTone.positiveInflow,
+                              style: const TextStyle(fontSize: 12.0),
+                            ),
                           ),
                         ],
                       ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           Text(
                             '日支 ',
@@ -1072,11 +1075,14 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                               color: surfaces.mutedInk,
                             ),
                           ),
-                          SensitiveAmountText(
-                            money: sec.dayOutflowSubtotal,
-                            currencyPrefix: basePrefix,
-                            tone: AmountSemanticTone.negativeOutflow,
-                            style: const TextStyle(fontSize: 12.0),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: SensitiveAmountText(
+                              money: sec.dayOutflowSubtotal,
+                              currencyPrefix: basePrefix,
+                              tone: AmountSemanticTone.negativeOutflow,
+                              style: const TextStyle(fontSize: 12.0),
+                            ),
                           ),
                         ],
                       ),
@@ -1196,14 +1202,35 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               if (isHighlighted) ...<Widget>[
-                Text(
-                  '✓ 回执定位焦点 #${bill.billId}',
-                  key: ValueKey<String>('bill_row_highlighted_${bill.billId}'),
-                  style: TextStyle(
-                    fontSize: 11.0,
-                    fontWeight: FontWeight.w700,
-                    color: semantic.systemSuccessTeal.foreground,
-                  ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8.0,
+                  runSpacing: 4.0,
+                  children: <Widget>[
+                    Text(
+                      state.detailSheetBillId == bill.billId
+                          ? '✓ 入账回执直达详情 #${bill.billId}'
+                          : '✓ 回执定位焦点 #${bill.billId}',
+                      key: ValueKey<String>(
+                        'bill_row_highlighted_${bill.billId}',
+                      ),
+                      style: TextStyle(
+                        fontSize: 11.0,
+                        fontWeight: FontWeight.w700,
+                        color: semantic.systemSuccessTeal.foreground,
+                      ),
+                    ),
+                    if (state.detailSheetBillId == bill.billId)
+                      HigActionChip(
+                        key: ValueKey<String>(
+                          'bill_detail_sheet_close_${bill.billId}',
+                        ),
+                        label: '收起详情',
+                        semanticCard: semantic.systemSuccessTeal,
+                        onTap: widget.cubit.closeFocusedBillDetailSheet,
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 6.0),
               ],
@@ -1243,8 +1270,9 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: <Widget>[
                       if (isFlatAmountMode)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
                             Text(
                               '本位币 ',
@@ -1254,23 +1282,28 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                 color: surfaces.mutedInk,
                               ),
                             ),
-                            SensitiveAmountText(
-                              key: ValueKey<String>(
-                                'bill_primary_book_amount_${bill.billId}',
-                              ),
-                              money: effectiveBookConverted ?? bill.amount,
-                              currencyPrefix: basePrefix,
-                              tone: primaryTone,
-                              style: const TextStyle(
-                                fontSize: 17.0,
-                                fontWeight: FontWeight.w700,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: SensitiveAmountText(
+                                key: ValueKey<String>(
+                                  'bill_primary_book_amount_${bill.billId}',
+                                ),
+                                money: effectiveBookConverted ?? bill.amount,
+                                currencyPrefix: basePrefix,
+                                tone: primaryTone,
+                                style: const TextStyle(
+                                  fontSize: 17.0,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ],
                         )
                       else
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
                             if (accounting.semanticPrefix.isNotEmpty)
                               Text(
@@ -1284,17 +1317,21 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                   color: surfaces.secondaryInk,
                                 ),
                               ),
-                            SensitiveAmountText(
-                              key: ValueKey<String>(
-                                'bill_primary_orig_amount_${bill.billId}',
-                              ),
-                              money: accounting.signedDisplayMoney,
-                              currencyPrefix: primaryPrefix,
-                              forcePlusSign: accounting.forcePlusSign,
-                              tone: primaryTone,
-                              style: const TextStyle(
-                                fontSize: 16.0,
-                                fontWeight: FontWeight.w700,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: SensitiveAmountText(
+                                key: ValueKey<String>(
+                                  'bill_primary_orig_amount_${bill.billId}',
+                                ),
+                                money: accounting.signedDisplayMoney,
+                                currencyPrefix: primaryPrefix,
+                                forcePlusSign: accounting.forcePlusSign,
+                                tone: primaryTone,
+                                style: const TextStyle(
+                                  fontSize: 16.0,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ],
@@ -1491,6 +1528,38 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       onPressed: (!canMutate || isMutating)
                           ? null
                           : () => widget.cubit.toggleBillInclude(bill),
+                    ),
+                  ],
+                  if (!state.recycleBinMode &&
+                      bill.billType != 4 &&
+                      bill.billType != 6 &&
+                      !(bill.capability.requiresOrderV2ForEditOrCopy &&
+                          bill.orderId == null)) ...<Widget>[
+                    HigButton(
+                      key: ValueKey<String>(
+                        'bill_action_edit_${bill.billId}',
+                      ),
+                      label: '编辑',
+                      variant: HigButtonVariant.secondary,
+                      onPressed: (!canMutate || isMutating)
+                          ? null
+                          : () {
+                              widget.cubit.requestEditBillInQuickAdd(bill);
+                              widget.onOpenQuickAddSheet?.call();
+                            },
+                    ),
+                    HigButton(
+                      key: ValueKey<String>(
+                        'bill_action_copy_${bill.billId}',
+                      ),
+                      label: '复制同款',
+                      variant: HigButtonVariant.secondary,
+                      onPressed: (!canMutate || isMutating)
+                          ? null
+                          : () {
+                              widget.cubit.requestCopyBillInQuickAdd(bill);
+                              widget.onOpenQuickAddSheet?.call();
+                            },
                     ),
                   ],
                   if (bill.hasFile)

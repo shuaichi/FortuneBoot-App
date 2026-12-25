@@ -16,6 +16,7 @@ import 'package:fortuneboot/features/currencies/currencies.dart';
 import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
+import 'package:fortuneboot/features/quick_add/quick_add.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
@@ -43,6 +44,7 @@ class FortuneApp extends StatefulWidget {
     this.authOnboardingCubit,
     this.dashboardCubit,
     this.billsStreamCubit,
+    this.quickAddCubit,
     this.groupsBooksCubit,
     this.accountsCubit,
     this.dictionariesCubit,
@@ -118,6 +120,7 @@ class FortuneApp extends StatefulWidget {
       authOnboardingCubit: bootstrap.authOnboardingCubit,
       dashboardCubit: bootstrap.dashboardCubit,
       billsStreamCubit: bootstrap.billsStreamCubit,
+      quickAddCubit: bootstrap.quickAddCubit,
       groupsBooksCubit: bootstrap.groupsBooksCubit,
       accountsCubit: bootstrap.accountsCubit,
       dictionariesCubit: bootstrap.dictionariesCubit,
@@ -162,6 +165,7 @@ class FortuneApp extends StatefulWidget {
   final AuthOnboardingCubit? authOnboardingCubit;
   final DashboardCubit? dashboardCubit;
   final BillsStreamCubit? billsStreamCubit;
+  final QuickAddCubit? quickAddCubit;
   final GroupsBooksCubit? groupsBooksCubit;
   final AccountsCubit? accountsCubit;
   final DictionariesCubit? dictionariesCubit;
@@ -242,6 +246,7 @@ class _FortuneAppState extends State<FortuneApp> {
       authOnboardingCubit: widget.authOnboardingCubit,
       dashboardCubit: widget.dashboardCubit,
       billsStreamCubit: widget.billsStreamCubit,
+      quickAddCubit: widget.quickAddCubit,
       groupsBooksCubit: widget.groupsBooksCubit,
       accountsCubit: widget.accountsCubit,
       dictionariesCubit: widget.dictionariesCubit,
@@ -265,6 +270,7 @@ class _FortuneAppState extends State<FortuneApp> {
       authOnboardingCubit: widget.authOnboardingCubit,
       dashboardCubit: widget.dashboardCubit,
       billsStreamCubit: widget.billsStreamCubit,
+      quickAddCubit: widget.quickAddCubit,
       groupsBooksCubit: widget.groupsBooksCubit,
       accountsCubit: widget.accountsCubit,
       dictionariesCubit: widget.dictionariesCubit,
@@ -321,6 +327,8 @@ class _FortuneAppState extends State<FortuneApp> {
           BlocProvider<DashboardCubit>.value(value: widget.dashboardCubit!),
         if (widget.billsStreamCubit != null)
           BlocProvider<BillsStreamCubit>.value(value: widget.billsStreamCubit!),
+        if (widget.quickAddCubit != null)
+          BlocProvider<QuickAddCubit>.value(value: widget.quickAddCubit!),
         if (widget.groupsBooksCubit != null)
           BlocProvider<GroupsBooksCubit>.value(
             value: widget.groupsBooksCubit!,

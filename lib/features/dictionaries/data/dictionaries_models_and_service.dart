@@ -2790,6 +2790,9 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
             name: p.payeeName,
             icon: p.icon,
             enable: p.enable,
+            canExpense: p.canExpense,
+            canIncome: p.canIncome,
+            canTransfer: false,
           ),
         )
         .toList(growable: false);
@@ -2822,6 +2825,10 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
     final Map<int, FortuneCategoryVo> byId = <int, FortuneCategoryVo>{
       for (final FortuneCategoryVo c in flat) c.categoryId: c,
     };
+    final Set<int> nonLeafIds = <int>{
+      for (final FortuneCategoryVo c in flat)
+        if (c.categoryId > 0 && !c.recycleBin && c.parentId > 0) c.parentId,
+    };
     final List<FilterDictionaryOptionDto> out = <FilterDictionaryOptionDto>[];
     for (final FortuneCategoryVo node in flat) {
       if (node.categoryId <= 0 || node.recycleBin) {
@@ -2839,6 +2846,7 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
         curParent = parent.parentId;
         depth += 1;
       }
+      final bool isExpense = node.categoryType == CategoryTypeEnum.expense;
       out.add(
         FilterDictionaryOptionDto(
           id: node.categoryId,
@@ -2849,6 +2857,10 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
           categoryType: node.categoryType,
           icon: node.icon,
           enable: node.enable,
+          canExpense: isExpense,
+          canIncome: !isExpense,
+          canTransfer: false,
+          isLeaf: !nonLeafIds.contains(node.categoryId),
         ),
       );
     }
@@ -2861,6 +2873,10 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
     final List<FortuneTagVo> flat = FortuneTagVo.flattenNestedList(roots);
     final Map<int, FortuneTagVo> byId = <int, FortuneTagVo>{
       for (final FortuneTagVo t in flat) t.tagId: t,
+    };
+    final Set<int> nonLeafIds = <int>{
+      for (final FortuneTagVo t in flat)
+        if (t.tagId > 0 && !t.recycleBin && t.parentId > 0) t.parentId,
     };
     final List<FilterDictionaryOptionDto> out = <FilterDictionaryOptionDto>[];
     for (final FortuneTagVo node in flat) {
@@ -2888,6 +2904,10 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
           breadcrumbPath: chain.join(' / '),
           icon: node.icon,
           enable: node.enable,
+          canExpense: node.canExpense,
+          canIncome: node.canIncome,
+          canTransfer: node.canTransfer,
+          isLeaf: !nonLeafIds.contains(node.tagId),
         ),
       );
     }

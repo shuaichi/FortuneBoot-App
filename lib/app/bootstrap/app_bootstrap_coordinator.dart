@@ -15,6 +15,7 @@ import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/goods_keeper/goods_keeper.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
+import 'package:fortuneboot/features/quick_add/quick_add.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/features/stats_insights/stats_insights.dart';
 
@@ -42,6 +43,7 @@ class AppBootstrapResult {
     required this.billStreamCoordinationCubit,
     required this.dashboardCubit,
     required this.billsStreamCubit,
+    required this.quickAddCubit,
     required this.appLockController,
     required this.authOnboardingApiService,
     required this.serverHistoryStore,
@@ -95,6 +97,7 @@ class AppBootstrapResult {
   final BillStreamCoordinationCubit billStreamCoordinationCubit;
   final DashboardCubit dashboardCubit;
   final BillsStreamCubit billsStreamCubit;
+  final QuickAddCubit quickAddCubit;
   final AppLockController appLockController;
   final AuthOnboardingApiService authOnboardingApiService;
   final ServerHistoryStore serverHistoryStore;
@@ -140,6 +143,7 @@ class AppBootstrapResult {
     }
     editorRegistry.dispose();
     toastController.dispose();
+    await quickAddCubit.close();
     await billsStreamCubit.close();
     await dashboardCubit.close();
     await billStreamCoordinationCubit.close();
@@ -540,10 +544,11 @@ class AppBootstrapCoordinator {
         autoProbeMultiBillTypesWhenUnknown: true,
       );
 
+      final CurrenciesApiService currenciesApiService = CurrenciesApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
       final CurrenciesCubit currenciesCubit = CurrenciesCubit(
-        apiService: CurrenciesApiService(
-          apiClientProvider: resolveCurrentActiveClient,
-        ),
+        apiService: currenciesApiService,
         activeScopeCubit: activeScopeCubit,
       );
       final DiagnosticsLogsCubit diagnosticsLogsCubit = DiagnosticsLogsCubit(
@@ -648,6 +653,21 @@ class AppBootstrapCoordinator {
           EditorControllerRegistry();
       final MaskedToastController toastController = MaskedToastController();
 
+      final QuickAddCubit quickAddCubit = QuickAddCubit(
+        apiService: QuickAddApiService(
+          apiClientProvider: resolveCurrentActiveClient,
+        ),
+        activeScopeCubit: activeScopeCubit,
+        dictionariesLookupPort: dictionariesApiService,
+        accountsLookupPort: accountsApiService,
+        fxRateLookupPort: currenciesApiService,
+        filePickerPort: ports.filePicker,
+        preferencesDriver: ports.legacyPreferencesDriver,
+        receiptOwnerCubit: receiptOwnerCubit,
+        coordinationCubit: billStreamCoordinationCubit,
+        toastController: toastController,
+      );
+
       final AppBootstrapResult result = AppBootstrapResult(
         ports: ports,
         logger: _logger,
@@ -670,6 +690,7 @@ class AppBootstrapCoordinator {
         billStreamCoordinationCubit: billStreamCoordinationCubit,
         dashboardCubit: dashboardCubit,
         billsStreamCubit: billsStreamCubit,
+        quickAddCubit: quickAddCubit,
         appLockController: appLockController,
         authOnboardingApiService: authOnboardingApiService,
         serverHistoryStore: serverHistoryStore,

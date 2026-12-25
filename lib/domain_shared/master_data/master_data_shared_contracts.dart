@@ -135,7 +135,7 @@ enum DefaultBookAccountSlot {
   final String labelZh;
 }
 
-/// `L3` 跨特性轻量启用账户摘要（供 `groups_books` 绑定四向默认户与 `#11 balance_adjust` 弹窗选户共享，严守 `L2` 零横向导入）。
+/// `L3` 跨特性轻量账户摘要（供 `groups_books` 绑定四向默认户、`bills` 筛选与 `quick_add` 选户及撤权诊断共享，严守 `L2` 零横向导入）。
 @immutable
 class EnabledAccountOptionDto extends Equatable {
   EnabledAccountOptionDto({
@@ -151,6 +151,7 @@ class EnabledAccountOptionDto extends Equatable {
     this.canTransferIn = true,
     this.enable = true,
     this.include = true,
+    this.recycleBin = false,
     this.icon,
     this.cardNo,
   }) : balance = balance ?? DecimalMoney.zero;
@@ -181,6 +182,7 @@ class EnabledAccountOptionDto extends Equatable {
       canTransferIn: _parseFlexibleBool(json['canTransferIn'], fallback: true),
       enable: _parseFlexibleBool(json['enable'], fallback: true),
       include: _parseFlexibleBool(json['include'], fallback: true),
+      recycleBin: _parseFlexibleBool(json['recycleBin'], fallback: false),
       icon: json['icon']?.toString().trim(),
       cardNo: json['cardNo']?.toString().trim(),
     );
@@ -198,6 +200,7 @@ class EnabledAccountOptionDto extends Equatable {
   final bool canTransferIn;
   final bool enable;
   final bool include;
+  final bool recycleBin;
   final String? icon;
   final String? cardNo;
 
@@ -207,6 +210,41 @@ class EnabledAccountOptionDto extends Equatable {
       DefaultBookAccountSlot.income => canIncome,
       DefaultBookAccountSlot.transferOut => canTransferOut,
       DefaultBookAccountSlot.transferIn => canTransferIn,
+    };
+  }
+
+  /// 判断账户在给定 `billType` 与角色槽位（主账户 vs 转入目标账户）下是否满足方向权限与启用状态。
+  bool supportsQuickAddDirection(
+    int billType, {
+    bool isTransferTarget = false,
+  }) {
+    if (!enable || recycleBin) {
+      return false;
+    }
+    if (isTransferTarget) {
+      return canTransferIn;
+    }
+    return switch (billType) {
+      3 => canTransferOut,
+      1 || 7 || 9 || 12 => canExpense,
+      2 || 5 || 8 || 10 || 11 => canIncome,
+      _ => false,
+    };
+  }
+
+  /// 返回指定记账方向所需的中文权限项名称（供撤权绯红原位锁定提示精确说明）。
+  static String requiredPermissionLabelZh(
+    int billType, {
+    bool isTransferTarget = false,
+  }) {
+    if (isTransferTarget) {
+      return '允许转入';
+    }
+    return switch (billType) {
+      3 => '允许转出',
+      1 || 7 || 9 || 12 => '允许支出',
+      2 || 5 || 8 || 10 || 11 => '允许收入',
+      _ => '可用记账',
     };
   }
 
@@ -224,17 +262,69 @@ class EnabledAccountOptionDto extends Equatable {
         canTransferIn,
         enable,
         include,
+        recycleBin,
         icon,
         cardNo,
       ];
 }
 
-/// `L3` 跨特性读取同分组已启用账户列表抽象端口（由 `L2 accounts` 实现、`L1 app` 注入 `L2 groups_books`，零横向 `import`）。
+/// 分组级记账账户全集快照（包含当前启用账户列表 + 含已停用/已移入回收站在内的全量账户字典，供编辑/复制撤权账户精准诊断）。
+@immutable
+class GroupQuickAddAccountsSnapshot extends Equatable {
+  GroupQuickAddAccountsSnapshot({
+    required this.groupId,
+    List<EnabledAccountOptionDto> enabledAccounts =
+        const <EnabledAccountOptionDto>[],
+    Map<int, EnabledAccountOptionDto> allKnownAccountsById =
+        const <int, EnabledAccountOptionDto>{},
+  })  : enabledAccounts =
+            List<EnabledAccountOptionDto>.unmodifiable(enabledAccounts),
+        allKnownAccountsById =
+            Map<int, EnabledAccountOptionDto>.unmodifiable(
+              allKnownAccountsById,
+            );
+
+  static const GroupQuickAddAccountsSnapshot empty =
+      GroupQuickAddAccountsSnapshot._empty();
+
+  const GroupQuickAddAccountsSnapshot._empty()
+      : groupId = 0,
+        enabledAccounts = const <EnabledAccountOptionDto>[],
+        allKnownAccountsById = const <int, EnabledAccountOptionDto>{};
+
+  final int groupId;
+  final List<EnabledAccountOptionDto> enabledAccounts;
+  final Map<int, EnabledAccountOptionDto> allKnownAccountsById;
+
+  @override
+  List<Object?> get props =>
+      <Object?>[groupId, enabledAccounts, allKnownAccountsById];
+}
+
+/// `L3` 跨特性读取同分组已启用账户列表抽象端口（由 `L2 accounts` 实现、`L1 app` 注入 `L2 groups_books / bills`，零横向 `import`）。
 abstract interface class GroupEnabledAccountsLookupPort {
   Future<List<EnabledAccountOptionDto>> fetchEnabledAccountsForGroup({
     required int groupId,
     required OrthogonalRbacAuthorizer authorizer,
     GroupRole? targetGroupRole,
+  });
+}
+
+/// `L3` 跨特性读取同分组记账账户与停用/回收站撤权诊断快照端口（由 `L2 accounts` 实现、`L1 app` 注入 `L2 quick_add`）。
+abstract interface class GroupQuickAddAccountsLookupPort {
+  Future<GroupQuickAddAccountsSnapshot> fetchQuickAddAccountsSnapshot({
+    required int groupId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+    Set<int> inspectAccountIds = const <int>{},
+  });
+}
+
+/// `L3` 跨特性读取外币兑账本本位币实时参考汇率端口（由 `L2 currencies` 实现、`L1 app` 注入 `L2 quick_add`，零 `double` 运算）。
+abstract interface class FxReferenceRateLookupPort {
+  Future<Decimal?> lookupReferenceRate({
+    required String fromCurrency,
+    required String toCurrency,
   });
 }
 

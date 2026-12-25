@@ -1440,7 +1440,7 @@ class BillStreamFilterQuery extends Equatable {
       ];
 }
 
-/// `L3` 跨模块共享轻量筛选字典选项（供主流水 13 项筛选抽屉展示自然名称并在 `apiXray = true` 时叠加真实主键 ID）。
+/// `L3` 跨模块共享轻量筛选与极速记账字典选项（供主流水 13 项筛选抽屉与极速记账分类/标签/商户/成员选择共用）。
 @immutable
 class FilterDictionaryOptionDto extends Equatable {
   const FilterDictionaryOptionDto({
@@ -1452,6 +1452,10 @@ class FilterDictionaryOptionDto extends Equatable {
     this.categoryType,
     this.icon,
     this.enable = true,
+    this.canExpense = true,
+    this.canIncome = true,
+    this.canTransfer = true,
+    this.isLeaf = true,
   });
 
   final int id;
@@ -1462,9 +1466,26 @@ class FilterDictionaryOptionDto extends Equatable {
   final CategoryTypeEnum? categoryType;
   final String? icon;
   final bool enable;
+  final bool canExpense;
+  final bool canIncome;
+  final bool canTransfer;
+  final bool isLeaf;
 
   String get displayLabel =>
       breadcrumbPath.trim().isNotEmpty ? breadcrumbPath.trim() : name;
+
+  /// 按当前流水类型（`1` 支出 / `2` 收入 / `3` 转账 / `5` 收益）过滤标签或商户的方向权限。
+  bool supportsDirectionForBillType(int billType) {
+    if (!enable) {
+      return false;
+    }
+    return switch (billType) {
+      1 || 7 || 9 || 12 => canExpense,
+      2 || 5 || 8 || 10 || 11 => canIncome,
+      3 => canTransfer,
+      _ => false,
+    };
+  }
 
   @override
   List<Object?> get props => <Object?>[
@@ -1476,6 +1497,10 @@ class FilterDictionaryOptionDto extends Equatable {
         categoryType,
         icon,
         enable,
+        canExpense,
+        canIncome,
+        canTransfer,
+        isLeaf,
       ];
 }
 
@@ -1526,7 +1551,139 @@ abstract interface class BookFilterDictionariesLookupPort {
   });
 }
 
-/// 总览看板穿透跳转主流水意图对象（如左胶囊「普通待确认 `{confirm: false}`」、支出分类构成穿透、近期流水 `#billId` 直达、快筛阈值穿透）。
+/// 单据 V2 详情快照（1:1 对齐服务端 `FinanceOrderDetailVo.java`，供极速记账台单据分录管线前置门禁与乐观锁 `expectedVersion` 使用）。
+@immutable
+class FinanceOrderQuickAddContextDto extends Equatable {
+  FinanceOrderQuickAddContextDto({
+    required this.orderId,
+    required this.bookId,
+    required this.orderType,
+    required this.status,
+    required this.reconciliationStatus,
+    required this.currencyCode,
+    required this.version,
+    this.title = '',
+    this.pendingAmount,
+    List<String> allowedEntryActions = const <String>[],
+  }) : allowedEntryActions =
+            List<String>.unmodifiable(allowedEntryActions);
+
+  factory FinanceOrderQuickAddContextDto.fromJson(Map<String, Object?> json) {
+    final Object? rawAllowed = json['allowedEntryActions'];
+    final List<String> actions = rawAllowed is Iterable
+        ? rawAllowed
+            .map((Object? e) => e?.toString().trim() ?? '')
+            .where((String s) => s.isNotEmpty)
+            .toList(growable: false)
+        : const <String>[];
+    final String rawCurr =
+        json['currencyCode']?.toString().trim().toUpperCase() ?? '';
+    return FinanceOrderQuickAddContextDto(
+      orderId: _parseBillInt(json['orderId'] ?? json['id']) ?? 0,
+      bookId: _parseBillInt(json['bookId']) ?? 0,
+      orderType: _parseBillInt(json['type'] ?? json['orderType']) ?? 1,
+      status: _parseBillInt(json['status']) ?? 100,
+      reconciliationStatus:
+          json['reconciliationStatus']?.toString().trim().toUpperCase() ??
+              'READY',
+      currencyCode: rawCurr.isEmpty ? 'CNY' : rawCurr,
+      version: _parseBillInt(json['version']) ?? 0,
+      title: json['title']?.toString().trim() ?? '',
+      pendingAmount: _parseLosslessMoney(json['pendingAmount']),
+      allowedEntryActions: actions,
+    );
+  }
+
+  final int orderId;
+  final int bookId;
+
+  /// `1` 报销单 / `2` 借出债权单 / `3` 借入债务单。
+  final int orderType;
+
+  /// `100` 进行中 / `200` 已结清 / `1000` 已归档。
+  final int status;
+
+  /// `'READY' | 'REVIEW_REQUIRED'`。
+  final String reconciliationStatus;
+  final String currencyCode;
+  final int version;
+  final String title;
+  final DecimalMoney? pendingAmount;
+  final List<String> allowedEntryActions;
+
+  /// 服务端 `FinanceOrderStatusEnum.isEditableValue`：`100`（进行中）可编辑，`200/1000` 或核对异常硬锁定只读。
+  bool get isReadOnlyLocked {
+    if (status != 100) {
+      return true;
+    }
+    if (reconciliationStatus == 'REVIEW_REQUIRED') {
+      return true;
+    }
+    if (reconciliationStatus == 'READY' && pendingAmount == null) {
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+        orderId,
+        bookId,
+        orderType,
+        status,
+        reconciliationStatus,
+        currencyCode,
+        version,
+        title,
+        pendingAmount,
+        allowedEntryActions,
+      ];
+}
+
+/// 跨模块唤起极速记账台动作种类。
+enum QuickAddLaunchKind {
+  createNew,
+  editExisting,
+  copySameStyle,
+}
+
+/// `L3` 跨特性唤起极速记账台意图值对象（由主流水行「编辑 / 复制同款」、总览快捷记账卡或单据详情分发，零 `L2 <-> L2` 横向依赖）。
+@immutable
+class QuickAddLaunchIntent extends Equatable {
+  const QuickAddLaunchIntent({
+    required this.intentNonce,
+    required this.kind,
+    required this.bookId,
+    this.groupId,
+    this.initialBillType = 1,
+    this.sourceBill,
+    this.orderContext,
+    this.sourceActionCode,
+  });
+
+  final int intentNonce;
+  final QuickAddLaunchKind kind;
+  final int bookId;
+  final int? groupId;
+  final int initialBillType;
+  final FortuneBillDto? sourceBill;
+  final FinanceOrderQuickAddContextDto? orderContext;
+  final String? sourceActionCode;
+
+  @override
+  List<Object?> get props => <Object?>[
+        intentNonce,
+        kind,
+        bookId,
+        groupId,
+        initialBillType,
+        sourceBill,
+        orderContext,
+        sourceActionCode,
+      ];
+}
+
+/// 总览看板或入账回执卡穿透跳转主流水意图对象（如左胶囊「普通待确认 `{confirm: false}`」、支出分类构成穿透、回执卡 `#billId` 直达高亮并展开详情抽屉）。
 @immutable
 class BillStreamNavigationIntent extends Equatable {
   const BillStreamNavigationIntent({
@@ -1534,6 +1691,7 @@ class BillStreamNavigationIntent extends Equatable {
     required this.bookId,
     required this.presetFilter,
     this.focusBillId,
+    this.openDetailSheet = false,
     this.openRecycleBin = false,
     this.sourceLabel = '',
   });
@@ -1542,6 +1700,7 @@ class BillStreamNavigationIntent extends Equatable {
   final int bookId;
   final BillStreamFilterQuery presetFilter;
   final int? focusBillId;
+  final bool openDetailSheet;
   final bool openRecycleBin;
   final String sourceLabel;
 
@@ -1551,6 +1710,7 @@ class BillStreamNavigationIntent extends Equatable {
         bookId,
         presetFilter,
         focusBillId,
+        openDetailSheet,
         openRecycleBin,
         sourceLabel,
       ];
@@ -1578,13 +1738,15 @@ class OrderVersionRefreshNotice extends Equatable {
       <Object?>[noticeNonce, bookId, orderId, triggerBillId, reason];
 }
 
-/// `L3` 总览、主流水与单据跨特性协同信号状态（严守 `L2` 零横向 `import`）。
+/// `L3` 总览、主流水、极速记账台与单据跨特性协同信号状态（严守 `L2` 零横向 `import`）。
 @immutable
 class BillStreamCoordinationState extends Equatable {
   const BillStreamCoordinationState({
     this.pendingNavigationIntent,
+    this.pendingQuickAddIntent,
     this.latestOrderVersionNotice,
     this.lastMutatedBookId,
+    this.lastMutationAction = '',
     this.bookMutationCounter = 0,
     this.nextNonce = 1,
   });
@@ -1593,30 +1755,35 @@ class BillStreamCoordinationState extends Equatable {
       BillStreamCoordinationState();
 
   final BillStreamNavigationIntent? pendingNavigationIntent;
+  final QuickAddLaunchIntent? pendingQuickAddIntent;
   final OrderVersionRefreshNotice? latestOrderVersionNotice;
   final int? lastMutatedBookId;
+  final String lastMutationAction;
   final int bookMutationCounter;
   final int nextNonce;
 
   @override
   List<Object?> get props => <Object?>[
         pendingNavigationIntent,
+        pendingQuickAddIntent,
         latestOrderVersionNotice,
         lastMutatedBookId,
+        lastMutationAction,
         bookMutationCounter,
         nextNonce,
       ];
 }
 
-/// `L3` 总览 <-> 主流水 <-> 单据无耦合协调总线。
+/// `L3` 总览 <-> 主流水 <-> 极速记账台 <-> 单据无耦合协调总线。
 class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
   BillStreamCoordinationCubit() : super(BillStreamCoordinationState.initial);
 
-  /// 由总览胶囊/卡片发起穿透主流水并预填筛选条件。
+  /// 由总览胶囊/卡片或入账回执卡发起穿透主流水并预填筛选条件 / `#billId` 高亮与详情展开。
   void requestNavigateToBillStream({
     required int bookId,
     required BillStreamFilterQuery presetFilter,
     int? focusBillId,
+    bool openDetailSheet = false,
     bool openRecycleBin = false,
     String sourceLabel = '',
   }) {
@@ -1628,11 +1795,14 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
           bookId: bookId,
           presetFilter: presetFilter,
           focusBillId: focusBillId,
+          openDetailSheet: openDetailSheet,
           openRecycleBin: openRecycleBin,
           sourceLabel: sourceLabel,
         ),
+        pendingQuickAddIntent: state.pendingQuickAddIntent,
         latestOrderVersionNotice: state.latestOrderVersionNotice,
         lastMutatedBookId: state.lastMutatedBookId,
+        lastMutationAction: state.lastMutationAction,
         bookMutationCounter: state.bookMutationCounter,
         nextNonce: nonce + 1,
       ),
@@ -1646,15 +1816,67 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
     }
     emit(
       BillStreamCoordinationState(
+        pendingQuickAddIntent: state.pendingQuickAddIntent,
         latestOrderVersionNotice: state.latestOrderVersionNotice,
         lastMutatedBookId: state.lastMutatedBookId,
+        lastMutationAction: state.lastMutationAction,
         bookMutationCounter: state.bookMutationCounter,
         nextNonce: state.nextNonce,
       ),
     );
   }
 
-  /// 主流水行级写操作（确认/取消确认/计入/不计入/软删）成功后广播账本数据变更，驱动总览刷新最新水位；
+  /// 由主流水行「编辑 / 复制同款」、总览快捷记账卡或单据详情请求打开极速记账台。
+  void requestOpenQuickAdd({
+    required QuickAddLaunchKind kind,
+    required int bookId,
+    int? groupId,
+    int initialBillType = 1,
+    FortuneBillDto? sourceBill,
+    FinanceOrderQuickAddContextDto? orderContext,
+    String? sourceActionCode,
+  }) {
+    final int nonce = state.nextNonce;
+    emit(
+      BillStreamCoordinationState(
+        pendingNavigationIntent: state.pendingNavigationIntent,
+        pendingQuickAddIntent: QuickAddLaunchIntent(
+          intentNonce: nonce,
+          kind: kind,
+          bookId: bookId,
+          groupId: groupId,
+          initialBillType: initialBillType,
+          sourceBill: sourceBill,
+          orderContext: orderContext,
+          sourceActionCode: sourceActionCode,
+        ),
+        latestOrderVersionNotice: state.latestOrderVersionNotice,
+        lastMutatedBookId: state.lastMutatedBookId,
+        lastMutationAction: state.lastMutationAction,
+        bookMutationCounter: state.bookMutationCounter,
+        nextNonce: nonce + 1,
+      ),
+    );
+  }
+
+  /// 极速记账台宿主消费启动意图后幂等确认清除。
+  void consumeQuickAddIntent(int intentNonce) {
+    if (state.pendingQuickAddIntent?.intentNonce != intentNonce) {
+      return;
+    }
+    emit(
+      BillStreamCoordinationState(
+        pendingNavigationIntent: state.pendingNavigationIntent,
+        latestOrderVersionNotice: state.latestOrderVersionNotice,
+        lastMutatedBookId: state.lastMutatedBookId,
+        lastMutationAction: state.lastMutationAction,
+        bookMutationCounter: state.bookMutationCounter,
+        nextNonce: state.nextNonce,
+      ),
+    );
+  }
+
+  /// 主流水或极速记账写操作成功后广播账本数据变更，驱动总览与主流水刷新最新水位；
   /// 若该流水关联 `orderId != null`，同步发出父单据刷新最新 `version` 信号。
   void notifyBillMutated({
     required int bookId,
@@ -1675,8 +1897,10 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
     emit(
       BillStreamCoordinationState(
         pendingNavigationIntent: state.pendingNavigationIntent,
+        pendingQuickAddIntent: state.pendingQuickAddIntent,
         latestOrderVersionNotice: orderNotice,
         lastMutatedBookId: bookId,
+        lastMutationAction: mutationAction,
         bookMutationCounter: state.bookMutationCounter + 1,
         nextNonce: nonce + 1,
       ),

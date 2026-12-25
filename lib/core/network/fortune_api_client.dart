@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:equatable/equatable.dart';
@@ -13,6 +15,55 @@ import 'package:fortuneboot/core/network/server_revocation_outbox_store.dart';
 import 'package:fortuneboot/core/network/tofu_tls_http_client_factory.dart';
 import 'package:fortuneboot/core/security/active_session_vault.dart';
 import 'package:meta/meta.dart';
+
+/// `M0-S7` 幂等键 `requestId` / `X-Client-Request-Id` 标准 RFC-4122 UUIDv4 生成器（36 字符，严格满足 `<= 64` 与 `^[A-Za-z0-9._:-]{1,64}$`）。
+@immutable
+final class UuidV4Generator {
+  const UuidV4Generator();
+
+  static final math.Random _secureRandom = math.Random.secure();
+
+  String nextUuid({math.Random? random}) => generate(random: random);
+
+  static String generate({math.Random? random}) {
+    final math.Random rng = random ?? _secureRandom;
+    final Uint8List bytes = Uint8List(16);
+    for (int i = 0; i < 16; i++) {
+      bytes[i] = rng.nextInt(256);
+    }
+    // RFC 4122 §4.4: version 4 (0100xxxx) & variant 1 (10xxxxxx)
+    bytes[6] = (bytes[6] & 0x0F) | 0x40;
+    bytes[8] = (bytes[8] & 0x3F) | 0x80;
+
+    final StringBuffer sb = StringBuffer();
+    for (int i = 0; i < 16; i++) {
+      if (i == 4 || i == 6 || i == 8 || i == 10) {
+        sb.write('-');
+      }
+      sb.write(bytes[i].toRadixString(16).padLeft(2, '0'));
+    }
+    return sb.toString();
+  }
+}
+
+/// Multipart `@RequestPart("files")` 二进制附件分片值对象（供流水新建、全量 PUT 合并重装与单据分录上传复用）。
+@immutable
+class MultipartAttachmentPart extends Equatable {
+  const MultipartAttachmentPart({
+    required this.fileName,
+    required this.bytes,
+    required this.mimeType,
+  });
+
+  final String fileName;
+  final Uint8List bytes;
+  final String mimeType;
+
+  int get sizeBytes => bytes.length;
+
+  @override
+  List<Object?> get props => <Object?>[fileName, bytes, mimeType];
+}
 
 /// 受保护接口缺少本地活跃 JWT 时的前置短路异常（零未授权报文外发）。
 class UnauthenticatedSessionException implements Exception {
@@ -585,6 +636,96 @@ class FortuneApiClient {
     );
   }
 
+  /// 发送 Spring Boot `@RequestPart("data") application/json` + `@RequestPart("files") List<MultipartFile>` 的 `POST` 请求。
+  ///
+  /// 【工程约束 / 防误报】`data` 分片必须显式声明 `Content-Type: application/json`，
+  /// 否则 Spring MVC `@RequestPart("data") @Valid FortuneBillAddCommand` 会抛 `415 HttpMediaTypeNotSupportedException`！
+  Future<FortuneApiResponse<Object?>> postMultipartDataAndFiles(
+    String pathOrUrl, {
+    required Map<String, Object?> dataJson,
+    List<MultipartAttachmentPart> files = const <MultipartAttachmentPart>[],
+    String? clientRequestId,
+  }) async {
+    return await _requestMultipartDataAndFiles(
+      method: 'POST',
+      pathOrUrl: pathOrUrl,
+      dataJson: dataJson,
+      files: files,
+      clientRequestId: clientRequestId,
+    );
+  }
+
+  /// 发送 Spring Boot `@RequestPart("data") application/json` + `@RequestPart("files") List<MultipartFile>` 的 `PUT` 请求（含保留旧附件 Base64 解码字节重装）。
+  Future<FortuneApiResponse<Object?>> putMultipartDataAndFiles(
+    String pathOrUrl, {
+    required Map<String, Object?> dataJson,
+    List<MultipartAttachmentPart> files = const <MultipartAttachmentPart>[],
+    String? clientRequestId,
+  }) async {
+    return await _requestMultipartDataAndFiles(
+      method: 'PUT',
+      pathOrUrl: pathOrUrl,
+      dataJson: dataJson,
+      files: files,
+      clientRequestId: clientRequestId,
+    );
+  }
+
+  Future<FortuneApiResponse<Object?>> _requestMultipartDataAndFiles({
+    required String method,
+    required String pathOrUrl,
+    required Map<String, Object?> dataJson,
+    required List<MultipartAttachmentPart> files,
+    String? clientRequestId,
+  }) async {
+    final String trimmedTarget = pathOrUrl.trim();
+    if (trimmedTarget.contains('://')) {
+      _tlsFactory.endpointGuard.parseAndValidateUrl(trimmedTarget);
+    }
+
+    final FormData formData = FormData();
+    formData.files.add(
+      MapEntry<String, MultipartFile>(
+        'data',
+        MultipartFile.fromString(
+          jsonEncode(dataJson),
+          contentType: DioMediaType.parse('application/json'),
+        ),
+      ),
+    );
+    for (final MultipartAttachmentPart part in files) {
+      formData.files.add(
+        MapEntry<String, MultipartFile>(
+          'files',
+          MultipartFile.fromBytes(
+            part.bytes,
+            filename: part.fileName,
+            contentType: DioMediaType.parse(part.mimeType),
+          ),
+        ),
+      );
+    }
+
+    try {
+      final Response<String> resp = await _dio.request<String>(
+        trimmedTarget,
+        data: formData,
+        options: Options(
+          method: method,
+          followRedirects: false,
+          maxRedirects: 0,
+          extra: <String, Object?>{
+            IdempotencyHeaderInterceptor.extraClientRequestIdKey:
+                ?clientRequestId,
+          },
+        ),
+      );
+      return _decodeStandardResponse(resp);
+    } on DioException catch (e) {
+      _unwrapAndThrowTypedSecurityOrBizException(e);
+    }
+  }
+
   Future<FortuneApiResponse<Object?>> _requestJson({
     required String method,
     required String pathOrUrl,
@@ -614,45 +755,48 @@ class FortuneApiClient {
           },
         ),
       );
-
-      final int httpStatus = resp.statusCode ?? 0;
-      final Map<String, Object?>? dto = _tryDecodeJsonMap(resp.data);
-      final Object? lifecycleObj = resp
-          .extra[IdempotencyHeaderInterceptor.extraParsedBillLifecycleKey];
-      final BillLifecycleHeader? lifecycle =
-          lifecycleObj is BillLifecycleHeader ? lifecycleObj : null;
-      final bool idempotentReplayed =
-          resp.extra[IdempotencyHeaderInterceptor.extraIdempotentReplayedKey] ==
-              true;
-
-      if (dto == null) {
-        if (httpStatus < 200 || httpStatus >= 300) {
-          throw FortuneBusinessException(
-            bizCode: -httpStatus,
-            message: '非 JSON 网关错误响应 (HTTP $httpStatus)',
-          );
-        }
-        return FortuneApiResponse<Object?>(
-          code: FortuneBizCodes.success,
-          message: 'OK',
-          httpStatus: httpStatus,
-          data: resp.data,
-          billLifecycle: lifecycle,
-          idempotentReplayed: idempotentReplayed,
-        );
-      }
-
-      return FortuneApiResponse<Object?>(
-        code: _extractIntCode(dto['code']) ?? FortuneBizCodes.success,
-        message: dto['msg']?.toString() ?? 'OK',
-        httpStatus: httpStatus,
-        data: dto['data'],
-        billLifecycle: lifecycle,
-        idempotentReplayed: idempotentReplayed,
-      );
+      return _decodeStandardResponse(resp);
     } on DioException catch (e) {
       _unwrapAndThrowTypedSecurityOrBizException(e);
     }
+  }
+
+  FortuneApiResponse<Object?> _decodeStandardResponse(Response<String> resp) {
+    final int httpStatus = resp.statusCode ?? 0;
+    final Map<String, Object?>? dto = _tryDecodeJsonMap(resp.data);
+    final Object? lifecycleObj =
+        resp.extra[IdempotencyHeaderInterceptor.extraParsedBillLifecycleKey];
+    final BillLifecycleHeader? lifecycle =
+        lifecycleObj is BillLifecycleHeader ? lifecycleObj : null;
+    final bool idempotentReplayed =
+        resp.extra[IdempotencyHeaderInterceptor.extraIdempotentReplayedKey] ==
+            true;
+
+    if (dto == null) {
+      if (httpStatus < 200 || httpStatus >= 300) {
+        throw FortuneBusinessException(
+          bizCode: -httpStatus,
+          message: '非 JSON 网关错误响应 (HTTP $httpStatus)',
+        );
+      }
+      return FortuneApiResponse<Object?>(
+        code: FortuneBizCodes.success,
+        message: 'OK',
+        httpStatus: httpStatus,
+        data: resp.data,
+        billLifecycle: lifecycle,
+        idempotentReplayed: idempotentReplayed,
+      );
+    }
+
+    return FortuneApiResponse<Object?>(
+      code: _extractIntCode(dto['code']) ?? FortuneBizCodes.success,
+      message: dto['msg']?.toString() ?? 'OK',
+      httpStatus: httpStatus,
+      data: dto['data'],
+      billLifecycle: lifecycle,
+      idempotentReplayed: idempotentReplayed,
+    );
   }
 
   Never _unwrapAndThrowTypedSecurityOrBizException(DioException e) {
