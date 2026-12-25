@@ -65,6 +65,59 @@ class MultipartAttachmentPart extends Equatable {
   List<Object?> get props => <Object?>[fileName, bytes, mimeType];
 }
 
+/// 原始二进制响应信封（`ResponseType.bytes`，供标准模板下载、可回导子集 Excel 导出与 `POST /fortune/bill/{bookId}/import` 双 `Content-Type` 分支路由使用）。
+@immutable
+class FortuneRawBytesResponse extends Equatable {
+  const FortuneRawBytesResponse({
+    required this.httpStatus,
+    required this.bytes,
+    required this.contentType,
+    this.contentDisposition,
+  });
+
+  final int httpStatus;
+  final Uint8List bytes;
+  final String contentType;
+  final String? contentDisposition;
+
+  /// 判断响应头是否声明为 JSON（`application/json` 或 `+json`）。
+  bool get hasJsonContentType {
+    final String lower = contentType.trim().toLowerCase();
+    return lower.contains('application/json') || lower.contains('+json');
+  }
+
+  /// 判断响应头或魔数是否为二进制工作簿 / 八位字节流（如 `application/octet-stream`、Excel MIME 或 ZIP/OLE2 魔数）。
+  bool get isBinaryWorkbookOrOctetStream {
+    final String lower = contentType.trim().toLowerCase();
+    if (lower.contains('application/octet-stream') ||
+        lower.contains('spreadsheetml') ||
+        lower.contains('ms-excel') ||
+        lower.contains('application/zip')) {
+      return true;
+    }
+    // ZIP/XLSX (`PK\x03\x04` = `0x50, 0x4B`) 或 Legacy XLS OLE2 (`0xD0, 0xCF, 0x11, 0xE0`)
+    if (bytes.length >= 2 && bytes[0] == 0x50 && bytes[1] == 0x4B) {
+      return true;
+    }
+    if (bytes.length >= 4 &&
+        bytes[0] == 0xD0 &&
+        bytes[1] == 0xCF &&
+        bytes[2] == 0x11 &&
+        bytes[3] == 0xE0) {
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+        httpStatus,
+        bytes,
+        contentType,
+        contentDisposition,
+      ];
+}
+
 /// 受保护接口缺少本地活跃 JWT 时的前置短路异常（零未授权报文外发）。
 class UnauthenticatedSessionException implements Exception {
   const UnauthenticatedSessionException(this.message);
@@ -645,6 +698,85 @@ class FortuneApiClient {
     );
   }
 
+  /// 以原始二进制字节流（`ResponseType.bytes`）拉取服务端受保护文件（如标准导入模板 `.xlsx` 或可回导子集 `.xlsx`）。
+  Future<FortuneRawBytesResponse> getBytes(
+    String pathOrUrl, {
+    Map<String, Object?>? queryParameters,
+    String? clientRequestId,
+  }) async {
+    final String trimmedTarget = pathOrUrl.trim();
+    if (trimmedTarget.contains('://')) {
+      _tlsFactory.endpointGuard.parseAndValidateUrl(trimmedTarget);
+    }
+
+    try {
+      final Response<List<int>> resp = await _dio.request<List<int>>(
+        trimmedTarget,
+        queryParameters: queryParameters,
+        options: Options(
+          method: 'GET',
+          responseType: ResponseType.bytes,
+          followRedirects: false,
+          maxRedirects: 0,
+          extra: <String, Object?>{
+            IdempotencyHeaderInterceptor.extraClientRequestIdKey:
+                ?clientRequestId,
+          },
+        ),
+      );
+      return _decodeRawBytesResponse(resp);
+    } on DioException catch (e) {
+      _unwrapAndThrowTypedSecurityOrBizException(e);
+    }
+  }
+
+  /// 发送单文件分片 Multipart 请求并以原始二进制字节流（`ResponseType.bytes`）接收响应（专供 `POST /fortune/bill/{bookId}/import` `@RequestPart("file")` 双 `Content-Type` 分支路由，零 JSON 误解码崩解）。
+  Future<FortuneRawBytesResponse> postSingleMultipartFileBytes(
+    String pathOrUrl, {
+    required String fieldName,
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    String? clientRequestId,
+  }) async {
+    final String trimmedTarget = pathOrUrl.trim();
+    if (trimmedTarget.contains('://')) {
+      _tlsFactory.endpointGuard.parseAndValidateUrl(trimmedTarget);
+    }
+
+    final FormData formData = FormData();
+    formData.files.add(
+      MapEntry<String, MultipartFile>(
+        fieldName,
+        MultipartFile.fromBytes(
+          bytes,
+          filename: fileName,
+          contentType: DioMediaType.parse(mimeType),
+        ),
+      ),
+    );
+
+    try {
+      final Response<List<int>> resp = await _dio.request<List<int>>(
+        trimmedTarget,
+        data: formData,
+        options: Options(
+          method: 'POST',
+          responseType: ResponseType.bytes,
+          followRedirects: false,
+          maxRedirects: 0,
+          extra: <String, Object?>{
+            IdempotencyHeaderInterceptor.extraClientRequestIdKey:
+                ?clientRequestId,
+          },
+        ),
+      );
+      return _decodeRawBytesResponse(resp);
+    } on DioException catch (e) {
+      _unwrapAndThrowTypedSecurityOrBizException(e);
+    }
+  }
+
   /// 发送 Spring Boot `@RequestPart("data") application/json` + `@RequestPart("files") List<MultipartFile>` 的 `POST` 请求。
   ///
   /// 【工程约束 / 防误报】`data` 分片必须显式声明 `Content-Type: application/json`，
@@ -770,6 +902,25 @@ class FortuneApiClient {
     }
   }
 
+  FortuneRawBytesResponse _decodeRawBytesResponse(Response<List<int>> resp) {
+    final int httpStatus = resp.statusCode ?? 0;
+    if (httpStatus < 200 || httpStatus >= 300) {
+      throw FortuneBusinessException(
+        bizCode: -httpStatus,
+        message: '二进制响应网关错误 (HTTP $httpStatus)',
+      );
+    }
+    final List<int> rawList = resp.data ?? const <int>[];
+    final Uint8List rawBytes =
+        rawList is Uint8List ? rawList : Uint8List.fromList(rawList);
+    return FortuneRawBytesResponse(
+      httpStatus: httpStatus,
+      bytes: rawBytes,
+      contentType: resp.headers.value(Headers.contentTypeHeader) ?? '',
+      contentDisposition: resp.headers.value('content-disposition'),
+    );
+  }
+
   FortuneApiResponse<Object?> _decodeStandardResponse(Response<String> resp) {
     final int httpStatus = resp.statusCode ?? 0;
     final Map<String, Object?>? dto = _tryDecodeJsonMap(resp.data);
@@ -851,21 +1002,61 @@ Map<String, Object?>? _tryDecodeJsonMap(Object? rawData) {
       (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
     );
   }
-  if (rawData is String) {
-    final String trimmed = rawData.trim();
-    if (!trimmed.startsWith('{')) {
+  if (rawData is List<int>) {
+    // 仅在首个非空白字节严格为 `{` (`0x7B`) 时尝试 UTF-8 + JSON 解码；
+    // 二进制 ZIP/XLSX (`0x50, 0x4B`) 或 OLE2 (`0xD0, 0xCF`) 在 O(1) 首字节即返回 null，绝不触发 UTF-8 误解码崩溃！
+    if (!_startsWithJsonOpenBrace(rawData)) {
       return null;
     }
     try {
-      final Object? decoded = jsonDecode(trimmed);
-      if (decoded is Map) {
-        return decoded.map(
-          (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
-        );
-      }
+      final String utf8Text = utf8.decode(rawData, allowMalformed: false);
+      return _tryDecodeJsonMapFromString(utf8Text);
     } on FormatException {
       return null;
     }
+  }
+  if (rawData is String) {
+    return _tryDecodeJsonMapFromString(rawData);
+  }
+  return null;
+}
+
+bool _startsWithJsonOpenBrace(List<int> bytes) {
+  if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) {
+    return false;
+  }
+  int idx = 0;
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xEF &&
+      bytes[1] == 0xBB &&
+      bytes[2] == 0xBF) {
+    idx = 3;
+  }
+  while (idx < bytes.length) {
+    final int b = bytes[idx];
+    if (b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D) {
+      idx += 1;
+      continue;
+    }
+    return b == 0x7B;
+  }
+  return false;
+}
+
+Map<String, Object?>? _tryDecodeJsonMapFromString(String rawText) {
+  final String trimmed = rawText.trim();
+  if (!trimmed.startsWith('{')) {
+    return null;
+  }
+  try {
+    final Object? decoded = jsonDecode(trimmed);
+    if (decoded is Map) {
+      return decoded.map(
+        (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
+      );
+    }
+  } on FormatException {
+    return null;
   }
   return null;
 }

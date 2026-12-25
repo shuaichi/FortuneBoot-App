@@ -12,11 +12,13 @@ class BillsStreamScreen extends StatefulWidget {
     super.key,
     this.topHeaderSlot,
     this.onOpenQuickAddSheet,
+    this.onOpenImportExportCenter,
   });
 
   final BillsStreamCubit cubit;
   final Widget? topHeaderSlot;
   final VoidCallback? onOpenQuickAddSheet;
+  final VoidCallback? onOpenImportExportCenter;
 
   @override
   State<BillsStreamScreen> createState() => _BillsStreamScreenState();
@@ -270,6 +272,32 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     surfaces: surfaces,
                   ),
                   const SizedBox(height: 12.0),
+                ],
+
+                if (state.csvExportBlockedOrErrorMessage != null) ...<Widget>[
+                  _buildBannerCard(
+                    key: const ValueKey<String>(
+                      'bills_csv_export_blocked_banner',
+                    ),
+                    card: semantic.dangerCrimson,
+                    text: state.csvExportBlockedOrErrorMessage!,
+                    actionLabel: '知道了',
+                    onAction: () => widget.cubit.dismissCsvExportFeedback(),
+                  ),
+                  const SizedBox(height: 10.0),
+                ],
+
+                if (state.csvExportSuccessMessage != null) ...<Widget>[
+                  _buildBannerCard(
+                    key: const ValueKey<String>(
+                      'bills_csv_export_success_banner',
+                    ),
+                    card: semantic.systemSuccessTeal,
+                    text: state.csvExportSuccessMessage!,
+                    actionLabel: '收起',
+                    onAction: () => widget.cubit.dismissCsvExportFeedback(),
+                  ),
+                  const SizedBox(height: 10.0),
                 ],
 
                 if (state.validationOrActionError != null) ...<Widget>[
@@ -545,6 +573,78 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   semanticCard: semantic.orderIndigo,
                   onTap: () => widget.cubit.toggleApiXray(),
                 ),
+                Semantics(
+                  button: true,
+                  enabled: !state.isExportingDualCurrencyCsv,
+                  label: '导出当前筛选主流水双币种对账 CSV',
+                  excludeSemantics: true,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: HigTouchTargets.minInteractiveDimension,
+                      minHeight: HigTouchTargets.minInteractiveDimension,
+                    ),
+                    child: Material(
+                      color: semantic.systemSuccessTeal.tintSurface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.0),
+                        side: BorderSide(
+                          color: semantic.systemSuccessTeal.foreground,
+                        ),
+                      ),
+                      child: InkWell(
+                        key: const ValueKey<String>(
+                          'bills_export_dual_currency_csv_btn',
+                        ),
+                        borderRadius: BorderRadius.circular(12.0),
+                        onTap: state.isExportingDualCurrencyCsv
+                            ? null
+                            : () => widget.cubit
+                                .exportCurrentFilteredDualCurrencyCsv(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12.0,
+                            vertical: 10.0,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(
+                                Icons.download_outlined,
+                                size: 16.0,
+                                color: semantic.systemSuccessTeal.foreground,
+                              ),
+                              const SizedBox(width: 6.0),
+                              Flexible(
+                                child: Text(
+                                  state.isExportingDualCurrencyCsv
+                                      ? '正在导出 CSV...'
+                                      : '导出对账 CSV',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.0,
+                                    fontWeight: FontWeight.w700,
+                                    color:
+                                        semantic.systemSuccessTeal.foreground,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (widget.onOpenImportExportCenter != null)
+                  HigActionChip(
+                    key: const ValueKey<String>(
+                      'bills_open_import_export_center_chip',
+                    ),
+                    label: '导入导出中心',
+                    leadingIcon: Icons.import_export_outlined,
+                    onTap: widget.onOpenImportExportCenter,
+                  ),
                 HigActionChip(
                   key: const ValueKey<String>(
                     'bills_toggle_recycle_bin_view_chip',

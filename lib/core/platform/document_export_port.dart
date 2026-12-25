@@ -1,7 +1,7 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/export/formula_safe_csv_encoder.dart';
 import 'package:meta/meta.dart';
 
 /// 导出文档格式类型。
@@ -27,7 +27,7 @@ enum DocumentExportOutcome {
   ioFailure,
 }
 
-/// CSV 对账导出安全护栏与公式注入转义编码器（对齐门禁 `G-M3-05`）。
+/// CSV 对账导出安全护栏与公式注入转义编码器（底层委托 `FormulaSafeCsvEncoder`，对齐门禁 `G-M3-05`）。
 @immutable
 class CsvExportGuard {
   const CsvExportGuard({this.maxRows = maxCsvExportRows});
@@ -36,48 +36,20 @@ class CsvExportGuard {
   static const int maxCsvExportRows = 10000;
 
   /// UTF-8 BOM 字节前缀（`\uFEFF` -> `EF BB BF`），确保 Excel 打开双币种中文零乱码。
-  static const List<int> utf8BomBytes = <int>[0xEF, 0xBB, 0xBF];
+  static const List<int> utf8BomBytes = FormulaSafeCsvEncoder.utf8BomBytes;
+
+  static const FormulaSafeCsvEncoder _encoder = FormulaSafeCsvEncoder();
 
   final int maxRows;
 
   bool exceedsRowLimit(int totalRowCount) => totalRowCount > maxRows;
 
-  /// 转义以 `=`、`+`、`-`、`@`、`\t`、`\r` 开头的潜在电子表格公式触发文本并按 RFC4180 包裹引号。
-  String encodeSafeCsvCell(String raw) {
-    String sanitized = raw;
-    if (sanitized.isNotEmpty) {
-      final String first = sanitized[0];
-      if (first == '=' ||
-          first == '+' ||
-          first == '-' ||
-          first == '@' ||
-          first == '\t' ||
-          first == '\r') {
-        sanitized = "'$sanitized";
-      }
-    }
-    final bool needsQuotes = sanitized.contains(',') ||
-        sanitized.contains('"') ||
-        sanitized.contains('\n') ||
-        sanitized.contains('\r');
-    if (!needsQuotes) {
-      return sanitized;
-    }
-    final String escaped = sanitized.replaceAll('"', '""');
-    return '"$escaped"';
-  }
+  /// 转义首字符或去前导空白后以 `=`、`+`、`-`、`@`（或首字符 `\t`、`\r`）开头的潜在公式触发文本并按 RFC4180 包裹引号。
+  String encodeSafeCsvCell(String raw) => _encoder.encodeTextCell(raw);
 
-  /// 将二维单元格编码为带 UTF-8 BOM 与 `\n` 换行的字节流。
-  Uint8List encodeUtf8BomCsv(List<List<String>> rows) {
-    final String body = rows
-        .map((List<String> r) => r.map(encodeSafeCsvCell).join(','))
-        .join('\n');
-    final List<int> bodyBytes = utf8.encode(body);
-    final Uint8List out = Uint8List(utf8BomBytes.length + bodyBytes.length);
-    out.setRange(0, utf8BomBytes.length, utf8BomBytes);
-    out.setRange(utf8BomBytes.length, out.length, bodyBytes);
-    return out;
-  }
+  /// 将二维文本单元格编码为带 UTF-8 BOM 与 RFC4180 `\r\n` 换行的字节流。
+  Uint8List encodeUtf8BomCsv(List<List<String>> rows) =>
+      _encoder.encodeTextRows(rows);
 }
 
 @immutable

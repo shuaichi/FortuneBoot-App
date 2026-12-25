@@ -161,7 +161,7 @@ class BillCategoryAmountDto extends Equatable {
     return BillCategoryAmountDto(
       categoryId: _parseBillInt(json['categoryId'] ?? json['id']) ?? 0,
       categoryName:
-          (json['categoryName'] ?? json['name'])?.toString().trim() ?? '',
+          _preserveNonBlankBillText(json['categoryName'] ?? json['name']),
       icon: _normalizeBillOptStr(json['icon']),
       amount: _parseLosslessMoney(json['amount']) ?? DecimalMoney.zero,
     );
@@ -197,7 +197,7 @@ class BillTagItemDto extends Equatable {
     final int? rawParent = _parseBillInt(json['parentId']);
     return BillTagItemDto(
       tagId: _parseBillInt(json['tagId'] ?? json['id']) ?? 0,
-      tagName: (json['tagName'] ?? json['name'])?.toString().trim() ?? '',
+      tagName: _preserveNonBlankBillText(json['tagName'] ?? json['name']),
       bookId: _parseBillInt(json['bookId']),
       parentId:
           (rawParent == null || rawParent <= 0) ? kDictionaryRootParentId : rawParent,
@@ -207,7 +207,7 @@ class BillTagItemDto extends Equatable {
       canTransfer: _parseBillBool(json['canTransfer'], fallback: true),
       enable: _parseBillBool(json['enable'], fallback: true),
       sort: _parseBillInt(json['sort']) ?? 0,
-      remark: json['remark']?.toString().trim() ?? '',
+      remark: _preserveNonBlankBillText(json['remark']),
     );
   }
 
@@ -256,12 +256,12 @@ class BillMemberItemDto extends Equatable {
     return BillMemberItemDto(
       memberId: _parseBillInt(json['memberId'] ?? json['id']) ?? 0,
       memberName:
-          (json['memberName'] ?? json['name'])?.toString().trim() ?? '',
+          _preserveNonBlankBillText(json['memberName'] ?? json['name']),
       bookId: _parseBillInt(json['bookId']),
       icon: _normalizeBillOptStr(json['icon']),
       enable: _parseBillBool(json['enable'], fallback: true),
       sort: _parseBillInt(json['sort']) ?? 0,
-      remark: json['remark']?.toString().trim() ?? '',
+      remark: _preserveNonBlankBillText(json['remark']),
     );
   }
 
@@ -306,7 +306,7 @@ class BillExtraItemDto extends Equatable {
       amount: _parseLosslessMoney(json['amount']) ?? DecimalMoney.zero,
       accountSide: _parseBillInt(json['accountSide']),
       categoryId: _parseBillInt(json['categoryId']),
-      remark: json['remark']?.toString().trim() ?? '',
+      remark: _preserveNonBlankBillText(json['remark']),
     );
   }
 
@@ -409,28 +409,28 @@ class FortuneBillDto extends Equatable {
         json['currencyCode']?.toString().trim().toUpperCase() ?? '';
     final String? rawToCurr = _normalizeBillOptStr(json['toCurrencyCode'])
         ?.toUpperCase();
-    final String rawTitle = json['title']?.toString().trim() ?? '';
+    final String rawTitle = _preserveNonBlankBillText(json['title']);
     final String fallbackTitle = parsedCategories.isNotEmpty &&
-            parsedCategories.first.categoryName.isNotEmpty
+            parsedCategories.first.categoryName.trim().isNotEmpty
         ? parsedCategories.first.categoryName
         : (BillTypeCapability.registry[parsedBillType]?.labelZh ?? '账单流水');
 
     return FortuneBillDto(
       billId: _parseBillInt(json['billId'] ?? json['id']) ?? 0,
       bookId: _parseBillInt(json['bookId']) ?? 0,
-      bookName: json['bookName']?.toString().trim() ?? '',
+      bookName: _preserveNonBlankBillText(json['bookName']),
       title: rawTitle.isNotEmpty ? rawTitle : fallbackTitle,
       tradeTime: normalizeTradeTimeString(json['tradeTime']),
       billType: parsedBillType,
       orderId: _parseBillInt(json['orderId']),
       accountId: _parseBillInt(json['accountId']),
-      accountName: json['accountName']?.toString().trim() ?? '',
+      accountName: _preserveNonBlankBillText(json['accountName']),
       accountIcon: _normalizeBillOptStr(json['accountIcon']),
       toAccountId: _parseBillInt(json['toAccountId']),
-      toAccountName: json['toAccountName']?.toString().trim() ?? '',
+      toAccountName: _preserveNonBlankBillText(json['toAccountName']),
       toAccountIcon: _normalizeBillOptStr(json['toAccountIcon']),
       payeeId: _parseBillInt(json['payeeId']),
-      payeeName: json['payeeName']?.toString().trim() ?? '',
+      payeeName: _preserveNonBlankBillText(json['payeeName']),
       payeeIcon: _normalizeBillOptStr(json['payeeIcon']),
       amount: _parseLosslessMoney(json['amount']) ?? DecimalMoney.zero,
       currencyCode:
@@ -440,7 +440,7 @@ class FortuneBillDto extends Equatable {
       bookConvertedAmount: _parseLosslessMoney(json['bookConvertedAmount']),
       confirm: _parseBillBool(json['confirm'], fallback: true),
       include: _parseBillBool(json['include'], fallback: true),
-      remark: json['remark']?.toString().trim() ?? '',
+      remark: _preserveNonBlankBillText(json['remark']),
       hasFile: _parseBillBool(json['hasFile'], fallback: false),
       categoryAmountPair: parsedCategories,
       tagList: parsedTags,
@@ -1989,6 +1989,14 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
       ),
     );
   }
+}
+
+String _preserveNonBlankBillText(Object? raw) {
+  if (raw == null) {
+    return '';
+  }
+  final String text = raw.toString();
+  return text.trim().isEmpty ? '' : text;
 }
 
 DecimalMoney? _parseLosslessMoney(Object? raw) {

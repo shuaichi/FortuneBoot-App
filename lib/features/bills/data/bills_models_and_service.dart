@@ -49,6 +49,8 @@ class BillsApiService {
 
   final FortuneApiClient? Function() _apiClientProvider;
 
+  FortuneApiClient? Function() get apiClientProvider => _apiClientProvider;
+
   /// 旧 `db214a9` 多选 `billTypes` 单类型有界分页步长（对齐《卷 A-02 §4.1》）。
   static const int legacyPerTypeFetchPageSize = 500;
 

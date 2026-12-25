@@ -25,7 +25,7 @@ class ImportedBillsResolutionService {
 
   /// 按契约解析本次导入产生的 `billIds` 明细：
   /// - `billIds.isEmpty` -> 状态 ④（`0` 笔入账空态，零发包）；
-  /// - `supportsBatchBillIdsFilter == true` -> 调用 `GET /fortune/bill/getPage?bookId={B}&billIds=...`（按 500 分块）精确拉齐 -> 状态 ②；
+  /// - `supportsBatchBillIdsFilter == true` -> 调用 `GET /fortune/bill/getPage?bookId={B}&billIds=...&pageSize=500`（按 `<= 500` 个 ID 分块串行请求）精确拉齐 -> 状态 ②；
   /// - `supportsBatchBillIdsFilter == false` -> 执行最多 `5 页 × 200 条` 有界扫描，全命中进状态 ②，部分命中进状态 ③ 并披露未命中 `#billId` 胶囊。
   Future<ImportedBillsResolveReport> resolveImportedBills({
     required int bookId,
@@ -67,7 +67,7 @@ class ImportedBillsResolutionService {
             'bookId': bookId,
             'billIds': slice.join(','),
             'pageNum': 1,
-            'pageSize': slice.length,
+            'pageSize': maxBatchBillIdsPerCall,
           },
         );
         _ensureOk(resp, '按 billIds 批量回查导入明细失败');
@@ -194,9 +194,9 @@ class ImportedBillsResolutionService {
 
 /// 专属业务弹窗 `#13 imported_bills_modal`（Excel 批量导入入账回执明细 · 对齐《卷 B-02 §6.1 & §6.4 #13》）。
 ///
-/// 完整覆盖门禁 **`G-M2-02`** 要求的 **4 种标准状态**：
+/// 完整覆盖门禁 **`G-M2-02` & `G-M3-05`** 要求的 **4 种标准状态**：
 /// - **状态 ① 骨架加载态**（`imported_bills_state_loading_skeleton`，无无限旋转动画）；
-/// - **状态 ② `M0-S6` `billIds` 精确全命中列表**（`imported_bills_state_exact_full_match`）；
+/// - **状态 ② `M0-S6` `billIds` 精确全命中列表**（`imported_bills_state_exact_full_match`，支持 `> 500` 笔按 `500` 分块拉齐与懒加载虚拟滚动）；
 /// - **状态 ③ 旧节点 `<= 5 页 × 200` 有界部分命中 + 未命中 `#billId` 胶囊透明披露**（`imported_bills_state_legacy_partial`）；
 /// - **状态 ④ `0` 笔入账空态**（`imported_bills_state_empty_zero`）；
 /// 且全部原币种金额与 `bookConvertedAmount` 统一走 `SensitiveAmountText` 受 `hideAmounts` 全遮蔽。
@@ -213,6 +213,8 @@ class ImportedBillsModal extends StatefulWidget {
 }
 
 class _ImportedBillsModalState extends State<ImportedBillsModal> {
+  static const int _virtualizeThreshold = 24;
+
   late bool _isLoading;
   ImportedBillsResolveReport? _report;
   String? _errorMessage;
@@ -425,6 +427,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
   }) {
     return Column(
       key: const ValueKey<String>('imported_bills_state_exact_full_match'),
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         DecoratedBox(
@@ -436,7 +439,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
           child: Padding(
             padding: const EdgeInsets.all(10.0),
             child: Text(
-              '精确全量核验完成：共成功入账 ${report.matchedBills.length} / ${report.requestedBillIds.length} 笔流水。',
+              '精确全量核验完成：共成功入账 ${report.matchedBills.length} / ${report.requestedBillIds.length} 笔流水（分 ${report.scannedPages} 批拉齐）。',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -446,15 +449,11 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
           ),
         ),
         const SizedBox(height: 10.0),
-        for (final BillPreviewItemDto bill in report.matchedBills)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8.0),
-            child: _buildImportedBillRowCard(
-              bill: bill,
-              semantic: semantic,
-              surfaces: surfaces,
-            ),
-          ),
+        _buildMatchedBillsList(
+          bills: report.matchedBills,
+          semantic: semantic,
+          surfaces: surfaces,
+        ),
       ],
     );
   }
@@ -467,6 +466,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
   }) {
     return Column(
       key: const ValueKey<String>('imported_bills_state_legacy_partial'),
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         DecoratedBox(
@@ -509,7 +509,27 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
         ),
         if (report.matchedBills.isNotEmpty) ...<Widget>[
           const SizedBox(height: 10.0),
-          for (final BillPreviewItemDto bill in report.matchedBills)
+          _buildMatchedBillsList(
+            bills: report.matchedBills,
+            semantic: semantic,
+            surfaces: surfaces,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildMatchedBillsList({
+    required List<BillPreviewItemDto> bills,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    if (bills.length <= _virtualizeThreshold) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final BillPreviewItemDto bill in bills)
             Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
               child: _buildImportedBillRowCard(
@@ -519,7 +539,25 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
               ),
             ),
         ],
-      ],
+      );
+    }
+
+    return SizedBox(
+      height: 320.0,
+      child: ListView.builder(
+        key: const ValueKey<String>('imported_bills_virtualized_list'),
+        itemCount: bills.length,
+        itemBuilder: (BuildContext context, int index) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8.0),
+            child: _buildImportedBillRowCard(
+              bill: bills[index],
+              semantic: semantic,
+              surfaces: surfaces,
+            ),
+          );
+        },
+      ),
     );
   }
 

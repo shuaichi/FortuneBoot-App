@@ -52,6 +52,7 @@ class AppBootstrapResult {
     required this.accountsCubit,
     required this.dictionariesCubit,
     required this.currenciesCubit,
+    required this.billImportExportCubit,
     required this.diagnosticsLogsCubit,
     required this.goodsAttachmentsApiService,
     required this.importedBillsResolutionService,
@@ -106,6 +107,7 @@ class AppBootstrapResult {
   final AccountsCubit accountsCubit;
   final DictionariesCubit dictionariesCubit;
   final CurrenciesCubit currenciesCubit;
+  final BillImportExportCubit billImportExportCubit;
   final DiagnosticsLogsCubit diagnosticsLogsCubit;
   final GoodsAttachmentsApiService goodsAttachmentsApiService;
   final ImportedBillsResolutionService importedBillsResolutionService;
@@ -148,6 +150,7 @@ class AppBootstrapResult {
     await dashboardCubit.close();
     await billStreamCoordinationCubit.close();
     await diagnosticsLogsCubit.close();
+    await billImportExportCubit.close();
     await currenciesCubit.close();
     await dictionariesCubit.close();
     await accountsCubit.close();
@@ -531,16 +534,24 @@ class AppBootstrapCoordinator {
         modalHostCubit: modalHostCubit,
         nodeBaselineProvider: resolveNodeBaseline,
       );
+      final BillsApiService billsApiService = BillsApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
+      final BillImportExportApiService billImportExportApiService =
+          BillImportExportApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+        billsApiService: billsApiService,
+      );
       final BillsStreamCubit billsStreamCubit = BillsStreamCubit(
-        apiService: BillsApiService(
-          apiClientProvider: resolveCurrentActiveClient,
-        ),
+        apiService: billsApiService,
         activeScopeCubit: activeScopeCubit,
         dictionariesLookupPort: dictionariesApiService,
         accountsLookupPort: accountsApiService,
         receiptOwnerCubit: receiptOwnerCubit,
         coordinationCubit: billStreamCoordinationCubit,
         modalHostCubit: modalHostCubit,
+        importExportApiService: billImportExportApiService,
+        documentExportPort: ports.documentExport,
         nodeBaselineProvider: resolveNodeBaseline,
         autoProbeMultiBillTypesWhenUnknown: true,
       );
@@ -569,6 +580,17 @@ class AppBootstrapCoordinator {
       final ImportedBillsResolutionService importedBillsResolutionService =
           ImportedBillsResolutionService(
         apiClientProvider: resolveCurrentActiveClient,
+      );
+      final BillImportExportCubit billImportExportCubit =
+          BillImportExportCubit(
+        apiService: billImportExportApiService,
+        activeScopeCubit: activeScopeCubit,
+        importedBillsResolutionService: importedBillsResolutionService,
+        documentExportPort: ports.documentExport,
+        filePickerPort: ports.filePicker,
+        modalHostCubit: modalHostCubit,
+        coordinationCubit: billStreamCoordinationCubit,
+        nodeBaselineProvider: resolveNodeBaseline,
       );
       final StatsInsightsModalsApiService statsInsightsModalsApiService =
           StatsInsightsModalsApiService(
@@ -704,6 +726,7 @@ class AppBootstrapCoordinator {
         accountsCubit: accountsCubit,
         dictionariesCubit: dictionariesCubit,
         currenciesCubit: currenciesCubit,
+        billImportExportCubit: billImportExportCubit,
         diagnosticsLogsCubit: diagnosticsLogsCubit,
         goodsAttachmentsApiService: goodsAttachmentsApiService,
         importedBillsResolutionService: importedBillsResolutionService,

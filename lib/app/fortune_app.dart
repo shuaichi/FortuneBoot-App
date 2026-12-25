@@ -49,6 +49,7 @@ class FortuneApp extends StatefulWidget {
     this.accountsCubit,
     this.dictionariesCubit,
     this.currenciesCubit,
+    this.billImportExportCubit,
     this.diagnosticsLogsCubit,
     this.defaultPasswordChangePayload,
     this.editorRegistry,
@@ -125,6 +126,7 @@ class FortuneApp extends StatefulWidget {
       accountsCubit: bootstrap.accountsCubit,
       dictionariesCubit: bootstrap.dictionariesCubit,
       currenciesCubit: bootstrap.currenciesCubit,
+      billImportExportCubit: bootstrap.billImportExportCubit,
       diagnosticsLogsCubit: bootstrap.diagnosticsLogsCubit,
       defaultPasswordChangePayload: pwdPayload,
       editorRegistry: bootstrap.editorRegistry,
@@ -170,6 +172,7 @@ class FortuneApp extends StatefulWidget {
   final AccountsCubit? accountsCubit;
   final DictionariesCubit? dictionariesCubit;
   final CurrenciesCubit? currenciesCubit;
+  final BillImportExportCubit? billImportExportCubit;
   final DiagnosticsLogsCubit? diagnosticsLogsCubit;
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
   final EditorControllerRegistry? editorRegistry;
@@ -251,6 +254,7 @@ class _FortuneAppState extends State<FortuneApp> {
       accountsCubit: widget.accountsCubit,
       dictionariesCubit: widget.dictionariesCubit,
       currenciesCubit: widget.currenciesCubit,
+      billImportExportCubit: widget.billImportExportCubit,
       diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
     );
@@ -275,6 +279,7 @@ class _FortuneAppState extends State<FortuneApp> {
       accountsCubit: widget.accountsCubit,
       dictionariesCubit: widget.dictionariesCubit,
       currenciesCubit: widget.currenciesCubit,
+      billImportExportCubit: widget.billImportExportCubit,
       diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
     );

@@ -26,6 +26,7 @@ enum ShellSecondarySubView {
   dictionariesGovernance,
   accountsCenter,
   currenciesCenter,
+  billImportExportCenter,
   diagnosticsAuditCenter,
 }
 
@@ -52,6 +53,7 @@ class AdaptivePostureShell extends StatefulWidget {
     this.accountsCubit,
     this.dictionariesCubit,
     this.currenciesCubit,
+    this.billImportExportCubit,
     this.diagnosticsLogsCubit,
     this.defaultPasswordChangePayload,
     this.onOpenHandshakeDetailModal,
@@ -71,6 +73,7 @@ class AdaptivePostureShell extends StatefulWidget {
   final AccountsCubit? accountsCubit;
   final DictionariesCubit? dictionariesCubit;
   final CurrenciesCubit? currenciesCubit;
+  final BillImportExportCubit? billImportExportCubit;
   final DiagnosticsLogsCubit? diagnosticsLogsCubit;
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
   final VoidCallback? onOpenHandshakeDetailModal;
@@ -105,6 +108,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   AccountsCubit? _ownedAccountsCubit;
   DictionariesCubit? _ownedDictionariesCubit;
   CurrenciesCubit? _ownedCurrenciesCubit;
+  BillImportExportCubit? _ownedBillImportExportCubit;
   DiagnosticsLogsCubit? _ownedDiagnosticsCubit;
 
   late int _selectedNavIndex;
@@ -262,6 +266,25 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     );
   }
 
+  BillImportExportCubit _resolveBillImportExportCubit(BuildContext context) {
+    if (widget.billImportExportCubit != null) {
+      return widget.billImportExportCubit!;
+    }
+    try {
+      return context.read<BillImportExportCubit>();
+    } on Object {
+      return _ownedBillImportExportCubit ??= BillImportExportCubit(
+        apiService: BillImportExportApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        importedBillsResolutionService: ImportedBillsResolutionService(
+          apiClientProvider: () => null,
+        ),
+        modalHostCubit: _tryReadModalHost(context),
+        coordinationCubit: _resolveCoordinationCubit(context),
+      );
+    }
+  }
+
   DiagnosticsLogsCubit _resolveDiagnosticsCubit(BuildContext context) {
     if (widget.diagnosticsLogsCubit != null) {
       return widget.diagnosticsLogsCubit!;
@@ -307,6 +330,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     _ownedAccountsCubit?.close();
     _ownedDictionariesCubit?.close();
     _ownedCurrenciesCubit?.close();
+    _ownedBillImportExportCubit?.close();
     _ownedDiagnosticsCubit?.close();
     _demoThresholdFilterCtrl.dispose();
     _demoAdjustGuard.dispose();
@@ -338,6 +362,15 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     if (_isAdaptiveDialogOpen) {
       setState(() => _isAdaptiveDialogOpen = false);
     }
+  }
+
+  void openBillImportExportCenter(BuildContext context) {
+    final BillsStreamCubit billsCubit = _resolveBillsStreamCubit(context);
+    final BillImportExportCubit ieCubit = _resolveBillImportExportCubit(context);
+    ieCubit.syncExportFilter(billsCubit.state.filter);
+    setState(() {
+      _activeSubView = ShellSecondarySubView.billImportExportCenter;
+    });
   }
 
   void showSecondarySubView(ShellSecondarySubView target) {
@@ -798,6 +831,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
               showOpenEditorAction: showOpenEditorAction,
             ),
             onOpenQuickAddSheet: openEditorSheet,
+            onOpenImportExportCenter: () =>
+                openBillImportExportCenter(context),
           );
         }
         if (_selectedNavIndex == 2) {
@@ -869,6 +904,18 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           ),
         );
 
+      case ShellSecondarySubView.billImportExportCenter:
+        return _buildSubViewWithTopHeader(
+          context: context,
+          semantic: semantic,
+          l10n: l10n,
+          showOpenEditorAction: showOpenEditorAction,
+          child: BillImportExportCenterView(
+            cubit: _resolveBillImportExportCubit(context),
+            onBackToBillsStream: () => _selectNav(1),
+          ),
+        );
+
       case ShellSecondarySubView.diagnosticsAuditCenter:
         return _buildSubViewWithTopHeader(
           context: context,
@@ -887,6 +934,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                       context,
                       BusinessModalKind.handshakeDetail,
                     ),
+            onOpenImportExportCenter: () =>
+                openBillImportExportCenter(context),
             onSafeLogout: widget.onSafeLogout,
           ),
         );
@@ -1210,6 +1259,15 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           selected: _activeSubView == ShellSecondarySubView.currenciesCenter,
           onTap: () =>
               showSecondarySubView(ShellSecondarySubView.currenciesCenter),
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_open_import_export_center_chip'),
+          label: '导入导出',
+          selected:
+              _activeSubView == ShellSecondarySubView.billImportExportCenter,
+          onTap: () => showSecondarySubView(
+            ShellSecondarySubView.billImportExportCenter,
+          ),
         ),
         HigActionChip(
           key: const ValueKey<String>('top_open_diagnostics_center_chip'),

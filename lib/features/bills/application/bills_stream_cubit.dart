@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/bills/data/bill_import_export_models_and_service.dart';
 import 'package:fortuneboot/features/bills/data/bills_models_and_service.dart';
 import 'package:meta/meta.dart';
 
@@ -73,6 +75,10 @@ class BillsStreamState extends Equatable {
     this.timeoutFlatVerifyMode = false,
     this.preVerifyFilterSnapshot,
     this.legacyDuplicateRiskAckChecked = false,
+    this.isExportingDualCurrencyCsv = false,
+    this.csvExportSuccessMessage,
+    this.csvExportBlockedOrErrorMessage,
+    this.lastCsvExportRowCount,
   })  : filter = filter ?? BillStreamFilterQuery.initial,
         items = List<FortuneBillDto>.unmodifiable(items),
         loadedBillIds = Set<int>.unmodifiable(loadedBillIds),
@@ -143,6 +149,12 @@ class BillsStreamState extends Equatable {
   final bool timeoutFlatVerifyMode;
   final BillStreamPreVerifySnapshot? preVerifyFilterSnapshot;
   final bool legacyDuplicateRiskAckChecked;
+
+  /// `G-M3-05` 本地双币种 `\uFEFF` UTF-8 BOM 防公式注入对账 CSV 导出状态。
+  final bool isExportingDualCurrencyCsv;
+  final String? csvExportSuccessMessage;
+  final String? csvExportBlockedOrErrorMessage;
+  final int? lastCsvExportRowCount;
 
   bool get isLargeAmountFlatMode =>
       filter.orderColumn == BillSortColumn.convertedAmount;
@@ -258,6 +270,12 @@ class BillsStreamState extends Equatable {
     BillStreamPreVerifySnapshot? preVerifyFilterSnapshot,
     bool clearPreVerifyFilterSnapshot = false,
     bool? legacyDuplicateRiskAckChecked,
+    bool? isExportingDualCurrencyCsv,
+    String? csvExportSuccessMessage,
+    bool clearCsvExportSuccessMessage = false,
+    String? csvExportBlockedOrErrorMessage,
+    bool clearCsvExportBlockedOrErrorMessage = false,
+    int? lastCsvExportRowCount,
   }) {
     return BillsStreamState(
       isLoadingFirstPage: isLoadingFirstPage ?? this.isLoadingFirstPage,
@@ -327,6 +345,17 @@ class BillsStreamState extends Equatable {
           : (preVerifyFilterSnapshot ?? this.preVerifyFilterSnapshot),
       legacyDuplicateRiskAckChecked:
           legacyDuplicateRiskAckChecked ?? this.legacyDuplicateRiskAckChecked,
+      isExportingDualCurrencyCsv:
+          isExportingDualCurrencyCsv ?? this.isExportingDualCurrencyCsv,
+      csvExportSuccessMessage: clearCsvExportSuccessMessage
+          ? null
+          : (csvExportSuccessMessage ?? this.csvExportSuccessMessage),
+      csvExportBlockedOrErrorMessage: clearCsvExportBlockedOrErrorMessage
+          ? null
+          : (csvExportBlockedOrErrorMessage ??
+              this.csvExportBlockedOrErrorMessage),
+      lastCsvExportRowCount:
+          lastCsvExportRowCount ?? this.lastCsvExportRowCount,
     );
   }
 
@@ -369,6 +398,10 @@ class BillsStreamState extends Equatable {
         timeoutFlatVerifyMode,
         preVerifyFilterSnapshot,
         legacyDuplicateRiskAckChecked,
+        isExportingDualCurrencyCsv,
+        csvExportSuccessMessage,
+        csvExportBlockedOrErrorMessage,
+        lastCsvExportRowCount,
       ];
 }
 
@@ -382,6 +415,8 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
     ReceiptOwnerCubit? receiptOwnerCubit,
     BillStreamCoordinationCubit? coordinationCubit,
     BusinessModalHostCubit? modalHostCubit,
+    BillImportExportApiService? importExportApiService,
+    DocumentExportPort? documentExportPort,
     ServerNodeBaselineInfo Function()? nodeBaselineProvider,
     this.pageSize = 20,
     this.autoProbeMultiBillTypesWhenUnknown = false,
@@ -393,6 +428,12 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
         _receiptOwnerCubit = receiptOwnerCubit,
         _coordinationCubit = coordinationCubit,
         _modalHostCubit = modalHostCubit,
+        _importExportApiService = importExportApiService ??
+            BillImportExportApiService(
+              apiClientProvider: apiService.apiClientProvider,
+              billsApiService: apiService,
+            ),
+        _documentExportPort = documentExportPort,
         _nodeBaselineProvider = nodeBaselineProvider,
         super(BillsStreamState()) {
     _scopeSubscription = _activeScopeCubit.stream.listen(_onScopeChanged);
@@ -425,6 +466,8 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
   final ReceiptOwnerCubit? _receiptOwnerCubit;
   final BillStreamCoordinationCubit? _coordinationCubit;
   final BusinessModalHostCubit? _modalHostCubit;
+  final BillImportExportApiService _importExportApiService;
+  final DocumentExportPort? _documentExportPort;
   final ServerNodeBaselineInfo Function()? _nodeBaselineProvider;
 
   final int pageSize;
@@ -513,7 +556,8 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
     final int? activeBookId = _activeScopeCubit.currentScopeSnapshot.bookId;
     if (coord.bookMutationCounter != _lastObservedBookMutationCounter) {
       _lastObservedBookMutationCounter = coord.bookMutationCounter;
-      if (coord.lastMutationAction.startsWith('quick_add_') &&
+      if ((coord.lastMutationAction.startsWith('quick_add_') ||
+              coord.lastMutationAction.startsWith('bill_import_')) &&
           (activeBookId == null || coord.lastMutatedBookId == activeBookId)) {
         _cachedLegacyMergedSnapshot = null;
         unawaited(loadFirstPage());
@@ -1751,6 +1795,181 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
           ),
         );
       }
+    }
+  }
+
+
+  void dismissCsvExportFeedback() {
+    emit(
+      state.copyWith(
+        clearCsvExportSuccessMessage: true,
+        clearCsvExportBlockedOrErrorMessage: true,
+      ),
+    );
+  }
+
+  /// 导出当前 13 项筛选与 2 项排序下的双币种 `\uFEFF` UTF-8 BOM 防公式注入对账 CSV（`OWNER/ACTOR/VISITOR` 三角色全开放）：
+  /// - Step 1：`pageSize=1` 预检 `total`，`total == 0` 温和提示零空文件导出，`total > 10,000` 100% 本地前置硬阻断（`0` 次 `pageSize=500` 拉取、`0` 次文件落盘）；
+  /// - Step 2：`1 <= total <= 10,000` 以 `pageSize = 500` 分批拉齐并执行 `bookRevision` 水位一致性校验；
+  /// - Step 3：按 21 列双币种与三金额列组装 `[0xEF, 0xBB, 0xBF]` UTF-8 BOM + `FormulaSafeCsvEncoder` 单引号公式转义 + RFC4180 `\r\n` 字节流，经 `DocumentExportPort` 导出。
+  Future<DocumentExportResult?> exportCurrentFilteredDualCurrencyCsv() async {
+    if (state.isExportingDualCurrencyCsv) {
+      return null;
+    }
+    final ValidationFailure? preflightErr =
+        state.filter.validateBeforeRequest();
+    if (preflightErr != null) {
+      emit(
+        state.copyWith(
+          csvExportBlockedOrErrorMessage: preflightErr.message,
+          clearCsvExportSuccessMessage: true,
+        ),
+      );
+      return null;
+    }
+
+    final ActiveScopeState scopeState = _activeScopeCubit.state;
+    final RequestScopeSnapshot snap = scopeState.snapshot;
+    if (!snap.hasAuthenticatedSession ||
+        snap.bookId == null ||
+        snap.bookId! <= 0 ||
+        !_apiService.hasConnectedClient) {
+      emit(
+        state.copyWith(
+          csvExportBlockedOrErrorMessage: '当前尚未连接受认证账本节点，无法拉取对账数据',
+          clearCsvExportSuccessMessage: true,
+        ),
+      );
+      return null;
+    }
+
+    final int bookId = snap.bookId!;
+    final String baseCurrency = snap.baseCurrency;
+    final BillStreamFilterQuery exportFilter = state.filter;
+
+    emit(
+      state.copyWith(
+        isExportingDualCurrencyCsv: true,
+        clearCsvExportSuccessMessage: true,
+        clearCsvExportBlockedOrErrorMessage: true,
+      ),
+    );
+
+    try {
+      final bool supportsMultiTypes = await _resolveSupportsMultiBillTypesSqlIn(
+        snap: snap,
+        authorizer: scopeState.authorizer,
+        groupRole: scopeState.groupRole,
+      );
+
+      final DualCurrencyCsvDatasetFetchResult dataset =
+          await _importExportApiService.fetchConsistentDatasetForDualCurrencyCsv(
+        bookId: bookId,
+        filter: exportFilter,
+        baseCurrency: baseCurrency,
+        authorizer: scopeState.authorizer,
+        targetGroupRole: scopeState.groupRole,
+        supportsMultiBillTypes: supportsMultiTypes,
+      );
+
+      if (isClosed) {
+        return null;
+      }
+
+      switch (dataset.outcome) {
+        case DualCurrencyCsvDatasetOutcome.emptyDataset:
+          emit(
+            state.copyWith(
+              isExportingDualCurrencyCsv: false,
+              lastCsvExportRowCount: 0,
+              csvExportSuccessMessage:
+                  dataset.guidanceMessage ?? '当前筛选条件下暂无可导出的账单流水。',
+            ),
+          );
+          return null;
+
+        case DualCurrencyCsvDatasetOutcome.rowLimitBlocked:
+          emit(
+            state.copyWith(
+              isExportingDualCurrencyCsv: false,
+              lastCsvExportRowCount: 0,
+              csvExportBlockedOrErrorMessage: dataset.guidanceMessage ??
+                  '当前筛选超过 10,000 笔对账导出硬上限，请缩小日期或分类筛选范围分段导出。',
+            ),
+          );
+          return const DocumentExportResult(
+            outcome: DocumentExportOutcome.rowLimitExceeded,
+          );
+
+        case DualCurrencyCsvDatasetOutcome.ready:
+          const DualCurrencyBillCsvFormatter formatter =
+              DualCurrencyBillCsvFormatter();
+          final Uint8List csvBytes = formatter.encodeBillsToUtf8BomCsv(
+            dataset.rows,
+            bookBaseCurrency: baseCurrency,
+            fallbackBookName: '账本#$bookId',
+          );
+
+          final DocumentExportPort? exportPort = _documentExportPort;
+          if (exportPort == null) {
+            emit(
+              state.copyWith(
+                isExportingDualCurrencyCsv: false,
+                csvExportBlockedOrErrorMessage: '当前宿主尚未配置文档导出分享端口',
+              ),
+            );
+            return null;
+          }
+
+          final DocumentExportResult exportRes =
+              await exportPort.exportOrShareDocument(
+            DocumentExportRequest(
+              suggestedFileName: '好记主流水双币种对账_账本$bookId.csv',
+              format: ExportDocumentFormat.utf8BomCsv,
+              bytes: csvBytes,
+            ),
+          );
+
+          if (isClosed) {
+            return exportRes;
+          }
+
+          if (exportRes.isExported) {
+            emit(
+              state.copyWith(
+                isExportingDualCurrencyCsv: false,
+                lastCsvExportRowCount: dataset.rows.length,
+                csvExportSuccessMessage:
+                    '已导出 ${dataset.rows.length} 笔双币种对账 CSV（UTF-8 BOM · 21 列防公式注入）。',
+              ),
+            );
+          } else if (exportRes.outcome == DocumentExportOutcome.canceled) {
+            emit(
+              state.copyWith(
+                isExportingDualCurrencyCsv: false,
+              ),
+            );
+          } else {
+            emit(
+              state.copyWith(
+                isExportingDualCurrencyCsv: false,
+                csvExportBlockedOrErrorMessage:
+                    exportRes.errorMessage ?? '导出对账 CSV 落盘失败，请重试',
+              ),
+            );
+          }
+          return exportRes;
+      }
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isExportingDualCurrencyCsv: false,
+            csvExportBlockedOrErrorMessage: _formatError(e),
+          ),
+        );
+      }
+      return null;
     }
   }
 

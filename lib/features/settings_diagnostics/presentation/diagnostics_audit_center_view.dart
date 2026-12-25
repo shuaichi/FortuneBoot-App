@@ -16,12 +16,14 @@ class DiagnosticsAuditCenterView extends StatefulWidget {
     super.key,
     this.onOpenPasswordChangeModal,
     this.onOpenHandshakeDetailModal,
+    this.onOpenImportExportCenter,
     this.onSafeLogout,
   });
 
   final DiagnosticsLogsCubit cubit;
   final VoidCallback? onOpenPasswordChangeModal;
   final VoidCallback? onOpenHandshakeDetailModal;
+  final VoidCallback? onOpenImportExportCenter;
   final VoidCallback? onSafeLogout;
 
   @override
@@ -108,6 +110,7 @@ class _DiagnosticsAuditCenterViewState
                           ),
                           if (widget.onOpenPasswordChangeModal != null ||
                               widget.onOpenHandshakeDetailModal != null ||
+                              widget.onOpenImportExportCenter != null ||
                               widget.onSafeLogout != null) ...<Widget>[
                             const SizedBox(height: 12.0),
                             Wrap(
@@ -130,6 +133,14 @@ class _DiagnosticsAuditCenterViewState
                                     label: '节点握手诊断',
                                     semanticCard: semantic.systemSuccessTeal,
                                     onTap: widget.onOpenHandshakeDetailModal,
+                                  ),
+                                if (widget.onOpenImportExportCenter != null)
+                                  HigActionChip(
+                                    key: const ValueKey<String>(
+                                      'settings_open_import_export_btn',
+                                    ),
+                                    label: '账单数据导入导出',
+                                    onTap: widget.onOpenImportExportCenter,
                                   ),
                                 if (widget.onSafeLogout != null)
                                   HigActionChip(
