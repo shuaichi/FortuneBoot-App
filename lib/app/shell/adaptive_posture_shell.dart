@@ -20,6 +20,7 @@ import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
 import 'package:fortuneboot/features/recurring_bills/recurring_bills.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
+import 'package:fortuneboot/features/stats_insights/stats_insights.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 主舞台内嵌二级子视图枚举（Views 2.1~2.3 分组账本治理、Views 3.1~3.4 四类字典与回收站治理、View 4.1 资金账户、View 5.3 全球汇率中心、View 6.3 审计日志与诊断中心）。
@@ -63,6 +64,7 @@ class AdaptivePostureShell extends StatefulWidget {
     this.dictionariesCubit,
     this.currenciesCubit,
     this.billImportExportCubit,
+    this.statsInsightsCubit,
     this.diagnosticsLogsCubit,
     this.defaultPasswordChangePayload,
     this.onOpenHandshakeDetailModal,
@@ -86,6 +88,7 @@ class AdaptivePostureShell extends StatefulWidget {
   final DictionariesCubit? dictionariesCubit;
   final CurrenciesCubit? currenciesCubit;
   final BillImportExportCubit? billImportExportCubit;
+  final StatsInsightsCubit? statsInsightsCubit;
   final DiagnosticsLogsCubit? diagnosticsLogsCubit;
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
   final VoidCallback? onOpenHandshakeDetailModal;
@@ -124,6 +127,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   DictionariesCubit? _ownedDictionariesCubit;
   CurrenciesCubit? _ownedCurrenciesCubit;
   BillImportExportCubit? _ownedBillImportExportCubit;
+  StatsInsightsCubit? _ownedStatsInsightsCubit;
   DiagnosticsLogsCubit? _ownedDiagnosticsCubit;
 
   late int _selectedNavIndex;
@@ -355,6 +359,30 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
   }
 
+  StatsInsightsCubit _resolveStatsInsightsCubit(BuildContext context) {
+    if (widget.statsInsightsCubit != null) {
+      return widget.statsInsightsCubit!;
+    }
+    try {
+      return context.read<StatsInsightsCubit>();
+    } on Object {
+      return _ownedStatsInsightsCubit ??= StatsInsightsCubit(
+        apiService: StatsInsightsApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        modalsApiService:
+            StatsInsightsModalsApiService(apiClientProvider: () => null),
+        orderSummaryLookupPort:
+            FinanceOrdersApiService(apiClientProvider: () => null),
+        accountsLookupPort: AccountsApiService(apiClientProvider: () => null),
+        dictionariesLookupPort:
+            DictionariesApiService(apiClientProvider: () => null),
+        coordinationCubit: _resolveCoordinationCubit(context),
+        modalHostCubit: _tryReadModalHost(context),
+        toastController: toastController,
+      );
+    }
+  }
+
   DiagnosticsLogsCubit _resolveDiagnosticsCubit(BuildContext context) {
     if (widget.diagnosticsLogsCubit != null) {
       return widget.diagnosticsLogsCubit!;
@@ -404,6 +432,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     _ownedDictionariesCubit?.close();
     _ownedCurrenciesCubit?.close();
     _ownedBillImportExportCubit?.close();
+    _ownedStatsInsightsCubit?.close();
     _ownedDiagnosticsCubit?.close();
     _demoThresholdFilterCtrl.dispose();
     _demoAdjustGuard.dispose();
@@ -1004,6 +1033,17 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                   },
                 ),
               ],
+            ),
+          );
+        }
+        if (_selectedNavIndex == 3) {
+          return StatsInsightsScreen(
+            cubit: _resolveStatsInsightsCubit(context),
+            topHeaderSlot: _buildTopScopeAndActionsWrap(
+              context: context,
+              semantic: semantic,
+              l10n: l10n,
+              showOpenEditorAction: showOpenEditorAction,
             ),
           );
         }

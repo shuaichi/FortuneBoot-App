@@ -95,7 +95,8 @@ class FinanceOrderCounterpartyPayeeOptionDto extends Equatable {
 /// 3. 全部单据 V2 分页查询（`/page`、`/entries`、`/options`、`/reconciliation`、`/audit`）统一经 `clampFinanceOrderV2PageSize` 钳制 `pageSize ∈ 1..100`（防 `@Max(100)` 抛 `103`）；
 /// 4. 切换单内分录 `PATCH /fortune/bill/{bookId}/{billId}/include|exclude` 后服务端会递增 `order.version`，
 ///    本服务在 `toggleEntryIncludeAndRefreshDetail` 中强制紧随重拉 `GET /fortune/finance/order/v2/{bookId}/{orderId}` 刷新版本号。
-class FinanceOrdersApiService implements OrderV2QuickAddPort {
+class FinanceOrdersApiService
+    implements OrderV2QuickAddPort, FinanceOrderSummaryLookupPort {
   const FinanceOrdersApiService({
     required FortuneApiClient? Function() apiClientProvider,
     UuidV4Generator uuidGenerator = const UuidV4Generator(),
@@ -143,6 +144,7 @@ class FinanceOrdersApiService implements OrderV2QuickAddPort {
   }
 
   // ── [2/15] GET /fortune/finance/order/v2/{bookId}/summary (bookVisitorPermission) ──
+  @override
   Future<FinanceOrderV2SummaryDto> fetchSummary({
     required int bookId,
     required OrthogonalRbacAuthorizer authorizer,

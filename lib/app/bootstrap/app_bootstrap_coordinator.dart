@@ -65,6 +65,8 @@ class AppBootstrapResult {
     required this.goodsAttachmentsApiService,
     required this.importedBillsResolutionService,
     required this.statsInsightsModalsApiService,
+    required this.statsInsightsApiService,
+    required this.statsInsightsCubit,
     required this.editorRegistry,
     required this.toastController,
     required this.apiClientResolver,
@@ -126,6 +128,8 @@ class AppBootstrapResult {
   final GoodsAttachmentsApiService goodsAttachmentsApiService;
   final ImportedBillsResolutionService importedBillsResolutionService;
   final StatsInsightsModalsApiService statsInsightsModalsApiService;
+  final StatsInsightsApiService statsInsightsApiService;
+  final StatsInsightsCubit statsInsightsCubit;
   final EditorControllerRegistry editorRegistry;
   final MaskedToastController toastController;
 
@@ -163,6 +167,7 @@ class AppBootstrapResult {
     await billsStreamCubit.close();
     await dashboardCubit.close();
     await billStreamCoordinationCubit.close();
+    await statsInsightsCubit.close();
     await diagnosticsLogsCubit.close();
     await billImportExportCubit.close();
     await currenciesCubit.close();
@@ -748,6 +753,26 @@ class AppBootstrapCoordinator {
         toastController: toastController,
       );
 
+      final StatsInsightsApiService statsInsightsApiService =
+          StatsInsightsApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
+      final StatsInsightsCubit statsInsightsCubit = StatsInsightsCubit(
+        apiService: statsInsightsApiService,
+        activeScopeCubit: activeScopeCubit,
+        modalsApiService: statsInsightsModalsApiService,
+        preferencesStore: StatsPreferencesStore(
+          preferencesDriver: ports.legacyPreferencesDriver,
+        ),
+        orderSummaryLookupPort: financeOrdersApiService,
+        accountsLookupPort: accountsApiService,
+        dictionariesLookupPort: dictionariesApiService,
+        documentExportPort: ports.documentExport,
+        coordinationCubit: billStreamCoordinationCubit,
+        modalHostCubit: modalHostCubit,
+        toastController: toastController,
+      );
+
       final QuickAddCubit quickAddCubit = QuickAddCubit(
         apiService: QuickAddApiService(
           apiClientProvider: resolveCurrentActiveClient,
@@ -810,6 +835,8 @@ class AppBootstrapCoordinator {
         goodsAttachmentsApiService: goodsAttachmentsApiService,
         importedBillsResolutionService: importedBillsResolutionService,
         statsInsightsModalsApiService: statsInsightsModalsApiService,
+        statsInsightsApiService: statsInsightsApiService,
+        statsInsightsCubit: statsInsightsCubit,
         editorRegistry: editorRegistry,
         toastController: toastController,
         activeApiClient: activeApiClient,

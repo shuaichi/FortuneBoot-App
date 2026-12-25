@@ -21,6 +21,7 @@ import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
 import 'package:fortuneboot/features/recurring_bills/recurring_bills.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
+import 'package:fortuneboot/features/stats_insights/stats_insights.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L1` 好记 v3.0 根级应用宿主组件
@@ -56,6 +57,7 @@ class FortuneApp extends StatefulWidget {
     this.dictionariesCubit,
     this.currenciesCubit,
     this.billImportExportCubit,
+    this.statsInsightsCubit,
     this.diagnosticsLogsCubit,
     this.defaultPasswordChangePayload,
     this.editorRegistry,
@@ -136,6 +138,7 @@ class FortuneApp extends StatefulWidget {
       dictionariesCubit: bootstrap.dictionariesCubit,
       currenciesCubit: bootstrap.currenciesCubit,
       billImportExportCubit: bootstrap.billImportExportCubit,
+      statsInsightsCubit: bootstrap.statsInsightsCubit,
       diagnosticsLogsCubit: bootstrap.diagnosticsLogsCubit,
       defaultPasswordChangePayload: pwdPayload,
       editorRegistry: bootstrap.editorRegistry,
@@ -185,6 +188,7 @@ class FortuneApp extends StatefulWidget {
   final DictionariesCubit? dictionariesCubit;
   final CurrenciesCubit? currenciesCubit;
   final BillImportExportCubit? billImportExportCubit;
+  final StatsInsightsCubit? statsInsightsCubit;
   final DiagnosticsLogsCubit? diagnosticsLogsCubit;
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
   final EditorControllerRegistry? editorRegistry;
@@ -270,6 +274,7 @@ class _FortuneAppState extends State<FortuneApp> {
       dictionariesCubit: widget.dictionariesCubit,
       currenciesCubit: widget.currenciesCubit,
       billImportExportCubit: widget.billImportExportCubit,
+      statsInsightsCubit: widget.statsInsightsCubit,
       diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
     );
@@ -298,6 +303,7 @@ class _FortuneAppState extends State<FortuneApp> {
       dictionariesCubit: widget.dictionariesCubit,
       currenciesCubit: widget.currenciesCubit,
       billImportExportCubit: widget.billImportExportCubit,
+      statsInsightsCubit: widget.statsInsightsCubit,
       diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
     );
@@ -376,6 +382,10 @@ class _FortuneAppState extends State<FortuneApp> {
           ),
         if (widget.currenciesCubit != null)
           BlocProvider<CurrenciesCubit>.value(value: widget.currenciesCubit!),
+        if (widget.statsInsightsCubit != null)
+          BlocProvider<StatsInsightsCubit>.value(
+            value: widget.statsInsightsCubit!,
+          ),
         if (widget.diagnosticsLogsCubit != null)
           BlocProvider<DiagnosticsLogsCubit>.value(
             value: widget.diagnosticsLogsCubit!,

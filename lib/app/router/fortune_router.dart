@@ -97,6 +97,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     DictionariesCubit? dictionariesCubit,
     CurrenciesCubit? currenciesCubit,
     BillImportExportCubit? billImportExportCubit,
+    StatsInsightsCubit? statsInsightsCubit,
     DiagnosticsLogsCubit? diagnosticsLogsCubit,
     PasswordChangeModalPayload? defaultPasswordChangePayload,
   })  : _editorRegistry = editorRegistry,
@@ -117,6 +118,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _dictionariesCubit = dictionariesCubit,
         _currenciesCubit = currenciesCubit,
         _billImportExportCubit = billImportExportCubit,
+        _statsInsightsCubit = statsInsightsCubit,
         _diagnosticsLogsCubit = diagnosticsLogsCubit,
         _defaultPasswordChangePayload = defaultPasswordChangePayload,
         _currentPath = initialPath,
@@ -140,6 +142,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   DictionariesCubit? _dictionariesCubit;
   CurrenciesCubit? _currenciesCubit;
   BillImportExportCubit? _billImportExportCubit;
+  StatsInsightsCubit? _statsInsightsCubit;
   DiagnosticsLogsCubit? _diagnosticsLogsCubit;
   PasswordChangeModalPayload? _defaultPasswordChangePayload;
 
@@ -175,6 +178,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     DictionariesCubit? dictionariesCubit,
     CurrenciesCubit? currenciesCubit,
     BillImportExportCubit? billImportExportCubit,
+    StatsInsightsCubit? statsInsightsCubit,
     DiagnosticsLogsCubit? diagnosticsLogsCubit,
     PasswordChangeModalPayload? defaultPasswordChangePayload,
   }) {
@@ -196,6 +200,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         !identical(_dictionariesCubit, dictionariesCubit) ||
         !identical(_currenciesCubit, currenciesCubit) ||
         !identical(_billImportExportCubit, billImportExportCubit) ||
+        !identical(_statsInsightsCubit, statsInsightsCubit) ||
         !identical(_diagnosticsLogsCubit, diagnosticsLogsCubit) ||
         _defaultPasswordChangePayload != defaultPasswordChangePayload;
     if (!changed) {
@@ -219,6 +224,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     _dictionariesCubit = dictionariesCubit;
     _currenciesCubit = currenciesCubit;
     _billImportExportCubit = billImportExportCubit;
+    _statsInsightsCubit = statsInsightsCubit;
     _diagnosticsLogsCubit = diagnosticsLogsCubit;
     _defaultPasswordChangePayload = defaultPasswordChangePayload;
     notifyListeners();
@@ -289,6 +295,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
                 dictionariesCubit: _dictionariesCubit,
                 currenciesCubit: _currenciesCubit,
                 billImportExportCubit: _billImportExportCubit,
+                statsInsightsCubit: _statsInsightsCubit,
                 diagnosticsLogsCubit: _diagnosticsLogsCubit,
                 defaultPasswordChangePayload: _defaultPasswordChangePayload,
                 onOpenHandshakeDetailModal:

@@ -36,6 +36,10 @@ class StatsInsightsModalsApiService {
       '/fortune/bill/getPage',
       queryParameters: <String, Object?>{
         'bookId': bookId,
+        // 【工程约束 / 防误报】真实 FortuneBoot-Server FortuneBillQuery 绑定 LocalDate tradeTimeStartTime / tradeTimeEndTime (yyyy-MM-dd)；
+        // 同步保留 tradeTimeStart / tradeTimeEnd 以 100% 兼容 G-M2-02 既有模态测试桩（Spring MVC 静默忽略未知别名参数）。
+        'tradeTimeStartTime': cleanDate,
+        'tradeTimeEndTime': cleanDate,
         'tradeTimeStart': '$cleanDate 00:00:00',
         'tradeTimeEnd': '$cleanDate 23:59:59',
         'pageNum': 1,

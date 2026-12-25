@@ -1,11 +1,16 @@
+/// L2 业务特性模块：30 维统计洞察、9 卡双通道布局、收支日历与年度热力图、`#15 calendar_day_drawer` 与 `#16 include_policy`（闭合 `G-M5-03`）。
+library;
+
 import 'package:meta/meta.dart';
 
+export 'application/stats_insights_cubit.dart';
+export 'data/stats_card_catalog.dart';
+export 'data/stats_insights_models_and_service.dart';
 export 'modals/calendar_day_drawer_modal.dart';
 export 'modals/include_policy_modal.dart';
+export 'presentation/insights_charts_and_painters.dart';
+export 'presentation/stats_insights_screen.dart';
 
-/// L2 业务特性模块：`stats_insights`（30 维统计洞察、收支日历三粒度条件必填与 9 卡布局）。
-///
-/// 【工程约束 / 防误报】L2 仅允许依赖 L3/L4A/L4B，严禁横向 import 其他 `lib/features/*` 模块。
 @immutable
 final class StatsInsightsFeatureModule {
   const StatsInsightsFeatureModule._();

@@ -7,6 +7,8 @@ import 'package:fortuneboot/domain_shared/capabilities/bill_type_capability.dart
 import 'package:fortuneboot/domain_shared/capabilities/order_action_capability.dart';
 import 'package:fortuneboot/domain_shared/orders/finance_order_audit_and_reconciliation_contracts.dart';
 import 'package:fortuneboot/domain_shared/quick_add/quick_add_shared_contracts.dart';
+import 'package:fortuneboot/domain_shared/rbac/orthogonal_rbac_authorizer.dart';
+import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
 import 'package:meta/meta.dart';
 
 /// 单据 V2 服务端分页 `@Max(100)` 硬上限（区别于普通流水的 `500`！）。
@@ -903,6 +905,22 @@ class FinanceOrderV2SummaryDto extends Equatable {
         orphanLegacyBillCount,
         asOfDate,
       ];
+}
+
+/// `L3` 跨特性读取账本单据 V2 汇总看板（`GET /fortune/finance/order/v2/{bookId}/summary`）抽象只读端口
+/// （由 `L2 finance_orders` `FinanceOrdersApiService` 实现、`L1 app` 注入 `L2 stats_insights`，严守 `L2` 零横向导入）。
+abstract interface class FinanceOrderSummaryLookupPort {
+  Future<FinanceOrderV2SummaryDto> fetchSummary({
+    required int bookId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+    String fallbackCurrencyCode = 'CNY',
+  });
+}
+
+/// `L3` 总览 7 卡（`DashboardCardCatalog`）与统计洞察 9 卡（`StatsCardCatalog`）布局重置协同端口（供顶栏与全局偏好面板无耦合触发）。
+abstract interface class CardLayoutPreferencesResetPort {
+  Future<void> resetLayoutToDefault();
 }
 
 /// 单据操作审计记录 DTO（对齐 `FinanceOrderAuditVo.java`）。
