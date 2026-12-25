@@ -7,11 +7,12 @@ import 'package:fortuneboot/features/quick_add/application/quick_add_cubit.dart'
 import 'package:fortuneboot/features/quick_add/data/quick_add_draft_and_recovery_models.dart';
 import 'package:fortuneboot/features/quick_add/data/quick_add_models_and_service.dart';
 
-/// 极速记账台双槽加密草稿箱、不透明高对比覆盖仲裁卡、访客只读冻结保护、四项归航预检绯红卡与弱网未决恢复面板。
+/// 极速记账台双槽加密草稿箱、不透明高对比覆盖仲裁卡、访客只读冻结保护、四项归航预检绯红卡、`30011` 单据乐观锁差异复核三路安全出口卡与 `28016 / 30016` 弱网未决恢复面板。
 ///
-/// 【宽屏唯一挂载锚点铁律（《卷 A-02 §4.3 #2》）】
+/// 【宽屏唯一挂载锚点铁律（《卷 A-02 §4.3 #2》&《卷 A-02 §6 #2》）】
 /// 本组件**唯一挂载于 `StableEditorHost` 表单顶部**（宽屏双屏与平板三栏展开态下即右侧常驻工作台顶部，
-/// 外层采用不透明 `surfaces.cardPrimary` `#FFFFFF / #1C1C1E` 底板；左栏总览与主流水页严禁重复渲染草稿箱）。
+/// 手机/半折/平板双栏 `640pt/768pt` 滑出面板同样统一承载；外层采用不透明 `surfaces.cardPrimary` `#FFFFFF / #1C1C1E` 底板，
+/// 左栏总览与主流水页严禁重复渲染草稿箱）。
 class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
   const QuickAddDraftAndRecoveryPanel({
     required this.state,
@@ -32,7 +33,9 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
     final bool showReplayLifecycle =
         state.replayLifecycleBannerMessage != null &&
         state.replayLifecycleBannerMessage!.trim().isNotEmpty;
-    final bool showPendingLock = state.activePendingSubmission != null;
+    final bool showOrderCasConflict = state.activeOrderCasConflict != null;
+    final bool showPendingLock =
+        state.activePendingSubmission != null && !showOrderCasConflict;
     final bool showOverwriteArbitration = state.overwriteArbitration != null;
     final bool showHomingWarnings = state.homingPrecheckFailures.isNotEmpty;
     final bool hasAnyStoredDrafts = state.currentBookCreateDraft != null ||
@@ -42,6 +45,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
         hasEncryptedStore && (hasAnyStoredDrafts || !state.isCopyMode);
 
     if (!showReplayLifecycle &&
+        !showOrderCasConflict &&
         !showPendingLock &&
         !showOverwriteArbitration &&
         !showHomingWarnings &&
@@ -63,7 +67,18 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
               const SizedBox(height: 8.0),
             ],
 
-            // 2. 弱网超时未决提交持久化锁提示（支持 28016 人工冲突裁决与重连安全幂等校验）
+            // 1B. 单据 V2 并发版本冲突 30011 动态 v{N} -> v{N+1} 差异复核与全五姿态三路安全出口卡
+            if (showOrderCasConflict) ...<Widget>[
+              _buildOrderCasDiffReviewCard(
+                cas: state.activeOrderCasConflict!,
+                semantic: semantic,
+                surfaces: surfaces,
+                masker: masker,
+              ),
+              const SizedBox(height: 8.0),
+            ],
+
+            // 2. 弱网超时未决提交持久化锁提示（支持普通流水 28016 与单据分录 30016 人工冲突阻断裁决）
             if (showPendingLock) ...<Widget>[
               _buildPendingSubmissionLockCard(
                 semantic: semantic,
@@ -100,6 +115,157 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildOrderCasDiffReviewCard({
+    required FinanceOrderCasConflictCompareDto cas,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AmountPrivacyMasker masker,
+  }) {
+    final List<String> diffLines = cas.buildMaskedComparisonLines(masker);
+    final bool canResubmit =
+        cas.canResubmitWithLatestVersion && !state.isSubmitting;
+    final String resubmitLabel = '刷新至 v${cas.remoteVersion} 并确认重提';
+
+    return DecoratedBox(
+      key: const ValueKey<String>('order_cas_diff_review_card'),
+      decoration: BoxDecoration(
+        color: semantic.dangerCrimson.tintSurface,
+        borderRadius: BorderRadius.circular(12.0),
+        border: Border.all(
+          color: semantic.dangerCrimson.foreground,
+          width: 1.5,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            BalancedCjkLabel(
+              '单据并发版本冲突 (30011) · ${cas.versionTransitionBadge} 乐观锁差异复核',
+              style: TextStyle(
+                fontSize: 13.0,
+                fontWeight: FontWeight.w700,
+                color: semantic.dangerCrimson.foreground,
+              ),
+            ),
+            const SizedBox(height: 6.0),
+            for (final String line in diffLines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4.0),
+                child: Semantics(
+                  label: masker.formatSemanticsLabel(visibleLabel: line),
+                  excludeSemantics: true,
+                  child: Text(
+                    '• $line',
+                    style: TextStyle(
+                      fontSize: 12.0,
+                      color: surfaces.primaryInk,
+                    ),
+                  ),
+                ),
+              ),
+            if (!cas.canResubmitWithLatestVersion &&
+                cas.resubmitBlockedReasonZh.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 4.0),
+              Text(
+                '! ${cas.resubmitBlockedReasonZh}',
+                style: TextStyle(
+                  fontSize: 12.0,
+                  fontWeight: FontWeight.w700,
+                  color: semantic.pendingAmber.foreground,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10.0),
+            Wrap(
+              spacing: 8.0,
+              runSpacing: 8.0,
+              children: <Widget>[
+                // 刷新重提按钮：远端已归档 CLOSE(1000) / 待核对硬锁 / 动作移出白名单时严格渲染为 58 色不透明禁用灰（亮 6.15:1 / 暗 5.81:1）硬锁！
+                HigTouchTarget(
+                  key: const ValueKey<String>(
+                    'order_cas_refresh_and_resubmit_btn',
+                  ),
+                  semanticsLabel: canResubmit
+                      ? resubmitLabel
+                      : '$resubmitLabel（已锁定禁用）',
+                  onTap: canResubmit
+                      ? () => cubit.confirmOrderCasRefreshAndResubmit()
+                      : null,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: canResubmit
+                          ? semantic.focusBlue.foreground
+                          : surfaces.disabledContainer,
+                      borderRadius: BorderRadius.circular(10.0),
+                      border: Border.all(
+                        color: canResubmit
+                            ? semantic.focusBlue.foreground
+                            : surfaces.cardDivider,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12.0,
+                        vertical: 10.0,
+                      ),
+                      child: Center(
+                        widthFactor: 1.0,
+                        child: BalancedCjkLabel(
+                          resubmitLabel,
+                          maxLines: 2,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: canResubmit
+                                ? surfaces.cardPrimary
+                                : surfaces.disabledForeground,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // 全五姿态常驻安全出口 ①：查看最新单据详情 (v{N+1})
+                HigButton(
+                  key: const ValueKey<String>(
+                    'order_cas_escape_view_latest_detail_btn',
+                  ),
+                  label: '查看最新单据详情 (v${cas.remoteVersion})',
+                  variant: HigButtonVariant.secondary,
+                  onPressed: () => cubit.escapeOrderCasToViewLatestDetail(),
+                ),
+
+                // 全五姿态常驻安全出口 ②：改选其他进行中单据
+                HigButton(
+                  key: const ValueKey<String>(
+                    'order_cas_escape_switch_other_order_btn',
+                  ),
+                  label: '改选其他进行中单据',
+                  variant: HigButtonVariant.secondary,
+                  onPressed: () => cubit.escapeOrderCasToSelectOtherOrder(),
+                ),
+
+                // 全五姿态常驻安全出口 ③：转为普通流水草稿（新建/复制单据分录草稿零数据丢失剥离单据上下文）
+                if (cas.isEntryCreateOrCopyDraft)
+                  HigButton(
+                    key: const ValueKey<String>(
+                      'order_cas_escape_convert_ordinary_draft_btn',
+                    ),
+                    label: '转为普通流水草稿',
+                    variant: HigButtonVariant.secondary,
+                    onPressed: () => cubit.escapeOrderCasToOrdinaryBillDraft(),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -155,6 +321,10 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
     final PendingSubmissionRecord rec = state.activePendingSubmission!;
     final bool isConflict =
         state.pendingRecoveryStage == PendingRecoveryStage.replayConflictManual;
+    final bool isOrder30016Conflict = isConflict &&
+        (rec.pipeline == PendingPipelineKind.orderV2Entry ||
+            state.pendingConflictBizCode ==
+                FortuneBizCodes.orderIdempotentPayloadConflict);
     final SemanticColorCard card =
         isConflict ? semantic.dangerCrimson : semantic.pendingAmber;
     final DecimalMoney amt =
@@ -169,8 +339,18 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
       spaceAfterPrefix: false,
     );
 
+    final String headingText = isOrder30016Conflict
+        ? '幂等请求载荷冲突阻断 (30016)：已停止自动重放，请核对单据分录或签发新 requestId'
+        : (isConflict
+            ? '幂等载荷冲突裁决 (28016)：请先在流水页核对远端实际状态'
+            : '弱网未决提交保护锁：已锁定重复提交防双记');
+
     return DecoratedBox(
-      key: const ValueKey<String>('quick_add_pending_lock_card'),
+      key: ValueKey<String>(
+        isOrder30016Conflict
+            ? 'order_idempotency_conflict_30016_card'
+            : 'quick_add_pending_lock_card',
+      ),
       decoration: BoxDecoration(
         color: card.tintSurface,
         borderRadius: BorderRadius.circular(12.0),
@@ -182,9 +362,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              isConflict
-                  ? '幂等载荷冲突裁决 (28016)：请先在流水页核对远端实际状态'
-                  : '弱网未决提交保护锁：已锁定重复提交防双记',
+              headingText,
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -192,11 +370,18 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4.0),
-            Text(
-              '未决流水：${rec.baseline.title} · $maskedAmt ${rec.bookCurrency} · ${state.pendingStatusMessage ?? "等待重连校验或两步人工核对"}',
-              style: TextStyle(
-                fontSize: 12.0,
-                color: surfaces.primaryInk,
+            Semantics(
+              label: masker.formatSemanticsLabel(
+                visibleLabel:
+                    '未决流水：${rec.baseline.title} · $maskedAmt ${rec.bookCurrency}',
+              ),
+              excludeSemantics: true,
+              child: Text(
+                '未决流水：${rec.baseline.title} · $maskedAmt ${rec.bookCurrency} · ${state.pendingStatusMessage ?? "等待重连校验或两步人工核对"}',
+                style: TextStyle(
+                  fontSize: 12.0,
+                  color: surfaces.primaryInk,
+                ),
               ),
             ),
             const SizedBox(height: 8.0),
@@ -210,6 +395,24 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                     label: '重连安全幂等校验',
                     onPressed: () => cubit.attemptPendingSubmissionRecovery(),
                   ),
+                if (isOrder30016Conflict) ...<Widget>[
+                  HigButton(
+                    key: const ValueKey<String>(
+                      'order_conflict_30016_inspect_order_btn',
+                    ),
+                    label: '刷新查看单据分录核实',
+                    onPressed: cubit.inspectOrderEntriesFor30016Conflict,
+                  ),
+                  HigButton(
+                    key: const ValueKey<String>(
+                      'order_conflict_30016_reset_new_req_btn',
+                    ),
+                    label: '更换新 requestId 返回编辑',
+                    variant: HigButtonVariant.secondary,
+                    onPressed: () =>
+                        cubit.unlock30016ConflictAndRotateNewRequestId(),
+                  ),
+                ],
                 HigButton(
                   key: const ValueKey<String>(
                     'quick_add_pending_confirm_recorded_clear_btn',

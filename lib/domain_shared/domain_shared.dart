@@ -8,6 +8,7 @@ export 'capabilities/order_action_capability.dart';
 export 'master_data/dictionaries_and_insights_contracts.dart';
 export 'master_data/master_data_shared_contracts.dart';
 export 'modals/business_modal_kind.dart';
+export 'orders/finance_order_audit_and_reconciliation_contracts.dart';
 export 'orders/finance_order_v2_contracts.dart';
 export 'quick_add/quick_add_shared_contracts.dart';
 export 'rbac/orthogonal_rbac_authorizer.dart';

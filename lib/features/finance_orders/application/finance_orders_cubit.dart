@@ -3,8 +3,10 @@ import 'dart:typed_data';
 
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/calendar/trusted_clock.dart';
 import 'package:fortuneboot/core/contracts/request_scope_snapshot.dart';
 import 'package:fortuneboot/core/errors/fortune_failure.dart';
+import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/core/network/fortune_api_client.dart';
 import 'package:fortuneboot/core/platform/document_export_port.dart';
 import 'package:fortuneboot/design_system/components/masked_toast_overlay.dart';
@@ -12,12 +14,13 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/finance_orders/data/finance_orders_models_and_service.dart';
 import 'package:meta/meta.dart';
 
-/// `L2` 报销与借贷单据 V2 工作台完整不可变状态。
+/// `L2` 报销与借贷单据 V2 工作台完整不可变状态（闭合门禁 `G-M4-01`、`G-M4-02` 与 `G-M4-03`）。
 @immutable
 class FinanceOrdersState extends Equatable {
   FinanceOrdersState({
     this.bookId,
     this.baseCurrency = 'CNY',
+    this.serverTimezone = kDefaultServerTimezone,
     this.groupRole,
     this.summary,
     this.isLoadingSummary = false,
@@ -38,10 +41,25 @@ class FinanceOrdersState extends Equatable {
     this.isLoadingEntries = false,
     List<FinanceOrderAuditItemDto> auditLogs =
         const <FinanceOrderAuditItemDto>[],
+    this.auditPageNum = 1,
+    this.totalAuditLogs = 0,
+    this.hasMoreAuditLogs = false,
     this.isLoadingAudit = false,
+    this.isLoadingMoreAudit = false,
+    Set<int> expandedAuditRawJsonIds = const <int>{},
+    this.isReconciliationWorkbenchOpen = false,
+    List<FinanceOrderReconciliationItemDto> reconciliationItems =
+        const <FinanceOrderReconciliationItemDto>[],
+    this.reconciliationPageNum = 1,
+    this.totalReconciliationItems = 0,
+    this.hasMoreReconciliationItems = false,
+    this.isLoadingReconciliation = false,
+    this.isLoadingMoreReconciliation = false,
     List<FinanceOrderCounterpartyPayeeOptionDto> enabledPayees =
         const <FinanceOrderCounterpartyPayeeOptionDto>[],
     this.isLoadingPayees = false,
+    this.activeCasConflict,
+    this.activeRequestConflict30016,
     this.isSubmittingMutation = false,
     this.isExportingReconciliationCsv = false,
     this.errorBannerMessage,
@@ -49,6 +67,11 @@ class FinanceOrdersState extends Equatable {
   })  : orders = List<FinanceOrderDetailDto>.unmodifiable(orders),
         entries = List<FinanceOrderEntryDto>.unmodifiable(entries),
         auditLogs = List<FinanceOrderAuditItemDto>.unmodifiable(auditLogs),
+        expandedAuditRawJsonIds = Set<int>.unmodifiable(expandedAuditRawJsonIds),
+        reconciliationItems =
+            List<FinanceOrderReconciliationItemDto>.unmodifiable(
+          reconciliationItems,
+        ),
         enabledPayees = List<FinanceOrderCounterpartyPayeeOptionDto>.unmodifiable(
           enabledPayees,
         );
@@ -57,6 +80,7 @@ class FinanceOrdersState extends Equatable {
 
   final int? bookId;
   final String baseCurrency;
+  final String serverTimezone;
   final GroupRole? groupRole;
 
   final FinanceOrderV2SummaryDto? summary;
@@ -80,12 +104,33 @@ class FinanceOrdersState extends Equatable {
   final int? highlightedEntryBillId;
   final bool isLoadingEntries;
 
+  /// 页内分页 `PageDTO<FinanceOrderAuditVo>` 审计记录（不占用 16 类模态弹窗槽位）。
   final List<FinanceOrderAuditItemDto> auditLogs;
+  final int auditPageNum;
+  final int totalAuditLogs;
+  final bool hasMoreAuditLogs;
   final bool isLoadingAudit;
+  final bool isLoadingMoreAudit;
+  final Set<int> expandedAuditRawJsonIds;
+
+  /// 18 类异常历史单据与孤立流水核对工作台状态。
+  final bool isReconciliationWorkbenchOpen;
+  final List<FinanceOrderReconciliationItemDto> reconciliationItems;
+  final int reconciliationPageNum;
+  final int totalReconciliationItems;
+  final bool hasMoreReconciliationItems;
+  final bool isLoadingReconciliation;
+  final bool isLoadingMoreReconciliation;
 
   /// 当前账本启用的往来商户选项（**严格仅含 `FortunePayee`，绝不含记账成员 `FortuneMember`！**）。
   final List<FinanceOrderCounterpartyPayeeOptionDto> enabledPayees;
   final bool isLoadingPayees;
+
+  /// `30011` 动态 `v{N} -> v{N+1}` 乐观锁差异复核快照。
+  final FinanceOrderCasConflictCompareDto? activeCasConflict;
+
+  /// `30016` 同 `requestId` 异参冲突硬阻断快照。
+  final FinanceOrderRequestConflict30016Dto? activeRequestConflict30016;
 
   final bool isSubmittingMutation;
   final bool isExportingReconciliationCsv;
@@ -112,7 +157,7 @@ class FinanceOrdersState extends Equatable {
       ) ??
       false;
 
-  /// 当前选中单据的 `4 / 5 / 5` 显式动作富化胶囊栏。
+  /// 当前选中单据的 `4 / 5 / 5` 显式动作富化胶囊栏（经 `effectiveAllowedEntryActions` 客户端只读硬锁覆写）。
   List<EnrichedOrderActionCapsuleDto> get enrichedActionCapsules {
     final FinanceOrderDetailDto? detail = selectedOrderDetail;
     if (detail == null) {
@@ -121,7 +166,7 @@ class FinanceOrdersState extends Equatable {
     return OrderActionCapability.buildWorkbenchActionCapsules(
       orderType: detail.type,
       orderStatus: detail.status,
-      allowedEntryActions: detail.allowedEntryActions,
+      allowedEntryActions: detail.effectiveAllowedEntryActions,
       reconciliationStatus: detail.reconciliationStatus,
       pendingAmount: detail.pendingAmountMoney,
       hasBookActorWritePermission: canWriteOrders,
@@ -137,6 +182,7 @@ class FinanceOrdersState extends Equatable {
     int? bookId,
     bool clearBookId = false,
     String? baseCurrency,
+    String? serverTimezone,
     GroupRole? groupRole,
     bool clearGroupRole = false,
     FinanceOrderV2SummaryDto? summary,
@@ -161,9 +207,25 @@ class FinanceOrdersState extends Equatable {
     bool clearHighlightedEntryBillId = false,
     bool? isLoadingEntries,
     List<FinanceOrderAuditItemDto>? auditLogs,
+    int? auditPageNum,
+    int? totalAuditLogs,
+    bool? hasMoreAuditLogs,
     bool? isLoadingAudit,
+    bool? isLoadingMoreAudit,
+    Set<int>? expandedAuditRawJsonIds,
+    bool? isReconciliationWorkbenchOpen,
+    List<FinanceOrderReconciliationItemDto>? reconciliationItems,
+    int? reconciliationPageNum,
+    int? totalReconciliationItems,
+    bool? hasMoreReconciliationItems,
+    bool? isLoadingReconciliation,
+    bool? isLoadingMoreReconciliation,
     List<FinanceOrderCounterpartyPayeeOptionDto>? enabledPayees,
     bool? isLoadingPayees,
+    FinanceOrderCasConflictCompareDto? activeCasConflict,
+    bool clearActiveCasConflict = false,
+    FinanceOrderRequestConflict30016Dto? activeRequestConflict30016,
+    bool clearActiveRequestConflict30016 = false,
     bool? isSubmittingMutation,
     bool? isExportingReconciliationCsv,
     String? errorBannerMessage,
@@ -174,6 +236,7 @@ class FinanceOrdersState extends Equatable {
     return FinanceOrdersState(
       bookId: clearBookId ? null : (bookId ?? this.bookId),
       baseCurrency: baseCurrency ?? this.baseCurrency,
+      serverTimezone: serverTimezone ?? this.serverTimezone,
       groupRole: clearGroupRole ? null : (groupRole ?? this.groupRole),
       summary: clearSummary ? null : (summary ?? this.summary),
       isLoadingSummary: isLoadingSummary ?? this.isLoadingSummary,
@@ -206,9 +269,39 @@ class FinanceOrdersState extends Equatable {
       auditLogs: clearSelectedOrder
           ? const <FinanceOrderAuditItemDto>[]
           : (auditLogs ?? this.auditLogs),
+      auditPageNum:
+          clearSelectedOrder ? 1 : (auditPageNum ?? this.auditPageNum),
+      totalAuditLogs:
+          clearSelectedOrder ? 0 : (totalAuditLogs ?? this.totalAuditLogs),
+      hasMoreAuditLogs:
+          !clearSelectedOrder && (hasMoreAuditLogs ?? this.hasMoreAuditLogs),
       isLoadingAudit: isLoadingAudit ?? this.isLoadingAudit,
+      isLoadingMoreAudit: isLoadingMoreAudit ?? this.isLoadingMoreAudit,
+      expandedAuditRawJsonIds: clearSelectedOrder
+          ? const <int>{}
+          : (expandedAuditRawJsonIds ?? this.expandedAuditRawJsonIds),
+      isReconciliationWorkbenchOpen:
+          isReconciliationWorkbenchOpen ?? this.isReconciliationWorkbenchOpen,
+      reconciliationItems: reconciliationItems ?? this.reconciliationItems,
+      reconciliationPageNum:
+          reconciliationPageNum ?? this.reconciliationPageNum,
+      totalReconciliationItems:
+          totalReconciliationItems ?? this.totalReconciliationItems,
+      hasMoreReconciliationItems:
+          hasMoreReconciliationItems ?? this.hasMoreReconciliationItems,
+      isLoadingReconciliation:
+          isLoadingReconciliation ?? this.isLoadingReconciliation,
+      isLoadingMoreReconciliation:
+          isLoadingMoreReconciliation ?? this.isLoadingMoreReconciliation,
       enabledPayees: enabledPayees ?? this.enabledPayees,
       isLoadingPayees: isLoadingPayees ?? this.isLoadingPayees,
+      activeCasConflict: (clearSelectedOrder || clearActiveCasConflict)
+          ? null
+          : (activeCasConflict ?? this.activeCasConflict),
+      activeRequestConflict30016:
+          (clearSelectedOrder || clearActiveRequestConflict30016)
+              ? null
+              : (activeRequestConflict30016 ?? this.activeRequestConflict30016),
       isSubmittingMutation: isSubmittingMutation ?? this.isSubmittingMutation,
       isExportingReconciliationCsv:
           isExportingReconciliationCsv ?? this.isExportingReconciliationCsv,
@@ -225,6 +318,7 @@ class FinanceOrdersState extends Equatable {
   List<Object?> get props => <Object?>[
         bookId,
         baseCurrency,
+        serverTimezone,
         groupRole,
         summary,
         isLoadingSummary,
@@ -244,9 +338,23 @@ class FinanceOrdersState extends Equatable {
         highlightedEntryBillId,
         isLoadingEntries,
         auditLogs,
+        auditPageNum,
+        totalAuditLogs,
+        hasMoreAuditLogs,
         isLoadingAudit,
+        isLoadingMoreAudit,
+        expandedAuditRawJsonIds,
+        isReconciliationWorkbenchOpen,
+        reconciliationItems,
+        reconciliationPageNum,
+        totalReconciliationItems,
+        hasMoreReconciliationItems,
+        isLoadingReconciliation,
+        isLoadingMoreReconciliation,
         enabledPayees,
         isLoadingPayees,
+        activeCasConflict,
+        activeRequestConflict30016,
         isSubmittingMutation,
         isExportingReconciliationCsv,
         errorBannerMessage,
@@ -254,7 +362,12 @@ class FinanceOrdersState extends Equatable {
       ];
 }
 
-/// `L2` 报销与借贷单据 V2 核心状态机（闭合门禁 `G-M4-01` 与 `G-M4-02`）。
+typedef _CasResubmitRunner = Future<bool> Function(
+  FinanceOrderDetailDto latestDetail,
+  String freshRequestId,
+);
+
+/// `L2` 报销与借贷单据 V2 核心状态机（闭合门禁 `G-M4-01`、`G-M4-02` 与 `G-M4-03`）。
 class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
   FinanceOrdersCubit({
     required FinanceOrdersApiService apiService,
@@ -263,6 +376,10 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     BusinessModalHostCubit? modalHostCubit,
     DocumentExportPort? documentExportPort,
     MaskedToastController? toastController,
+    TrustedServerClockTracker? Function()? clockTrackerProvider,
+    DateTime? trustedUtcNowOverride,
+    DateTime Function()? fallbackUtcClock,
+    String? simulatedDeviceTimezone,
     Duration keywordDebounceDuration = const Duration(milliseconds: 400),
   })  : _apiService = apiService,
         _activeScopeCubit = activeScopeCubit,
@@ -270,18 +387,35 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         _modalHostCubit = modalHostCubit,
         _documentExportPort = documentExportPort,
         _toastController = toastController,
+        _clockTrackerProvider = clockTrackerProvider,
+        _trustedUtcNowOverride = trustedUtcNowOverride,
+        _fallbackUtcClock = fallbackUtcClock,
+        _simulatedDeviceTimezone = simulatedDeviceTimezone,
         _keywordDebounceDuration = keywordDebounceDuration,
         super(
           FinanceOrdersState(
             bookId: activeScopeCubit.state.snapshot.bookId,
             baseCurrency: activeScopeCubit.state.snapshot.baseCurrency,
+            serverTimezone: activeScopeCubit.state.snapshot.serverTimezone,
             groupRole: activeScopeCubit.state.groupRole,
           ),
         ) {
     _lastObservedScope = activeScopeCubit.currentScopeSnapshot;
     _scopeSub = activeScopeCubit.stream.listen(_onActiveScopeChanged);
     _coordSub = coordinationCubit?.stream.listen(_onCoordinationChanged);
+    // 若懒挂载前已有待消费的单据穿透意图（如从 QuickAdd CAS 三路逃生或总览待核对徽章跳转），立即微任务接管消费
+    final FinanceOrdersNavigationIntent? initialPendingNav =
+        coordinationCubit?.state.pendingFinanceOrdersIntent;
+    if (initialPendingNav != null) {
+      Future<void>.microtask(() {
+        if (!isClosed && coordinationCubit != null) {
+          _onCoordinationChanged(coordinationCubit.state);
+        }
+      });
+    }
   }
+
+  static const int _defaultSubPageSize = 20;
 
   final FinanceOrdersApiService _apiService;
   final ActiveScopeCubit _activeScopeCubit;
@@ -289,6 +423,10 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
   final BusinessModalHostCubit? _modalHostCubit;
   final DocumentExportPort? _documentExportPort;
   final MaskedToastController? _toastController;
+  final TrustedServerClockTracker? Function()? _clockTrackerProvider;
+  final DateTime? _trustedUtcNowOverride;
+  final DateTime Function()? _fallbackUtcClock;
+  final String? _simulatedDeviceTimezone;
   final Duration _keywordDebounceDuration;
 
   late RequestScopeSnapshot _lastObservedScope;
@@ -297,6 +435,26 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
   Timer? _keywordDebounceTimer;
   int _lastHandledOrderNoticeNonce = 0;
   int _lastHandledNavIntentNonce = 0;
+  _CasResubmitRunner? _pendingCasResubmitRunner;
+
+  /// 构建绑定当前受认证节点 `TrustedServerClockTracker` + `serverTimezone` 的单实例日期解析器（绝不读取手机本地时区！）。
+  ServerTimezoneDateResolver get dateResolver {
+    final String tz =
+        _activeScopeCubit.currentScopeSnapshot.serverTimezone.trim().isNotEmpty
+            ? _activeScopeCubit.currentScopeSnapshot.serverTimezone.trim()
+            : state.serverTimezone;
+    return ServerTimezoneDateResolver(
+      serverTimezone: tz,
+      clockTracker:
+          _clockTrackerProvider?.call() ?? _apiService.activeClockTracker,
+      trustedUtcNowOverride: _trustedUtcNowOverride,
+      fallbackUtcClock: _fallbackUtcClock,
+      simulatedDeviceTimezone: _simulatedDeviceTimezone,
+    );
+  }
+
+  /// 当前单实例 `serverTimezone` 下的权威今日日期 `"yyyy-MM-dd"`。
+  String get serverTodayYmd => dateResolver.resolveServerTodayYmd();
 
   void _onActiveScopeChanged(ActiveScopeState nextScope) {
     final RequestScopeSnapshot snap = nextScope.snapshot;
@@ -304,21 +462,25 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         snap.sessionEpoch != _lastObservedScope.sessionEpoch ||
             snap.scopeRevision != _lastObservedScope.scopeRevision ||
             snap.bookId != _lastObservedScope.bookId;
-    final bool roleChanged = nextScope.groupRole != state.groupRole;
+    final bool roleOrTzChanged = nextScope.groupRole != state.groupRole ||
+        snap.serverTimezone != state.serverTimezone;
     _lastObservedScope = snap;
 
     if (!snap.hasAuthenticatedSession || snap.bookId == null) {
       _keywordDebounceTimer?.cancel();
+      _pendingCasResubmitRunner = null;
       emit(FinanceOrdersState.initial);
       return;
     }
 
     if (epochOrBookChanged) {
       _keywordDebounceTimer?.cancel();
+      _pendingCasResubmitRunner = null;
       emit(
         FinanceOrdersState(
           bookId: snap.bookId,
           baseCurrency: snap.baseCurrency,
+          serverTimezone: snap.serverTimezone,
           groupRole: nextScope.groupRole,
         ),
       );
@@ -328,18 +490,18 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       return;
     }
 
-    if (roleChanged) {
+    if (roleOrTzChanged) {
       emit(
         state.copyWith(
           groupRole: nextScope.groupRole,
           baseCurrency: snap.baseCurrency,
+          serverTimezone: snap.serverTimezone,
         ),
       );
     }
   }
 
   void _onCoordinationChanged(BillStreamCoordinationState coordState) {
-    // 1. 响应总览或回执穿透单据工作台意图
     final FinanceOrdersNavigationIntent? nav =
         coordState.pendingFinanceOrdersIntent;
     if (nav != null && nav.intentNonce != _lastHandledNavIntentNonce) {
@@ -351,7 +513,6 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       }
     }
 
-    // 2. 响应极速记账台或主流水修改关联单据分录后的父单据 version 刷新信号
     final OrderVersionRefreshNotice? notice =
         coordState.latestOrderVersionNotice;
     if (notice != null && notice.noticeNonce != _lastHandledOrderNoticeNonce) {
@@ -374,11 +535,22 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       settlementState: nav.presetSettlementState,
       pageSize: state.filterQuery.pageSize,
     );
-    emit(state.copyWith(filterQuery: nextQuery, clearErrorBanner: true));
+    emit(
+      state.copyWith(
+        filterQuery: nextQuery,
+        isReconciliationWorkbenchOpen: nav.openReconciliationWorkbench,
+        clearActiveCasConflict: true,
+        clearActiveRequestConflict30016: true,
+        clearErrorBanner: true,
+      ),
+    );
     await loadWorkbench(
       focusOrderId: nav.focusOrderId,
       highlightEntryBillId: nav.focusEntryBillId,
     );
+    if (nav.openReconciliationWorkbench) {
+      await openReconciliationWorkbench();
+    }
   }
 
   Future<void> _refreshAfterExternalOrderMutation({
@@ -415,6 +587,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       state.copyWith(
         bookId: targetBookId,
         baseCurrency: boundScope.baseCurrency,
+        serverTimezone: boundScope.serverTimezone,
         groupRole: scope.groupRole,
         isLoadingSummary: true,
         isLoadingOrders: true,
@@ -500,7 +673,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     }
   }
 
-  /// 关键字搜索框变更：**严格 400ms 防抖**后触发 `GET /fortune/finance/order/v2/page`（同时匹配标题与往来方名称）。
+  /// 关键字搜索框变更：**严格 400ms 防抖**后触发 `GET /fortune/finance/order/v2/page`。
   void onKeywordChangedDebounced(String rawKeyword) {
     _keywordDebounceTimer?.cancel();
     emit(
@@ -518,7 +691,6 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     });
   }
 
-  /// 立即提交关键字或筛选条件变更（取消挂起防抖计时器）。
   Future<void> updateFilters({
     int? type,
     bool clearType = false,
@@ -616,11 +788,12 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     }
   }
 
-  /// 选中单据并并行加载单据详情、关联分录列表（`ACTIVE | VOIDED | ALL`）及全部计数（用于精确锁定往来对象）。
+  /// 选中单据并并行加载单据详情、关联分录列表（`ACTIVE | VOIDED | ALL`）及全部计数。
   Future<void> selectOrder(
     int orderId, {
     FinanceOrderEntryStatusFilter? entryFilter,
     int? highlightEntryBillId,
+    bool keepConflictBanners = false,
   }) async {
     final ActiveScopeState scope = _activeScopeCubit.state;
     final RequestScopeSnapshot boundScope = scope.snapshot;
@@ -629,16 +802,22 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       return;
     }
 
+    if (!keepConflictBanners) {
+      _pendingCasResubmitRunner = null;
+    }
     final FinanceOrderEntryStatusFilter effectiveFilter =
         entryFilter ?? state.entryStatusFilter;
     emit(
       state.copyWith(
         selectedOrderId: orderId,
+        isReconciliationWorkbenchOpen: false,
         entryStatusFilter: effectiveFilter,
         isLoadingDetail: true,
         isLoadingEntries: true,
         highlightedEntryBillId: highlightEntryBillId,
         clearHighlightedEntryBillId: highlightEntryBillId == null,
+        clearActiveCasConflict: !keepConflictBanners,
+        clearActiveRequestConflict30016: !keepConflictBanners,
         clearErrorBanner: true,
       ),
     );
@@ -712,6 +891,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
 
   /// 紧凑单栏姿态返回单据列表。
   void clearSelectedOrder() {
+    _pendingCasResubmitRunner = null;
     emit(state.copyWith(clearSelectedOrder: true));
   }
 
@@ -727,8 +907,13 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     await selectOrder(orderId, entryFilter: nextFilter);
   }
 
-  /// 加载单据操作审计时间线（`GET /fortune/finance/order/v2/{bookId}/{orderId}/audit`）。
-  Future<void> loadSelectedOrderAuditLogs() async {
+  // ──────────────────────────────────────────────────────────────
+  // 页内分页 FinanceOrderAuditVo 时间轴（不新增 BusinessModalKind，双态递归 hideAmounts 脱敏）
+  // ──────────────────────────────────────────────────────────────
+
+  Future<void> loadSelectedOrderAuditLogs({
+    int pageSize = _defaultSubPageSize,
+  }) async {
     final ActiveScopeState scope = _activeScopeCubit.state;
     final RequestScopeSnapshot boundScope = scope.snapshot;
     final int? targetBookId = boundScope.bookId;
@@ -737,13 +922,20 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       return;
     }
 
-    emit(state.copyWith(isLoadingAudit: true));
+    final int clampedSize = clampFinanceOrderV2PageSize(pageSize);
+    emit(
+      state.copyWith(
+        isLoadingAudit: true,
+        auditPageNum: 1,
+        expandedAuditRawJsonIds: const <int>{},
+      ),
+    );
     try {
       final FinanceOrderPageDto<FinanceOrderAuditItemDto> page =
           await _apiService.fetchAuditPage(
         bookId: targetBookId,
         orderId: orderId,
-        pageSize: kFinanceOrderV2MaxPageSize,
+        pageSize: clampedSize,
         authorizer: scope.authorizer,
         targetGroupRole: scope.groupRole,
       );
@@ -751,6 +943,9 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         emit(
           state.copyWith(
             auditLogs: page.rows,
+            auditPageNum: 1,
+            totalAuditLogs: page.total,
+            hasMoreAuditLogs: page.rows.length < page.total,
             isLoadingAudit: false,
           ),
         );
@@ -763,9 +958,291 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     }
   }
 
-  /// P5 待确认单据分录 `billId` 直达闭环（对齐《卷 A-02 §5.2 #2》与 `G-M4-02`）：
-  /// 并行调用 `GET .../{bookId}/{orderId}/entries?billId={billId}&entryStatus=ALL&pageNum=1&pageSize=100`
-  /// 与 `GET .../{bookId}/{orderId}`，精准高亮 `#billId` 并支持原位确认！
+  Future<void> loadMoreSelectedOrderAuditLogs({
+    int pageSize = _defaultSubPageSize,
+  }) async {
+    if (state.isLoadingAudit ||
+        state.isLoadingMoreAudit ||
+        !state.hasMoreAuditLogs ||
+        !_apiService.hasActiveClient) {
+      return;
+    }
+    final ActiveScopeState scope = _activeScopeCubit.state;
+    final RequestScopeSnapshot boundScope = scope.snapshot;
+    final int? targetBookId = boundScope.bookId;
+    final int? orderId = state.selectedOrderId;
+    if (targetBookId == null || orderId == null) {
+      return;
+    }
+
+    final int nextPage = state.auditPageNum + 1;
+    final int clampedSize = clampFinanceOrderV2PageSize(pageSize);
+    emit(state.copyWith(isLoadingMoreAudit: true));
+    try {
+      final FinanceOrderPageDto<FinanceOrderAuditItemDto> page =
+          await _apiService.fetchAuditPage(
+        bookId: targetBookId,
+        orderId: orderId,
+        pageNum: nextPage,
+        pageSize: clampedSize,
+        authorizer: scope.authorizer,
+        targetGroupRole: scope.groupRole,
+      );
+      if (isClosed || !_isScopeStillCurrent(boundScope)) {
+        return;
+      }
+      final Set<int> seen =
+          state.auditLogs.map((FinanceOrderAuditItemDto a) => a.id).toSet();
+      final List<FinanceOrderAuditItemDto> merged = <FinanceOrderAuditItemDto>[
+        ...state.auditLogs,
+        for (final FinanceOrderAuditItemDto item in page.rows)
+          if (seen.add(item.id)) item,
+      ];
+      emit(
+        state.copyWith(
+          auditLogs: merged,
+          auditPageNum: nextPage,
+          totalAuditLogs: page.total,
+          hasMoreAuditLogs: page.rows.isNotEmpty && merged.length < page.total,
+          isLoadingMoreAudit: false,
+        ),
+      );
+    } on Object catch (e) {
+      if (!isClosed && _isScopeStillCurrent(boundScope)) {
+        emit(state.copyWith(isLoadingMoreAudit: false));
+        _showToast(_formatError(e), severity: MaskedToastSeverity.warning);
+      }
+    }
+  }
+
+  /// 切换单条审计记录的「折叠可读差异摘要」与「展开原始格式化 JSON」双视图状态。
+  void toggleAuditRawJsonExpanded(int auditId) {
+    final Set<int> next = Set<int>.of(state.expandedAuditRawJsonIds);
+    if (!next.remove(auditId)) {
+      next.add(auditId);
+    }
+    emit(state.copyWith(expandedAuditRawJsonIds: next));
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // 18 类异常历史单据与孤立流水核对工作台（View 4.3）
+  // ──────────────────────────────────────────────────────────────
+
+  Future<void> openReconciliationWorkbench({
+    int pageSize = 50,
+  }) async {
+    final ActiveScopeState scope = _activeScopeCubit.state;
+    final RequestScopeSnapshot boundScope = scope.snapshot;
+    final int? targetBookId = boundScope.bookId;
+    emit(
+      state.copyWith(
+        isReconciliationWorkbenchOpen: true,
+        isLoadingReconciliation: _apiService.hasActiveClient && targetBookId != null,
+        reconciliationPageNum: 1,
+        clearErrorBanner: true,
+      ),
+    );
+    if (targetBookId == null || !_apiService.hasActiveClient) {
+      return;
+    }
+
+    try {
+      final FinanceOrderPageDto<FinanceOrderReconciliationItemDto> page =
+          await _apiService.fetchReconciliationPage(
+        bookId: targetBookId,
+        pageSize: clampFinanceOrderV2PageSize(pageSize),
+        authorizer: scope.authorizer,
+        targetGroupRole: scope.groupRole,
+      );
+      if (!isClosed && _isScopeStillCurrent(boundScope)) {
+        emit(
+          state.copyWith(
+            reconciliationItems: page.rows,
+            reconciliationPageNum: 1,
+            totalReconciliationItems: page.total,
+            hasMoreReconciliationItems: page.rows.length < page.total,
+            isLoadingReconciliation: false,
+          ),
+        );
+      }
+    } on Object catch (e) {
+      if (!isClosed && _isScopeStillCurrent(boundScope)) {
+        emit(
+          state.copyWith(
+            isLoadingReconciliation: false,
+            errorBannerMessage: _formatError(e),
+          ),
+        );
+      }
+    }
+  }
+
+  void closeReconciliationWorkbench() {
+    emit(state.copyWith(isReconciliationWorkbenchOpen: false));
+  }
+
+  Future<void> loadMoreReconciliationItems({int pageSize = 50}) async {
+    if (state.isLoadingReconciliation ||
+        state.isLoadingMoreReconciliation ||
+        !state.hasMoreReconciliationItems ||
+        !_apiService.hasActiveClient) {
+      return;
+    }
+    final ActiveScopeState scope = _activeScopeCubit.state;
+    final RequestScopeSnapshot boundScope = scope.snapshot;
+    final int? targetBookId = boundScope.bookId;
+    if (targetBookId == null) {
+      return;
+    }
+
+    final int nextPage = state.reconciliationPageNum + 1;
+    emit(state.copyWith(isLoadingMoreReconciliation: true));
+    try {
+      final FinanceOrderPageDto<FinanceOrderReconciliationItemDto> page =
+          await _apiService.fetchReconciliationPage(
+        bookId: targetBookId,
+        pageNum: nextPage,
+        pageSize: clampFinanceOrderV2PageSize(pageSize),
+        authorizer: scope.authorizer,
+        targetGroupRole: scope.groupRole,
+      );
+      if (isClosed || !_isScopeStillCurrent(boundScope)) {
+        return;
+      }
+      final List<FinanceOrderReconciliationItemDto> merged =
+          <FinanceOrderReconciliationItemDto>[
+        ...state.reconciliationItems,
+        ...page.rows,
+      ];
+      emit(
+        state.copyWith(
+          reconciliationItems: merged,
+          reconciliationPageNum: nextPage,
+          totalReconciliationItems: page.total,
+          hasMoreReconciliationItems:
+              page.rows.isNotEmpty && merged.length < page.total,
+          isLoadingMoreReconciliation: false,
+        ),
+      );
+    } on Object catch (e) {
+      if (!isClosed && _isScopeStillCurrent(boundScope)) {
+        emit(state.copyWith(isLoadingMoreReconciliation: false));
+        _showToast(_formatError(e), severity: MaskedToastSeverity.warning);
+      }
+    }
+  }
+
+  /// 在核对工作台内对指定单据级待核对项执行人工确认 `POST /fortune/finance/order/v2/{bookId}/{orderId}/reconciliation/confirm`。
+  Future<bool> confirmReconciliationItemOrder(
+    int orderId, {
+    int? knownVersion,
+    String? requestIdOverride,
+  }) async {
+    if (!state.canWriteOrders) {
+      _showToast('访客角色仅具备只读权限，禁止执行核对确认', severity: MaskedToastSeverity.warning);
+      return false;
+    }
+    final ActiveScopeState scope = _activeScopeCubit.state;
+    final RequestScopeSnapshot boundScope = scope.snapshot;
+    final int? targetBookId = boundScope.bookId;
+    if (targetBookId == null || orderId <= 0 || !_apiService.hasActiveClient) {
+      return false;
+    }
+
+    emit(state.copyWith(isSubmittingMutation: true, clearErrorBanner: true));
+    int resolvedVersion = knownVersion ?? -1;
+    FinanceOrderDetailDto? fetchedBefore;
+    try {
+      if (resolvedVersion < 0) {
+        fetchedBefore = await _apiService.fetchDetail(
+          bookId: targetBookId,
+          orderId: orderId,
+          authorizer: scope.authorizer,
+          targetGroupRole: scope.groupRole,
+        );
+        resolvedVersion = fetchedBefore.version;
+      }
+      final String reqId = requestIdOverride ?? _apiService.nextRequestId();
+      await _apiService.confirmReconciliation(
+        bookId: targetBookId,
+        orderId: orderId,
+        expectedVersion: resolvedVersion,
+        requestId: reqId,
+        authorizer: scope.authorizer,
+        targetGroupRole: scope.groupRole,
+      );
+      if (isClosed || !_isScopeStillCurrent(boundScope)) {
+        return false;
+      }
+      emit(
+        state.copyWith(
+          isSubmittingMutation: false,
+          clearActiveCasConflict: true,
+          clearActiveRequestConflict30016: true,
+          lastActionFeedbackMessage: '单据 #$orderId 已完成人工核对确认',
+        ),
+      );
+      _showToast('单据 #$orderId 核对已确认', severity: MaskedToastSeverity.success);
+      await Future.wait<void>(<Future<void>>[
+        openReconciliationWorkbench(),
+        _reloadSummaryOnly(),
+        _reloadOrderPageOnly(pageNum: 1),
+        if (state.selectedOrderId == orderId) selectOrder(orderId),
+      ]);
+      return true;
+    } on Object catch (e) {
+      await _handleOrderMutationException(
+        e,
+        boundScope: boundScope,
+        orderId: orderId,
+        localExpectedVersion: resolvedVersion < 0 ? 0 : resolvedVersion,
+        localOrderSnapshot: fetchedBefore,
+        attemptedOperationLabelZh: '确认单据 #$orderId 核对无误',
+        conflictedRequestId: requestIdOverride ?? '',
+        canResubmitPredicate: (FinanceOrderDetailDto latest) =>
+            latest.isClientForcedReadOnlyHardLock,
+        resubmitBlockedReasonBuilder: (FinanceOrderDetailDto _) =>
+            '远端单据已完成核对解锁，无需重复确认',
+        resubmitRunner: (
+          FinanceOrderDetailDto latest,
+          String freshReqId,
+        ) =>
+            confirmReconciliationItemOrder(
+              orderId,
+              knownVersion: latest.version,
+              requestIdOverride: freshReqId,
+            ),
+      );
+      return false;
+    }
+  }
+
+  /// 使用与服务端 `FinanceOrderReconciliationCsvWriter` 100% 逐字节一致的格式化器在本地生成 15 列 `\n` UTF-8 BOM CSV。
+  Uint8List buildLocalReconciliationCsvBytes({
+    List<FinanceOrderReconciliationItemDto>? customReports,
+    DateTime? utcOverride,
+  }) {
+    final List<FinanceOrderReconciliationItemDto> items = customReports ??
+        (state.reconciliationItems.isNotEmpty
+            ? state.reconciliationItems
+            : (state.selectedOrderDetail != null
+                ? <FinanceOrderReconciliationItemDto>[
+                    FinanceOrderReconciliationCsvFormatter
+                        .snapshotItemFromOrderDetail(state.selectedOrderDetail!),
+                  ]
+                : <FinanceOrderReconciliationItemDto>[
+                    for (final FinanceOrderDetailDto o in state.orders)
+                      FinanceOrderReconciliationCsvFormatter
+                          .snapshotItemFromOrderDetail(o),
+                  ]));
+    return FinanceOrderReconciliationCsvFormatter.encodeUtf8BomBytes(
+      items,
+      dateResolver: dateResolver,
+      utcOverride: utcOverride,
+    );
+  }
+
+  /// P5 待确认单据分录 `billId` 直达闭环（对齐《卷 A-02 §5.2 #2》与 `G-M4-02`）。
   Future<FinanceOrderEntryDto?> locateOrderEntryDirectByBillId({
     required int orderId,
     required int billId,
@@ -783,6 +1260,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     emit(
       state.copyWith(
         selectedOrderId: orderId,
+        isReconciliationWorkbenchOpen: false,
         entryStatusFilter: FinanceOrderEntryStatusFilter.all,
         highlightedEntryBillId: billId,
         isLoadingDetail: true,
@@ -872,11 +1350,13 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
 
     emit(state.copyWith(isExportingReconciliationCsv: true));
     try {
-      final Uint8List csvBytes = await _apiService.exportReconciliationCsvBytes(
-        bookId: targetBookId,
-        authorizer: scope.authorizer,
-        targetGroupRole: scope.groupRole,
-      );
+      final Uint8List csvBytes = _apiService.hasActiveClient
+          ? await _apiService.exportReconciliationCsvBytes(
+              bookId: targetBookId,
+              authorizer: scope.authorizer,
+              targetGroupRole: scope.groupRole,
+            )
+          : buildLocalReconciliationCsvBytes();
       DocumentExportResult result = const DocumentExportResult(
         outcome: DocumentExportOutcome.exported,
       );
@@ -940,7 +1420,6 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       return null;
     }
 
-    // 确保若传入 counterpartyId，必须来自当前账本启用的 FortunePayee（若本地尚未加载商户，先尝试加载）
     List<FinanceOrderCounterpartyPayeeOptionDto> payees = state.enabledPayees;
     if (counterpartyId != null &&
         payees.isEmpty &&
@@ -1020,7 +1499,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     }
   }
 
-  /// 修改当前单据元数据 `PUT /fortune/finance/order/v2/modify`（创建后永锁 `type`，存在有效或已作废流水历史时硬锁往来方！）。
+  /// 修改当前单据元数据 `PUT /fortune/finance/order/v2/modify`（创建后永锁 `type`，有流水锁往来方，客户端只读硬锁前置 0 发包！）。
   Future<bool> modifySelectedOrderMetadata({
     required String title,
     required String counterpartyName,
@@ -1028,25 +1507,38 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     int? attemptedTypeOverride,
     String? dueDate,
     String? remark,
+    int? expectedVersionOverride,
     String? requestIdOverride,
+    FinanceOrderDetailDto? baseOrderOverride,
   }) async {
     if (!state.canWriteOrders) {
       _showToast('访客角色仅具备只读权限，禁止编辑单据', severity: MaskedToastSeverity.warning);
       return false;
     }
-    final FinanceOrderDetailDto? current = state.selectedOrderDetail;
+    final FinanceOrderDetailDto? current =
+        baseOrderOverride ?? state.selectedOrderDetail;
     if (current == null) {
+      return false;
+    }
+    if (current.isClientForcedReadOnlyHardLock || !current.effectiveCanEdit) {
+      _showToast(
+        current.readOnlyReason ?? '当前单据处于待核对强制只读保护态，禁止修改元数据',
+        severity: MaskedToastSeverity.warning,
+      );
       return false;
     }
     final ActiveScopeState scope = _activeScopeCubit.state;
     final RequestScopeSnapshot boundScope = scope.snapshot;
+    final String usedRequestId =
+        requestIdOverride ?? _apiService.nextRequestId();
+    final int usedExpectedVersion = expectedVersionOverride ?? current.version;
 
     final FinanceOrderMetadataModifyCommandDto cmd =
         FinanceOrderMetadataModifyCommandDto(
       orderId: current.orderId,
       bookId: current.bookId,
-      requestId: requestIdOverride ?? _apiService.nextRequestId(),
-      expectedVersion: current.version,
+      requestId: usedRequestId,
+      expectedVersion: usedExpectedVersion,
       title: title,
       type: attemptedTypeOverride ?? current.type,
       counterpartyId: counterpartyId,
@@ -1067,7 +1559,14 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       return false;
     }
 
-    emit(state.copyWith(isSubmittingMutation: true, clearErrorBanner: true));
+    emit(
+      state.copyWith(
+        isSubmittingMutation: true,
+        clearActiveCasConflict: true,
+        clearActiveRequestConflict30016: true,
+        clearErrorBanner: true,
+      ),
+    );
     try {
       await _apiService.modifyOrderMetadata(
         command: cmd,
@@ -1081,9 +1580,12 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         return false;
       }
 
+      _pendingCasResubmitRunner = null;
       emit(
         state.copyWith(
           isSubmittingMutation: false,
+          clearActiveCasConflict: true,
+          clearActiveRequestConflict30016: true,
           lastActionFeedbackMessage: '单据元数据已更新',
         ),
       );
@@ -1095,39 +1597,93 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       ]);
       return true;
     } on Object catch (e) {
-      await _handleOrderMutationException(e, boundScope, current.orderId);
+      await _handleOrderMutationException(
+        e,
+        boundScope: boundScope,
+        orderId: current.orderId,
+        localExpectedVersion: usedExpectedVersion,
+        localOrderSnapshot: current,
+        attemptedOperationLabelZh: '修改单据元数据',
+        draftTitle: title,
+        draftDueDate: dueDate,
+        draftRemark: remark,
+        conflictedRequestId: usedRequestId,
+        canResubmitPredicate: (FinanceOrderDetailDto latest) =>
+            !latest.isClientForcedReadOnlyHardLock &&
+            latest.effectiveCanEdit &&
+            !latest.isClosedArchived,
+        resubmitBlockedReasonBuilder: (FinanceOrderDetailDto latest) =>
+            latest.isClosedArchived
+                ? '远端单据已归档关闭 (CLOSE=1000)，禁止继续修改元数据'
+                : '远端单据处于待核对强制只读硬锁态，禁止继续提交',
+        resubmitRunner: (
+          FinanceOrderDetailDto latest,
+          String freshReqId,
+        ) =>
+            modifySelectedOrderMetadata(
+              title: title,
+              counterpartyName: latest.hasAnyEntryHistory(
+                knownAllEntriesTotal: state.knownAllEntriesCount,
+              )
+                  ? latest.counterpartyName
+                  : counterpartyName,
+              counterpartyId: latest.hasAnyEntryHistory(
+                knownAllEntriesTotal: state.knownAllEntriesCount,
+              )
+                  ? latest.counterpartyId
+                  : counterpartyId,
+              dueDate: dueDate,
+              remark: remark,
+              expectedVersionOverride: latest.version,
+              requestIdOverride: freshReqId,
+              baseOrderOverride: latest,
+            ),
+      );
       return false;
     }
   }
 
-  /// 单据生命周期状态流转：`close (100/200 -> 1000)` / `reopen (1000 -> 100/200)` / `remove`（严格仅在 `canDelete == true` 时开放！）。
+  /// 单据生命周期状态流转：`close (100/200 -> 1000)` / `reopen (1000 -> 100/200)` / `remove`（客户端只读硬锁时 100% 前置 0 发包！）。
   Future<bool> transitionSelectedOrder(
     FinanceOrderTransitionAction action, {
+    int? expectedVersionOverride,
     String? requestIdOverride,
+    FinanceOrderDetailDto? baseOrderOverride,
   }) async {
     if (!state.canWriteOrders) {
       _showToast('访客角色仅具备只读权限，禁止变更单据状态', severity: MaskedToastSeverity.warning);
       return false;
     }
-    final FinanceOrderDetailDto? current = state.selectedOrderDetail;
+    final FinanceOrderDetailDto? current =
+        baseOrderOverride ?? state.selectedOrderDetail;
     if (current == null) {
       return false;
     }
-    if (action == FinanceOrderTransitionAction.remove && !current.canDelete) {
+    if (current.isClientForcedReadOnlyHardLock) {
       _showToast(
-        '该单据已存在关联流水记录（canDelete=false），仅可关闭归档，不可删除',
+        current.readOnlyReason ?? '当前单据处于待核对强制只读保护态，请先核对确认',
         severity: MaskedToastSeverity.warning,
       );
       return false;
     }
-    if (action == FinanceOrderTransitionAction.close && !current.canClose) {
+    if (action == FinanceOrderTransitionAction.remove &&
+        !current.effectiveCanDelete) {
+      _showToast(
+        '该单据已存在关联流水记录或处于只读保护（canDelete=false），禁止删除',
+        severity: MaskedToastSeverity.warning,
+      );
+      return false;
+    }
+    if (action == FinanceOrderTransitionAction.close &&
+        !current.effectiveCanClose) {
       _showToast(
         current.readOnlyReason ?? '当前单据状态暂不允许关闭归档',
         severity: MaskedToastSeverity.warning,
       );
       return false;
     }
-    if (action == FinanceOrderTransitionAction.reopen && !current.canReopen) {
+    if (action == FinanceOrderTransitionAction.reopen &&
+        !current.effectiveCanReopen) {
       _showToast(
         current.readOnlyReason ?? '当前单据状态暂不允许重新开启',
         severity: MaskedToastSeverity.warning,
@@ -1137,16 +1693,26 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
 
     final ActiveScopeState scope = _activeScopeCubit.state;
     final RequestScopeSnapshot boundScope = scope.snapshot;
-    emit(state.copyWith(isSubmittingMutation: true, clearErrorBanner: true));
+    final String usedRequestId =
+        requestIdOverride ?? _apiService.nextRequestId();
+    final int usedExpectedVersion = expectedVersionOverride ?? current.version;
+    emit(
+      state.copyWith(
+        isSubmittingMutation: true,
+        clearActiveCasConflict: true,
+        clearActiveRequestConflict30016: true,
+        clearErrorBanner: true,
+      ),
+    );
 
     try {
       await _apiService.transitionOrder(
         bookId: current.bookId,
         orderId: current.orderId,
-        expectedVersion: current.version,
+        expectedVersion: usedExpectedVersion,
         action: action,
-        currentCanDeleteFlag: current.canDelete,
-        requestId: requestIdOverride,
+        currentCanDeleteFlag: current.effectiveCanDelete,
+        requestId: usedRequestId,
         authorizer: scope.authorizer,
         targetGroupRole: scope.groupRole,
       );
@@ -1154,11 +1720,14 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         return false;
       }
 
+      _pendingCasResubmitRunner = null;
       if (action == FinanceOrderTransitionAction.remove) {
         emit(
           state.copyWith(
             isSubmittingMutation: false,
             clearSelectedOrder: true,
+            clearActiveCasConflict: true,
+            clearActiveRequestConflict30016: true,
             orders: state.orders
                 .where((FinanceOrderDetailDto o) => o.orderId != current.orderId)
                 .toList(growable: false),
@@ -1176,6 +1745,8 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       emit(
         state.copyWith(
           isSubmittingMutation: false,
+          clearActiveCasConflict: true,
+          clearActiveRequestConflict30016: true,
           lastActionFeedbackMessage: '单据 #${current.orderId} 已${action.labelZh}',
         ),
       );
@@ -1187,7 +1758,34 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       ]);
       return true;
     } on Object catch (e) {
-      await _handleOrderMutationException(e, boundScope, current.orderId);
+      await _handleOrderMutationException(
+        e,
+        boundScope: boundScope,
+        orderId: current.orderId,
+        localExpectedVersion: usedExpectedVersion,
+        localOrderSnapshot: current,
+        attemptedOperationLabelZh: action.labelZh,
+        conflictedRequestId: usedRequestId,
+        canResubmitPredicate: (FinanceOrderDetailDto latest) => switch (action) {
+          FinanceOrderTransitionAction.close => latest.effectiveCanClose,
+          FinanceOrderTransitionAction.reopen => latest.effectiveCanReopen,
+          FinanceOrderTransitionAction.remove => latest.effectiveCanDelete,
+        },
+        resubmitBlockedReasonBuilder: (FinanceOrderDetailDto latest) =>
+            latest.isClosedArchived
+                ? '远端单据已处于归档关闭态 (CLOSE=1000)，无需或不可重复执行「${action.labelZh}」'
+                : '远端单据最新状态不允许继续执行「${action.labelZh}」',
+        resubmitRunner: (
+          FinanceOrderDetailDto latest,
+          String freshReqId,
+        ) =>
+            transitionSelectedOrder(
+              action,
+              expectedVersionOverride: latest.version,
+              requestIdOverride: freshReqId,
+              baseOrderOverride: latest,
+            ),
+      );
       return false;
     }
   }
@@ -1195,6 +1793,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
   /// 人工确认历史待核对单据：`POST /fortune/finance/order/v2/{bookId}/{orderId}/reconciliation/confirm`
   /// （仅将 `reconciliationStatus` 置为 `'READY'` 并清空 `reconciliationNote`，保持整型生命周期 `status` `100/200/1000` 不变！）。
   Future<bool> confirmSelectedOrderReconciliation({
+    int? expectedVersionOverride,
     String? requestIdOverride,
   }) async {
     if (!state.canWriteOrders) {
@@ -1208,14 +1807,24 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
 
     final ActiveScopeState scope = _activeScopeCubit.state;
     final RequestScopeSnapshot boundScope = scope.snapshot;
-    emit(state.copyWith(isSubmittingMutation: true, clearErrorBanner: true));
+    final String usedRequestId =
+        requestIdOverride ?? _apiService.nextRequestId();
+    final int usedExpectedVersion = expectedVersionOverride ?? current.version;
+    emit(
+      state.copyWith(
+        isSubmittingMutation: true,
+        clearActiveCasConflict: true,
+        clearActiveRequestConflict30016: true,
+        clearErrorBanner: true,
+      ),
+    );
 
     try {
       await _apiService.confirmReconciliation(
         bookId: current.bookId,
         orderId: current.orderId,
-        expectedVersion: current.version,
-        requestId: requestIdOverride,
+        expectedVersion: usedExpectedVersion,
+        requestId: usedRequestId,
         authorizer: scope.authorizer,
         targetGroupRole: scope.groupRole,
       );
@@ -1223,9 +1832,12 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         return false;
       }
 
+      _pendingCasResubmitRunner = null;
       emit(
         state.copyWith(
           isSubmittingMutation: false,
+          clearActiveCasConflict: true,
+          clearActiveRequestConflict30016: true,
           lastActionFeedbackMessage: '单据 #${current.orderId} 已完成人工核对确认，解除只读锁定',
         ),
       );
@@ -1237,30 +1849,70 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       ]);
       return true;
     } on Object catch (e) {
-      await _handleOrderMutationException(e, boundScope, current.orderId);
+      await _handleOrderMutationException(
+        e,
+        boundScope: boundScope,
+        orderId: current.orderId,
+        localExpectedVersion: usedExpectedVersion,
+        localOrderSnapshot: current,
+        attemptedOperationLabelZh: '确认单据核对无误',
+        conflictedRequestId: usedRequestId,
+        canResubmitPredicate: (FinanceOrderDetailDto latest) =>
+            latest.isClientForcedReadOnlyHardLock,
+        resubmitBlockedReasonBuilder: (FinanceOrderDetailDto _) =>
+            '远端单据已完成核对解锁，无需重复确认',
+        resubmitRunner: (
+          FinanceOrderDetailDto latest,
+          String freshReqId,
+        ) =>
+            confirmSelectedOrderReconciliation(
+              expectedVersionOverride: latest.version,
+              requestIdOverride: freshReqId,
+            ),
+      );
       return false;
     }
   }
 
   /// 单内分录生命周期状态动作：`confirm / unconfirm / void / restore`
-  /// （必带 `requestId + expectedVersion`，成功后立即更新 `version` 并刷新详情、汇总与分录列表！）。
+  /// （客户端只读硬锁时 100% 前置 0 发包！必带 `requestId + expectedVersion`）。
   Future<bool> executeEntryLifecycleAction({
     required FinanceOrderEntryDto entry,
     required FinanceOrderEntryLifecycleAction action,
+    int? expectedVersionOverride,
     String? requestIdOverride,
+    FinanceOrderDetailDto? baseOrderOverride,
   }) async {
     if (!state.canWriteOrders) {
       _showToast('访客角色仅具备只读权限，禁止修改分录状态', severity: MaskedToastSeverity.warning);
       return false;
     }
-    final FinanceOrderDetailDto? current = state.selectedOrderDetail;
+    final FinanceOrderDetailDto? current =
+        baseOrderOverride ?? state.selectedOrderDetail;
     if (current == null || current.orderId != entry.orderId) {
+      return false;
+    }
+    if (current.isClientForcedReadOnlyHardLock || current.isClosedArchived) {
+      _showToast(
+        current.readOnlyReason ?? '当前单据已归档或处于待核对强制只读保护态，禁止修改分录状态',
+        severity: MaskedToastSeverity.warning,
+      );
       return false;
     }
 
     final ActiveScopeState scope = _activeScopeCubit.state;
     final RequestScopeSnapshot boundScope = scope.snapshot;
-    emit(state.copyWith(isSubmittingMutation: true, clearErrorBanner: true));
+    final String usedRequestId =
+        requestIdOverride ?? _apiService.nextRequestId();
+    final int usedExpectedVersion = expectedVersionOverride ?? current.version;
+    emit(
+      state.copyWith(
+        isSubmittingMutation: true,
+        clearActiveCasConflict: true,
+        clearActiveRequestConflict30016: true,
+        clearErrorBanner: true,
+      ),
+    );
 
     try {
       final FinanceOrderMutationDto mutation =
@@ -1268,9 +1920,9 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         bookId: current.bookId,
         orderId: current.orderId,
         billId: entry.billId,
-        expectedVersion: current.version,
+        expectedVersion: usedExpectedVersion,
         action: action,
-        requestId: requestIdOverride,
+        requestId: usedRequestId,
         authorizer: scope.authorizer,
         targetGroupRole: scope.groupRole,
       );
@@ -1278,11 +1930,13 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         return false;
       }
 
-      // 立即把乐观锁 version 推进至服务端返回的新版本，紧接着全量重拉最新 10 项统计与分录
+      _pendingCasResubmitRunner = null;
       emit(
         state.copyWith(
           isSubmittingMutation: false,
           selectedOrderDetail: current.copyWithVersion(mutation.version),
+          clearActiveCasConflict: true,
+          clearActiveRequestConflict30016: true,
           lastActionFeedbackMessage: '分录 #${entry.billId} 已${action.labelZh}',
         ),
       );
@@ -1306,13 +1960,39 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       ]);
       return true;
     } on Object catch (e) {
-      await _handleOrderMutationException(e, boundScope, current.orderId);
+      await _handleOrderMutationException(
+        e,
+        boundScope: boundScope,
+        orderId: current.orderId,
+        localExpectedVersion: usedExpectedVersion,
+        localOrderSnapshot: current,
+        attemptedOperationLabelZh: '${action.labelZh} (#${entry.billId})',
+        draftAmount: entry.amountMoney,
+        draftTitle: entry.title,
+        conflictedRequestId: usedRequestId,
+        canResubmitPredicate: (FinanceOrderDetailDto latest) =>
+            !latest.isClientForcedReadOnlyHardLock && !latest.isClosedArchived,
+        resubmitBlockedReasonBuilder: (FinanceOrderDetailDto latest) =>
+            latest.isClosedArchived
+                ? '远端单据已归档关闭 (CLOSE=1000)，禁止继续变更分录状态'
+                : '远端单据已进入待核对强制只读硬锁态，禁止变更分录状态',
+        resubmitRunner: (
+          FinanceOrderDetailDto latest,
+          String freshReqId,
+        ) =>
+            executeEntryLifecycleAction(
+              entry: entry,
+              action: action,
+              expectedVersionOverride: latest.version,
+              requestIdOverride: freshReqId,
+              baseOrderOverride: latest,
+            ),
+      );
       return false;
     }
   }
 
-  /// 单内分录切换计入统计：`PATCH /fortune/bill/{bookId}/{billId}/include|exclude`，
-  /// **紧随其后强制重拉 `GET /fortune/finance/order/v2/{bookId}/{orderId}` 同步刷新单据最新 `version`**（防后续分录操作 `30011` 乐观锁冲突！）。
+  /// 单内分录切换计入统计：`PATCH /fortune/bill/{bookId}/{billId}/include|exclude` + 强制重拉单据详情刷新 `version`。
   Future<bool> toggleEntryInclude(FinanceOrderEntryDto entry) async {
     if (!state.canWriteOrders) {
       _showToast('访客角色仅具备只读权限，禁止切换计入统计', severity: MaskedToastSeverity.warning);
@@ -1322,9 +2002,9 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     if (current == null || current.orderId != entry.orderId) {
       return false;
     }
-    if (current.isClosedArchived || current.isReviewRequired) {
+    if (current.isClosedArchived || current.isClientForcedReadOnlyHardLock) {
       _showToast(
-        current.readOnlyReason ?? '单据已归档或待核对锁定，禁止切换分录计入统计',
+        current.readOnlyReason ?? '单据已归档或处于待核对强制只读保护态，禁止切换分录计入统计',
         severity: MaskedToastSeverity.warning,
       );
       return false;
@@ -1377,9 +2057,96 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       );
       return true;
     } on Object catch (e) {
-      await _handleOrderMutationException(e, boundScope, current.orderId);
+      await _handleOrderMutationException(
+        e,
+        boundScope: boundScope,
+        orderId: current.orderId,
+        localExpectedVersion: current.version,
+        localOrderSnapshot: current,
+        attemptedOperationLabelZh: '切换分录 #${entry.billId} 计入统计',
+        conflictedRequestId: '',
+        canResubmitPredicate: (FinanceOrderDetailDto _) => false,
+        resubmitBlockedReasonBuilder: (FinanceOrderDetailDto _) =>
+            '请先查看最新单据分录状态后再决定是否切换统计口径',
+      );
       return false;
     }
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // 30011 动态 v{N} -> v{N+1} 乐观锁复核与安全出口 & 30016 冲突硬阻断
+  // ──────────────────────────────────────────────────────────────
+
+  /// 点击 `30011` 差异复核卡上的「刷新至 `v{N+1}` 并确认重提」：刷新 `expectedVersion` 并签发全新 UUIDv4 `requestId` 安全重提。
+  Future<bool> confirmCasRefreshAndResubmit() async {
+    final FinanceOrderCasConflictCompareDto? cas = state.activeCasConflict;
+    final _CasResubmitRunner? runner = _pendingCasResubmitRunner;
+    final FinanceOrderDetailDto? latest = state.selectedOrderDetail;
+    if (cas == null ||
+        !cas.canResubmitWithLatestVersion ||
+        runner == null ||
+        latest == null) {
+      return false;
+    }
+    final String freshReqId = _apiService.nextRequestId();
+    return await runner(latest, freshReqId);
+  }
+
+  /// 安全出口 ①：「查看最新单据详情 (`v{N+1}`)」（跨全姿态锁定同一 `orderId` 刷新最新详情）。
+  Future<void> escapeCasViewLatestOrderDetail() async {
+    final int? targetOrderId =
+        state.activeCasConflict?.orderId ?? state.selectedOrderId;
+    _pendingCasResubmitRunner = null;
+    emit(
+      state.copyWith(
+        clearActiveCasConflict: true,
+        clearActiveRequestConflict30016: true,
+        clearErrorBanner: true,
+      ),
+    );
+    if (targetOrderId != null && targetOrderId > 0) {
+      await selectOrder(targetOrderId);
+    }
+  }
+
+  /// 安全出口 ②：「改选其他进行中单据」（清空当前冲突并返回进行中单据筛选列表）。
+  Future<void> escapeCasSelectAnotherOrder() async {
+    _pendingCasResubmitRunner = null;
+    emit(
+      state.copyWith(
+        clearSelectedOrder: true,
+        clearActiveCasConflict: true,
+        clearActiveRequestConflict30016: true,
+        clearErrorBanner: true,
+        filterQuery: state.filterQuery.copyWith(status: 200, pageNum: 1),
+      ),
+    );
+    await _reloadOrderPageOnly(pageNum: 1);
+  }
+
+  /// `30016` 幂等载荷冲突阻断出口 ①：刷新查阅单据分录列表核实远端实际入账状态。
+  Future<void> inspectRemoteAfter30016Conflict() async {
+    final int? targetOrderId =
+        state.activeRequestConflict30016?.orderId ?? state.selectedOrderId;
+    emit(
+      state.copyWith(
+        clearActiveRequestConflict30016: true,
+        clearErrorBanner: true,
+      ),
+    );
+    if (targetOrderId != null && targetOrderId > 0) {
+      await selectOrder(targetOrderId);
+    }
+  }
+
+  /// `30016` 幂等载荷冲突阻断出口 ②：清除冲突阻断标记，后续用户重新发起操作将签发全新 UUIDv4 `requestId`。
+  void dismiss30016ConflictForNewRequest() {
+    emit(
+      state.copyWith(
+        clearActiveRequestConflict30016: true,
+        clearErrorBanner: true,
+      ),
+    );
   }
 
   /// 点击分录票据附件标识（`entry.hasFile == true`）唤起 `#12 goods_lightbox` 票据灯箱。
@@ -1406,10 +2173,17 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     );
   }
 
-  /// 点击单据详情工作台 `4 / 5 / 5` 动作胶囊：校验白名单与零待结清锁止，拉起绑定当前单据与动作码的 `QuickAdd`。
+  /// 点击单据详情工作台 `4 / 5 / 5` 动作胶囊：客户端强制只读硬锁时 100% 拦截（0 发包）。
   bool launchOrderActionQuickAdd(EnrichedOrderActionCapsuleDto capsule) {
     final FinanceOrderDetailDto? detail = state.selectedOrderDetail;
     if (detail == null) {
+      return false;
+    }
+    if (detail.isClientForcedReadOnlyHardLock) {
+      _showToast(
+        detail.readOnlyReason ?? '单据处于待核对强制只读保护态，已禁止所有分录记账动作',
+        severity: MaskedToastSeverity.warning,
+      );
       return false;
     }
     if (!capsule.isEnabled) {
@@ -1433,8 +2207,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     return true;
   }
 
-  /// `CLOSE (1000)` 归档态在全部五种姿态下点击「+ 新建记账」：
-  /// **彻底清空单据上下文（`orderContext: null, sourceActionCode: null`），拉起纯净普通支出（`billType = 1`）`QuickAdd`！**
+  /// `CLOSE (1000)` 归档态在全部五种姿态下点击「+ 新建记账」：彻底清空单据上下文拉起纯净普通支出 `QuickAdd`。
   bool launchCleanOrdinaryExpenseFromClosedOrder() {
     if (!state.canWriteOrders) {
       _showToast('访客角色仅具备只读权限，禁止新建记账', severity: MaskedToastSeverity.warning);
@@ -1453,7 +2226,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     return true;
   }
 
-  /// 点击单内分录「编辑」：`orderLedgerVersion == 0` 的旧账本历史流水硬阻断原位编辑！
+  /// 点击单内分录「编辑」：客户端只读硬锁或 `orderLedgerVersion == 0` 均 100% 硬阻断（0 发包）！
   bool launchEditOrderEntry(FinanceOrderEntryDto entry) {
     if (!state.canWriteOrders) {
       _showToast('访客角色仅具备只读权限，禁止编辑分录', severity: MaskedToastSeverity.warning);
@@ -1471,7 +2244,9 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       );
       return false;
     }
-    if (detail.isClosedArchived || detail.isReviewRequired || !entry.canEditInV2) {
+    if (detail.isClosedArchived ||
+        detail.isClientForcedReadOnlyHardLock ||
+        !entry.canEditInV2) {
       _showToast(
         entry.readOnlyReason ?? detail.readOnlyReason ?? '当前单据或分录处于只读状态，禁止编辑',
         severity: MaskedToastSeverity.warning,
@@ -1504,16 +2279,23 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     return true;
   }
 
-  /// 单据分录“复制同款”白名单精确匹配硬阻断（闭合 `G-M4-02` 最核心门禁！）：
-  /// 1. 实时重拉父单据最新 `FinanceOrderDetailDto` 获取最新 `allowedEntryActions / status / reconciliationStatus / pendingAmount`；
-  /// 2. 由源分录 `(detail.type, entry.orderComponent, entry.billType)` 逆向反查源动作码 `sourceActionCode`；
-  /// 3. 严格仅当 `resolveCopyTargetStrict` 精确命中 `sourceActionCode` 时放行复制（并清空源附件）；
-  /// 4. **一旦 `sourceActionCode` 不在最新 `allowedEntryActions` 内（或 `pendingAmount <= 0` 锁止 / 单据已归档 / 待核对），100% 硬阻断并弹 Toast，0 写请求外发，绝对禁止静默回退到 `allowedEntryActions.first`！**
+  /// 单据分录“复制同款”白名单精确匹配硬阻断（闭合 `G-M4-02` & `G-M4-03` 硬锁前置校验）。
   Future<bool> launchCopyOrderEntryStrict(FinanceOrderEntryDto entry) async {
     if (!state.canWriteOrders) {
       _showToast('访客角色仅具备只读权限，禁止复制分录', severity: MaskedToastSeverity.warning);
       return false;
     }
+    final FinanceOrderDetailDto? currentLocal = state.selectedOrderDetail;
+    if (currentLocal != null &&
+        currentLocal.orderId == entry.orderId &&
+        currentLocal.isClientForcedReadOnlyHardLock) {
+      _showToast(
+        currentLocal.readOnlyReason ?? '关联单据处于待核对强制只读保护态，禁止复制分录',
+        severity: MaskedToastSeverity.warning,
+      );
+      return false;
+    }
+
     final ActiveScopeState scope = _activeScopeCubit.state;
     final RequestScopeSnapshot boundScope = scope.snapshot;
     final int targetBookId = boundScope.bookId ?? entry.bookId;
@@ -1551,9 +2333,10 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       return false;
     }
 
-    if (latestDetail.isClosedArchived || latestDetail.isReviewRequired) {
+    if (latestDetail.isClosedArchived ||
+        latestDetail.isClientForcedReadOnlyHardLock) {
       _showToast(
-        latestDetail.readOnlyReason ?? '关联单据已归档或处于待核对只读锁定态，禁止复制分录',
+        latestDetail.readOnlyReason ?? '关联单据已归档或处于待核对强制只读锁定态，禁止复制分录',
         severity: MaskedToastSeverity.warning,
       );
       return false;
@@ -1578,7 +2361,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         OrderActionCapability.resolveCopyTargetStrict(
       orderType: latestDetail.type,
       sourceActionCode: sourceCap.actionCode,
-      latestAllowedEntryActions: latestDetail.allowedEntryActions,
+      latestAllowedEntryActions: latestDetail.effectiveAllowedEntryActions,
       reconciliationStatus: latestDetail.reconciliationStatus,
       pendingAmount: latestDetail.pendingAmountMoney,
     );
@@ -1602,7 +2385,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     return true;
   }
 
-  // ── 内部刷新与错误处理辅助 ──
+  // ── 内部刷新与 30011 / 30016 仲裁辅助 ──
 
   Future<void> _reloadSummaryOnly() async {
     final ActiveScopeState scope = _activeScopeCubit.state;
@@ -1622,7 +2405,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         emit(state.copyWith(summary: summary));
       }
     } on Object {
-      // 局部汇总静默容错，保留既有快照
+      // 局部汇总静默容错
     }
   }
 
@@ -1707,13 +2490,117 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
   }
 
   Future<void> _handleOrderMutationException(
-    Object error,
-    RequestScopeSnapshot boundScope,
-    int orderId,
-  ) async {
+    Object error, {
+    required RequestScopeSnapshot boundScope,
+    required int orderId,
+    required int localExpectedVersion,
+    required FinanceOrderDetailDto? localOrderSnapshot,
+    required String attemptedOperationLabelZh,
+    required String conflictedRequestId,
+    required bool Function(FinanceOrderDetailDto latest) canResubmitPredicate,
+    required String Function(FinanceOrderDetailDto latest)
+        resubmitBlockedReasonBuilder,
+    _CasResubmitRunner? resubmitRunner,
+    DecimalMoney? draftAmount,
+    String? draftTitle,
+    String? draftDueDate,
+    String? draftRemark,
+  }) async {
     if (isClosed || !_isScopeStillCurrent(boundScope)) {
       return;
     }
+    final int? bizCode = switch (error) {
+      final FortuneBusinessException be => be.bizCode,
+      final IdempotencyPayloadConflictException ie => ie.bizCode,
+      _ => null,
+    };
+
+    // 1. 30016 ORDER_REQUEST_CONFLICT 同键异参幂等冲突硬阻断（严禁自动重放、严禁伪装成功！）
+    if (bizCode == FortuneBizCodes.orderIdempotentPayloadConflict) {
+      _pendingCasResubmitRunner = null;
+      final String msg = _formatError(error);
+      final int targetBookId =
+          boundScope.bookId ?? localOrderSnapshot?.bookId ?? 0;
+      emit(
+        state.copyWith(
+          isSubmittingMutation: false,
+          activeRequestConflict30016: FinanceOrderRequestConflict30016Dto(
+            orderId: orderId,
+            bookId: targetBookId,
+            conflictedRequestId: conflictedRequestId,
+            attemptedOperationLabelZh: attemptedOperationLabelZh,
+            serverMessage: msg,
+          ),
+          errorBannerMessage: msg,
+        ),
+      );
+      _showToast(msg, severity: MaskedToastSeverity.danger);
+      return;
+    }
+
+    // 2. 30011 ORDER_VERSION_CONFLICT 动态 v{N} -> v{N+1} 乐观锁并发差异复核
+    if (bizCode == FortuneBizCodes.orderOptimisticLockConflict) {
+      final ActiveScopeState scope = _activeScopeCubit.state;
+      final int targetBookId =
+          boundScope.bookId ?? localOrderSnapshot?.bookId ?? 0;
+      FinanceOrderDetailDto? remoteLatest;
+      if (targetBookId > 0 && orderId > 0 && _apiService.hasActiveClient) {
+        try {
+          remoteLatest = await _apiService.fetchDetail(
+            bookId: targetBookId,
+            orderId: orderId,
+            authorizer: scope.authorizer,
+            targetGroupRole: scope.groupRole,
+          );
+        } on Object {
+          remoteLatest = null;
+        }
+      }
+      if (isClosed || !_isScopeStillCurrent(boundScope)) {
+        return;
+      }
+
+      if (remoteLatest != null) {
+        final bool allowResubmit =
+            resubmitRunner != null && canResubmitPredicate(remoteLatest);
+        _pendingCasResubmitRunner = allowResubmit ? resubmitRunner : null;
+        final FinanceOrderCasConflictCompareDto casDto =
+            FinanceOrderCasConflictCompareDto(
+          orderId: orderId,
+          bookId: targetBookId,
+          localExpectedVersion: localExpectedVersion,
+          localOrderContext: localOrderSnapshot?.toQuickAddContext(),
+          remoteLatestContext: remoteLatest.toQuickAddContext(),
+          attemptedOperationLabelZh: attemptedOperationLabelZh,
+          draftAmount: draftAmount,
+          draftTitle: draftTitle,
+          draftDueDate: draftDueDate,
+          draftRemark: draftRemark,
+          canResubmitWithLatestVersion: allowResubmit,
+          resubmitBlockedReasonZh:
+              allowResubmit ? '' : resubmitBlockedReasonBuilder(remoteLatest),
+          isEntryCreateOrCopyDraft: false,
+        );
+        emit(
+          state.copyWith(
+            isSubmittingMutation: false,
+            selectedOrderId: remoteLatest.orderId,
+            selectedOrderDetail: remoteLatest,
+            orders: _replaceOrderInList(state.orders, remoteLatest),
+            activeCasConflict: casDto,
+            errorBannerMessage:
+                '并发乐观锁冲突 (30011)：单据版本已由 v$localExpectedVersion 演进至 v${remoteLatest.version}',
+          ),
+        );
+        _showToast(
+          '单据版本已变更（v$localExpectedVersion → v${remoteLatest.version}），请复核差异',
+          severity: MaskedToastSeverity.warning,
+        );
+        return;
+      }
+    }
+
+    _pendingCasResubmitRunner = null;
     final String msg = _formatError(error);
     emit(
       state.copyWith(
@@ -1722,12 +2609,6 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       ),
     );
     _showToast(msg, severity: MaskedToastSeverity.danger);
-
-    // 若触发 30011 ORDER_VERSION_CONFLICT 乐观锁冲突，自动刷新单据最新 version 与分录快照供用户核对后重试
-    if (error is FortuneBusinessException &&
-        error.bizCode == FortuneBizCodes.orderOptimisticLockConflict) {
-      await selectOrder(orderId);
-    }
   }
 
   bool _isScopeStillCurrent(RequestScopeSnapshot boundScope) {
@@ -1766,7 +2647,10 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       final ValidationFailure vf => vf.message,
       final FortuneBusinessException be
           when be.bizCode == FortuneBizCodes.orderOptimisticLockConflict =>
-        '单据已被其他终端更新（版本冲突 30011），已为您同步最新单据版本，请核对后重试',
+        '单据已被其他终端更新（版本冲突 30011），请复核最新单据差异后操作',
+      final FortuneBusinessException be
+          when be.bizCode == FortuneBizCodes.orderIdempotentPayloadConflict =>
+        '幂等请求号冲突 (30016)：${be.message}',
       final FortuneBusinessException be => be.message,
       final IdempotencyPayloadConflictException ie =>
         '幂等请求号载荷冲突（${ie.bizCode}）：${ie.message}',
@@ -1777,6 +2661,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
   @override
   Future<void> close() async {
     _keywordDebounceTimer?.cancel();
+    _pendingCasResubmitRunner = null;
     await _scopeSub?.cancel();
     await _coordSub?.cancel();
     await super.close();

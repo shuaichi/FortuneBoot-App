@@ -17,15 +17,16 @@ enum _InlineSubPanelMode {
   auditTimeline,
 }
 
-/// `L2` 报销与借贷单据 V2 五姿态六档布局自适应主舞台工作台（View 4.2，闭合门禁 `G-M4-01` 与 `G-M4-02`）。
+/// `L2` 报销与借贷单据 V2 五姿态六档布局自适应主舞台工作台（Views 4.2 ~ 4.3，闭合门禁 `G-M4-01`、`G-M4-02` 与 `G-M4-03`）。
 ///
 /// 【工程约束 / 防误报】
 /// 1. 全量色彩 100% 取自 `FortuneSemanticTheme` 58 色注册白名单（0 `Colors.*`、0 野生十六进制）；
-/// 2. 顶部汇总卡、列表待结清额、详情 10 项十进制指标卡与分录金额全部经 `SensitiveAmountText` / `AmountMaskCubit` 渲染，
-///    开启 `hideAmounts` 时视觉与无障碍 `Semantics` 树零明文数字泄露；指标为 `null` 时显示 `— 待核对`；
-/// 3. `CLOSE (1000)` 归档态在全部五种硬件姿态（手机、横向半折、双屏展开、平板双栏 `640pt/768pt`、平板三栏）下显式渲染
-///    `>= 44x44pt`「+ 新建记账」按钮，点击彻底清空单据上下文并拉起纯净普通支出 `QuickAdd`；
-/// 4. 新建/编辑元数据、空单软删 58 色绯红二次确认与审计时间线均采用舱内折痕安全内联面板承载，在双屏与半折姿态下恒 `0px` 跨折痕且 `360pt × 3.0x` 零像素溢出。
+/// 2. 顶部汇总卡、列表待结清额、详情 10 项十进制指标卡、分录金额、核对工作台 5 金额与 `30011` CAS 差异卡全部经
+///    `SensitiveAmountText` / `AmountMaskCubit` 渲染；页内分页 `FinanceOrderAuditVo` 在折叠摘要与展开原始 JSON 双态下
+///    统一经 `FinanceOrderAuditJsonRedactor` 递归脱敏（不扩增 `BusinessModalKind` 16 项枚举）；
+/// 3. 客户端显式覆写正交核对只读硬锁（`reconciliationStatus != 'READY'` 或 `pendingAmount == null`）：
+///    屏蔽全部可点击分录记账胶囊、元数据编辑、归档/重开/删除与分录写按钮，仅留 `OWNER/ACTOR`「确认核对无误」与三角色常驻「导出核对 CSV」；
+/// 4. 逾期判定与到期日选择器今日基准 100% 服从单实例 `ServerTimezoneDateResolver`（`TrustedServerClockTracker + serverTimezone`），绝不读取手机本地时区。
 class FinanceOrdersScreen extends StatefulWidget {
   const FinanceOrdersScreen({
     super.key,
@@ -80,10 +81,10 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   void _openCreateOrderPanel() {
     final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
     if (!cubit.state.canWriteOrders) {
-      // VISITOR=3 硬拦截（调用 cubit 输出受控脱敏提示，0 弹窗、0 请求）
       cubit.createNewOrder(title: '', type: 1, counterpartyName: '');
       return;
     }
+    cubit.closeReconciliationWorkbench();
     setState(() {
       _formSelectedType = 1;
       _formSelectedPayeeId = null;
@@ -97,7 +98,9 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
 
   void _openEditMetadataPanel(FinanceOrderDetailDto detail) {
     final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
-    if (!cubit.state.canWriteOrders || !detail.canEdit) {
+    if (!cubit.state.canWriteOrders ||
+        detail.isClientForcedReadOnlyHardLock ||
+        !detail.effectiveCanEdit) {
       return;
     }
     setState(() {
@@ -192,35 +195,47 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                         ),
                         Expanded(
                           flex: 6,
-                          child: _buildDetailOrSubPanelPane(
-                            context,
-                            state: state,
-                            semantic: semantic,
-                            showBackToListButton: false,
-                          ),
+                          child: state.isReconciliationWorkbenchOpen
+                              ? _buildReconciliationWorkbenchPanel(
+                                  context,
+                                  state: state,
+                                  semantic: semantic,
+                                )
+                              : _buildDetailOrSubPanelPane(
+                                  context,
+                                  state: state,
+                                  semantic: semantic,
+                                  showBackToListButton: false,
+                                ),
                         ),
                       ],
                     )
-                  : (_subPanelMode == _InlineSubPanelMode.createOrder
-                      ? _buildOrderFormPanel(
+                  : (state.isReconciliationWorkbenchOpen
+                      ? _buildReconciliationWorkbenchPanel(
                           context,
                           state: state,
                           semantic: semantic,
-                          isEditMode: false,
                         )
-                      : (state.selectedOrderId != null
-                          ? _buildDetailOrSubPanelPane(
+                      : (_subPanelMode == _InlineSubPanelMode.createOrder
+                          ? _buildOrderFormPanel(
                               context,
                               state: state,
                               semantic: semantic,
-                              showBackToListButton: true,
+                              isEditMode: false,
                             )
-                          : _buildMasterListPane(
-                              context,
-                              state: state,
-                              semantic: semantic,
-                              isSideBySide: false,
-                            ))),
+                          : (state.selectedOrderId != null
+                              ? _buildDetailOrSubPanelPane(
+                                  context,
+                                  state: state,
+                                  semantic: semantic,
+                                  showBackToListButton: true,
+                                )
+                              : _buildMasterListPane(
+                                  context,
+                                  state: state,
+                                  semantic: semantic,
+                                  isSideBySide: false,
+                                )))),
             );
           },
         );
@@ -229,7 +244,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }
 
   // ──────────────────────────────────────────────────────────────
-  // 左栏 / 单栏列表视图：汇总卡 + 导出核对 CSV / 新建单据 + 400ms 防抖筛选栏 + 单据卡片流
+  // 左栏 / 单栏列表视图：汇总卡 + 异常核对台 / 导出核对 CSV / 新建单据 + 400ms 防抖筛选栏 + 单据卡片流
   // ──────────────────────────────────────────────────────────────
 
   Widget _buildMasterListPane(
@@ -261,7 +276,10 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         if (state.isLoadingOrders && state.orders.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 20.0),
-            child: HigDecoupledPulseSkeleton(statusLabel: '正在加载单据列表…', enableLivePulse: false),
+            child: HigDecoupledPulseSkeleton(
+              statusLabel: '正在加载单据列表…',
+              enableLivePulse: false,
+            ),
           )
         else if (state.orders.isEmpty)
           Container(
@@ -286,7 +304,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 Text(
                   state.canWriteOrders
                       ? '点击右上角「+ 新建单据」立项报销单、借出债权单或借入债务单。'
-                      : '当前为访客只读视角，您仍可随时点击「导出核对 CSV」核对账本单据报告。',
+                      : '当前为访客只读视角，您仍可随时进入「异常核对台」或点击「导出核对 CSV」核对账本单据报告。',
                   style: TextStyle(
                     fontSize: 13.0,
                     color: surfaces.secondaryInk,
@@ -300,7 +318,8 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             _buildOrderListCard(
               context,
               order: order,
-              isSelected: isSideBySide && state.selectedOrderId == order.orderId,
+              isSelected:
+                  isSideBySide && state.selectedOrderId == order.orderId,
               semantic: semantic,
             ),
             const SizedBox(height: 10.0),
@@ -315,7 +334,8 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 expandFullWidth: true,
                 onPressed: state.isLoadingMoreOrders
                     ? null
-                    : () => context.read<FinanceOrdersCubit>().loadMoreOrders(),
+                    : () =>
+                        context.read<FinanceOrdersCubit>().loadMoreOrders(),
               ),
             ),
         ],
@@ -329,6 +349,10 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required FortuneSemanticTheme semantic,
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    final int issueCount = (state.summary?.reviewRequiredCount ?? 0) +
+        (state.summary?.orphanLegacyBillCount ?? 0);
+
     return Wrap(
       spacing: 8.0,
       runSpacing: 8.0,
@@ -347,6 +371,17 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           spacing: 8.0,
           runSpacing: 8.0,
           children: <Widget>[
+            HigButton(
+              key: const ValueKey<String>(
+                'finance_orders_open_recon_workbench_btn',
+              ),
+              label: issueCount > 0 ? '异常核对台 ($issueCount)' : '异常核对台',
+              variant: HigButtonVariant.secondary,
+              onPressed: () {
+                _closeSubPanel();
+                cubit.openReconciliationWorkbench();
+              },
+            ),
             // 三角色（含 VISITOR=3）全开放常驻 >= 44x44pt「导出核对 CSV」
             HigButton(
               key: const ValueKey<String>('finance_orders_export_csv_btn'),
@@ -357,9 +392,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               onPressed: (!state.canExportReconciliationCsv ||
                       state.isExportingReconciliationCsv)
                   ? null
-                  : () => context
-                      .read<FinanceOrdersCubit>()
-                      .exportReconciliationCsv(),
+                  : () => cubit.exportReconciliationCsv(),
             ),
             // 「+ 新建单据」：VISITOR=3 渲染 58 色不透明禁用灰并硬拦截！
             _buildRoleGatedCreateOrderButton(
@@ -420,6 +453,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required FortuneSemanticTheme semantic,
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
     final FinanceOrderV2SummaryDto summary = state.summary ??
         FinanceOrderV2SummaryDto(currencyCode: state.baseCurrency);
     final String curr = summary.currencyCode;
@@ -452,16 +486,28 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   bg: semantic.pendingAmber.tintSurface,
                 ),
               if (summary.reviewRequiredCount > 0)
-                _buildPillBadge(
+                HigActionChip(
+                  key: const ValueKey<String>(
+                    'summary_review_required_jump_chip',
+                  ),
                   label: '待核对单据 ${summary.reviewRequiredCount} 单',
-                  fg: semantic.dangerCrimson.foreground,
-                  bg: semantic.dangerCrimson.tintSurface,
+                  semanticCard: semantic.dangerCrimson,
+                  onTap: () {
+                    _closeSubPanel();
+                    cubit.openReconciliationWorkbench();
+                  },
                 ),
               if (summary.orphanLegacyBillCount > 0)
-                _buildPillBadge(
+                HigActionChip(
+                  key: const ValueKey<String>(
+                    'summary_orphan_bills_jump_chip',
+                  ),
                   label: '孤立历史流水 ${summary.orphanLegacyBillCount} 笔',
-                  fg: semantic.neutralGraphite.foreground,
-                  bg: semantic.neutralGraphite.tintSurface,
+                  semanticCard: semantic.pendingAmber,
+                  onTap: () {
+                    _closeSubPanel();
+                    cubit.openReconciliationWorkbench();
+                  },
                 ),
             ],
           ),
@@ -622,7 +668,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ),
           ),
           const SizedBox(height: 10.0),
-          // 单据类型筛选
           Wrap(
             spacing: 6.0,
             runSpacing: 6.0,
@@ -645,7 +690,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ],
           ),
           const SizedBox(height: 8.0),
-          // 生命周期状态 + 结算进度 + 逾期筛选
           Wrap(
             spacing: 6.0,
             runSpacing: 6.0,
@@ -700,18 +744,23 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required FortuneSemanticTheme semantic,
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    final ServerTimezoneDateResolver resolver = cubit.dateResolver;
+    final bool isOverdueServerTz = order.isOverdueInServerTimezone(resolver);
+    final int overdueDays = order.overdueDaysInServerTimezone(resolver);
     final SemanticColorCard statusCard = _resolveLifecycleCard(order, semantic);
 
     return HigTouchTarget(
       key: ValueKey<String>('finance_order_item_${order.orderId}'),
       onTap: () {
         _closeSubPanel();
-        context.read<FinanceOrdersCubit>().selectOrder(order.orderId);
+        cubit.selectOrder(order.orderId);
       },
       child: Container(
         padding: const EdgeInsets.all(14.0),
         decoration: BoxDecoration(
-          color: isSelected ? surfaces.selectedRowSurface : surfaces.cardPrimary,
+          color:
+              isSelected ? surfaces.selectedRowSurface : surfaces.cardPrimary,
           borderRadius: BorderRadius.circular(16.0),
           border: Border.all(
             color: isSelected
@@ -739,17 +788,20 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   bg: statusCard.tintSurface,
                 ),
                 _buildPillBadge(
-                  label: order.displaySettlementLabel,
-                  fg: order.isReviewRequired
+                  label: order.isClientForcedReadOnlyHardLock
+                      ? '待核对只读'
+                      : order.displaySettlementLabel,
+                  fg: order.isClientForcedReadOnlyHardLock
                       ? semantic.dangerCrimson.foreground
                       : semantic.neutralGraphite.foreground,
-                  bg: order.isReviewRequired
+                  bg: order.isClientForcedReadOnlyHardLock
                       ? semantic.dangerCrimson.tintSurface
                       : semantic.neutralGraphite.tintSurface,
                 ),
-                if (order.overdue)
+                if (isOverdueServerTz)
                   _buildPillBadge(
-                    label: '已逾期',
+                    keyName: 'order_list_overdue_badge_${order.orderId}',
+                    label: overdueDays > 0 ? '已逾期 $overdueDays 天' : '已逾期',
                     fg: semantic.dangerCrimson.foreground,
                     bg: semantic.dangerCrimson.tintSurface,
                   ),
@@ -784,8 +836,9 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               runSpacing: 6.0,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  spacing: 4.0,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
                       '待结清：',
@@ -807,7 +860,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                     '到期日 ${order.dueDate}',
                     style: TextStyle(
                       fontSize: 12.0,
-                      color: order.overdue
+                      color: isOverdueServerTz
                           ? semantic.dangerCrimson.foreground
                           : surfaces.mutedInk,
                     ),
@@ -858,10 +911,11 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         confirmKey: 'finance_order_confirm_remove_submit_btn',
         confirmLabel: '确认删除空单据',
         onConfirm: () async {
-          final bool ok = await context
-              .read<FinanceOrdersCubit>()
-              .transitionSelectedOrder(FinanceOrderTransitionAction.remove);
-          if (mounted && ok) {
+          final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+          final bool ok = await cubit.transitionSelectedOrder(
+            FinanceOrderTransitionAction.remove,
+          );
+          if (mounted && (ok || cubit.state.activeCasConflict != null)) {
             _closeSubPanel();
           }
         },
@@ -879,10 +933,11 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         confirmLabel: '确认关闭归档',
         isDanger: false,
         onConfirm: () async {
-          final bool ok = await context
-              .read<FinanceOrdersCubit>()
-              .transitionSelectedOrder(FinanceOrderTransitionAction.close);
-          if (mounted && ok) {
+          final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+          final bool ok = await cubit.transitionSelectedOrder(
+            FinanceOrderTransitionAction.close,
+          );
+          if (mounted && (ok || cubit.state.activeCasConflict != null)) {
             _closeSubPanel();
           }
         },
@@ -900,13 +955,12 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         confirmKey: 'order_entry_confirm_void_submit_btn',
         confirmLabel: '确认作废分录',
         onConfirm: () async {
-          final bool ok = await context
-              .read<FinanceOrdersCubit>()
-              .executeEntryLifecycleAction(
-                entry: target,
-                action: FinanceOrderEntryLifecycleAction.voidEntry,
-              );
-          if (mounted && ok) {
+          final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+          final bool ok = await cubit.executeEntryLifecycleAction(
+            entry: target,
+            action: FinanceOrderEntryLifecycleAction.voidEntry,
+          );
+          if (mounted && (ok || cubit.state.activeCasConflict != null)) {
             _closeSubPanel();
           }
         },
@@ -926,7 +980,11 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       if (state.isLoadingDetail) {
         return const Padding(
           padding: EdgeInsets.all(20.0),
-          child: HigDecoupledPulseSkeleton(statusLabel: '正在加载单据详情…', placeholderBarCount: 4, enableLivePulse: false),
+          child: HigDecoupledPulseSkeleton(
+            statusLabel: '正在加载单据详情…',
+            placeholderBarCount: 4,
+            enableLivePulse: false,
+          ),
         );
       }
       final FortuneSurfacePalette surfaces = semantic.surfaces;
@@ -955,7 +1013,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }
 
   // ──────────────────────────────────────────────────────────────
-  // 单据详情工作台：10 项十进制指标卡 + 4/5/5 胶囊 + CLOSE(1000)「+ 新建记账」+ 分录全生命周期
+  // 单据详情工作台：30011/30016 仲裁卡 + 只读硬锁覆写 + 常驻导出核对 CSV + 10 维指标 + 分录
   // ──────────────────────────────────────────────────────────────
 
   Widget _buildOrderDetailWorkbench(
@@ -967,28 +1025,75 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
-    final SemanticColorCard statusCard = _resolveLifecycleCard(detail, semantic);
+    final ServerTimezoneDateResolver resolver = cubit.dateResolver;
+    final bool isHardLocked = detail.isClientForcedReadOnlyHardLock;
+    final bool isOverdueServerTz = detail.isOverdueInServerTimezone(resolver);
+    final int overdueDays = detail.overdueDaysInServerTimezone(resolver);
+    final String? dueCountdownLabel =
+        detail.dueStatusLabelInServerTimezone(resolver);
+    final SemanticColorCard statusCard =
+        _resolveLifecycleCard(detail, semantic);
 
     return ListView(
       key: ValueKey<String>('finance_order_detail_pane_${detail.orderId}'),
       padding: const EdgeInsets.all(14.0),
       children: <Widget>[
-        if (showBackToListButton) ...<Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: HigButton(
-              key: const ValueKey<String>('finance_order_back_to_list_btn'),
-              label: '← 返回单据列表',
+        // 顶栏导航与三角色常驻 >= 44x44pt「导出核对 CSV」
+        Wrap(
+          spacing: 8.0,
+          runSpacing: 8.0,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            if (showBackToListButton)
+              HigButton(
+                key: const ValueKey<String>('finance_order_back_to_list_btn'),
+                label: '← 返回单据列表',
+                variant: HigButtonVariant.secondary,
+                onPressed: () {
+                  _closeSubPanel();
+                  cubit.clearSelectedOrder();
+                },
+              ),
+            HigButton(
+              key: const ValueKey<String>(
+                'finance_order_detail_export_csv_btn',
+              ),
+              label: state.isExportingReconciliationCsv
+                  ? '导出中…'
+                  : '导出核对 CSV',
               variant: HigButtonVariant.secondary,
-              onPressed: () {
-                _closeSubPanel();
-                cubit.clearSelectedOrder();
-              },
+              onPressed: (!state.canExportReconciliationCsv ||
+                      state.isExportingReconciliationCsv)
+                  ? null
+                  : () => cubit.exportReconciliationCsv(),
             ),
+          ],
+        ),
+        const SizedBox(height: 10.0),
+
+        // 0A. 30011 动态 v{N} -> v{N+1} 乐观锁并发差异复核卡
+        if (state.activeCasConflict != null) ...<Widget>[
+          _buildInlineCasDiffReviewCard(
+            context,
+            cas: state.activeCasConflict!,
+            state: state,
+            semantic: semantic,
           ),
-          const SizedBox(height: 10.0),
+          const SizedBox(height: 12.0),
         ],
-        // 1. 头部元数据与状态流转栏
+
+        // 0B. 30016 同键异参幂等冲突硬阻断卡
+        if (state.activeRequestConflict30016 != null) ...<Widget>[
+          _buildInline30016ConflictCard(
+            context,
+            conflict: state.activeRequestConflict30016!,
+            semantic: semantic,
+          ),
+          const SizedBox(height: 12.0),
+        ],
+
+        // 1. 头部元数据与状态流转栏（硬锁态下 100% 屏蔽编辑/归档/重开/删除写按钮！）
         Container(
           padding: const EdgeInsets.all(14.0),
           decoration: BoxDecoration(
@@ -1014,11 +1119,13 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                     bg: statusCard.tintSurface,
                   ),
                   _buildPillBadge(
-                    label: detail.displaySettlementLabel,
-                    fg: detail.isReviewRequired
+                    label: isHardLocked
+                        ? '强制只读待核对'
+                        : detail.displaySettlementLabel,
+                    fg: isHardLocked
                         ? semantic.dangerCrimson.foreground
                         : semantic.neutralGraphite.foreground,
-                    bg: detail.isReviewRequired
+                    bg: isHardLocked
                         ? semantic.dangerCrimson.tintSurface
                         : semantic.neutralGraphite.tintSurface,
                   ),
@@ -1027,9 +1134,11 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                     fg: semantic.editingSlate.foreground,
                     bg: semantic.editingSlate.tintSurface,
                   ),
-                  if (detail.overdue)
+                  if (isOverdueServerTz)
                     _buildPillBadge(
-                      label: '已逾期',
+                      keyName: 'finance_order_detail_overdue_badge',
+                      label:
+                          overdueDays > 0 ? '已逾期 $overdueDays 天' : '已逾期',
                       fg: semantic.dangerCrimson.foreground,
                       bg: semantic.dangerCrimson.tintSurface,
                     ),
@@ -1052,21 +1161,27 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   color: surfaces.secondaryInk,
                 ),
               ),
-              if (detail.dueDate != null || detail.submitTime != null) ...<Widget>[
+              if (detail.dueDate != null || detail.submitTime != null) ...<
+                Widget
+              >[
                 const SizedBox(height: 4.0),
                 Text(
                   <String>[
-                    if (detail.dueDate != null) '到期日：${detail.dueDate}',
+                    if (detail.dueDate != null)
+                      '到期日：${detail.dueDate}${dueCountdownLabel != null ? " ($dueCountdownLabel · ${state.serverTimezone})" : ""}',
                     if (detail.submitTime != null) '立项：${detail.submitTime}',
                     if (detail.closeTime != null) '归档：${detail.closeTime}',
                   ].join(' · '),
                   style: TextStyle(
                     fontSize: 12.0,
-                    color: surfaces.mutedInk,
+                    color: isOverdueServerTz
+                        ? semantic.dangerCrimson.foreground
+                        : surfaces.mutedInk,
                   ),
                 ),
               ],
-              if (detail.remark != null && detail.remark!.isNotEmpty) ...<Widget>[
+              if (detail.remark != null &&
+                  detail.remark!.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 6.0),
                 Text(
                   '备注：${detail.remark}',
@@ -1077,61 +1192,52 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 ),
               ],
               const SizedBox(height: 12.0),
-              // 元数据编辑 / 生命周期流转 / 审计按钮栏（全部 >= 44x44pt）
+              // 元数据编辑 / 生命周期流转 / 审计按钮栏（硬锁时 effectiveCan* 全为 false，不渲染任何写按钮！）
               Wrap(
                 spacing: 8.0,
                 runSpacing: 8.0,
                 children: <Widget>[
-                  if (detail.canEdit)
+                  if (detail.effectiveCanEdit && state.canWriteOrders)
                     HigButton(
                       key: const ValueKey<String>(
                         'finance_order_edit_metadata_btn',
                       ),
                       label: '编辑单据信息',
                       variant: HigButtonVariant.secondary,
-                      onPressed: state.canWriteOrders
-                          ? () => _openEditMetadataPanel(detail)
-                          : null,
+                      onPressed: () => _openEditMetadataPanel(detail),
                     ),
-                  if (detail.canClose)
+                  if (detail.effectiveCanClose && state.canWriteOrders)
                     HigButton(
                       key: const ValueKey<String>('finance_order_close_btn'),
                       label: '关闭归档',
                       variant: HigButtonVariant.secondary,
-                      onPressed: state.canWriteOrders
-                          ? () => setState(() {
-                                _subPanelMode =
-                                    _InlineSubPanelMode.confirmCloseOrder;
-                              })
-                          : null,
+                      onPressed: () => setState(() {
+                        _subPanelMode = _InlineSubPanelMode.confirmCloseOrder;
+                      }),
                     ),
-                  if (detail.canReopen)
+                  if (detail.effectiveCanReopen && state.canWriteOrders)
                     HigButton(
                       key: const ValueKey<String>('finance_order_reopen_btn'),
                       label: '重新开启',
-                      onPressed: (!state.canWriteOrders ||
-                              state.isSubmittingMutation)
+                      onPressed: state.isSubmittingMutation
                           ? null
                           : () => cubit.transitionSelectedOrder(
                                 FinanceOrderTransitionAction.reopen,
                               ),
                     ),
-                  // 严格仅当 canDelete == true 时显示空单软删入口，且走 58 色绯红二次确认！
-                  if (detail.canDelete)
+                  if (detail.effectiveCanDelete && state.canWriteOrders)
                     HigButton(
                       key: const ValueKey<String>('finance_order_remove_btn'),
                       label: '删除空单据',
                       variant: HigButtonVariant.danger,
-                      onPressed: state.canWriteOrders
-                          ? () => setState(() {
-                                _subPanelMode =
-                                    _InlineSubPanelMode.confirmDeleteEmptyOrder;
-                              })
-                          : null,
+                      onPressed: () => setState(() {
+                        _subPanelMode =
+                            _InlineSubPanelMode.confirmDeleteEmptyOrder;
+                      }),
                     ),
                   HigButton(
                     key: const ValueKey<String>('finance_order_audit_btn'),
-                    label: '操作审计',
+                    label: '变更审计记录',
                     variant: HigButtonVariant.secondary,
                     onPressed: () {
                       setState(() {
@@ -1146,9 +1252,8 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           ),
         ),
 
-        // 2. 正交历史核对 REVIEW_REQUIRED 人工确认解锁横幅
-        if (detail.reconciliationStatus == 'REVIEW_REQUIRED' ||
-            detail.isReviewRequired) ...<Widget>[
+        // 2. 正交历史核对只读硬锁横幅（覆盖 REVIEW_REQUIRED 及 READY && pendingAmount == null 服务端陷阱！）
+        if (isHardLocked) ...<Widget>[
           const SizedBox(height: 12.0),
           Container(
             key: const ValueKey<String>('finance_order_review_required_banner'),
@@ -1162,7 +1267,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '历史单据待人工核对（当前强制只读保护）',
+                  '待核对强制只读硬锁保护（已屏蔽全部记账、编辑与状态变更写入口）',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -1173,26 +1278,40 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 Text(
                   detail.reconciliationNote ??
                       detail.readOnlyReason ??
-                      '该单据含历史迁移流水或待核对差额，确认无误后将解除只读保护（保持原生命周期状态不变）。',
+                      '该单据核对状态为待核对或缺失有效待结清快照（pendingAmount 为空），客户端已强制覆写为只读硬锁。当前仅开放导出核对 CSV 与人工确认核对无误。',
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.primaryInk,
                   ),
                 ),
-                if (state.canWriteOrders &&
-                    detail.reconciliationStatus ==
-                        'REVIEW_REQUIRED') ...<Widget>[
-                  const SizedBox(height: 10.0),
-                  HigButton(
-                    key: const ValueKey<String>(
-                      'finance_order_reconciliation_confirm_btn',
+                const SizedBox(height: 10.0),
+                Wrap(
+                  spacing: 8.0,
+                  runSpacing: 8.0,
+                  children: <Widget>[
+                    if (state.canWriteOrders)
+                      HigButton(
+                        key: const ValueKey<String>(
+                          'finance_order_reconciliation_confirm_btn',
+                        ),
+                        label: '确认核对无误 · 解除只读',
+                        onPressed: state.isSubmittingMutation
+                            ? null
+                            : () => cubit.confirmSelectedOrderReconciliation(),
+                      ),
+                    HigButton(
+                      key: const ValueKey<String>(
+                        'finance_order_banner_export_csv_btn',
+                      ),
+                      label: '导出核对 CSV',
+                      variant: HigButtonVariant.secondary,
+                      onPressed: (!state.canExportReconciliationCsv ||
+                              state.isExportingReconciliationCsv)
+                          ? null
+                          : () => cubit.exportReconciliationCsv(),
                     ),
-                    label: '确认核对无误 · 解除只读',
-                    onPressed: state.isSubmittingMutation
-                        ? null
-                        : () => cubit.confirmSelectedOrderReconciliation(),
-                  ),
-                ],
+                  ],
+                ),
               ],
             ),
           ),
@@ -1208,7 +1327,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
 
         const SizedBox(height: 12.0),
 
-        // 4. 显式 4/5/5 动作胶囊栏 或 CLOSE (1000) 归档态全姿态「+ 新建记账」纯净入口
+        // 4. 硬锁态只读护盾 / CLOSE(1000) 全姿态「+ 新建记账」/ 正常就绪态 4/5/5 动作胶囊栏
         _buildActionCapsulesOrClosedQuickAddCard(
           context,
           detail: detail,
@@ -1218,7 +1337,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
 
         const SizedBox(height: 12.0),
 
-        // 5. 单内关联分录列表（ACTIVE | VOIDED | ALL）与分录级动作
+        // 5. 单内关联分录列表（ACTIVE | VOIDED | ALL）与分录级动作（硬锁态零写按钮）
         _buildOrderEntriesSectionCard(
           context,
           detail: detail,
@@ -1226,6 +1345,183 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           semantic: semantic,
         ),
       ],
+    );
+  }
+
+  Widget _buildInlineCasDiffReviewCard(
+    BuildContext context, {
+    required FinanceOrderCasConflictCompareDto cas,
+    required FinanceOrdersState state,
+    required FortuneSemanticTheme semantic,
+  }) {
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    final bool canResubmit =
+        cas.canResubmitWithLatestVersion && !state.isSubmittingMutation;
+
+    return BlocBuilder<AmountMaskCubit, AmountMaskState>(
+      builder: (BuildContext context, AmountMaskState maskState) {
+        final List<String> diffLines =
+            cas.buildMaskedComparisonLines(maskState.masker);
+        return Container(
+          key: const ValueKey<String>('finance_orders_cas_diff_review_card'),
+          padding: const EdgeInsets.all(14.0),
+          decoration: BoxDecoration(
+            color: semantic.dangerCrimson.tintSurface,
+            borderRadius: BorderRadius.circular(14.0),
+            border: Border.all(
+              color: semantic.dangerCrimson.foreground,
+              width: 1.5,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Wrap(
+                spacing: 8.0,
+                runSpacing: 6.0,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  _buildPillBadge(
+                    label: '并发版本冲突 30011 · ${cas.versionTransitionBadge}',
+                    fg: semantic.dangerCrimson.foreground,
+                    bg: surfaces.cardPrimary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8.0),
+              Text(
+                '单据 #${cas.orderId} 已被并发修改（${cas.versionTransitionBadge}），请核对本地操作与远端最新快照差异：',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: semantic.dangerCrimson.foreground,
+                ),
+              ),
+              const SizedBox(height: 8.0),
+              for (final String line in diffLines)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4.0),
+                  child: Semantics(
+                    label: maskState.masker
+                        .formatSemanticsLabel(visibleLabel: line),
+                    excludeSemantics: true,
+                    child: Text(
+                      '• $line',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ),
+                ),
+              if (!cas.canResubmitWithLatestVersion &&
+                  cas.resubmitBlockedReasonZh.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 6.0),
+                Text(
+                  '! ${cas.resubmitBlockedReasonZh}',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w700,
+                    color: semantic.pendingAmber.foreground,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10.0),
+              Wrap(
+                spacing: 8.0,
+                runSpacing: 8.0,
+                children: <Widget>[
+                  _buildOpaqueLockableActionButton(
+                    keyName: 'finance_orders_cas_resubmit_btn',
+                    label: '刷新至 v${cas.remoteVersion} 并确认重提',
+                    enabled: canResubmit,
+                    semantic: semantic,
+                    onTap: () => cubit.confirmCasRefreshAndResubmit(),
+                  ),
+                  HigButton(
+                    key: const ValueKey<String>(
+                      'finance_orders_cas_view_latest_btn',
+                    ),
+                    label: '查看最新单据详情 (v${cas.remoteVersion})',
+                    variant: HigButtonVariant.secondary,
+                    onPressed: () => cubit.escapeCasViewLatestOrderDetail(),
+                  ),
+                  HigButton(
+                    key: const ValueKey<String>(
+                      'finance_orders_cas_switch_order_btn',
+                    ),
+                    label: '改选其他进行中单据',
+                    variant: HigButtonVariant.secondary,
+                    onPressed: () => cubit.escapeCasSelectAnotherOrder(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildInline30016ConflictCard(
+    BuildContext context, {
+    required FinanceOrderRequestConflict30016Dto conflict,
+    required FortuneSemanticTheme semantic,
+  }) {
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    return Container(
+      key: const ValueKey<String>('finance_orders_conflict_30016_card'),
+      padding: const EdgeInsets.all(14.0),
+      decoration: BoxDecoration(
+        color: semantic.dangerCrimson.tintSurface,
+        borderRadius: BorderRadius.circular(14.0),
+        border: Border.all(
+          color: semantic.dangerCrimson.foreground,
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '幂等请求载荷冲突阻断 (30016) · 已停止自动重放',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: semantic.dangerCrimson.foreground,
+            ),
+          ),
+          const SizedBox(height: 6.0),
+          Text(
+            '操作「${conflict.attemptedOperationLabelZh}」携带的 requestId 已在服务端登记，但本次载荷摘要不一致。为杜绝误判入账，已停止自动重放，请先刷新核实远端分录或更换新 requestId 重试。',
+            style: TextStyle(fontSize: 12.5, color: surfaces.primaryInk),
+          ),
+          const SizedBox(height: 10.0),
+          Wrap(
+            spacing: 8.0,
+            runSpacing: 8.0,
+            children: <Widget>[
+              HigButton(
+                key: const ValueKey<String>(
+                  'finance_orders_30016_inspect_btn',
+                ),
+                label: '刷新核实远端单据与分录',
+                onPressed: () => cubit.inspectRemoteAfter30016Conflict(),
+              ),
+              HigButton(
+                key: const ValueKey<String>(
+                  'finance_orders_30016_rotate_req_btn',
+                ),
+                label: '签发新 requestId 返回编辑',
+                variant: HigButtonVariant.secondary,
+                onPressed: cubit.dismiss30016ConflictForNewRequest,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1356,8 +1652,42 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
 
-    // CLOSE (1000) 归档态：在全部五种硬件姿态下显式渲染 >= 44x44pt「+ 新建记账」按钮，
-    // 点击彻底清空单据上下文并拉起纯净普通支出 QuickAdd！
+    // 客户端强制只读硬锁覆写态（REVIEW_REQUIRED 或 READY && pendingAmount == null）：
+    // 严格不渲染任何可点击的分录记账动作胶囊，彻底屏蔽服务端下发的残留 allowedEntryActions！
+    if (detail.isClientForcedReadOnlyHardLock) {
+      return Container(
+        key: const ValueKey<String>('finance_order_hard_lock_actions_shield'),
+        padding: const EdgeInsets.all(14.0),
+        decoration: BoxDecoration(
+          color: surfaces.cardPrimary,
+          borderRadius: BorderRadius.circular(16.0),
+          border: Border.all(color: surfaces.cardDivider),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '单据记账动作已强制只读锁定',
+              style: TextStyle(
+                fontSize: 14.0,
+                fontWeight: FontWeight.w700,
+                color: surfaces.disabledForeground,
+              ),
+            ),
+            const SizedBox(height: 6.0),
+            Text(
+              '当前单据需先完成账务核对（待结清快照未就绪或存在历史迁移差异），所有单内分录新增、编辑与复制入口均已安全屏蔽。',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: surfaces.secondaryInk,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // CLOSE (1000) 归档态：在全部五种硬件姿态下显式渲染 >= 44x44pt「+ 新建记账」按钮
     if (detail.isClosedArchived) {
       return Container(
         key: const ValueKey<String>('finance_order_closed_action_card'),
@@ -1450,8 +1780,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final OrderActionCapability cap = capsule.capability;
     final bool enabled = capsule.isEnabled;
 
-    // 禁用态（含 pendingAmount <= 0 时的 REIMBURSE / LOAN_RECOVER / LOAN_REPAY / WRITE_OFF）
-    // 严格渲染为 58 色不透明禁用灰（disabledContainer + disabledForeground）！
     final Color bg = enabled
         ? (cap.orderComponent == OrderComponentKind.writeOff
             ? semantic.pendingAmber.tintSurface
@@ -1550,7 +1878,11 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           ),
           const SizedBox(height: 12.0),
           if (state.isLoadingEntries && state.entries.isEmpty)
-            const HigDecoupledPulseSkeleton(statusLabel: '正在加载单内分录…', placeholderBarCount: 2, enableLivePulse: false)
+            const HigDecoupledPulseSkeleton(
+              statusLabel: '正在加载单内分录…',
+              placeholderBarCount: 2,
+              enableLivePulse: false,
+            )
           else if (state.entries.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12.0),
@@ -1588,6 +1920,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    final bool isHardLocked = detail.isClientForcedReadOnlyHardLock;
     final SignedBillAccountingDisplay accounting =
         entry.toFortuneBillDto().resolveAccountingDisplay();
     final AmountSemanticTone amountTone = switch (accounting.flowDirection) {
@@ -1599,7 +1932,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
 
     final bool editEnabled = canWriteOrders &&
         !detail.isClosedArchived &&
-        !detail.isReviewRequired &&
+        !isHardLocked &&
         entry.canEditInV2;
 
     return Container(
@@ -1715,116 +2048,129 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
           ],
-          const SizedBox(height: 10.0),
-          // 分录级 >= 44x44pt 操作按钮栏
-          Wrap(
-            spacing: 6.0,
-            runSpacing: 6.0,
-            children: <Widget>[
-              if (entry.hasFile)
-                HigButton(
-                  key: ValueKey<String>(
-                    'order_entry_files_btn_${entry.billId}',
+          // 分录级 >= 44x44pt 操作按钮栏（客户端强制只读硬锁时仅保留只读查看票据，彻底屏蔽全部可变写按钮！）
+          if (entry.hasFile || !isHardLocked) ...<Widget>[
+            const SizedBox(height: 10.0),
+            Wrap(
+              spacing: 6.0,
+              runSpacing: 6.0,
+              children: <Widget>[
+                if (entry.hasFile)
+                  HigButton(
+                    key: ValueKey<String>(
+                      'order_entry_files_btn_${entry.billId}',
+                    ),
+                    label: '查看票据',
+                    variant: HigButtonVariant.secondary,
+                    onPressed: () => cubit.openEntryAttachmentsLightbox(entry),
                   ),
-                  label: '查看票据',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: () => cubit.openEntryAttachmentsLightbox(entry),
-                ),
-              if (!entry.recycleBin && (!entry.confirm || entry.canConfirm))
-                HigButton(
-                  key: ValueKey<String>(
-                    'order_entry_confirm_btn_${entry.billId}',
+                if (!isHardLocked) ...<Widget>[
+                  if (!entry.recycleBin && (!entry.confirm || entry.canConfirm))
+                    HigButton(
+                      key: ValueKey<String>(
+                        'order_entry_confirm_btn_${entry.billId}',
+                      ),
+                      label: '确认入账',
+                      onPressed: (!canWriteOrders ||
+                              isBusy ||
+                              detail.isClosedArchived)
+                          ? null
+                          : () => cubit.executeEntryLifecycleAction(
+                                entry: entry,
+                                action:
+                                    FinanceOrderEntryLifecycleAction.confirm,
+                              ),
+                    ),
+                  if (!entry.recycleBin && entry.confirm && entry.canUnconfirm)
+                    HigButton(
+                      key: ValueKey<String>(
+                        'order_entry_unconfirm_btn_${entry.billId}',
+                      ),
+                      label: '撤销确认',
+                      variant: HigButtonVariant.secondary,
+                      onPressed: (!canWriteOrders ||
+                              isBusy ||
+                              detail.isClosedArchived)
+                          ? null
+                          : () => cubit.executeEntryLifecycleAction(
+                                entry: entry,
+                                action:
+                                    FinanceOrderEntryLifecycleAction.unconfirm,
+                              ),
+                    ),
+                  if (!entry.recycleBin)
+                    HigButton(
+                      key: ValueKey<String>(
+                        'order_entry_include_btn_${entry.billId}',
+                      ),
+                      label: entry.include ? '设为不计统计' : '恢复计入统计',
+                      variant: HigButtonVariant.secondary,
+                      onPressed: (!canWriteOrders ||
+                              isBusy ||
+                              detail.isClosedArchived)
+                          ? null
+                          : () => cubit.toggleEntryInclude(entry),
+                    ),
+                  _buildEntrySmallActionCapsule(
+                    keyName: 'order_entry_edit_btn_${entry.billId}',
+                    label: entry.isLegacyLedgerV0ReadOnly ? '编辑(旧V0禁改)' : '编辑',
+                    enabled: editEnabled && !isBusy,
+                    semantic: semantic,
+                    onTap: () => cubit.launchEditOrderEntry(entry),
                   ),
-                  label: '确认入账',
-                  onPressed: (!canWriteOrders || isBusy)
-                      ? null
-                      : () => cubit.executeEntryLifecycleAction(
-                            entry: entry,
-                            action: FinanceOrderEntryLifecycleAction.confirm,
-                          ),
-                ),
-              if (!entry.recycleBin && entry.confirm && entry.canUnconfirm)
-                HigButton(
-                  key: ValueKey<String>(
-                    'order_entry_unconfirm_btn_${entry.billId}',
+                  _buildEntrySmallActionCapsule(
+                    keyName: 'order_entry_copy_btn_${entry.billId}',
+                    label: '复制同款',
+                    enabled: canWriteOrders &&
+                        !isBusy &&
+                        !detail.isClosedArchived,
+                    semantic: semantic,
+                    onTap: () => cubit.launchCopyOrderEntryStrict(entry),
                   ),
-                  label: '撤销确认',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: (!canWriteOrders || isBusy)
-                      ? null
-                      : () => cubit.executeEntryLifecycleAction(
-                            entry: entry,
-                            action: FinanceOrderEntryLifecycleAction.unconfirm,
-                          ),
-                ),
-              if (!entry.recycleBin)
-                HigButton(
-                  key: ValueKey<String>(
-                    'order_entry_include_btn_${entry.billId}',
-                  ),
-                  label: entry.include ? '设为不计统计' : '恢复计入统计',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: (!canWriteOrders ||
-                          isBusy ||
-                          detail.isClosedArchived ||
-                          detail.isReviewRequired)
-                      ? null
-                      : () => cubit.toggleEntryInclude(entry),
-                ),
-              // 编辑按钮：orderLedgerVersion == 0 呈 58 色禁用灰并点击给出只读提示
-              _buildEntrySmallActionCapsule(
-                keyName: 'order_entry_edit_btn_${entry.billId}',
-                label: entry.isLegacyLedgerV0ReadOnly ? '编辑(旧V0禁改)' : '编辑',
-                enabled: editEnabled && !isBusy,
-                semantic: semantic,
-                onTap: () => cubit.launchEditOrderEntry(entry),
-              ),
-              // 复制同款按钮：实时重拉父单据 allowedEntryActions 白名单精确匹配，缺失 100% 硬阻断！
-              _buildEntrySmallActionCapsule(
-                keyName: 'order_entry_copy_btn_${entry.billId}',
-                label: '复制同款',
-                enabled: canWriteOrders &&
-                    !isBusy &&
-                    !detail.isClosedArchived &&
-                    !detail.isReviewRequired,
-                semantic: semantic,
-                onTap: () => cubit.launchCopyOrderEntryStrict(entry),
-              ),
-              if (!entry.recycleBin && entry.canVoid)
-                HigButton(
-                  key: ValueKey<String>('order_entry_void_btn_${entry.billId}'),
-                  label: '作废',
-                  variant: HigButtonVariant.danger,
-                  onPressed: (!canWriteOrders || isBusy)
-                      ? null
-                      : () => setState(() {
-                            _pendingVoidEntry = entry;
-                            _subPanelMode =
-                                _InlineSubPanelMode.confirmVoidEntry;
-                          }),
-                ),
-              if (entry.recycleBin && entry.canRestore)
-                HigButton(
-                  key: ValueKey<String>(
-                    'order_entry_restore_btn_${entry.billId}',
-                  ),
-                  label: '恢复分录',
-                  onPressed: (!canWriteOrders || isBusy)
-                      ? null
-                      : () => cubit.executeEntryLifecycleAction(
-                            entry: entry,
-                            action: FinanceOrderEntryLifecycleAction.restore,
-                          ),
-                ),
-            ],
-          ),
+                  if (!entry.recycleBin && entry.canVoid)
+                    HigButton(
+                      key: ValueKey<String>(
+                        'order_entry_void_btn_${entry.billId}',
+                      ),
+                      label: '作废',
+                      variant: HigButtonVariant.danger,
+                      onPressed: (!canWriteOrders ||
+                              isBusy ||
+                              detail.isClosedArchived)
+                          ? null
+                          : () => setState(() {
+                                _pendingVoidEntry = entry;
+                                _subPanelMode =
+                                    _InlineSubPanelMode.confirmVoidEntry;
+                              }),
+                    ),
+                  if (entry.recycleBin && entry.canRestore)
+                    HigButton(
+                      key: ValueKey<String>(
+                        'order_entry_restore_btn_${entry.billId}',
+                      ),
+                      label: '恢复分录',
+                      onPressed: (!canWriteOrders ||
+                              isBusy ||
+                              detail.isClosedArchived)
+                          ? null
+                          : () => cubit.executeEntryLifecycleAction(
+                                entry: entry,
+                                action:
+                                    FinanceOrderEntryLifecycleAction.restore,
+                              ),
+                    ),
+                ],
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
   // ──────────────────────────────────────────────────────────────
-  // 折痕安全内联子面板 1：新建单据 / 编辑单据元数据（严格仅绑定 FortunePayee，锁 type，有流水历史锁往来方）
+  // 折痕安全内联子面板 1：新建单据 / 编辑单据元数据（锚定 serverTimezone 今日基准）
   // ──────────────────────────────────────────────────────────────
 
   Widget _buildOrderFormPanel(
@@ -1834,6 +2180,8 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required bool isEditMode,
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    final String serverToday = cubit.serverTodayYmd;
     final bool lockType = isEditMode;
     final bool lockCounterparty =
         isEditMode && state.selectedOrderHasEntryHistory;
@@ -1969,7 +2317,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 enabled: !lockCounterparty,
                 semantic: semantic,
                 onChanged: (String typed) {
-                  // 手输自定义往来方名称时若偏离已选商户名，自动置 counterpartyId = null
                   if (_formSelectedPayeeId != null) {
                     FinanceOrderCounterpartyPayeeOptionDto? bound;
                     for (final FinanceOrderCounterpartyPayeeOptionDto p
@@ -1990,11 +2337,59 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               const SizedBox(height: 14.0),
               _buildLabeledTextField(
                 keyName: 'order_form_due_date_input',
-                label: '预计结清/到期日（选填，格式 yyyy-MM-dd）',
-                hint: '2026-12-31',
+                label:
+                    '预计结清/到期日（选填 yyyy-MM-dd · 服务端今日基准 $serverToday [${state.serverTimezone}]）',
+                hint: serverToday,
                 controller: _formDueDateController,
                 enabled: true,
                 semantic: semantic,
+              ),
+              const SizedBox(height: 8.0),
+              Wrap(
+                spacing: 6.0,
+                runSpacing: 6.0,
+                children: <Widget>[
+                  _buildFilterChip(
+                    keyName: 'order_form_due_preset_today',
+                    label: '服务端今日 ($serverToday)',
+                    selected: _formDueDateController.text.trim() == serverToday,
+                    semantic: semantic,
+                    onTap: () => setState(() {
+                      _formDueDateController.text = serverToday;
+                    }),
+                  ),
+                  _buildFilterChip(
+                    keyName: 'order_form_due_preset_plus7',
+                    label: '+7 天',
+                    selected: _formDueDateController.text.trim() ==
+                        ServerTimezoneDateResolver.addDaysToYmd(serverToday, 7),
+                    semantic: semantic,
+                    onTap: () => setState(() {
+                      _formDueDateController.text =
+                          ServerTimezoneDateResolver.addDaysToYmd(
+                        serverToday,
+                        7,
+                      );
+                    }),
+                  ),
+                  _buildFilterChip(
+                    keyName: 'order_form_due_preset_plus30',
+                    label: '+30 天',
+                    selected: _formDueDateController.text.trim() ==
+                        ServerTimezoneDateResolver.addDaysToYmd(
+                          serverToday,
+                          30,
+                        ),
+                    semantic: semantic,
+                    onTap: () => setState(() {
+                      _formDueDateController.text =
+                          ServerTimezoneDateResolver.addDaysToYmd(
+                        serverToday,
+                        30,
+                      );
+                    }),
+                  ),
+                ],
               ),
               const SizedBox(height: 14.0),
               _buildLabeledTextField(
@@ -2025,7 +2420,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }
 
   // ──────────────────────────────────────────────────────────────
-  // 折痕安全内联子面板 2：58 色绯红高危二次确认面板（空单软删 / 归档 / 分录作废）
+  // 折痕安全内联子面板 2：58 色绯红高危二次确认面板
   // ──────────────────────────────────────────────────────────────
 
   Widget _buildCrimsonSecondaryConfirmPanel(
@@ -2108,7 +2503,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }
 
   // ──────────────────────────────────────────────────────────────
-  // 折痕安全内联子面板 3：单据操作审计时间线
+  // 折痕安全内联子面板 3：页内分页 FinanceOrderAuditVo 时间轴（折叠摘要 / 展开 JSON 双态递归脱敏）
   // ──────────────────────────────────────────────────────────────
 
   Widget _buildAuditTimelinePanel(
@@ -2117,8 +2512,310 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required FortuneSemanticTheme semantic,
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    final String currencyCode =
+        state.selectedOrderDetail?.currencyCode ?? state.baseCurrency;
+    final String sym = _symbolForCurrency(currencyCode);
+
+    return BlocBuilder<AmountMaskCubit, AmountMaskState>(
+      builder: (BuildContext context, AmountMaskState maskState) {
+        final bool hideAmounts = maskState.hideAmounts;
+        final AmountPrivacyMasker masker = maskState.masker;
+
+        return ListView(
+          key: const ValueKey<String>('finance_order_audit_panel'),
+          padding: const EdgeInsets.all(16.0),
+          children: <Widget>[
+            Wrap(
+              spacing: 8.0,
+              runSpacing: 8.0,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Text(
+                  '变更审计记录 #${state.selectedOrderDetail?.orderId ?? ""}（共 ${state.totalAuditLogs} 条）',
+                  style: TextStyle(
+                    fontSize: 17.0,
+                    fontWeight: FontWeight.w700,
+                    color: surfaces.headlineInk,
+                  ),
+                ),
+                HigButton(
+                  key: const ValueKey<String>('finance_order_audit_back_btn'),
+                  label: '返回单据详情',
+                  variant: HigButtonVariant.secondary,
+                  onPressed: _closeSubPanel,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12.0),
+            if (state.isLoadingAudit && state.auditLogs.isEmpty)
+              const HigDecoupledPulseSkeleton(
+                statusLabel: '正在加载变更审计记录…',
+                enableLivePulse: false,
+              )
+            else if (state.auditLogs.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: surfaces.cardPrimary,
+                  borderRadius: BorderRadius.circular(14.0),
+                  border: Border.all(color: surfaces.cardDivider),
+                ),
+                child: Text(
+                  '暂无变更审计记录。',
+                  style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
+                ),
+              )
+            else ...<Widget>[
+              for (final FinanceOrderAuditItemDto log in state.auditLogs) ...<
+                Widget
+              >[
+                _buildSingleAuditLogCard(
+                  log: log,
+                  isRawJsonExpanded:
+                      state.expandedAuditRawJsonIds.contains(log.id),
+                  hideAmounts: hideAmounts,
+                  masker: masker,
+                  currencySymbol: sym,
+                  semantic: semantic,
+                  onToggleRawJson: () => cubit.toggleAuditRawJsonExpanded(log.id),
+                ),
+                const SizedBox(height: 10.0),
+              ],
+              if (state.hasMoreAuditLogs)
+                HigButton(
+                  key: const ValueKey<String>(
+                    'finance_order_audit_load_more_btn',
+                  ),
+                  label:
+                      state.isLoadingMoreAudit ? '加载更多审计记录中…' : '加载更多审计记录',
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: state.isLoadingMoreAudit
+                      ? null
+                      : () => cubit.loadMoreSelectedOrderAuditLogs(),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSingleAuditLogCard({
+    required FinanceOrderAuditItemDto log,
+    required bool isRawJsonExpanded,
+    required bool hideAmounts,
+    required AmountPrivacyMasker masker,
+    required String currencySymbol,
+    required FortuneSemanticTheme semantic,
+    required VoidCallback onToggleRawJson,
+  }) {
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrderAuditActionDescriptor desc =
+        FinanceOrderAuditActionCatalog.describe(
+      rawAction: log.action,
+      billId: log.billId,
+    );
+    final List<String> summaryLines =
+        FinanceOrderAuditJsonRedactor.buildReadableSnapshotDiffLines(
+      beforeJson: log.beforeJson,
+      afterJson: log.afterJson,
+      hideAmounts: hideAmounts,
+      currencySymbol: currencySymbol,
+    );
+    final String safeBeforeJson = FinanceOrderAuditJsonRedactor.redactIfHidden(
+      log.beforeJson,
+      hideAmounts: hideAmounts,
+      currencySymbol: currencySymbol,
+    );
+    final String safeAfterJson = FinanceOrderAuditJsonRedactor.redactIfHidden(
+      log.afterJson,
+      hideAmounts: hideAmounts,
+      currencySymbol: currencySymbol,
+    );
+
+    return Container(
+      key: ValueKey<String>('finance_order_audit_item_${log.id}'),
+      padding: const EdgeInsets.all(12.0),
+      decoration: BoxDecoration(
+        color: surfaces.cardPrimary,
+        borderRadius: BorderRadius.circular(14.0),
+        border: Border.all(color: surfaces.cardDivider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Wrap(
+            spacing: 8.0,
+            runSpacing: 6.0,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Wrap(
+                spacing: 6.0,
+                runSpacing: 4.0,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  _buildPillBadge(
+                    label: '${desc.labelZh} (${desc.wireAction})',
+                    fg: desc.isEntryAction
+                        ? semantic.focusBlue.foreground
+                        : semantic.orderIndigo.foreground,
+                    bg: desc.isEntryAction
+                        ? semantic.focusBlue.tintSurface
+                        : semantic.orderIndigo.tintSurface,
+                  ),
+                  _buildPillBadge(
+                    label: desc.categoryLabelZh,
+                    fg: semantic.editingSlate.foreground,
+                    bg: semantic.editingSlate.tintSurface,
+                  ),
+                  if (log.billId != null)
+                    _buildPillBadge(
+                      label: '分录 #${log.billId}',
+                      fg: semantic.neutralGraphite.foreground,
+                      bg: semantic.neutralGraphite.tintSurface,
+                    ),
+                ],
+              ),
+              HigActionChip(
+                key: ValueKey<String>('audit_toggle_raw_json_btn_${log.id}'),
+                label: isRawJsonExpanded ? '折叠差异摘要' : '展开原始 JSON',
+                selected: isRawJsonExpanded,
+                semanticCard: semantic.focusBlue,
+                onTap: onToggleRawJson,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6.0),
+          Text(
+            '时间：${log.createTime} · 操作人 ID：${log.creatorId ?? "—"} · 审计 #${log.id}',
+            style: TextStyle(
+              fontSize: 12.0,
+              color: surfaces.secondaryInk,
+            ),
+          ),
+          const SizedBox(height: 8.0),
+          if (!isRawJsonExpanded)
+            Container(
+              key: ValueKey<String>('audit_collapsed_summary_${log.id}'),
+              width: double.infinity,
+              padding: const EdgeInsets.all(10.0),
+              decoration: BoxDecoration(
+                color: surfaces.insetSurface,
+                borderRadius: BorderRadius.circular(10.0),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  for (final String line in summaryLines)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3.0),
+                      child: Semantics(
+                        label: masker.formatSemanticsLabel(visibleLabel: line),
+                        excludeSemantics: true,
+                        child: Text(
+                          '• $line',
+                          softWrap: true,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            )
+          else
+            Container(
+              key: ValueKey<String>('audit_expanded_raw_json_${log.id}'),
+              width: double.infinity,
+              padding: const EdgeInsets.all(10.0),
+              decoration: BoxDecoration(
+                color: surfaces.insetSurface,
+                borderRadius: BorderRadius.circular(10.0),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '变更前快照 (beforeJson)：',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: surfaces.mutedInk,
+                    ),
+                  ),
+                  const SizedBox(height: 4.0),
+                  Semantics(
+                    label: masker.formatSemanticsLabel(
+                      visibleLabel: safeBeforeJson,
+                    ),
+                    excludeSemantics: true,
+                    child: Text(
+                      safeBeforeJson,
+                      key: ValueKey<String>('audit_before_json_text_${log.id}'),
+                      softWrap: true,
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        color: surfaces.primaryInk,
+                        fontFeatures: HigTextStyles.tabularFigureFeatures,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8.0),
+                  Text(
+                    '变更后快照 (afterJson)：',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: surfaces.mutedInk,
+                    ),
+                  ),
+                  const SizedBox(height: 4.0),
+                  Semantics(
+                    label: masker.formatSemanticsLabel(
+                      visibleLabel: safeAfterJson,
+                    ),
+                    excludeSemantics: true,
+                    child: Text(
+                      safeAfterJson,
+                      key: ValueKey<String>('audit_after_json_text_${log.id}'),
+                      softWrap: true,
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        color: surfaces.primaryInk,
+                        fontFeatures: HigTextStyles.tabularFigureFeatures,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // 折痕安全内联子面板 4：18 类异常码历史单据与孤立流水核对工作台（View 4.3）
+  // ──────────────────────────────────────────────────────────────
+
+  Widget _buildReconciliationWorkbenchPanel(
+    BuildContext context, {
+    required FinanceOrdersState state,
+    required FortuneSemanticTheme semantic,
+  }) {
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+
     return ListView(
-      key: const ValueKey<String>('finance_order_audit_panel'),
+      key: const ValueKey<String>(
+        'finance_orders_reconciliation_workbench_panel',
+      ),
       padding: const EdgeInsets.all(16.0),
       children: <Widget>[
         Wrap(
@@ -2128,84 +2825,318 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              '单据操作审计时间线 #${state.selectedOrderDetail?.orderId ?? ""}',
+              '历史单据与孤立流水核对台（共 ${state.totalReconciliationItems} 项）',
               style: TextStyle(
                 fontSize: 17.0,
                 fontWeight: FontWeight.w700,
                 color: surfaces.headlineInk,
               ),
             ),
-            HigButton(
-              key: const ValueKey<String>('finance_order_audit_back_btn'),
-              label: '返回单据详情',
-              variant: HigButtonVariant.secondary,
-              onPressed: _closeSubPanel,
+            Wrap(
+              spacing: 8.0,
+              runSpacing: 8.0,
+              children: <Widget>[
+                HigButton(
+                  key: const ValueKey<String>(
+                    'finance_order_recon_export_csv_btn',
+                  ),
+                  label: state.isExportingReconciliationCsv
+                      ? '导出中…'
+                      : '导出核对 CSV',
+                  variant: HigButtonVariant.secondary,
+                  onPressed: (!state.canExportReconciliationCsv ||
+                          state.isExportingReconciliationCsv)
+                      ? null
+                      : () => cubit.exportReconciliationCsv(),
+                ),
+                HigButton(
+                  key: const ValueKey<String>('finance_order_recon_back_btn'),
+                  label: '返回单据列表',
+                  variant: HigButtonVariant.secondary,
+                  onPressed: cubit.closeReconciliationWorkbench,
+                ),
+              ],
             ),
           ],
         ),
         const SizedBox(height: 12.0),
-        if (state.isLoadingAudit)
-          const HigDecoupledPulseSkeleton(statusLabel: '正在加载审计记录…', enableLivePulse: false)
-        else if (state.auditLogs.isEmpty)
+        if (state.isLoadingReconciliation && state.reconciliationItems.isEmpty)
+          const HigDecoupledPulseSkeleton(
+            statusLabel: '正在扫描历史单据与孤立流水核对报告…',
+            enableLivePulse: false,
+          )
+        else if (state.reconciliationItems.isEmpty)
           Container(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.all(18.0),
             decoration: BoxDecoration(
               color: surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(14.0),
+              borderRadius: BorderRadius.circular(16.0),
               border: Border.all(color: surfaces.cardDivider),
             ),
             child: Text(
-              '暂无审计记录。',
-              style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
+              '当前账本全部单据与关联流水账实一致，无待核对历史异常或孤立遗留流水。',
+              style: TextStyle(fontSize: 13.5, color: surfaces.secondaryInk),
             ),
           )
-        else
-          for (final FinanceOrderAuditItemDto log in state.auditLogs) ...<Widget>[
-            Container(
-              padding: const EdgeInsets.all(12.0),
-              decoration: BoxDecoration(
-                color: surfaces.cardPrimary,
-                borderRadius: BorderRadius.circular(14.0),
-                border: Border.all(color: surfaces.cardDivider),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Wrap(
-                    spacing: 8.0,
-                    runSpacing: 4.0,
-                    children: <Widget>[
-                      _buildPillBadge(
-                        label: log.action,
-                        fg: semantic.orderIndigo.foreground,
-                        bg: semantic.orderIndigo.tintSurface,
-                      ),
-                      if (log.billId != null)
-                        _buildPillBadge(
-                          label: '分录 #${log.billId}',
-                          fg: semantic.neutralGraphite.foreground,
-                          bg: semantic.neutralGraphite.tintSurface,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6.0),
-                  Text(
-                    '时间：${log.createTime} · 操作人 ID：${log.creatorId ?? "—"}',
-                    style: TextStyle(
-                      fontSize: 12.0,
-                      color: surfaces.secondaryInk,
-                    ),
-                  ),
-                ],
-              ),
+        else ...<Widget>[
+          for (int i = 0; i < state.reconciliationItems.length; i++) ...<Widget>[
+            _buildSingleReconciliationReportCard(
+              context,
+              index: i,
+              item: state.reconciliationItems[i],
+              state: state,
+              semantic: semantic,
             ),
-            const SizedBox(height: 8.0),
+            const SizedBox(height: 10.0),
           ],
+          if (state.hasMoreReconciliationItems)
+            HigButton(
+              key: const ValueKey<String>('finance_order_recon_load_more_btn'),
+              label: state.isLoadingMoreReconciliation
+                  ? '加载更多核对项中…'
+                  : '加载更多核对项',
+              variant: HigButtonVariant.secondary,
+              expandFullWidth: true,
+              onPressed: state.isLoadingMoreReconciliation
+                  ? null
+                  : () => cubit.loadMoreReconciliationItems(),
+            ),
+        ],
       ],
     );
   }
 
-  // ── 通用原子视觉构件 ──
+  Widget _buildSingleReconciliationReportCard(
+    BuildContext context, {
+    required int index,
+    required FinanceOrderReconciliationItemDto item,
+    required FinanceOrdersState state,
+    required FortuneSemanticTheme semantic,
+  }) {
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    final String curr = item.primaryCurrencyCode;
+    final List<(String, DecimalMoney?)> fiveAmounts = <(String, DecimalMoney?)>[
+      ('原出账金额', item.originalOutMoney),
+      ('原入账金额', item.originalInMoney),
+      ('候选发生额', item.candidateIssuedMoney),
+      ('候选已结清', item.candidateSettledMoney),
+      ('候选待结清', item.candidatePendingMoney),
+    ];
+
+    return Container(
+      key: ValueKey<String>(
+        'recon_report_card_${item.orderId ?? "orphan"}_${item.billId ?? index}',
+      ),
+      padding: const EdgeInsets.all(14.0),
+      decoration: BoxDecoration(
+        color: surfaces.cardPrimary,
+        borderRadius: BorderRadius.circular(16.0),
+        border: Border.all(color: surfaces.cardDivider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Wrap(
+            spacing: 8.0,
+            runSpacing: 6.0,
+            children: <Widget>[
+              _buildPillBadge(
+                label: item.isOrphanBillReport
+                    ? '孤立遗留流水 #${item.billId}'
+                    : '待核对单据 #${item.orderId ?? "—"}',
+                fg: item.isOrphanBillReport
+                    ? semantic.dangerCrimson.foreground
+                    : semantic.pendingAmber.foreground,
+                bg: item.isOrphanBillReport
+                    ? semantic.dangerCrimson.tintSurface
+                    : semantic.pendingAmber.tintSurface,
+              ),
+              _buildPillBadge(
+                label: item.cashEffectKnown ? '现金流效果已知' : '现金流效果待核实',
+                fg: item.cashEffectKnown
+                    ? semantic.systemSuccessTeal.foreground
+                    : semantic.editingSlate.foreground,
+                bg: item.cashEffectKnown
+                    ? semantic.systemSuccessTeal.tintSurface
+                    : semantic.editingSlate.tintSurface,
+              ),
+              if (item.currencyCodes.isNotEmpty)
+                _buildPillBadge(
+                  label: '币种 ${item.currencyCodes.join("|")}',
+                  fg: semantic.orderIndigo.foreground,
+                  bg: semantic.orderIndigo.tintSurface,
+                ),
+              if (item.accountIds.isNotEmpty)
+                _buildPillBadge(
+                  label: '关联账户 #${item.accountIds.join("|#")}',
+                  fg: semantic.neutralGraphite.foreground,
+                  bg: semantic.neutralGraphite.tintSurface,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10.0),
+          // 18 类真实异常码诊断徽章与修复指引
+          for (final String code in item.issueCodes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6.0),
+              child: Container(
+                padding: const EdgeInsets.all(8.0),
+                decoration: BoxDecoration(
+                  color: semantic.pendingAmber.tintSurface,
+                  borderRadius: BorderRadius.circular(10.0),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '${FinanceOrderReconciliationIssue.displayTitleForCode(code)} ($code)',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: semantic.pendingAmber.foreground,
+                      ),
+                    ),
+                    const SizedBox(height: 2.0),
+                    Text(
+                      FinanceOrderReconciliationIssue.displayGuidanceForCode(
+                        code,
+                      ),
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 8.0),
+          Wrap(
+            spacing: 10.0,
+            runSpacing: 8.0,
+            children: <Widget>[
+              for (final (String label, DecimalMoney? val) in fiveAmounts)
+                Container(
+                  constraints: const BoxConstraints(minWidth: 112.0),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8.0,
+                    vertical: 6.0,
+                  ),
+                  decoration: BoxDecoration(
+                    color: surfaces.insetSurface,
+                    borderRadius: BorderRadius.circular(8.0),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 11.0,
+                          color: surfaces.mutedInk,
+                        ),
+                      ),
+                      const SizedBox(height: 2.0),
+                      _buildNullableMetricAmount(
+                        money: val,
+                        currencyCode: curr,
+                        tone: AmountSemanticTone.orderIndigo,
+                        semantic: semantic,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          if (item.note != null && item.note!.trim().isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8.0),
+            Text(
+              '核对说明：${item.note}',
+              style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
+            ),
+          ],
+          if (item.canConfirmOrderReconciliation) ...<Widget>[
+            const SizedBox(height: 10.0),
+            Wrap(
+              spacing: 8.0,
+              runSpacing: 8.0,
+              children: <Widget>[
+                if (state.canWriteOrders)
+                  HigButton(
+                    key: ValueKey<String>(
+                      'recon_workbench_confirm_order_btn_${item.orderId}',
+                    ),
+                    label: '确认核对无误',
+                    onPressed: state.isSubmittingMutation
+                        ? null
+                        : () => cubit.confirmReconciliationItemOrder(
+                              item.orderId!,
+                              knownVersion: item.version,
+                            ),
+                  ),
+                HigButton(
+                  key: ValueKey<String>(
+                    'recon_workbench_open_order_btn_${item.orderId}',
+                  ),
+                  label: '查看单据详情',
+                  variant: HigButtonVariant.secondary,
+                  onPressed: () => cubit.selectOrder(item.orderId!),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ── 通用原子视觉构件（100% 58 色注册白名单） ──
+
+  Widget _buildOpaqueLockableActionButton({
+    required String keyName,
+    required String label,
+    required bool enabled,
+    required FortuneSemanticTheme semantic,
+    required VoidCallback onTap,
+  }) {
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final Color bg =
+        enabled ? semantic.focusBlue.solidFill : surfaces.disabledContainer;
+    final Color fg = enabled
+        ? semantic.focusBlue.onSolidForeground
+        : surfaces.disabledForeground;
+
+    return HigTouchTarget(
+      key: ValueKey<String>(keyName),
+      semanticsLabel: enabled ? label : '$label（已硬锁禁用）',
+      onTap: enabled ? onTap : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12.0),
+          border: Border.all(
+            color: enabled ? semantic.focusBlue.solidFill : surfaces.cardDivider,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+          child: Center(
+            widthFactor: 1.0,
+            child: BalancedCjkLabel(
+              label,
+              maxLines: 2,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _buildStatusBanner({
     required FortuneSemanticTheme semantic,
@@ -2234,8 +3165,10 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required String label,
     required Color fg,
     required Color bg,
+    String? keyName,
   }) {
     return DecoratedBox(
+      key: keyName != null ? ValueKey<String>(keyName) : null,
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(8.0),
@@ -2265,9 +3198,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final Color bg = !enabled
         ? surfaces.disabledContainer
-        : (selected
-            ? semantic.focusBlue.tintSurface
-            : surfaces.insetSurface);
+        : (selected ? semantic.focusBlue.tintSurface : surfaces.insetSurface);
     final Color fg = !enabled
         ? surfaces.disabledForeground
         : (selected ? semantic.focusBlue.foreground : surfaces.secondaryInk);
@@ -2383,7 +3314,8 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             onChanged: onChanged,
             style: TextStyle(
               fontSize: 14.0,
-              color: enabled ? surfaces.primaryInk : surfaces.disabledForeground,
+              color:
+                  enabled ? surfaces.primaryInk : surfaces.disabledForeground,
             ),
             decoration: InputDecoration(
               hintText: hint,
@@ -2418,6 +3350,19 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         ),
       ],
     );
+  }
+
+  static String _symbolForCurrency(String rawIso) {
+    return switch (rawIso.trim().toUpperCase()) {
+      'CNY' || 'RMB' || 'JPY' => '¥',
+      'USD' => r'$',
+      'EUR' => '€',
+      'GBP' => '£',
+      'HKD' => r'HK$',
+      'TWD' => r'NT$',
+      'SGD' => r'S$',
+      final String other => other,
+    };
   }
 
   static SemanticColorCard _resolveLifecycleCard(

@@ -84,10 +84,11 @@ class OrderReconciliationGuard {
     required String reconciliationStatus,
     required DecimalMoney? pendingAmount,
   }) {
-    if (reconciliationStatus == statusReviewRequired) {
+    final String upper = reconciliationStatus.trim().toUpperCase();
+    if (upper != statusReady) {
       return true;
     }
-    if (reconciliationStatus == statusReady && pendingAmount == null) {
+    if (pendingAmount == null) {
       return true;
     }
     return false;

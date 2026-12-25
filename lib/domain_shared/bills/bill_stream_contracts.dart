@@ -1590,7 +1590,13 @@ class FinanceOrderQuickAddContextDto extends Equatable {
     required this.currencyCode,
     required this.version,
     this.title = '',
+    this.statusDesc,
+    this.counterpartyName = '',
+    this.dueDate,
+    this.remark,
+    this.reconciliationNote,
     this.pendingAmount,
+    this.settledAmount,
     List<String> allowedEntryActions = const <String>[],
   }) : allowedEntryActions =
             List<String>.unmodifiable(allowedEntryActions);
@@ -1599,7 +1605,7 @@ class FinanceOrderQuickAddContextDto extends Equatable {
     final Object? rawAllowed = json['allowedEntryActions'];
     final List<String> actions = rawAllowed is Iterable
         ? rawAllowed
-            .map((Object? e) => e?.toString().trim() ?? '')
+            .map((Object? e) => e?.toString().trim().toUpperCase() ?? '')
             .where((String s) => s.isNotEmpty)
             .toList(growable: false)
         : const <String>[];
@@ -1610,13 +1616,19 @@ class FinanceOrderQuickAddContextDto extends Equatable {
       bookId: _parseBillInt(json['bookId']) ?? 0,
       orderType: _parseBillInt(json['type'] ?? json['orderType']) ?? 1,
       status: _parseBillInt(json['status']) ?? 100,
+      statusDesc: _normalizeBillOptStr(json['statusDesc']),
       reconciliationStatus:
           json['reconciliationStatus']?.toString().trim().toUpperCase() ??
               'READY',
+      reconciliationNote: _normalizeBillOptStr(json['reconciliationNote']),
       currencyCode: rawCurr.isEmpty ? 'CNY' : rawCurr,
       version: _parseBillInt(json['version']) ?? 0,
       title: json['title']?.toString().trim() ?? '',
+      counterpartyName: json['counterpartyName']?.toString().trim() ?? '',
+      dueDate: _normalizeBillOptStr(json['dueDate']),
+      remark: _normalizeBillOptStr(json['remark']),
       pendingAmount: _parseLosslessMoney(json['pendingAmount']),
+      settledAmount: _parseLosslessMoney(json['settledAmount']),
       allowedEntryActions: actions,
     );
   }
@@ -1627,29 +1639,56 @@ class FinanceOrderQuickAddContextDto extends Equatable {
   /// `1` 报销单 / `2` 借出债权单 / `3` 借入债务单。
   final int orderType;
 
-  /// `100` 进行中 / `200` 已结清 / `1000` 已归档。
+  /// `100` 预立项草稿 / `200` 进行中 / `1000` 已归档。
   final int status;
+  final String? statusDesc;
 
   /// `'READY' | 'REVIEW_REQUIRED'`。
   final String reconciliationStatus;
+  final String? reconciliationNote;
   final String currencyCode;
   final int version;
   final String title;
+  final String counterpartyName;
+  final String? dueDate;
+  final String? remark;
   final DecimalMoney? pendingAmount;
+  final DecimalMoney? settledAmount;
   final List<String> allowedEntryActions;
+
+  /// 客户端正交核对状态强制只读硬锁覆写（`reconciliationStatus != 'READY'` 或 `pendingAmount == null`）。
+  bool get isClientForcedReadOnlyHardLock {
+    if (reconciliationStatus.trim().toUpperCase() != 'READY') {
+      return true;
+    }
+    if (pendingAmount == null) {
+      return true;
+    }
+    return false;
+  }
 
   /// 对齐《卷 C-01 §8.3 图 8C》：`status` 属于 `{100 INIT, 200 USING}` 且 `READY && pendingAmount != null` 可写，`1000 CLOSE` 或待核对硬锁只读。
   bool get isReadOnlyLocked {
     if (status != 100 && status != 200) {
       return true;
     }
-    if (reconciliationStatus == 'REVIEW_REQUIRED') {
-      return true;
+    return isClientForcedReadOnlyHardLock;
+  }
+
+  /// 客户端强制覆写后的有效允许分录动作白名单（硬锁或归档时强制返回 `const <String>[]`，兜底防御服务端组装器下发非空数组陷阱）。
+  List<String> get effectiveAllowedEntryActions =>
+      isReadOnlyLocked ? const <String>[] : allowedEntryActions;
+
+  String get displayStatusLabel {
+    if (statusDesc != null && statusDesc!.trim().isNotEmpty) {
+      return '${statusDesc!.trim()} ($status)';
     }
-    if (reconciliationStatus == 'READY' && pendingAmount == null) {
-      return true;
-    }
-    return false;
+    return switch (status) {
+      100 => '预立项草稿 (100)',
+      200 => '进行中 (200)',
+      1000 => '已归档 (1000)',
+      _ => '状态 ($status)',
+    };
   }
 
   @override
@@ -1658,11 +1697,17 @@ class FinanceOrderQuickAddContextDto extends Equatable {
         bookId,
         orderType,
         status,
+        statusDesc,
         reconciliationStatus,
+        reconciliationNote,
         currencyCode,
         version,
         title,
+        counterpartyName,
+        dueDate,
+        remark,
         pendingAmount,
+        settledAmount,
         allowedEntryActions,
       ];
 }
@@ -1754,6 +1799,8 @@ class FinanceOrdersNavigationIntent extends Equatable {
     this.presetType,
     this.presetStatus,
     this.presetSettlementState,
+    this.openReconciliationWorkbench = false,
+    this.collapseModalEditor = false,
     this.sourceLabel = '',
   });
 
@@ -1764,6 +1811,8 @@ class FinanceOrdersNavigationIntent extends Equatable {
   final int? presetType;
   final int? presetStatus;
   final String? presetSettlementState;
+  final bool openReconciliationWorkbench;
+  final bool collapseModalEditor;
   final String sourceLabel;
 
   @override
@@ -1775,6 +1824,8 @@ class FinanceOrdersNavigationIntent extends Equatable {
         presetType,
         presetStatus,
         presetSettlementState,
+        openReconciliationWorkbench,
+        collapseModalEditor,
         sourceLabel,
       ];
 }
@@ -1965,6 +2016,8 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
     int? presetType,
     int? presetStatus,
     String? presetSettlementState,
+    bool openReconciliationWorkbench = false,
+    bool collapseModalEditor = false,
     String sourceLabel = '',
   }) {
     final int nonce = state.nextNonce;
@@ -1978,6 +2031,8 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
           presetType: presetType,
           presetStatus: presetStatus,
           presetSettlementState: presetSettlementState,
+          openReconciliationWorkbench: openReconciliationWorkbench,
+          collapseModalEditor: collapseModalEditor,
           sourceLabel: sourceLabel,
         ),
         nextNonce: nonce + 1,

@@ -1,11 +1,39 @@
 import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/calendar/trusted_clock.dart';
 import 'package:fortuneboot/core/errors/fortune_failure.dart';
 import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/core/network/fortune_api_client.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:meta/meta.dart';
+
+/// `30016`（`ORDER_REQUEST_CONFLICT`）同 `requestId` 异参幂等冲突确定性阻断快照。
+@immutable
+class FinanceOrderRequestConflict30016Dto extends Equatable {
+  const FinanceOrderRequestConflict30016Dto({
+    required this.orderId,
+    required this.bookId,
+    required this.conflictedRequestId,
+    required this.attemptedOperationLabelZh,
+    required this.serverMessage,
+  });
+
+  final int orderId;
+  final int bookId;
+  final String conflictedRequestId;
+  final String attemptedOperationLabelZh;
+  final String serverMessage;
+
+  @override
+  List<Object?> get props => <Object?>[
+        orderId,
+        bookId,
+        conflictedRequestId,
+        attemptedOperationLabelZh,
+        serverMessage,
+      ];
+}
 
 /// 单据往来对象商户选项 DTO（**严格仅源自当前账本启用 `FortunePayee`，绝不混入记账成员 `FortuneMember`！**）。
 @immutable
@@ -80,6 +108,9 @@ class FinanceOrdersApiService implements OrderV2QuickAddPort {
   final UuidV4Generator _uuidGenerator;
 
   bool get hasActiveClient => _apiClientProvider() != null;
+
+  TrustedServerClockTracker? get activeClockTracker =>
+      _apiClientProvider()?.clockTracker;
 
   String nextRequestId() => _uuidGenerator.nextUuid();
 

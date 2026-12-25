@@ -5,6 +5,7 @@ import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/domain_shared/bills/bill_stream_contracts.dart';
 import 'package:fortuneboot/domain_shared/capabilities/bill_type_capability.dart';
 import 'package:fortuneboot/domain_shared/capabilities/order_action_capability.dart';
+import 'package:fortuneboot/domain_shared/orders/finance_order_audit_and_reconciliation_contracts.dart';
 import 'package:fortuneboot/domain_shared/quick_add/quick_add_shared_contracts.dart';
 import 'package:meta/meta.dart';
 
@@ -379,11 +380,73 @@ class FinanceOrderDetailDto extends Equatable {
 
   bool get isClosedArchived => status == 1000;
 
-  bool get isReviewRequired =>
+  /// 客户端正交核对状态强制只读硬锁覆写（闭合 `G-M4-03` 第一判据）：
+  /// 服务端 `FinanceOrderDetailAssembler:82,87` 在 `reconciliationStatus == 'READY'` 但账本快照缺失（`pendingAmount == null`）时
+  /// 仍会返回非空 `allowedEntryActions` 与 `canEdit == true`。客户端必须在本地显式强制覆写为只读硬锁！
+  /// 同时，对正常 `READY && pendingAmount != null`（含 `INIT=100` 空草稿单 `pendingAmount == "0.00"`、`settlementState == "EMPTY"`）绝不误锁。
+  bool get isClientForcedReadOnlyHardLock =>
       const OrderReconciliationGuard().isClientForceReadOnly(
         reconciliationStatus: reconciliationStatus,
         pendingAmount: pendingAmountMoney,
       );
+
+  bool get isReviewRequired => isClientForcedReadOnlyHardLock;
+
+  /// 经客户端只读硬锁覆写后的有效分录动作白名单（硬锁时强制置为 `const <String>[]`）。
+  List<String> get effectiveAllowedEntryActions =>
+      isClientForcedReadOnlyHardLock ? const <String>[] : allowedEntryActions;
+
+  /// 经客户端只读硬锁覆写后的有效元数据编辑权限（硬锁时强制置为 `false`）。
+  bool get effectiveCanEdit => !isClientForcedReadOnlyHardLock && canEdit;
+
+  /// 经客户端只读硬锁覆写后的有效空单软删权限（硬锁时强制置为 `false`）。
+  bool get effectiveCanDelete => !isClientForcedReadOnlyHardLock && canDelete;
+
+  /// 经客户端只读硬锁覆写后的有效关闭归档权限（硬锁时强制置为 `false`）。
+  bool get effectiveCanClose => !isClientForcedReadOnlyHardLock && canClose;
+
+  /// 经客户端只读硬锁覆写后的有效重新开启权限（硬锁时强制置为 `false`）。
+  bool get effectiveCanReopen => !isClientForcedReadOnlyHardLock && canReopen;
+
+  /// 按单实例 `serverTimezone` + 受认证服务端授时判定是否逾期（绝不依赖客户端手机本地时区！）。
+  bool isOverdueInServerTimezone(
+    ServerTimezoneDateResolver resolver, {
+    DateTime? utcOverride,
+  }) {
+    return resolver.evaluateOverdue(
+      dueDate: dueDate,
+      pendingAmount: pendingAmountMoney,
+      reconciliationStatus: reconciliationStatus,
+      utcOverride: utcOverride,
+    );
+  }
+
+  /// 按单实例 `serverTimezone` 计算正整数逾期天数（未逾期或已结清返回 `0`）。
+  int overdueDaysInServerTimezone(
+    ServerTimezoneDateResolver resolver, {
+    DateTime? utcOverride,
+  }) {
+    return resolver.computeOverdueDays(
+      dueDate: dueDate,
+      pendingAmount: pendingAmountMoney,
+      reconciliationStatus: reconciliationStatus,
+      utcOverride: utcOverride,
+    );
+  }
+
+  /// 按单实例 `serverTimezone` 格式化到期/逾期倒计时说明。
+  String? dueStatusLabelInServerTimezone(
+    ServerTimezoneDateResolver resolver, {
+    DateTime? utcOverride,
+  }) {
+    return resolver.formatDueStatusLabel(
+      dueDate: dueDate,
+      pendingAmount: pendingAmountMoney,
+      reconciliationStatus: reconciliationStatus,
+      orderStatus: status,
+      utcOverride: utcOverride,
+    );
+  }
 
   /// 判定该单据是否已存在有效或已作废关联流水历史（对齐服务端 `FinanceOrderDetailAssembler:105` 与 `FinanceOrderMetadataMutator:94`）：
   /// 当 `canEdit == true` 时，服务端 `canDelete = canEdit && !hasBillsIncludeDeleted`，
@@ -405,19 +468,25 @@ class FinanceOrderDetailDto extends Equatable {
     return false;
   }
 
-  /// 转化为 `L3` 极速记账分录上下文快照。
+  /// 转化为 `L3` 极速记账分录上下文快照（携带客户端只读硬锁覆写后的 `effectiveAllowedEntryActions` 与完整差异对比字段）。
   FinanceOrderQuickAddContextDto toQuickAddContext() {
     return FinanceOrderQuickAddContextDto(
       orderId: orderId,
       bookId: bookId,
       orderType: type,
       status: status,
+      statusDesc: statusDesc,
       reconciliationStatus: reconciliationStatus,
+      reconciliationNote: reconciliationNote,
       currencyCode: currencyCode,
       version: version,
       title: title,
+      counterpartyName: counterpartyName,
+      dueDate: dueDate,
+      remark: remark,
       pendingAmount: pendingAmountMoney,
-      allowedEntryActions: allowedEntryActions,
+      settledAmount: settledAmountMoney,
+      allowedEntryActions: effectiveAllowedEntryActions,
     );
   }
 
@@ -892,7 +961,7 @@ class FinanceOrderReconciliationItemDto extends Equatable {
     required this.bookId,
     this.orderId,
     this.billId,
-    List<String> issueCodes = const <String>[],
+    List<String>? issueCodes,
     this.version,
     this.originalStatus,
     this.originalOutAmount,
@@ -900,12 +969,15 @@ class FinanceOrderReconciliationItemDto extends Equatable {
     this.candidateIssuedAmount,
     this.candidateSettledAmount,
     this.candidatePendingAmount,
-    List<int> accountIds = const <int>[],
-    List<String> currencyCodes = const <String>[],
+    List<int>? accountIds,
+    List<String>? currencyCodes,
     this.cashEffectKnown = false,
-  })  : issueCodes = List<String>.unmodifiable(issueCodes),
-        accountIds = List<int>.unmodifiable(accountIds),
-        currencyCodes = List<String>.unmodifiable(currencyCodes);
+    this.note,
+  })  : issueCodes =
+            List<String>.unmodifiable(issueCodes ?? const <String>[]),
+        accountIds = List<int>.unmodifiable(accountIds ?? const <int>[]),
+        currencyCodes =
+            List<String>.unmodifiable(currencyCodes ?? const <String>[]);
 
   factory FinanceOrderReconciliationItemDto.fromJson(
     Map<String, Object?> json,
@@ -913,7 +985,7 @@ class FinanceOrderReconciliationItemDto extends Equatable {
     final Object? rawIssues = json['issueCodes'];
     final List<String> parsedIssues = rawIssues is Iterable
         ? rawIssues
-            .map((Object? e) => e?.toString().trim() ?? '')
+            .map((Object? e) => e?.toString().trim().toUpperCase() ?? '')
             .where((String s) => s.isNotEmpty)
             .toList(growable: false)
         : const <String>[];
@@ -953,6 +1025,7 @@ class FinanceOrderReconciliationItemDto extends Equatable {
       currencyCodes: parsedCurrs,
       cashEffectKnown:
           _parseOrderBool(json['cashEffectKnown'], fallback: false),
+      note: json['note']?.toString(),
     );
   }
 
@@ -970,8 +1043,24 @@ class FinanceOrderReconciliationItemDto extends Equatable {
   final List<int> accountIds;
   final List<String> currencyCodes;
   final bool cashEffectKnown;
+  final String? note;
+
+  DecimalMoney? get originalOutMoney =>
+      DecimalMoney.tryParse(originalOutAmount);
+  DecimalMoney? get originalInMoney => DecimalMoney.tryParse(originalInAmount);
+  DecimalMoney? get candidateIssuedMoney =>
+      DecimalMoney.tryParse(candidateIssuedAmount);
+  DecimalMoney? get candidateSettledMoney =>
+      DecimalMoney.tryParse(candidateSettledAmount);
+  DecimalMoney? get candidatePendingMoney =>
+      DecimalMoney.tryParse(candidatePendingAmount);
+
+  String get primaryCurrencyCode =>
+      currencyCodes.isNotEmpty ? currencyCodes.first : 'CNY';
 
   bool get isOrphanBillReport => orderId == null && billId != null;
+
+  bool get canConfirmOrderReconciliation => orderId != null && orderId! > 0;
 
   @override
   List<Object?> get props => <Object?>[
@@ -989,6 +1078,7 @@ class FinanceOrderReconciliationItemDto extends Equatable {
         accountIds,
         currencyCodes,
         cashEffectKnown,
+        note,
       ];
 }
 
@@ -1240,7 +1330,9 @@ class FinanceOrderMetadataModifyCommandDto extends Equatable {
     if (expectedVersion < 0) {
       return const ValidationFailure('期望版本号 expectedVersion 不能小于 0');
     }
-    if (!originalOrder.canEdit || originalOrder.isClosedArchived) {
+    if (!originalOrder.effectiveCanEdit ||
+        originalOrder.isClientForcedReadOnlyHardLock ||
+        originalOrder.isClosedArchived) {
       return ValidationFailure(
         originalOrder.readOnlyReason ?? '当前单据处于只读或归档状态，禁止修改元数据',
       );

@@ -411,24 +411,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         if (summary != null && summary.hasReconciliationOrOrphanWarning) ...<Widget>[
           const SizedBox(height: 8.0),
-          DecoratedBox(
+          HigTouchTarget(
             key: const ValueKey<String>(
               'dashboard_reconciliation_orphan_warning_badge',
             ),
-            decoration: BoxDecoration(
-              color: semantic.pendingAmber.tintSurface,
-              borderRadius: BorderRadius.circular(12.0),
-              border: Border.all(color: semantic.pendingAmber.foreground),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12.0),
-              child: Text(
-                '账务核对提醒：待核对单据 ${summary.reviewRequiredCount} 份 · '
-                '孤立历史遗留流水 ${summary.orphanLegacyBillCount} 笔',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w700,
-                  color: semantic.pendingAmber.foreground,
+            semanticsLabel:
+                '账务核对提醒：待核对单据 ${summary.reviewRequiredCount} 份，孤立历史遗留流水 ${summary.orphanLegacyBillCount} 笔，点击打开账务核对工作台',
+            onTap: () => widget.cubit.openOrderReconciliationWorkbench(),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: semantic.pendingAmber.tintSurface,
+                borderRadius: BorderRadius.circular(12.0),
+                border: Border.all(color: semantic.pendingAmber.foreground),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12.0),
+                child: Text(
+                  '账务核对提醒：待核对单据 ${summary.reviewRequiredCount} 份 · '
+                  '孤立历史遗留流水 ${summary.orphanLegacyBillCount} 笔（点击核对）',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w700,
+                    color: semantic.pendingAmber.foreground,
+                  ),
                 ),
               ),
             ),

@@ -259,6 +259,8 @@ class QuickAddState extends Equatable {
     this.requiresLegacyDuplicateRiskAck = false,
     this.lastReplayLifecycleHeader,
     this.replayLifecycleBannerMessage,
+    this.activeOrderCasConflict,
+    this.pendingConflictBizCode,
     this.controllerSyncNonce = 0,
   });
 
@@ -384,6 +386,10 @@ class QuickAddState extends Equatable {
   final BillLifecycleHeader? lastReplayLifecycleHeader;
   final String? replayLifecycleBannerMessage;
 
+  /// `G-M4-03` 单据 V2 `30011` 动态 `v{N} -> v{N+1}` 乐观锁差异复核快照与 `30016` 载荷冲突码。
+  final FinanceOrderCasConflictCompareDto? activeOrderCasConflict;
+  final int? pendingConflictBizCode;
+
   /// 仅当程序主动装填新会话（新建复位 / 载入编辑 / 载入复制 / 放弃复制 / 数字键盘按键）时递增，
   /// 驱动 `StableEditorHost` 单向同步控制器文本，绝不在用户键盘打字或 IME 组合期反向覆写选区！
   final int controllerSyncNonce;
@@ -506,7 +512,7 @@ class QuickAddState extends Equatable {
     if (homingPrecheckFailures.isNotEmpty) {
       return true;
     }
-    if (activePendingSubmission != null) {
+    if (activePendingSubmission != null || activeOrderCasConflict != null) {
       return true;
     }
     if (primaryAccountDiagnostic.isRevokedOrInvalidLocked) {
@@ -825,6 +831,8 @@ class QuickAddState extends Equatable {
     bool? requiresLegacyDuplicateRiskAck,
     Object? lastReplayLifecycleHeader = _unset,
     Object? replayLifecycleBannerMessage = _unset,
+    Object? activeOrderCasConflict = _unset,
+    Object? pendingConflictBizCode = _unset,
     int? controllerSyncNonce,
   }) {
     return QuickAddState(
@@ -1007,6 +1015,12 @@ class QuickAddState extends Equatable {
           identical(replayLifecycleBannerMessage, _unset)
               ? this.replayLifecycleBannerMessage
               : replayLifecycleBannerMessage as String?,
+      activeOrderCasConflict: identical(activeOrderCasConflict, _unset)
+          ? this.activeOrderCasConflict
+          : activeOrderCasConflict as FinanceOrderCasConflictCompareDto?,
+      pendingConflictBizCode: identical(pendingConflictBizCode, _unset)
+          ? this.pendingConflictBizCode
+          : pendingConflictBizCode as int?,
       controllerSyncNonce: controllerSyncNonce ?? this.controllerSyncNonce,
     );
   }
@@ -1104,6 +1118,8 @@ class QuickAddState extends Equatable {
         requiresLegacyDuplicateRiskAck,
         lastReplayLifecycleHeader,
         replayLifecycleBannerMessage,
+        activeOrderCasConflict,
+        pendingConflictBizCode,
         controllerSyncNonce,
       ];
 }
@@ -3380,7 +3396,8 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     }
   }
 
-  /// 绑定从选择器选中的进行中/草稿单据并切换到其首个可用显式动作（或指定动作）。
+  /// 绑定从选择器选中的进行中/草稿单据并切换到其首个可用显式动作（或指定动作）；
+  /// 若用户在改选单据前已输入草稿金额/备注，则在合法前提下自动保留不丢稿。
   Future<bool> bindSelectedOrderOption(
     FinanceOrderQuickAddContextDto selectedOrder, {
     String? preferredActionCode,
@@ -3405,12 +3422,36 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         }
       }
     }
+    final String priorMainExpr = state.mainExpression;
+    final String priorRemark = state.remark;
+    final String priorCustomTitle = state.customTitle;
+    final bool priorHasExplicitTitle = state.hasExplicitCustomTitle;
     emit(state.copyWith(isOrderPickerExpanded: false));
-    return await enterCleanCreate(
+    final bool entered = await enterCleanCreate(
       billType: chosen.mappedBillType,
       orderContext: selectedOrder,
       orderActionCode: chosen.actionCode,
     );
+    if (entered &&
+        (priorMainExpr.trim().isNotEmpty ||
+            priorRemark.trim().isNotEmpty ||
+            priorHasExplicitTitle)) {
+      emit(
+        state.copyWith(
+          mainExpression: priorMainExpr.trim().isNotEmpty
+              ? priorMainExpr
+              : state.mainExpression,
+          remark: priorRemark.trim().isNotEmpty ? priorRemark : state.remark,
+          customTitle: priorHasExplicitTitle
+              ? priorCustomTitle
+              : state.customTitle,
+          hasExplicitCustomTitle:
+              priorHasExplicitTitle || state.hasExplicitCustomTitle,
+          controllerSyncNonce: state.controllerSyncNonce + 1,
+        ),
+      );
+    }
+    return entered;
   }
 
   /// 在极速记账台内原位快捷新建单据并立即绑定记首笔本金（严格禁止携带 `expectedVersion`，往来方仅限 `FortunePayee`！）。
@@ -4537,6 +4578,8 @@ class QuickAddCubit extends Cubit<QuickAddState> {
           state.copyWith(
             isSubmitting: false,
             activePendingSubmission: record,
+            activeOrderCasConflict: null,
+            pendingConflictBizCode: null,
             pendingRecoveryStage: PendingRecoveryStage.replayDeferredRetry,
             pendingStatusMessage: wireResult.errorMessage,
             inlineValidationError: wireResult.errorMessage,
@@ -4551,7 +4594,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         return null;
 
       case PendingWireOutcomeKind.replayConflictManual:
-        // 28016 / 30016 载荷冲突：立即停止自动重放，保留锁进入人工冲突裁决视图（零成功回执！）
+        // 28016 / 30016 载荷冲突：立即停止自动重放，保留锁进入人工冲突阻断视图（零成功回执！）
         _emitBlockedToast(
           wireResult.errorMessage,
           severity: MaskedToastSeverity.danger,
@@ -4560,6 +4603,8 @@ class QuickAddCubit extends Cubit<QuickAddState> {
           state.copyWith(
             isSubmitting: false,
             activePendingSubmission: record,
+            activeOrderCasConflict: null,
+            pendingConflictBizCode: wireResult.bizCode,
             pendingRecoveryStage: PendingRecoveryStage.replayConflictManual,
             pendingStatusMessage: wireResult.errorMessage,
             inlineValidationError: wireResult.errorMessage,
@@ -4574,15 +4619,19 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         return null;
 
       case PendingWireOutcomeKind.orderCasConflict:
-        // 30011 单据版本冲突
+        // 30011 单据版本冲突：自动拉取远端最新 v{N+1} 单据快照并构建动态差异复核与三路安全出口
         _emitBlockedToast(
           wireResult.errorMessage,
           severity: MaskedToastSeverity.danger,
         );
+        final FinanceOrderCasConflictCompareDto casCompare =
+            await _buildOrderCasConflictCompareForRecord(record);
         emit(
           state.copyWith(
             isSubmitting: false,
             activePendingSubmission: record,
+            activeOrderCasConflict: casCompare,
+            pendingConflictBizCode: FortuneBizCodes.orderOptimisticLockConflict,
             pendingRecoveryStage: PendingRecoveryStage.orderCasArbitration,
             pendingStatusMessage: wireResult.errorMessage,
             inlineValidationError: wireResult.errorMessage,
@@ -4676,10 +4725,15 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         return PendingRecoveryStage.none;
       }
 
-      // 已处于 28016 / 30016 人工冲突裁决态时严禁继续自动重放！
+      // 已处于 28016 / 30016 人工冲突裁决态或 30011 CAS 差异复核态时严禁继续自动重放原键！
       if (state.pendingRecoveryStage ==
           PendingRecoveryStage.replayConflictManual) {
         return PendingRecoveryStage.replayConflictManual;
+      }
+      if (state.pendingRecoveryStage ==
+              PendingRecoveryStage.orderCasArbitration &&
+          state.activeOrderCasConflict != null) {
+        return PendingRecoveryStage.orderCasArbitration;
       }
 
       final DecimalMoney grossMoney =
@@ -4911,6 +4965,8 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     emit(
       state.copyWith(
         activePendingSubmission: null,
+        activeOrderCasConflict: null,
+        pendingConflictBizCode: null,
         pendingRecoveryStage: PendingRecoveryStage.lockClearedDone,
         pendingStatusMessage: null,
         requiresLegacyDuplicateRiskAck: false,
@@ -5012,6 +5068,455 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     if (state.replayLifecycleBannerMessage != null) {
       emit(state.copyWith(replayLifecycleBannerMessage: null));
     }
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // G-M4-03 单据 V2 30011 动态 v{N} -> v{N+1} 乐观锁差异复核、全五姿态三路安全出口与 30016 冲突硬阻断
+  // ══════════════════════════════════════════════════════════════════════════
+
+  Future<FinanceOrderCasConflictCompareDto>
+      _buildOrderCasConflictCompareForRecord(
+    PendingSubmissionRecord record,
+  ) async {
+    final int targetBookId = record.slotKey.bookId;
+    final int targetOrderId = record.orderId ?? state.orderContext?.orderId ?? 0;
+    final int localExpectedVer =
+        record.expectedVersion ?? state.orderContext?.version ?? 1;
+    final FinanceOrderQuickAddContextDto? localCtx = state.orderContext;
+    final String attemptedActionCode =
+        (record.orderActionCode ?? state.orderAction?.actionCode ?? '')
+            .trim()
+            .toUpperCase();
+    final String attemptedLabelZh = state.orderAction?.labelZh ??
+        (record.actionType == PendingActionType.modify
+            ? '修改单据分录'
+            : '新增单据分录');
+    final DecimalMoney? draftMoney =
+        DecimalMoney.tryParse(record.baseline.signedAmountText);
+
+    FinanceOrderQuickAddContextDto? remoteCtx;
+    if (targetOrderId > 0 && apiService.hasActiveClient) {
+      try {
+        remoteCtx = await apiService.orderV2Port.fetchOrderDetail(
+          bookId: targetBookId,
+          orderId: targetOrderId,
+          authorizer: activeScopeCubit.authorizer,
+          targetGroupRole: activeScopeCubit.state.groupRole,
+        );
+      } on Object {
+        remoteCtx = null;
+      }
+    }
+
+    final FinanceOrderQuickAddContextDto effectiveRemote = remoteCtx ??
+        FinanceOrderQuickAddContextDto(
+          orderId: targetOrderId,
+          bookId: targetBookId,
+          orderType: localCtx?.orderType ?? 1,
+          status: 1000,
+          reconciliationStatus: localCtx?.reconciliationStatus ?? 'READY',
+          currencyCode: localCtx?.currencyCode ?? record.bookCurrency,
+          version: localExpectedVer + 1,
+          title: localCtx?.title ?? '',
+          pendingAmount: localCtx?.pendingAmount,
+        );
+
+    bool canResubmit = false;
+    String blockedReason = '';
+
+    if (remoteCtx == null) {
+      canResubmit = false;
+      blockedReason = '未能读取远端最新单据快照，刷新重提按钮已锁定，请点击查看最新单据详情核实';
+    } else if (effectiveRemote.isClientForcedReadOnlyHardLock) {
+      canResubmit = false;
+      blockedReason = '远端单据当前处于待核对只读硬锁态，刷新重提按钮已锁定，请选择下方三路安全出口';
+    } else if (effectiveRemote.status == 1000) {
+      canResubmit = false;
+      blockedReason = '远端单据已被并发关闭归档 (CLOSE=1000)，刷新重提按钮已锁定，请选择下方三路安全出口';
+    } else if (record.actionType == PendingActionType.add) {
+      final List<OrderActionCapability> remoteActive =
+          OrderActionCapability.enrichAllowedActions(
+        orderType: effectiveRemote.orderType,
+        allowedEntryActions: effectiveRemote.allowedEntryActions,
+        reconciliationStatus: effectiveRemote.reconciliationStatus,
+        pendingAmount: effectiveRemote.pendingAmount,
+      );
+      OrderActionCapability? matchedCap;
+      for (final OrderActionCapability cap in remoteActive) {
+        if (cap.actionCode == attemptedActionCode) {
+          matchedCap = cap;
+          break;
+        }
+      }
+      if (matchedCap == null) {
+        canResubmit = false;
+        blockedReason =
+            '远端 v${effectiveRemote.version} 允许动作白名单已移除「${attemptedActionCode.isEmpty ? attemptedLabelZh : attemptedActionCode}」，刷新重提按钮已锁定，请选择下方三路安全出口';
+      } else if (matchedCap.lockedWhenPendingNonPositive &&
+          effectiveRemote.pendingAmount != null &&
+          draftMoney != null &&
+          draftMoney.compareTo(effectiveRemote.pendingAmount!) > 0) {
+        canResubmit = false;
+        blockedReason = '本地草稿金额已超出远端最新待结清余额，刷新重提按钮已锁定，请选择下方三路安全出口';
+      } else {
+        canResubmit = true;
+      }
+    } else {
+      canResubmit = !effectiveRemote.isReadOnlyLocked;
+      if (!canResubmit) {
+        blockedReason = '远端单据已处于只读锁定态，刷新重提按钮已锁定，请选择下方三路安全出口';
+      }
+    }
+
+    return FinanceOrderCasConflictCompareDto(
+      orderId: targetOrderId,
+      bookId: targetBookId,
+      localExpectedVersion: localExpectedVer,
+      localOrderContext: localCtx,
+      remoteLatestContext: effectiveRemote,
+      attemptedActionCode:
+          attemptedActionCode.isEmpty ? null : attemptedActionCode,
+      attemptedOperationLabelZh: attemptedLabelZh,
+      draftAmount: draftMoney,
+      draftTitle: record.baseline.title,
+      draftRemark: record.dataJson['remark']?.toString(),
+      canResubmitWithLatestVersion: canResubmit,
+      resubmitBlockedReasonZh: blockedReason,
+      isEntryCreateOrCopyDraft: record.actionType == PendingActionType.add,
+    );
+  }
+
+  Future<PendingSubmissionRecord?> _clearActiveOrderConflictPendingLock() async {
+    final EncryptedDraftAndPendingStore? store = _encryptedStore;
+    final PendingSubmissionRecord? record = state.activePendingSubmission;
+    final DraftSlotKey? targetKey = record?.slotKey;
+    if (store != null && targetKey != null) {
+      await store.clearPendingSubmission(
+        serverId: targetKey.normalizedServerId,
+        userId: targetKey.userId,
+        groupId: targetKey.groupId,
+        bookId: targetKey.bookId,
+      );
+    }
+    _publishPendingSummaryToCoordination(
+      null,
+      stage: PendingRecoveryStage.none,
+      requiresRiskAck: false,
+      reasonZh: '',
+    );
+    return record;
+  }
+
+  /// `30011` 差异复核通过后点击 `>= 44x44pt`「刷新至 `v{N+1}` 并确认重提」：
+  /// 1. 仅在远端仍允许该动作（`canResubmitWithLatestVersion == true`）时放行；
+  /// 2. 清理已被服务端 `30011` 确定性拒绝的旧 `v{N}` 未决锁；
+  /// 3. 将单据上下文更新至 `v{N+1}`（`expectedVersion = remote.version`）并签发**全新 UUIDv4 `requestId`** 提交！
+  Future<QuickAddCommitOutcome?> confirmOrderCasRefreshAndResubmit() async {
+    final FinanceOrderCasConflictCompareDto? cas = state.activeOrderCasConflict;
+    if (cas == null || !cas.canResubmitWithLatestVersion) {
+      if (cas != null && cas.resubmitBlockedReasonZh.isNotEmpty) {
+        _emitBlockedToast(
+          cas.resubmitBlockedReasonZh,
+          severity: MaskedToastSeverity.danger,
+        );
+      }
+      return null;
+    }
+
+    final PendingSubmissionRecord? record =
+        await _clearActiveOrderConflictPendingLock();
+    final OrderActionCapability? refreshedAction = cas.attemptedActionCode != null
+        ? OrderActionCapability.lookup(
+            orderType: cas.remoteLatestContext.orderType,
+            actionCode: cas.attemptedActionCode!,
+          )
+        : state.orderAction;
+
+    if (record != null) {
+      final QuickAddDraftFormSnapshot snapForm =
+          QuickAddDraftFormSnapshot.fromJson(record.formStateJson);
+      final QuickAddState readyToResubmit = _buildStateFromDraftFormSnapshot(
+        draftSnap: snapForm,
+        groupId: record.slotKey.groupId,
+        bookId: record.slotKey.bookId,
+        bookBaseCurrency: record.bookCurrency,
+        dictionaries: state.dictionaries,
+        accountsSnapshot: state.accountsSnapshot,
+        accountsLoaded: state.accountsLoaded,
+        liveOrderContext: cas.remoteLatestContext,
+        liveOrderAction: refreshedAction,
+        restoredSlotKey: state.restoredFromDraftSlotKey,
+        lifecycleState: state.draftLifecycleState,
+        failures: const <HomingPrecheckFailureItem>[],
+      ).copyWith(
+        activePendingSubmission: null,
+        activeOrderCasConflict: null,
+        pendingConflictBizCode: null,
+        pendingRecoveryStage: PendingRecoveryStage.none,
+        pendingStatusMessage: null,
+        inlineValidationError: null,
+      );
+      emit(readyToResubmit);
+    } else {
+      emit(
+        state.copyWith(
+          orderContext: cas.remoteLatestContext,
+          orderAction: refreshedAction,
+          activePendingSubmission: null,
+          activeOrderCasConflict: null,
+          pendingConflictBizCode: null,
+          pendingRecoveryStage: PendingRecoveryStage.none,
+          pendingStatusMessage: null,
+          inlineValidationError: null,
+        ),
+      );
+    }
+
+    // 签发全新 UUIDv4 requestId 并携带 expectedVersion = v{N+1} 重提
+    return await submit(requestIdOverride: UuidV4Generator.generate());
+  }
+
+  /// `30011` 全五姿态统一安全出口 ①：「查看最新单据详情 (`v{N+1}`)」
+  /// - 清理已失效的 `v{N}` 冲突锁，重置记账台为干净普通支出新建态（解绑已归档/锁定的旧单据上下文）；
+  /// - 在全部五种姿态下收起浮层/滑出面板并锁定跳转至同一 `orderId` 的最新 `v{N+1}` 单据详情页。
+  Future<void> escapeOrderCasToViewLatestDetail() async {
+    final FinanceOrderCasConflictCompareDto? cas = state.activeOrderCasConflict;
+    if (cas == null) {
+      return;
+    }
+    await _clearActiveOrderConflictPendingLock();
+    QuickAddState cleanOrdinary = QuickAddState(
+      bookId: cas.bookId,
+      groupId: state.groupId,
+      bookBaseCurrency: state.bookBaseCurrency,
+      tradeTime: _nowTradeTime(),
+      dictionaries: state.dictionaries,
+      accountsSnapshot: state.accountsSnapshot,
+      accountsLoaded: state.accountsLoaded,
+      stickyMemory: state.stickyMemory,
+      controllerSyncNonce: state.controllerSyncNonce + 1,
+    );
+    cleanOrdinary = _applyDefaultSelectionsForCleanCreate(cleanOrdinary);
+    emit(cleanOrdinary);
+
+    coordinationCubit?.requestNavigateToFinanceOrders(
+      bookId: cas.bookId,
+      focusOrderId: cas.orderId,
+      collapseModalEditor: true,
+      sourceLabel: '30011 查看最新单据详情 #${cas.orderId} v${cas.remoteVersion}',
+    );
+  }
+
+  /// `30011` 全五姿态统一安全出口 ②：「改选其他进行中单据」
+  /// - 清理已失效的 `v{N}` 冲突锁，100% 保留当前草稿金额/备注/分类/账户，解绑原冲突单据并立即展开进行中单据选择器。
+  Future<void> escapeOrderCasToSelectOtherOrder() async {
+    final FinanceOrderCasConflictCompareDto? cas = state.activeOrderCasConflict;
+    if (cas == null) {
+      return;
+    }
+    final PendingSubmissionRecord? record =
+        await _clearActiveOrderConflictPendingLock();
+    final int targetOrderType = cas.remoteLatestContext.orderType;
+    final int optionsBillType = switch (targetOrderType) {
+      2 => 9,
+      3 => 11,
+      _ => 7,
+    };
+
+    QuickAddState nextState = state;
+    if (record != null) {
+      final QuickAddDraftFormSnapshot snapForm =
+          QuickAddDraftFormSnapshot.fromJson(record.formStateJson);
+      nextState = _buildStateFromDraftFormSnapshot(
+        draftSnap: snapForm,
+        groupId: record.slotKey.groupId,
+        bookId: record.slotKey.bookId,
+        bookBaseCurrency: record.bookCurrency,
+        dictionaries: state.dictionaries,
+        accountsSnapshot: state.accountsSnapshot,
+        accountsLoaded: state.accountsLoaded,
+        liveOrderContext: null,
+        liveOrderAction: null,
+        restoredSlotKey: state.restoredFromDraftSlotKey,
+        lifecycleState: state.draftLifecycleState,
+        failures: const <HomingPrecheckFailureItem>[],
+      );
+    }
+
+    final int temporaryPublicBillType =
+        (nextState.billType == 2 ||
+                nextState.billType == 8 ||
+                nextState.billType == 10 ||
+                nextState.billType == 11)
+            ? 2
+            : 1;
+
+    QuickAddState unboundReady = nextState.copyWith(
+      sessionMode: QuickAddSessionMode.cleanCreate,
+      editingBillId: null,
+      copySourceBillId: null,
+      orderContext: null,
+      orderAction: null,
+      billType: temporaryPublicBillType,
+      isOrderPickerExpanded: true,
+      activePendingSubmission: null,
+      activeOrderCasConflict: null,
+      pendingConflictBizCode: null,
+      pendingRecoveryStage: PendingRecoveryStage.none,
+      pendingStatusMessage: null,
+      inlineValidationError: null,
+      controllerSyncNonce: state.controllerSyncNonce + 1,
+    );
+    unboundReady = _applyDefaultSelectionsForCleanCreate(unboundReady);
+    emit(unboundReady);
+    await loadSelectableOrderOptions(forBillType: optionsBillType);
+  }
+
+  /// `30011` 全五姿态统一安全出口 ③：「转为普通流水草稿」
+  /// - 针对新建/复制单据分录草稿：清理旧 `v{N}` 冲突锁，完整保留已填写的金额、分类、账户、成员、标签、时间、备注与新选附件，
+  ///   剥离 `orderId / orderComponent / expectedVersion` 后转为当前账本普通收支草稿，零数据丢失！
+  Future<bool> escapeOrderCasToOrdinaryBillDraft() async {
+    final FinanceOrderCasConflictCompareDto? cas = state.activeOrderCasConflict;
+    if (cas == null) {
+      return false;
+    }
+    final PendingSubmissionRecord? record =
+        await _clearActiveOrderConflictPendingLock();
+
+    QuickAddState baseRestored = state;
+    if (record != null) {
+      final QuickAddDraftFormSnapshot snapForm =
+          QuickAddDraftFormSnapshot.fromJson(record.formStateJson);
+      baseRestored = _buildStateFromDraftFormSnapshot(
+        draftSnap: snapForm,
+        groupId: record.slotKey.groupId,
+        bookId: record.slotKey.bookId,
+        bookBaseCurrency: record.bookCurrency,
+        dictionaries: state.dictionaries,
+        accountsSnapshot: state.accountsSnapshot,
+        accountsLoaded: state.accountsLoaded,
+        liveOrderContext: null,
+        liveOrderAction: null,
+        restoredSlotKey: state.restoredFromDraftSlotKey,
+        lifecycleState: state.draftLifecycleState,
+        failures: const <HomingPrecheckFailureItem>[],
+      );
+    }
+
+    final int mappedOrdinaryBillType =
+        (baseRestored.billType == 2 ||
+                baseRestored.billType == 8 ||
+                baseRestored.billType == 10 ||
+                baseRestored.billType == 11)
+            ? 2
+            : 1;
+
+    QuickAddState converted = baseRestored.copyWith(
+      sessionMode: QuickAddSessionMode.cleanCreate,
+      billType: mappedOrdinaryBillType,
+      editingBillId: null,
+      copySourceBillId: null,
+      copySourceBillTitle: '',
+      modifiedSinceCopy: false,
+      preCopyBuffer: null,
+      orderContext: null,
+      orderAction: null,
+      isOrderPickerExpanded: false,
+      activePendingSubmission: null,
+      activeOrderCasConflict: null,
+      pendingConflictBizCode: null,
+      pendingRecoveryStage: PendingRecoveryStage.none,
+      pendingStatusMessage: null,
+      inlineValidationError: null,
+      controllerSyncNonce: state.controllerSyncNonce + 1,
+    );
+    converted = _applyDefaultSelectionsForCleanCreate(converted);
+    emit(converted);
+    _emitBlockedToast(
+      '已剥离单据绑定并转为当前账本普通${mappedOrdinaryBillType == 2 ? "收入" : "支出"}草稿',
+      severity: MaskedToastSeverity.info,
+    );
+    return true;
+  }
+
+  /// `30016`（`ORDER_REQUEST_CONFLICT`）出口 ①：保持冲突保护锁不假装成功，跳转单据详情核实远端分录状态。
+  void inspectOrderEntriesFor30016Conflict() {
+    final PendingSubmissionRecord? rec = state.activePendingSubmission;
+    final int targetBookId = rec?.slotKey.bookId ?? state.bookId;
+    final int? targetOrderId = rec?.orderId ?? state.orderContext?.orderId;
+    if (targetBookId <= 0) {
+      return;
+    }
+    coordinationCubit?.requestNavigateToFinanceOrders(
+      bookId: targetBookId,
+      focusOrderId: targetOrderId,
+      collapseModalEditor: true,
+      sourceLabel: '30016 核实单据分录状态',
+    );
+  }
+
+  /// `30016`（`ORDER_REQUEST_CONFLICT`）出口 ②：确认未入账后销毁冲突旧锁并返回编辑器，下次提交签发全新 UUIDv4 `requestId`。
+  Future<bool> unlock30016ConflictAndRotateNewRequestId() async {
+    final PendingSubmissionRecord? record =
+        await _clearActiveOrderConflictPendingLock();
+    if (record != null) {
+      final QuickAddDraftFormSnapshot snapForm =
+          QuickAddDraftFormSnapshot.fromJson(record.formStateJson);
+      FinanceOrderQuickAddContextDto? latestOrderCtx = state.orderContext;
+      if (record.orderId != null && apiService.hasActiveClient) {
+        try {
+          latestOrderCtx = await apiService.orderV2Port.fetchOrderDetail(
+            bookId: record.slotKey.bookId,
+            orderId: record.orderId!,
+            authorizer: activeScopeCubit.authorizer,
+            targetGroupRole: activeScopeCubit.state.groupRole,
+          );
+        } on Object {
+          latestOrderCtx = state.orderContext;
+        }
+      }
+      final OrderActionCapability? latestAction =
+          (latestOrderCtx != null && snapForm.orderActionCode != null)
+              ? OrderActionCapability.lookup(
+                  orderType: latestOrderCtx.orderType,
+                  actionCode: snapForm.orderActionCode!,
+                )
+              : state.orderAction;
+      final QuickAddState unlocked = _buildStateFromDraftFormSnapshot(
+        draftSnap: snapForm,
+        groupId: record.slotKey.groupId,
+        bookId: record.slotKey.bookId,
+        bookBaseCurrency: record.bookCurrency,
+        dictionaries: state.dictionaries,
+        accountsSnapshot: state.accountsSnapshot,
+        accountsLoaded: state.accountsLoaded,
+        liveOrderContext: latestOrderCtx,
+        liveOrderAction: latestAction,
+        restoredSlotKey: state.restoredFromDraftSlotKey,
+        lifecycleState: state.draftLifecycleState,
+        failures: const <HomingPrecheckFailureItem>[],
+      ).copyWith(
+        activePendingSubmission: null,
+        activeOrderCasConflict: null,
+        pendingConflictBizCode: null,
+        pendingRecoveryStage: PendingRecoveryStage.none,
+        pendingStatusMessage: null,
+        inlineValidationError: null,
+      );
+      emit(unlocked);
+      return true;
+    }
+    emit(
+      state.copyWith(
+        activePendingSubmission: null,
+        activeOrderCasConflict: null,
+        pendingConflictBizCode: null,
+        pendingRecoveryStage: PendingRecoveryStage.none,
+        pendingStatusMessage: null,
+        inlineValidationError: null,
+      ),
+    );
+    return true;
   }
 
   void _publishPendingSummaryToCoordination(

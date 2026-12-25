@@ -472,6 +472,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           }
         }
         if (coord.pendingFinanceOrdersIntent != null) {
+          if (coord.pendingFinanceOrdersIntent!.collapseModalEditor &&
+              _isModalEditorOpen) {
+            closeEditorSheet();
+          }
           // 确保 FinanceOrdersCubit 已初始化监听并切换到报销与借贷单据工作台
           _resolveFinanceOrdersCubit(context);
           if (_activeSubView != ShellSecondarySubView.financeOrdersCenter) {

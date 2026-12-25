@@ -662,6 +662,16 @@ class DashboardCubit extends Cubit<DashboardState> {
     );
   }
 
+  /// 点击总览核对异常告警条：一键穿透至单据 18 类异常码核对工作台（零 `L2 <-> L2` 横向导入）。
+  void openOrderReconciliationWorkbench() {
+    final int bookId = _activeScopeCubit.state.snapshot.bookId ?? 1;
+    _coordinationCubit?.requestNavigateToFinanceOrders(
+      bookId: bookId,
+      openReconciliationWorkbench: true,
+      sourceLabel: '总览账务核对提醒',
+    );
+  }
+
   /// 点击左胶囊「普通待确认 (不含单)」：携带 `{confirm: false}` 筛选意图穿透主流水列表。
   void penetrateToUnconfirmedNormalBills() {
     final int bookId = _activeScopeCubit.state.snapshot.bookId ?? 1;
