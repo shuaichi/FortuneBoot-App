@@ -303,19 +303,31 @@ class StableEditorHostState extends State<StableEditorHost> {
                           BlocBuilder<QuickAddCubit, QuickAddState>(
                             bloc: cubit,
                             builder: (BuildContext context, QuickAddState s) {
-                              if (!s.isCopyMode &&
-                                  !s.isEditMode &&
-                                  !s.isOrderV2Mode) {
-                                return const SizedBox.shrink();
-                              }
-                              return Padding(
-                                padding: const EdgeInsets.only(top: 8.0),
-                                child: QuickAddSessionModeBanner(
-                                  state: s,
-                                  cubit: cubit,
-                                  onDiscardCopyFallback:
-                                      widget.onDiscardCopyRequested,
-                                ),
+                              final bool hasSessionBanner = s.isCopyMode ||
+                                  s.isEditMode ||
+                                  s.isOrderV2Mode;
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8.0),
+                                    child: QuickAddDraftAndRecoveryPanel(
+                                      state: s,
+                                      cubit: cubit,
+                                    ),
+                                  ),
+                                  if (hasSessionBanner)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8.0),
+                                      child: QuickAddSessionModeBanner(
+                                        state: s,
+                                        cubit: cubit,
+                                        onDiscardCopyFallback:
+                                            widget.onDiscardCopyRequested,
+                                      ),
+                                    ),
+                                ],
                               );
                             },
                           ),

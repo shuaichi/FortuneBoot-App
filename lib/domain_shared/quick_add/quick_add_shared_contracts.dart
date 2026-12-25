@@ -1,6 +1,8 @@
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/errors/fortune_failure.dart';
+import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/core/network/fortune_api_client.dart';
+import 'package:fortuneboot/core/storage/draft_slot_key.dart';
 import 'package:fortuneboot/domain_shared/bills/bill_stream_contracts.dart';
 import 'package:fortuneboot/domain_shared/rbac/orthogonal_rbac_authorizer.dart';
 import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
@@ -19,6 +21,164 @@ enum QuickAddSessionMode {
 
   /// 复制同款已编辑态（已产生用户主动改动；顶栏与横幅常驻 `>= 44x44pt`「放弃复制并新建」出口，点击放弃仍原子恢复 `preCopyBuffer`）。
   copyPrefilledDirty,
+}
+
+/// 宽屏右翼「今日速记台」伴随焦点态（对齐《卷 A-02 §4.3 #1》：冷启动强制 `selectedBillId = null` 且 `companionFocus = 'inspect'`，不误开新建草稿）。
+enum QuickAddCompanionFocus {
+  inspect('inspect'),
+  compose('compose');
+
+  const QuickAddCompanionFocus(this.wireCode);
+
+  final String wireCode;
+}
+
+/// 五元组加密双槽草稿箱生命周期状态枚举（严格 1:1 对齐《卷 C-01 §8.2 UML 图 8B》）。
+enum DraftSlotLifecycleState {
+  slotEmpty,
+  slotStoredActive,
+  homingPrecheck,
+  restoredInEditor,
+  restoredWithWarning,
+  overwriteArbitration,
+  visitorFrozenReadOnly,
+}
+
+/// 四项归航预检失效维度枚举（对齐《卷 C-01 §8.2 图 8B》与门禁 `G-M3-03`）。
+enum HomingPrecheckDimension {
+  /// 预检 ①：目标 `(groupId, bookId)` 写权限或账本启用/非回收站状态失效。
+  groupBookWriteOrActive,
+
+  /// 预检 ②：主分类、多拆分分类或支出附加费分类已被停用、移入回收站或非合法末级方向分类。
+  categoryValidity,
+
+  /// 预检 ③：资金账户（或转入账户）已停用、移入回收站、丧失对应收支/转出入方向权限或单据币种失配。
+  accountDirectionOrCurrency,
+
+  /// 预检 ④：关联单据 V2 已归档关闭（非 `100/200`）、待核对锁定（非 `READY` 或 `pendingAmount == null`）或动作码自 `allowedEntryActions` 移除。
+  orderV2StatusOrAction,
+}
+
+/// 单条归航预检失效诊断项（驱动界面原位 58 色绯红标红原因并硬锁禁用提交）。
+@immutable
+class HomingPrecheckFailureItem extends Equatable {
+  const HomingPrecheckFailureItem({
+    required this.dimension,
+    required this.reasonZh,
+    this.invalidCategoryId,
+    this.invalidAccountId,
+    this.isTransferTargetAccount = false,
+    this.invalidOrderId,
+  });
+
+  final HomingPrecheckDimension dimension;
+  final String reasonZh;
+  final int? invalidCategoryId;
+  final int? invalidAccountId;
+  final bool isTransferTargetAccount;
+  final int? invalidOrderId;
+
+  @override
+  List<Object?> get props => <Object?>[
+        dimension,
+        reasonZh,
+        invalidCategoryId,
+        invalidAccountId,
+        isTransferTargetAccount,
+        invalidOrderId,
+      ];
+}
+
+/// 弱网超时未决提交分层恢复状态枚举（严格 1:1 对齐《卷 C-01 §8.4 UML 图 8D》与门禁 `G-M3-04`）。
+enum PendingRecoveryStage {
+  none,
+  persistedPendingLock,
+  ordinaryIdempotentReplay,
+  orderV2Replay,
+  replayDeferredRetry,
+  replayConflictManual,
+  replayRejectedEditable,
+  orderCasArbitration,
+  legacyManualReconciliation,
+  lockClearedDone,
+}
+
+/// 发布到 `L3 BillStreamCoordinationCubit` 的弱网未决提交摘要（供主流水页渲染两步状态分离的人工对账横幅，零 `L2 <-> L2` 横向导入）。
+@immutable
+class WeakNetPendingSummaryDto extends Equatable {
+  const WeakNetPendingSummaryDto({
+    required this.slotKey,
+    required this.requestId,
+    required this.stage,
+    required this.billType,
+    required this.title,
+    required this.signedAmount,
+    required this.currencyCode,
+    required this.requiresLegacyDuplicateRiskAck,
+    this.statusReasonZh = '',
+    this.candidateMatchCount,
+  });
+
+  final DraftSlotKey slotKey;
+  final String requestId;
+  final PendingRecoveryStage stage;
+  final int billType;
+  final String title;
+  final DecimalMoney signedAmount;
+  final String currencyCode;
+
+  /// 旧 `< 1.8.2` 节点、超 `7` 天重放租约或检测到时钟回拨时为 `true`：
+  /// 点击「确认未入账·解锁提交」前必须先显式勾选承担无幂等重复记账风险复选框！
+  final bool requiresLegacyDuplicateRiskAck;
+  final String statusReasonZh;
+  final int? candidateMatchCount;
+
+  @override
+  List<Object?> get props => <Object?>[
+        slotKey,
+        requestId,
+        stage,
+        billType,
+        title,
+        signedAmount,
+        currencyCode,
+        requiresLegacyDuplicateRiskAck,
+        statusReasonZh,
+        candidateMatchCount,
+      ];
+}
+
+/// 主流水第二步人工核对终态裁决动作枚举（对齐《卷 A-02 §6.1》双 `>= 44x44pt` 终态出口）。
+enum WeakNetManualResolutionAction {
+  /// 「已看到入账·清理未决」：仅物理销毁 `PendingSubmissionRecord` 不重发请求。
+  confirmedRecordedClearOnly,
+
+  /// 「确认未入账·解锁提交」：销毁已超时未决锁并将原表单退回极速记账台，下次提交签发全新 UUIDv4 `requestId`。
+  confirmedUnrecordedUnlockResubmit,
+}
+
+/// 主流水页发往极速记账未决恢复器的终态裁决指令（经 `L3 BillStreamCoordinationCubit` 总线转发）。
+@immutable
+class WeakNetManualResolutionCommand extends Equatable {
+  const WeakNetManualResolutionCommand({
+    required this.commandNonce,
+    required this.slotKey,
+    required this.action,
+    this.legacyDuplicateRiskAcknowledged = false,
+  });
+
+  final int commandNonce;
+  final DraftSlotKey slotKey;
+  final WeakNetManualResolutionAction action;
+  final bool legacyDuplicateRiskAcknowledged;
+
+  @override
+  List<Object?> get props => <Object?>[
+        commandNonce,
+        slotKey,
+        action,
+        legacyDuplicateRiskAcknowledged,
+      ];
 }
 
 /// 单据 V2 写操作返回快照（1:1 对齐服务端 `FinanceOrderMutationVo.java`）。
@@ -94,7 +254,7 @@ abstract interface class OrderV2QuickAddPort {
   });
 }
 
-/// 基于 `FortuneApiClient` 的标准 HTTP 单据 V2 分录读写适配器（供 `M3-P2` 极速记账台与后续 `M4 finance_orders` 统一复用）。
+/// 基于 `FortuneApiClient` 的标准 HTTP 单据 V2 分录读写适配器（供 `M3-P2/P3` 极速记账台与后续 `M4 finance_orders` 统一复用）。
 class DefaultHttpOrderV2QuickAddAdapter implements OrderV2QuickAddPort {
   const DefaultHttpOrderV2QuickAddAdapter({
     required FortuneApiClient? Function() apiClientProvider,
@@ -244,6 +404,12 @@ class DefaultHttpOrderV2QuickAddAdapter implements OrderV2QuickAddPort {
     FortuneApiResponse<Object?> resp,
     String fallback,
   ) {
+    if (!resp.isValidJsonEnvelope) {
+      throw const FortuneBusinessException(
+        bizCode: 500,
+        message: '单据响应 JSON 信封损坏或被截断',
+      );
+    }
     if (resp.code != FortuneBizCodes.success) {
       throw FortuneBusinessException(
         bizCode: resp.code,

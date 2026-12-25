@@ -176,6 +176,7 @@ class FortuneApiResponse<T> extends Equatable {
     this.data,
     this.billLifecycle,
     this.idempotentReplayed = false,
+    this.isValidJsonEnvelope = true,
   });
 
   final int code;
@@ -185,6 +186,9 @@ class FortuneApiResponse<T> extends Equatable {
   final BillLifecycleHeader? billLifecycle;
   final bool idempotentReplayed;
 
+  /// 响应体是否成功解析为包含合法整型 `code` 的非截断 `ResponseDTO` JSON 对象（空包或半截损坏 JSON 恒为 `false`）。
+  final bool isValidJsonEnvelope;
+
   @override
   List<Object?> get props => <Object?>[
         code,
@@ -193,6 +197,7 @@ class FortuneApiResponse<T> extends Equatable {
         data,
         billLifecycle,
         idempotentReplayed,
+        isValidJsonEnvelope,
       ];
 }
 
@@ -530,6 +535,7 @@ class FortuneApiClient {
     Duration timeout = const Duration(seconds: 15),
   })  : _origin = origin,
         _tlsFactory = tlsClientFactory,
+        _clockTracker = clockTracker,
         _dio = Dio(
           BaseOptions(
             baseUrl: origin.baseUri.toString(),
@@ -565,9 +571,12 @@ class FortuneApiClient {
 
   final ServerOriginKey _origin;
   final TofuTlsHttpClientFactory _tlsFactory;
+  final TrustedServerClockTracker _clockTracker;
   final Dio _dio;
 
   ServerOriginKey get origin => _origin;
+
+  TrustedServerClockTracker get clockTracker => _clockTracker;
 
   Future<FortuneApiResponse<Object?>> getJson(
     String pathOrUrl, {
@@ -786,16 +795,19 @@ class FortuneApiClient {
         data: resp.data,
         billLifecycle: lifecycle,
         idempotentReplayed: idempotentReplayed,
+        isValidJsonEnvelope: false,
       );
     }
 
+    final int? parsedCode = _extractIntCode(dto['code']);
     return FortuneApiResponse<Object?>(
-      code: _extractIntCode(dto['code']) ?? FortuneBizCodes.success,
+      code: parsedCode ?? FortuneBizCodes.success,
       message: dto['msg']?.toString() ?? 'OK',
       httpStatus: httpStatus,
       data: dto['data'],
       billLifecycle: lifecycle,
       idempotentReplayed: idempotentReplayed,
+      isValidJsonEnvelope: parsedCode != null,
     );
   }
 

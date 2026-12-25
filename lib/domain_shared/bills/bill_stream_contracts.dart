@@ -3,8 +3,10 @@ import 'package:decimal/decimal.dart';
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/errors/fortune_failure.dart';
 import 'package:fortuneboot/core/money/decimal_money.dart';
+import 'package:fortuneboot/core/storage/draft_slot_key.dart';
 import 'package:fortuneboot/domain_shared/capabilities/bill_type_capability.dart';
 import 'package:fortuneboot/domain_shared/master_data/dictionaries_and_insights_contracts.dart';
+import 'package:fortuneboot/domain_shared/quick_add/quick_add_shared_contracts.dart';
 import 'package:fortuneboot/domain_shared/rbac/orthogonal_rbac_authorizer.dart';
 import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
 import 'package:meta/meta.dart';
@@ -1611,9 +1613,9 @@ class FinanceOrderQuickAddContextDto extends Equatable {
   final DecimalMoney? pendingAmount;
   final List<String> allowedEntryActions;
 
-  /// 服务端 `FinanceOrderStatusEnum.isEditableValue`：`100`（进行中）可编辑，`200/1000` 或核对异常硬锁定只读。
+  /// 对齐《卷 C-01 §8.3 图 8C》：`status` 属于 `{100 INIT, 200 USING}` 且 `READY && pendingAmount != null` 可写，`1000 CLOSE` 或待核对硬锁只读。
   bool get isReadOnlyLocked {
-    if (status != 100) {
+    if (status != 100 && status != 200) {
       return true;
     }
     if (reconciliationStatus == 'REVIEW_REQUIRED') {
@@ -1738,6 +1740,36 @@ class OrderVersionRefreshNotice extends Equatable {
       <Object?>[noticeNonce, bookId, orderId, triggerBillId, reason];
 }
 
+/// 弱网超时执行「第一步：切回原账本并清空全部 13 项筛选」前保存的完整筛选与账本上下文快照（对齐《卷 A-02 §6.1》核对完成后一键恢复）。
+@immutable
+class BillStreamPreVerifySnapshot extends Equatable {
+  const BillStreamPreVerifySnapshot({
+    required this.filter,
+    required this.recycleBinMode,
+    this.groupId,
+    this.groupRole,
+    this.bookId,
+    this.baseCurrency = 'CNY',
+  });
+
+  final BillStreamFilterQuery filter;
+  final bool recycleBinMode;
+  final int? groupId;
+  final GroupRole? groupRole;
+  final int? bookId;
+  final String baseCurrency;
+
+  @override
+  List<Object?> get props => <Object?>[
+        filter,
+        recycleBinMode,
+        groupId,
+        groupRole,
+        bookId,
+        baseCurrency,
+      ];
+}
+
 /// `L3` 总览、主流水、极速记账台与单据跨特性协同信号状态（严守 `L2` 零横向 `import`）。
 @immutable
 class BillStreamCoordinationState extends Equatable {
@@ -1745,6 +1777,8 @@ class BillStreamCoordinationState extends Equatable {
     this.pendingNavigationIntent,
     this.pendingQuickAddIntent,
     this.latestOrderVersionNotice,
+    this.activeWeakNetPending,
+    this.pendingWeakNetResolutionCommand,
     this.lastMutatedBookId,
     this.lastMutationAction = '',
     this.bookMutationCounter = 0,
@@ -1757,16 +1791,58 @@ class BillStreamCoordinationState extends Equatable {
   final BillStreamNavigationIntent? pendingNavigationIntent;
   final QuickAddLaunchIntent? pendingQuickAddIntent;
   final OrderVersionRefreshNotice? latestOrderVersionNotice;
+  final WeakNetPendingSummaryDto? activeWeakNetPending;
+  final WeakNetManualResolutionCommand? pendingWeakNetResolutionCommand;
   final int? lastMutatedBookId;
   final String lastMutationAction;
   final int bookMutationCounter;
   final int nextNonce;
+
+  BillStreamCoordinationState copyWith({
+    BillStreamNavigationIntent? pendingNavigationIntent,
+    bool clearNavigationIntent = false,
+    QuickAddLaunchIntent? pendingQuickAddIntent,
+    bool clearQuickAddIntent = false,
+    OrderVersionRefreshNotice? latestOrderVersionNotice,
+    WeakNetPendingSummaryDto? activeWeakNetPending,
+    bool clearActiveWeakNetPending = false,
+    WeakNetManualResolutionCommand? pendingWeakNetResolutionCommand,
+    bool clearWeakNetResolutionCommand = false,
+    int? lastMutatedBookId,
+    String? lastMutationAction,
+    int? bookMutationCounter,
+    int? nextNonce,
+  }) {
+    return BillStreamCoordinationState(
+      pendingNavigationIntent: clearNavigationIntent
+          ? null
+          : (pendingNavigationIntent ?? this.pendingNavigationIntent),
+      pendingQuickAddIntent: clearQuickAddIntent
+          ? null
+          : (pendingQuickAddIntent ?? this.pendingQuickAddIntent),
+      latestOrderVersionNotice:
+          latestOrderVersionNotice ?? this.latestOrderVersionNotice,
+      activeWeakNetPending: clearActiveWeakNetPending
+          ? null
+          : (activeWeakNetPending ?? this.activeWeakNetPending),
+      pendingWeakNetResolutionCommand: clearWeakNetResolutionCommand
+          ? null
+          : (pendingWeakNetResolutionCommand ??
+              this.pendingWeakNetResolutionCommand),
+      lastMutatedBookId: lastMutatedBookId ?? this.lastMutatedBookId,
+      lastMutationAction: lastMutationAction ?? this.lastMutationAction,
+      bookMutationCounter: bookMutationCounter ?? this.bookMutationCounter,
+      nextNonce: nextNonce ?? this.nextNonce,
+    );
+  }
 
   @override
   List<Object?> get props => <Object?>[
         pendingNavigationIntent,
         pendingQuickAddIntent,
         latestOrderVersionNotice,
+        activeWeakNetPending,
+        pendingWeakNetResolutionCommand,
         lastMutatedBookId,
         lastMutationAction,
         bookMutationCounter,
@@ -1789,7 +1865,7 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
   }) {
     final int nonce = state.nextNonce;
     emit(
-      BillStreamCoordinationState(
+      state.copyWith(
         pendingNavigationIntent: BillStreamNavigationIntent(
           intentNonce: nonce,
           bookId: bookId,
@@ -1799,11 +1875,6 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
           openRecycleBin: openRecycleBin,
           sourceLabel: sourceLabel,
         ),
-        pendingQuickAddIntent: state.pendingQuickAddIntent,
-        latestOrderVersionNotice: state.latestOrderVersionNotice,
-        lastMutatedBookId: state.lastMutatedBookId,
-        lastMutationAction: state.lastMutationAction,
-        bookMutationCounter: state.bookMutationCounter,
         nextNonce: nonce + 1,
       ),
     );
@@ -1814,16 +1885,7 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
     if (state.pendingNavigationIntent?.intentNonce != intentNonce) {
       return;
     }
-    emit(
-      BillStreamCoordinationState(
-        pendingQuickAddIntent: state.pendingQuickAddIntent,
-        latestOrderVersionNotice: state.latestOrderVersionNotice,
-        lastMutatedBookId: state.lastMutatedBookId,
-        lastMutationAction: state.lastMutationAction,
-        bookMutationCounter: state.bookMutationCounter,
-        nextNonce: state.nextNonce,
-      ),
-    );
+    emit(state.copyWith(clearNavigationIntent: true));
   }
 
   /// 由主流水行「编辑 / 复制同款」、总览快捷记账卡或单据详情请求打开极速记账台。
@@ -1838,8 +1900,7 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
   }) {
     final int nonce = state.nextNonce;
     emit(
-      BillStreamCoordinationState(
-        pendingNavigationIntent: state.pendingNavigationIntent,
+      state.copyWith(
         pendingQuickAddIntent: QuickAddLaunchIntent(
           intentNonce: nonce,
           kind: kind,
@@ -1850,10 +1911,6 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
           orderContext: orderContext,
           sourceActionCode: sourceActionCode,
         ),
-        latestOrderVersionNotice: state.latestOrderVersionNotice,
-        lastMutatedBookId: state.lastMutatedBookId,
-        lastMutationAction: state.lastMutationAction,
-        bookMutationCounter: state.bookMutationCounter,
         nextNonce: nonce + 1,
       ),
     );
@@ -1864,16 +1921,44 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
     if (state.pendingQuickAddIntent?.intentNonce != intentNonce) {
       return;
     }
+    emit(state.copyWith(clearQuickAddIntent: true));
+  }
+
+  /// 极速记账未决提交恢复器向主流水页同步当前未决锁状态（`null` 表示未决锁已彻底清除）。
+  void publishWeakNetPendingState(WeakNetPendingSummaryDto? summary) {
+    if (summary == null) {
+      emit(state.copyWith(clearActiveWeakNetPending: true));
+    } else {
+      emit(state.copyWith(activeWeakNetPending: summary));
+    }
+  }
+
+  /// 主流水页第二步人工核对点击「已看到入账·清理未决」或「确认未入账·解锁提交」时发出裁决指令。
+  void requestResolveWeakNetPending({
+    required DraftSlotKey slotKey,
+    required WeakNetManualResolutionAction action,
+    bool legacyDuplicateRiskAcknowledged = false,
+  }) {
+    final int nonce = state.nextNonce;
     emit(
-      BillStreamCoordinationState(
-        pendingNavigationIntent: state.pendingNavigationIntent,
-        latestOrderVersionNotice: state.latestOrderVersionNotice,
-        lastMutatedBookId: state.lastMutatedBookId,
-        lastMutationAction: state.lastMutationAction,
-        bookMutationCounter: state.bookMutationCounter,
-        nextNonce: state.nextNonce,
+      state.copyWith(
+        pendingWeakNetResolutionCommand: WeakNetManualResolutionCommand(
+          commandNonce: nonce,
+          slotKey: slotKey,
+          action: action,
+          legacyDuplicateRiskAcknowledged: legacyDuplicateRiskAcknowledged,
+        ),
+        nextNonce: nonce + 1,
       ),
     );
+  }
+
+  /// 极速记账未决恢复器消费主流水页人工裁决指令后幂等清除。
+  void consumeWeakNetResolutionCommand(int commandNonce) {
+    if (state.pendingWeakNetResolutionCommand?.commandNonce != commandNonce) {
+      return;
+    }
+    emit(state.copyWith(clearWeakNetResolutionCommand: true));
   }
 
   /// 主流水或极速记账写操作成功后广播账本数据变更，驱动总览与主流水刷新最新水位；
@@ -1895,9 +1980,7 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
             reason: mutationAction,
           );
     emit(
-      BillStreamCoordinationState(
-        pendingNavigationIntent: state.pendingNavigationIntent,
-        pendingQuickAddIntent: state.pendingQuickAddIntent,
+      state.copyWith(
         latestOrderVersionNotice: orderNotice,
         lastMutatedBookId: bookId,
         lastMutationAction: mutationAction,

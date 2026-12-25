@@ -69,6 +69,10 @@ class BillsStreamState extends Equatable {
     List<EnabledAccountOptionDto> enabledAccounts =
         const <EnabledAccountOptionDto>[],
     this.baseCurrency = 'CNY',
+    this.activeWeakNetPending,
+    this.timeoutFlatVerifyMode = false,
+    this.preVerifyFilterSnapshot,
+    this.legacyDuplicateRiskAckChecked = false,
   })  : filter = filter ?? BillStreamFilterQuery.initial,
         items = List<FortuneBillDto>.unmodifiable(items),
         loadedBillIds = Set<int>.unmodifiable(loadedBillIds),
@@ -134,6 +138,12 @@ class BillsStreamState extends Equatable {
   final List<EnabledAccountOptionDto> enabledAccounts;
   final String baseCurrency;
 
+  /// `G-M3-04` 弱网超时未决提交摘要与两步严格分离的人工对账状态（《卷 A-02 §6.1》）。
+  final WeakNetPendingSummaryDto? activeWeakNetPending;
+  final bool timeoutFlatVerifyMode;
+  final BillStreamPreVerifySnapshot? preVerifyFilterSnapshot;
+  final bool legacyDuplicateRiskAckChecked;
+
   bool get isLargeAmountFlatMode =>
       filter.orderColumn == BillSortColumn.convertedAmount;
 
@@ -146,7 +156,7 @@ class BillsStreamState extends Equatable {
 
   /// 按日分组分段列表（仅在 `orderColumn == tradeTime` 时生成；大额平铺模式收起按日分组头改为纯平铺）。
   List<BillDayGroupSection> get dayGroupedSections {
-    if (isLargeAmountFlatMode || items.isEmpty) {
+    if (isLargeAmountFlatMode || timeoutFlatVerifyMode || items.isEmpty) {
       return const <BillDayGroupSection>[];
     }
     final List<BillDayGroupSection> sections = <BillDayGroupSection>[];
@@ -242,6 +252,12 @@ class BillsStreamState extends Equatable {
     BookFilterDictionariesSnapshot? dictionaries,
     List<EnabledAccountOptionDto>? enabledAccounts,
     String? baseCurrency,
+    WeakNetPendingSummaryDto? activeWeakNetPending,
+    bool clearActiveWeakNetPending = false,
+    bool? timeoutFlatVerifyMode,
+    BillStreamPreVerifySnapshot? preVerifyFilterSnapshot,
+    bool clearPreVerifyFilterSnapshot = false,
+    bool? legacyDuplicateRiskAckChecked,
   }) {
     return BillsStreamState(
       isLoadingFirstPage: isLoadingFirstPage ?? this.isLoadingFirstPage,
@@ -301,6 +317,16 @@ class BillsStreamState extends Equatable {
       dictionaries: dictionaries ?? this.dictionaries,
       enabledAccounts: enabledAccounts ?? this.enabledAccounts,
       baseCurrency: baseCurrency ?? this.baseCurrency,
+      activeWeakNetPending: clearActiveWeakNetPending
+          ? null
+          : (activeWeakNetPending ?? this.activeWeakNetPending),
+      timeoutFlatVerifyMode:
+          timeoutFlatVerifyMode ?? this.timeoutFlatVerifyMode,
+      preVerifyFilterSnapshot: clearPreVerifyFilterSnapshot
+          ? null
+          : (preVerifyFilterSnapshot ?? this.preVerifyFilterSnapshot),
+      legacyDuplicateRiskAckChecked:
+          legacyDuplicateRiskAckChecked ?? this.legacyDuplicateRiskAckChecked,
     );
   }
 
@@ -339,6 +365,10 @@ class BillsStreamState extends Equatable {
         dictionaries,
         enabledAccounts,
         baseCurrency,
+        activeWeakNetPending,
+        timeoutFlatVerifyMode,
+        preVerifyFilterSnapshot,
+        legacyDuplicateRiskAckChecked,
       ];
 }
 
@@ -377,6 +407,11 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
         initialReceipt.billId != null) {
       emit(state.copyWith(highlightedBillId: initialReceipt.billId));
     }
+    final WeakNetPendingSummaryDto? initialPending =
+        _coordinationCubit?.state.activeWeakNetPending;
+    if (initialPending != null) {
+      emit(state.copyWith(activeWeakNetPending: initialPending));
+    }
 
     if (autoLoadOnInit) {
       unawaited(initializeForCurrentBook());
@@ -404,6 +439,7 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
 
   int _lastObservedScopeRevision = -1;
   int _lastObservedBookMutationCounter = 0;
+  bool _suppressScopeResetDuringWeakNetStep1 = false;
   LegacyMergedBillsSnapshot? _cachedLegacyMergedSnapshot;
   final Map<String, bool> _probedMultiBillTypesCache = <String, bool>{};
 
@@ -414,11 +450,15 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
     }
     _lastObservedScopeRevision = rev;
     _cachedLegacyMergedSnapshot = null;
-    // 切换账本后重置旧账本游标、水位与高亮，立即预热新账本字典并拉取首页
+    if (_suppressScopeResetDuringWeakNetStep1) {
+      return;
+    }
+    // 切换账本后重置旧账本游标、水位与高亮，保留尚未解决的跨账本弱网未决摘要
     emit(
       BillsStreamState(
         apiXray: state.apiXray,
         baseCurrency: nextScope.snapshot.baseCurrency,
+        activeWeakNetPending: state.activeWeakNetPending,
       ),
     );
     unawaited(initializeForCurrentBook());
@@ -443,6 +483,32 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
   void _onCoordinationChanged(BillStreamCoordinationState coord) {
     if (isClosed) {
       return;
+    }
+    if (coord.activeWeakNetPending != state.activeWeakNetPending) {
+      if (coord.activeWeakNetPending == null) {
+        emit(
+          state.copyWith(
+            clearActiveWeakNetPending: true,
+            timeoutFlatVerifyMode: false,
+            legacyDuplicateRiskAckChecked: false,
+          ),
+        );
+      } else {
+        final bool changedPendingKey =
+            state.activeWeakNetPending?.slotKey !=
+                coord.activeWeakNetPending!.slotKey ||
+            state.activeWeakNetPending?.requestId !=
+                coord.activeWeakNetPending!.requestId;
+        emit(
+          state.copyWith(
+            activeWeakNetPending: coord.activeWeakNetPending,
+            timeoutFlatVerifyMode:
+                !changedPendingKey && state.timeoutFlatVerifyMode,
+            legacyDuplicateRiskAckChecked:
+                !changedPendingKey && state.legacyDuplicateRiskAckChecked,
+          ),
+        );
+      }
     }
     final int? activeBookId = _activeScopeCubit.currentScopeSnapshot.bookId;
     if (coord.bookMutationCounter != _lastObservedBookMutationCounter) {
@@ -676,6 +742,10 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
   }
 
   Future<void> switchSortColumn(BillSortColumn nextColumn) async {
+    if (state.timeoutFlatVerifyMode) {
+      // 第二步人工核对期间强制锁定「时间纯平铺 ↓ (核对中)」
+      return;
+    }
     if (state.filter.orderColumn == nextColumn) {
       return;
     }
@@ -683,11 +753,167 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
   }
 
   Future<void> toggleSortDirection() async {
+    if (state.timeoutFlatVerifyMode) {
+      return;
+    }
     final BillSortDirection nextDir =
         state.filter.orderDirection == BillSortDirection.descending
             ? BillSortDirection.ascending
             : BillSortDirection.descending;
     await applyFilterQuery(state.filter.copyWith(orderDirection: nextDir));
+  }
+
+  // ── G-M3-04 & 《卷 A-02 §6.1》两步严格状态分离的清 13 项筛选 + 时间纯平铺人工核对 ──
+
+  /// 点击「执行第一步：切回原账本并清空全部 13 项筛选」：
+  /// 1. 完整保存当前 13 项筛选与排序快照至 `preVerifyFilterSnapshot`；
+  /// 2. 自动切回未决记录所属 `(groupId, bookId)`；
+  /// 3. 一次性清空全部 13 项筛选条件，强制锁定 `tradeTime` + `descending` 并收起按日分组头进入纯时间平铺（`timeoutFlatVerifyMode = true`）。
+  Future<void> executeWeakNetStep1ClearAll13FiltersAndFlatSort() async {
+    final WeakNetPendingSummaryDto? pending = state.activeWeakNetPending;
+    if (pending == null) {
+      return;
+    }
+    final ActiveScopeState currentScope = _activeScopeCubit.state;
+    final RequestScopeSnapshot snap = currentScope.snapshot;
+    final BillStreamPreVerifySnapshot savedSnapshot =
+        state.preVerifyFilterSnapshot ??
+            BillStreamPreVerifySnapshot(
+              filter: state.filter,
+              recycleBinMode: state.recycleBinMode,
+              groupId: snap.groupId,
+              groupRole: currentScope.groupRole,
+              bookId: snap.bookId,
+              baseCurrency: snap.baseCurrency,
+            );
+
+    if (snap.groupId != pending.slotKey.groupId ||
+        snap.bookId != pending.slotKey.bookId) {
+      _suppressScopeResetDuringWeakNetStep1 = true;
+      try {
+        _activeScopeCubit.switchActiveBookScope(
+          groupId: pending.slotKey.groupId,
+          groupRole: currentScope.groupRole ?? GroupRole.owner,
+          bookId: pending.slotKey.bookId,
+          baseCurrency: pending.currencyCode,
+        );
+        _lastObservedScopeRevision =
+            _activeScopeCubit.state.snapshot.scopeRevision;
+      } finally {
+        _suppressScopeResetDuringWeakNetStep1 = false;
+      }
+    }
+
+    _cachedLegacyMergedSnapshot = null;
+    emit(
+      state.copyWith(
+        filter: BillStreamFilterQuery.initial,
+        recycleBinMode: false,
+        baseCurrency: pending.currencyCode,
+        timeoutFlatVerifyMode: true,
+        preVerifyFilterSnapshot: savedSnapshot,
+        legacyDuplicateRiskAckChecked: false,
+        clearValidationOrActionError: true,
+        clearPageErrorMessage: true,
+      ),
+    );
+
+    await Future.wait<void>(<Future<void>>[
+      warmupFilterDictionaries(),
+      loadFirstPage(),
+    ]);
+  }
+
+  void toggleWeakNetLegacyDuplicateRiskAck(bool checked) {
+    emit(
+      state.copyWith(
+        legacyDuplicateRiskAckChecked: checked,
+        clearValidationOrActionError: true,
+      ),
+    );
+  }
+
+  /// 第二步终态按钮 ①：「已看到入账·清理未决」（仅销毁未决锁不重发）。
+  void confirmWeakNetSeenRecordedAndClear() {
+    final WeakNetPendingSummaryDto? pending = state.activeWeakNetPending;
+    if (pending == null) {
+      return;
+    }
+    _coordinationCubit?.requestResolveWeakNetPending(
+      slotKey: pending.slotKey,
+      action: WeakNetManualResolutionAction.confirmedRecordedClearOnly,
+    );
+  }
+
+  /// 第二步终态按钮 ②：「确认未入账·解锁提交」（旧无幂等节点或超 7 天租约必须先勾选风险知悉复选框！）。
+  bool confirmWeakNetUnrecordedAndUnlockSubmit() {
+    final WeakNetPendingSummaryDto? pending = state.activeWeakNetPending;
+    if (pending == null) {
+      return false;
+    }
+    if (pending.requiresLegacyDuplicateRiskAck &&
+        !state.legacyDuplicateRiskAckChecked) {
+      emit(
+        state.copyWith(
+          validationOrActionError:
+              '请先勾选确认「我已人工核对服务端流水确认未入账，知悉旧版无幂等可能产生重复记账风险」',
+        ),
+      );
+      return false;
+    }
+    _coordinationCubit?.requestResolveWeakNetPending(
+      slotKey: pending.slotKey,
+      action: WeakNetManualResolutionAction.confirmedUnrecordedUnlockResubmit,
+      legacyDuplicateRiskAcknowledged: state.legacyDuplicateRiskAckChecked,
+    );
+    return true;
+  }
+
+  /// 人工核对完成后点击实心恢复条，从 `preVerifyFilterSnapshot` 1:1 无损恢复原 13 项筛选与排序快照。
+  Future<void> restorePreVerifyFilterSnapshot() async {
+    final BillStreamPreVerifySnapshot? snap = state.preVerifyFilterSnapshot;
+    if (snap == null) {
+      return;
+    }
+    final RequestScopeSnapshot cur = _activeScopeCubit.state.snapshot;
+    if (snap.groupId != null &&
+        snap.bookId != null &&
+        (cur.groupId != snap.groupId || cur.bookId != snap.bookId)) {
+      _suppressScopeResetDuringWeakNetStep1 = true;
+      try {
+        _activeScopeCubit.switchActiveBookScope(
+          groupId: snap.groupId!,
+          groupRole:
+              snap.groupRole ?? _activeScopeCubit.state.groupRole ?? GroupRole.owner,
+          bookId: snap.bookId,
+          baseCurrency: snap.baseCurrency,
+        );
+        _lastObservedScopeRevision =
+            _activeScopeCubit.state.snapshot.scopeRevision;
+      } finally {
+        _suppressScopeResetDuringWeakNetStep1 = false;
+      }
+    }
+
+    _cachedLegacyMergedSnapshot = null;
+    emit(
+      state.copyWith(
+        filter: snap.filter,
+        recycleBinMode: snap.recycleBinMode,
+        baseCurrency: snap.baseCurrency,
+        timeoutFlatVerifyMode: false,
+        clearPreVerifyFilterSnapshot: true,
+        legacyDuplicateRiskAckChecked: false,
+        clearValidationOrActionError: true,
+      ),
+    );
+    await loadFirstPage();
+  }
+
+  void dismissPreVerifyFilterSnapshotBar() {
+    if (state.preVerifyFilterSnapshot != null) {
+      emit(state.copyWith(clearPreVerifyFilterSnapshot: true));
+    }
   }
 
   void dismissWatermarkReanchorBanner() {

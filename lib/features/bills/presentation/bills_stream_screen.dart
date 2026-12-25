@@ -89,8 +89,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     }
   }
 
-  void _syncDraftFromQuery(BillStreamFilterQuery q) {
-    if (_lastSyncedFilter == q) {
+  void _syncDraftFromQuery(BillStreamFilterQuery q, {bool force = false}) {
+    if (!force && _lastSyncedFilter == q) {
       return;
     }
     _lastSyncedFilter = q;
@@ -99,10 +99,12 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     _drawerRemarkController.text = q.remark;
     _startDateController.text = q.tradeTimeStartTime ?? '';
     _endDateController.text = q.tradeTimeEndTime ?? '';
-    _amountMinController.text =
-        q.amountMin == null ? '' : q.amountMin!.value.toString();
-    _amountMaxController.text =
-        q.amountMax == null ? '' : q.amountMax!.value.toString();
+    _amountMinController.text = q.amountMin == null
+        ? ''
+        : q.amountMin!.toWirePreservingHistoricalScale();
+    _amountMaxController.text = q.amountMax == null
+        ? ''
+        : q.amountMax!.toWirePreservingHistoricalScale();
     _orderIdController.text = q.orderId == null ? '' : '${q.orderId}';
     _draftAccountId = q.accountId;
     _draftBillTypes = Set<int>.of(q.billTypes);
@@ -206,9 +208,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       child: BlocConsumer<BillsStreamCubit, BillsStreamState>(
         listenWhen: (BillsStreamState prev, BillsStreamState curr) =>
             prev.filter != curr.filter ||
+            (!prev.isFilterPanelExpanded && curr.isFilterPanelExpanded) ||
             prev.highlightedBillId != curr.highlightedBillId,
         listener: (BuildContext context, BillsStreamState state) {
-          _syncDraftFromQuery(state.filter);
+          _syncDraftFromQuery(
+            state.filter,
+            force: state.isFilterPanelExpanded,
+          );
           if (state.highlightedBillId != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && state.highlightedBillId != null) {
@@ -231,6 +237,21 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               children: <Widget>[
                 if (widget.topHeaderSlot != null) ...<Widget>[
                   widget.topHeaderSlot!,
+                  const SizedBox(height: 12.0),
+                ],
+                if (state.activeWeakNetPending != null) ...<Widget>[
+                  _buildWeakNetTwoStepReconciliationBanner(
+                    context: context,
+                    state: state,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                  ),
+                  const SizedBox(height: 12.0),
+                ] else if (state.preVerifyFilterSnapshot != null) ...<Widget>[
+                  _buildPreVerifyFilterSnapshotRestoreBar(
+                    state: state,
+                    surfaces: surfaces,
+                  ),
                   const SizedBox(height: 12.0),
                 ],
                 _buildQuickSearchAndControlsHeader(
@@ -333,6 +354,14 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     onAction: state.filter.hasAnyActiveFilter
                         ? () => widget.cubit.clearAll13Filters()
                         : null,
+                  )
+                else if (state.timeoutFlatVerifyMode)
+                  _buildTimeoutFlatVerifyList(
+                    context: context,
+                    state: state,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    canMutate: canMutate,
                   )
                 else if (state.isLargeAmountFlatMode)
                   _buildLargeAmountFlatList(
@@ -451,35 +480,46 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               runSpacing: 8.0,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('bills_sort_trade_time_chip'),
-                  label: xray
-                      ? '按日分组 (orderColumn=tradeTime)'
-                      : '按日分组',
-                  selected:
-                      state.filter.orderColumn == BillSortColumn.tradeTime,
-                  onTap: () =>
-                      widget.cubit.switchSortColumn(BillSortColumn.tradeTime),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'bills_sort_converted_amount_chip',
+                if (state.timeoutFlatVerifyMode)
+                  HigActionChip(
+                    key: const ValueKey<String>(
+                      'bills_sort_locked_flat_verify_pill',
+                    ),
+                    label: '排序: 时间纯平铺 ↓ (核对中)',
+                    selected: true,
+                    semanticCard: semantic.pendingAmber,
+                  )
+                else ...<Widget>[
+                  HigActionChip(
+                    key: const ValueKey<String>('bills_sort_trade_time_chip'),
+                    label: xray
+                        ? '按日分组 (orderColumn=tradeTime)'
+                        : '按日分组',
+                    selected:
+                        state.filter.orderColumn == BillSortColumn.tradeTime,
+                    onTap: () =>
+                        widget.cubit.switchSortColumn(BillSortColumn.tradeTime),
                   ),
-                  label: xray
-                      ? '大额平铺 (orderColumn=convertedAmount)'
-                      : '大额平铺',
-                  selected: state.filter.orderColumn ==
-                      BillSortColumn.convertedAmount,
-                  onTap: () => widget.cubit
-                      .switchSortColumn(BillSortColumn.convertedAmount),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('bills_sort_direction_chip'),
-                  label: xray
-                      ? '${state.filter.orderDirection.labelZh} (orderDirection=${state.filter.orderDirection.wireName})'
-                      : state.filter.orderDirection.labelZh,
-                  onTap: () => widget.cubit.toggleSortDirection(),
-                ),
+                  HigActionChip(
+                    key: const ValueKey<String>(
+                      'bills_sort_converted_amount_chip',
+                    ),
+                    label: xray
+                        ? '大额平铺 (orderColumn=convertedAmount)'
+                        : '大额平铺',
+                    selected: state.filter.orderColumn ==
+                        BillSortColumn.convertedAmount,
+                    onTap: () => widget.cubit
+                        .switchSortColumn(BillSortColumn.convertedAmount),
+                  ),
+                  HigActionChip(
+                    key: const ValueKey<String>('bills_sort_direction_chip'),
+                    label: xray
+                        ? '${state.filter.orderDirection.labelZh} (orderDirection=${state.filter.orderDirection.wireName})'
+                        : state.filter.orderDirection.labelZh,
+                    onTap: () => widget.cubit.toggleSortDirection(),
+                  ),
+                ],
                 HigActionChip(
                   key: const ValueKey<String>('bills_toggle_13_filters_chip'),
                   label: activeFilters > 0
@@ -1111,7 +1151,277 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     );
   }
 
-  /// 大额平铺分析列表（`orderColumn == BillSortColumn.convertedAmount`：收起按日分组头，每行主金额显式绑定 `bookConvertedAmount` 保证视觉严格单调！）。
+  /// 弱网超时两步严格状态分离的人工核对横幅（对齐《卷 A-02 §6.1》与门禁 `G-M3-04`）：
+  /// - `timeoutFlatVerifyMode == false`：严格渲染不透明琥珀卡（`#FFFBEB / #241A08`）「第一步待执行：检测到弱网超时未决提交（当前流水筛选尚未清空）」，绝不提前出现“已清空全部 13 项筛选”文案！
+  /// - `timeoutFlatVerifyMode == true`：切换渲染「第二步人工核对：已清空全部 13 项筛选（含金额区间）并按最新交易时间纯平铺」与双 `>= 44x44pt` 终态出口。
+  Widget _buildWeakNetTwoStepReconciliationBanner({
+    required BuildContext context,
+    required BillsStreamState state,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    final WeakNetPendingSummaryDto pending = state.activeWeakNetPending!;
+    final String prefix = _currencyPrefixFor(pending.currencyCode);
+
+    return BlocBuilder<AmountMaskCubit, AmountMaskState>(
+      builder: (BuildContext context, AmountMaskState maskState) {
+        final String maskedAmt = maskState.masker.formatMoney(
+          pending.signedAmount,
+          currencyPrefix: prefix,
+          spaceAfterPrefix: false,
+        );
+
+        if (!state.timeoutFlatVerifyMode) {
+          // ── 第一步（筛选未清待执行态）：亮 #FFFBEB / 暗 #241A08 琥珀卡 ──
+          return DecoratedBox(
+            key: const ValueKey<String>('weaknet_step1_pending_amber_banner'),
+            decoration: BoxDecoration(
+              color: semantic.pendingAmber.tintSurface,
+              borderRadius: BorderRadius.circular(14.0),
+              border: Border.all(
+                color: semantic.pendingAmber.foreground,
+                width: 1.5,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  BalancedCjkLabel(
+                    '第一步待执行：检测到弱网超时未决提交（当前流水筛选尚未清空）',
+                    style: TextStyle(
+                      fontSize: 13.0,
+                      fontWeight: FontWeight.w700,
+                      color: semantic.pendingAmber.foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 6.0),
+                  Text(
+                    '待核对记录：${pending.title} · $maskedAmt ${pending.currencyCode}（账本 #${pending.slotKey.bookId}）',
+                    style: TextStyle(
+                      fontSize: 12.0,
+                      color: surfaces.primaryInk,
+                    ),
+                  ),
+                  const SizedBox(height: 10.0),
+                  HigButton(
+                    key: const ValueKey<String>(
+                      'weaknet_step1_execute_clear_13_filters_btn',
+                    ),
+                    label: '执行第一步：切回原账本并清空全部 13 项筛选',
+                    expandFullWidth: true,
+                    onPressed: () => widget.cubit
+                        .executeWeakNetStep1ClearAll13FiltersAndFlatSort(),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        // ── 第二步（已清筛选时间纯平铺核对态） ──
+        final bool unlockEnabled = !pending.requiresLegacyDuplicateRiskAck ||
+            state.legacyDuplicateRiskAckChecked;
+
+        return DecoratedBox(
+          key: const ValueKey<String>('weaknet_step2_flat_reconcile_banner'),
+          decoration: BoxDecoration(
+            color: semantic.pendingAmber.tintSurface,
+            borderRadius: BorderRadius.circular(14.0),
+            border: Border.all(
+              color: semantic.pendingAmber.foreground,
+              width: 1.5,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                BalancedCjkLabel(
+                  '第二步人工核对：已清空全部 13 项筛选（含金额区间）并按最新交易时间纯平铺',
+                  style: TextStyle(
+                    fontSize: 13.0,
+                    fontWeight: FontWeight.w700,
+                    color: semantic.pendingAmber.foreground,
+                  ),
+                ),
+                const SizedBox(height: 6.0),
+                Text(
+                  '请在下方时间纯平铺列表中核对「${pending.title} · $maskedAmt ${pending.currencyCode}」是否已实际入账。',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    color: surfaces.primaryInk,
+                  ),
+                ),
+                if (pending.requiresLegacyDuplicateRiskAck) ...<Widget>[
+                  const SizedBox(height: 8.0),
+                  InkWell(
+                    key: const ValueKey<String>(
+                      'weaknet_legacy_risk_ack_checkbox',
+                    ),
+                    borderRadius: BorderRadius.circular(10.0),
+                    onTap: () => widget.cubit
+                        .toggleWeakNetLegacyDuplicateRiskAck(
+                      !state.legacyDuplicateRiskAckChecked,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: HigTouchTargets.minInteractiveDimension,
+                        minHeight: HigTouchTargets.minInteractiveDimension,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6.0,
+                          vertical: 6.0,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              state.legacyDuplicateRiskAckChecked
+                                  ? Icons.check_box
+                                  : Icons.check_box_outline_blank,
+                              color: semantic.pendingAmber.foreground,
+                              size: 22.0,
+                            ),
+                            const SizedBox(width: 8.0),
+                            Expanded(
+                              child: Text(
+                                '我已人工核对服务端流水确认未入账，知悉旧版无幂等可能产生重复记账风险',
+                                style: TextStyle(
+                                  fontSize: 12.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: surfaces.primaryInk,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10.0),
+                Wrap(
+                  spacing: 10.0,
+                  runSpacing: 8.0,
+                  children: <Widget>[
+                    HigButton(
+                      key: const ValueKey<String>(
+                        'weaknet_step2_confirm_recorded_clear_btn',
+                      ),
+                      label: '已看到入账·清理未决',
+                      onPressed: () =>
+                          widget.cubit.confirmWeakNetSeenRecordedAndClear(),
+                    ),
+                    HigButton(
+                      key: const ValueKey<String>(
+                        'weaknet_step2_confirm_unrecorded_unlock_btn',
+                      ),
+                      label: '确认未入账·解锁提交',
+                      variant: HigButtonVariant.danger,
+                      onPressed: unlockEnabled
+                          ? () => widget.cubit
+                              .confirmWeakNetUnrecordedAndUnlockSubmit()
+                          : null,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 核对完成后高对比实心恢复条（`>= 6.85:1`），支持一键从 `preVerifyFilterSnapshot` 恢复原 13 项筛选快照。
+  Widget _buildPreVerifyFilterSnapshotRestoreBar({
+    required BillsStreamState state,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    return DecoratedBox(
+      key: const ValueKey<String>('weaknet_restore_filters_bar'),
+      decoration: BoxDecoration(
+        color: surfaces.cardPrimary,
+        borderRadius: BorderRadius.circular(14.0),
+        border: Border.all(color: surfaces.inputBorder, width: 1.5),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12.0),
+        child: Wrap(
+          spacing: 10.0,
+          runSpacing: 8.0,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            Text(
+              '弱网人工对账已完成，可一键还原核对前的 13 项筛选与排序条件',
+              style: TextStyle(
+                fontSize: 12.0,
+                fontWeight: FontWeight.w700,
+                color: surfaces.primaryInk,
+              ),
+            ),
+            Wrap(
+              spacing: 8.0,
+              runSpacing: 6.0,
+              children: <Widget>[
+                HigButton(
+                  key: const ValueKey<String>(
+                    'weaknet_restore_pre_verify_filters_btn',
+                  ),
+                  label: '恢复原 13 项筛选快照',
+                  onPressed: () =>
+                      widget.cubit.restorePreVerifyFilterSnapshot(),
+                ),
+                HigButton(
+                  key: const ValueKey<String>(
+                    'weaknet_dismiss_restore_filters_btn',
+                  ),
+                  label: '保持当前无筛选',
+                  variant: HigButtonVariant.secondary,
+                  onPressed: () =>
+                      widget.cubit.dismissPreVerifyFilterSnapshotBar(),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 弱网第二步时间纯平铺核对列表（收起全部按日分组头，按 `tradeTime DESC` 严格平铺）。
+  Widget _buildTimeoutFlatVerifyList({
+    required BuildContext context,
+    required BillsStreamState state,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool canMutate,
+  }) {
+    return Column(
+      key: const ValueKey<String>('bills_timeout_flat_verify_list'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (final FortuneBillDto bill in state.items) ...<Widget>[
+          _buildBillRowCard(
+            context: context,
+            bill: bill,
+            state: state,
+            semantic: semantic,
+            surfaces: surfaces,
+            canMutate: canMutate,
+            isFlatAmountMode: false,
+          ),
+          const SizedBox(height: 8.0),
+        ],
+      ],
+    );
+  }
+
+    /// 大额平铺分析列表（`orderColumn == BillSortColumn.convertedAmount`：收起按日分组头，每行主金额显式绑定 `bookConvertedAmount` 保证视觉严格单调！）。
   Widget _buildLargeAmountFlatList({
     required BuildContext context,
     required BillsStreamState state,

@@ -1,8 +1,10 @@
 import 'package:meta/meta.dart';
 
 export 'application/quick_add_cubit.dart';
+export 'data/quick_add_draft_and_recovery_models.dart';
 export 'data/quick_add_models_and_service.dart';
 export 'presentation/global_unique_receipt_banner.dart';
+export 'presentation/quick_add_draft_and_recovery_banners.dart';
 export 'presentation/quick_add_workbench_sections.dart';
 
 /// L2 业务特性模块：`quick_add`（五姿态极速记账抽屉/驻留工作台）。

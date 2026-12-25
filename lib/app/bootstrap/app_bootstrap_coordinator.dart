@@ -478,10 +478,11 @@ class AppBootstrapCoordinator {
       final AccountsApiService accountsApiService = AccountsApiService(
         apiClientProvider: resolveCurrentActiveClient,
       );
+      final GroupsBooksApiService groupsBooksApiService = GroupsBooksApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
       final GroupsBooksCubit groupsBooksCubit = GroupsBooksCubit(
-        apiService: GroupsBooksApiService(
-          apiClientProvider: resolveCurrentActiveClient,
-        ),
+        apiService: groupsBooksApiService,
         activeScopeCubit: activeScopeCubit,
         accountsLookupPort: accountsApiService,
         preferencesDriver: ports.legacyPreferencesDriver,
@@ -661,11 +662,15 @@ class AppBootstrapCoordinator {
         dictionariesLookupPort: dictionariesApiService,
         accountsLookupPort: accountsApiService,
         fxRateLookupPort: currenciesApiService,
+        scopeGovernanceLookupPort: groupsBooksApiService,
         filePickerPort: ports.filePicker,
         preferencesDriver: ports.legacyPreferencesDriver,
+        secureVault: ports.secureVault,
         receiptOwnerCubit: receiptOwnerCubit,
         coordinationCubit: billStreamCoordinationCubit,
         toastController: toastController,
+        clockTrackerProvider: () => clockTracker,
+        nodeBaselineProvider: resolveNodeBaseline,
       );
 
       final AppBootstrapResult result = AppBootstrapResult(

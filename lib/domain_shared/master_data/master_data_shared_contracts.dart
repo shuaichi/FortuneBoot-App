@@ -328,6 +328,73 @@ abstract interface class FxReferenceRateLookupPort {
   });
 }
 
+/// 跨分组/跨账本草稿归航预检 ① 目标作用域治理快照（对齐《卷 C-01 §8.2 图 8B》与《卷 A-02 §4.3》）。
+@immutable
+class GroupBookHomingGovernanceSnapshot extends Equatable {
+  const GroupBookHomingGovernanceSnapshot({
+    required this.groupId,
+    required this.bookId,
+    this.groupName = '',
+    this.bookName = '',
+    this.bookDefaultCurrency = 'CNY',
+    this.groupRole,
+    this.groupEnabled = true,
+    this.bookExists = true,
+    this.bookEnabled = true,
+    this.bookInRecycleBin = false,
+  });
+
+  final int groupId;
+  final int bookId;
+  final String groupName;
+  final String bookName;
+  final String bookDefaultCurrency;
+  final GroupRole? groupRole;
+  final bool groupEnabled;
+  final bool bookExists;
+  final bool bookEnabled;
+  final bool bookInRecycleBin;
+
+  bool get isVisitorReadOnly => groupRole == GroupRole.visitor;
+
+  bool get hasBookWritePermission =>
+      groupRole != null &&
+      BookPermission.fromGroupRole(groupRole).canWriteBillsAndOrders;
+
+  /// 归航预检 ① 通过充要条件：拥有目标分组/账本写权限（`OWNER/ACTOR`），且分组与账本均处于启用非回收站状态。
+  bool get passesWriteAndActiveCheck =>
+      hasBookWritePermission &&
+      groupEnabled &&
+      bookExists &&
+      bookEnabled &&
+      !bookInRecycleBin;
+
+  @override
+  List<Object?> get props => <Object?>[
+        groupId,
+        bookId,
+        groupName,
+        bookName,
+        bookDefaultCurrency,
+        groupRole,
+        groupEnabled,
+        bookExists,
+        bookEnabled,
+        bookInRecycleBin,
+      ];
+}
+
+/// `L3` 跨分组/跨账本归航写权限与启用态查询端口（由 `L2 groups_books` 实现、`L1 app` 注入 `L2 quick_add`，零横向导入）。
+abstract interface class GroupBookScopeGovernanceLookupPort {
+  Future<GroupBookHomingGovernanceSnapshot> inspectGroupBookScope({
+    required int groupId,
+    required int bookId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? fallbackGroupRole,
+    String fallbackCurrency = 'CNY',
+  });
+}
+
 /// 仓库内置 19 张银行/支付 PNG 品牌图标与标准 Iconify 键名目录（纯领域数据，零野生颜色，精确映射 `assets/images/banks/*.png`）。
 @immutable
 class BankIconDescriptor extends Equatable {

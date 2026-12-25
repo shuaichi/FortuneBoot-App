@@ -460,9 +460,13 @@ class QuickAddStructuredFormSections extends StatelessWidget {
           ],
         ],
 
-        // ── 3. 收支分类与多分类拆分（转账隐藏；PROFIT=5 使用收入分类树 categoryType=2） ──
+        // ── 3. 收支分类与多分类拆分（转账隐藏；PROFIT=5 使用收入分类树 categoryType=2；归航预检失效分类原位绯红标红） ──
         if (!state.capability.requiresEmptyCategoryPair &&
-            state.eligibleCategories.isNotEmpty) ...<Widget>[
+            (state.eligibleCategories.isNotEmpty ||
+                state.homingPrecheckFailures.any(
+                  (HomingPrecheckFailureItem f) =>
+                      f.dimension == HomingPrecheckDimension.categoryValidity,
+                ))) ...<Widget>[
           const SizedBox(height: 8.0),
           _buildSectionCaption(
             surfaces: surfaces,
@@ -472,6 +476,21 @@ class QuickAddStructuredFormSections extends StatelessWidget {
                 : '支出分类',
           ),
           const SizedBox(height: 4.0),
+          for (final HomingPrecheckFailureItem catFail
+              in state.homingPrecheckFailures.where(
+                (HomingPrecheckFailureItem f) =>
+                    f.dimension == HomingPrecheckDimension.categoryValidity,
+              )) ...<Widget>[
+            _buildRevokedCrimsonLockCard(
+              key: const ValueKey<String>('quick_add_revoked_category_card'),
+              semantic: semantic,
+              accountName: state.selectedPrimaryCategoryName.isNotEmpty
+                  ? state.selectedPrimaryCategoryName
+                  : '分类#${catFail.invalidCategoryId ?? "-"}',
+              warningMessage: '! ${catFail.reasonZh}',
+            ),
+            const SizedBox(height: 6.0),
+          ],
           if (!state.isMultiSplitMode)
             Wrap(
               key: const ValueKey<String>('quick_add_category_chips_wrap'),

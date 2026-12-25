@@ -6,6 +6,7 @@ import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/components/masked_toast_overlay.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/quick_add/data/quick_add_draft_and_recovery_models.dart';
 import 'package:fortuneboot/features/quick_add/data/quick_add_models_and_service.dart';
 import 'package:meta/meta.dart';
 
@@ -235,6 +236,24 @@ class QuickAddState extends Equatable {
     this.stickyMemory = QuickAddStickyMemory.empty,
     this.inspectedReceiptDetailBill,
     this.isLoadingReceiptDetail = false,
+    this.selectedBillId,
+    this.companionFocus = QuickAddCompanionFocus.inspect,
+    this.isVisitorDraftFrozen = false,
+    this.draftLifecycleState = DraftSlotLifecycleState.slotEmpty,
+    this.currentBookCreateDraft,
+    this.currentBookEditDraft,
+    this.allUserDrafts = const <EncryptedDraftRecord>[],
+    this.restoredFromDraftSlotKey,
+    this.homingPrecheckFailures = const <HomingPrecheckFailureItem>[],
+    this.overwriteArbitration,
+    this.previewingFrozenDraftSlot,
+    this.lastCopiedFrozenDraftMemo,
+    this.activePendingSubmission,
+    this.pendingRecoveryStage = PendingRecoveryStage.none,
+    this.pendingStatusMessage,
+    this.requiresLegacyDuplicateRiskAck = false,
+    this.lastReplayLifecycleHeader,
+    this.replayLifecycleBannerMessage,
     this.controllerSyncNonce = 0,
   });
 
@@ -328,6 +347,30 @@ class QuickAddState extends Equatable {
   /// 点击唯一回执卡「查看此笔流水」命中 `confirm == false` 待确认单据分录时查询到的 `#billId` 详情快照。
   final FortuneBillDto? inspectedReceiptDetailBill;
   final bool isLoadingReceiptDetail;
+
+  /// 冷启动宽屏空选驻留契约（《卷 A-02 §4.3 #1》）：初始强制 `selectedBillId == null` 且 `companionFocus == inspect`。
+  final int? selectedBillId;
+  final QuickAddCompanionFocus companionFocus;
+
+  /// `G-M3-03` 五元组双槽加密草稿、访客只读冻结、不透明覆盖仲裁与四项归航预检状态。
+  final bool isVisitorDraftFrozen;
+  final DraftSlotLifecycleState draftLifecycleState;
+  final EncryptedDraftRecord? currentBookCreateDraft;
+  final EncryptedDraftRecord? currentBookEditDraft;
+  final List<EncryptedDraftRecord> allUserDrafts;
+  final DraftSlotKey? restoredFromDraftSlotKey;
+  final List<HomingPrecheckFailureItem> homingPrecheckFailures;
+  final QuickAddOverwriteArbitrationRequest? overwriteArbitration;
+  final DraftSlotKey? previewingFrozenDraftSlot;
+  final String? lastCopiedFrozenDraftMemo;
+
+  /// `G-M3-04` 弱网超时未决提交持久化锁与 `X-Fortune-Bill-Lifecycle` 删后三态回执提示。
+  final PendingSubmissionRecord? activePendingSubmission;
+  final PendingRecoveryStage pendingRecoveryStage;
+  final String? pendingStatusMessage;
+  final bool requiresLegacyDuplicateRiskAck;
+  final BillLifecycleHeader? lastReplayLifecycleHeader;
+  final String? replayLifecycleBannerMessage;
 
   /// 仅当程序主动装填新会话（新建复位 / 载入编辑 / 载入复制 / 放弃复制 / 数字键盘按键）时递增，
   /// 驱动 `StableEditorHost` 单向同步控制器文本，绝不在用户键盘打字或 IME 组合期反向覆写选区！
@@ -443,9 +486,15 @@ class QuickAddState extends Equatable {
           isTransferTarget: true,
         );
 
-  /// 是否存在撤权/停用/移入回收站账户原位绯红硬锁，或 `WRITE_OFF` 未填必填原因，或正在单飞提交中。
+  /// 是否存在归航预检失效绯红锁、弱网未决提交持久化锁、访客冻结、撤权账户原位硬锁或 `WRITE_OFF` 未填必填原因。
   bool get isCommitHardDisabled {
     if (isSubmitting) {
+      return true;
+    }
+    if (homingPrecheckFailures.isNotEmpty) {
+      return true;
+    }
+    if (activePendingSubmission != null) {
       return true;
     }
     if (primaryAccountDiagnostic.isRevokedOrInvalidLocked) {
@@ -741,6 +790,24 @@ class QuickAddState extends Equatable {
     QuickAddStickyMemory? stickyMemory,
     Object? inspectedReceiptDetailBill = _unset,
     bool? isLoadingReceiptDetail,
+    Object? selectedBillId = _unset,
+    QuickAddCompanionFocus? companionFocus,
+    bool? isVisitorDraftFrozen,
+    DraftSlotLifecycleState? draftLifecycleState,
+    Object? currentBookCreateDraft = _unset,
+    Object? currentBookEditDraft = _unset,
+    List<EncryptedDraftRecord>? allUserDrafts,
+    Object? restoredFromDraftSlotKey = _unset,
+    List<HomingPrecheckFailureItem>? homingPrecheckFailures,
+    Object? overwriteArbitration = _unset,
+    Object? previewingFrozenDraftSlot = _unset,
+    Object? lastCopiedFrozenDraftMemo = _unset,
+    Object? activePendingSubmission = _unset,
+    PendingRecoveryStage? pendingRecoveryStage,
+    Object? pendingStatusMessage = _unset,
+    bool? requiresLegacyDuplicateRiskAck,
+    Object? lastReplayLifecycleHeader = _unset,
+    Object? replayLifecycleBannerMessage = _unset,
     int? controllerSyncNonce,
   }) {
     return QuickAddState(
@@ -868,6 +935,49 @@ class QuickAddState extends Equatable {
           : inspectedReceiptDetailBill as FortuneBillDto?,
       isLoadingReceiptDetail:
           isLoadingReceiptDetail ?? this.isLoadingReceiptDetail,
+      selectedBillId: identical(selectedBillId, _unset)
+          ? this.selectedBillId
+          : selectedBillId as int?,
+      companionFocus: companionFocus ?? this.companionFocus,
+      isVisitorDraftFrozen: isVisitorDraftFrozen ?? this.isVisitorDraftFrozen,
+      draftLifecycleState: draftLifecycleState ?? this.draftLifecycleState,
+      currentBookCreateDraft: identical(currentBookCreateDraft, _unset)
+          ? this.currentBookCreateDraft
+          : currentBookCreateDraft as EncryptedDraftRecord?,
+      currentBookEditDraft: identical(currentBookEditDraft, _unset)
+          ? this.currentBookEditDraft
+          : currentBookEditDraft as EncryptedDraftRecord?,
+      allUserDrafts: allUserDrafts ?? this.allUserDrafts,
+      restoredFromDraftSlotKey: identical(restoredFromDraftSlotKey, _unset)
+          ? this.restoredFromDraftSlotKey
+          : restoredFromDraftSlotKey as DraftSlotKey?,
+      homingPrecheckFailures:
+          homingPrecheckFailures ?? this.homingPrecheckFailures,
+      overwriteArbitration: identical(overwriteArbitration, _unset)
+          ? this.overwriteArbitration
+          : overwriteArbitration as QuickAddOverwriteArbitrationRequest?,
+      previewingFrozenDraftSlot: identical(previewingFrozenDraftSlot, _unset)
+          ? this.previewingFrozenDraftSlot
+          : previewingFrozenDraftSlot as DraftSlotKey?,
+      lastCopiedFrozenDraftMemo: identical(lastCopiedFrozenDraftMemo, _unset)
+          ? this.lastCopiedFrozenDraftMemo
+          : lastCopiedFrozenDraftMemo as String?,
+      activePendingSubmission: identical(activePendingSubmission, _unset)
+          ? this.activePendingSubmission
+          : activePendingSubmission as PendingSubmissionRecord?,
+      pendingRecoveryStage: pendingRecoveryStage ?? this.pendingRecoveryStage,
+      pendingStatusMessage: identical(pendingStatusMessage, _unset)
+          ? this.pendingStatusMessage
+          : pendingStatusMessage as String?,
+      requiresLegacyDuplicateRiskAck:
+          requiresLegacyDuplicateRiskAck ?? this.requiresLegacyDuplicateRiskAck,
+      lastReplayLifecycleHeader: identical(lastReplayLifecycleHeader, _unset)
+          ? this.lastReplayLifecycleHeader
+          : lastReplayLifecycleHeader as BillLifecycleHeader?,
+      replayLifecycleBannerMessage:
+          identical(replayLifecycleBannerMessage, _unset)
+              ? this.replayLifecycleBannerMessage
+              : replayLifecycleBannerMessage as String?,
       controllerSyncNonce: controllerSyncNonce ?? this.controllerSyncNonce,
     );
   }
@@ -942,6 +1052,24 @@ class QuickAddState extends Equatable {
         stickyMemory,
         inspectedReceiptDetailBill,
         isLoadingReceiptDetail,
+        selectedBillId,
+        companionFocus,
+        isVisitorDraftFrozen,
+        draftLifecycleState,
+        currentBookCreateDraft,
+        currentBookEditDraft,
+        allUserDrafts,
+        restoredFromDraftSlotKey,
+        homingPrecheckFailures,
+        overwriteArbitration,
+        previewingFrozenDraftSlot,
+        lastCopiedFrozenDraftMemo,
+        activePendingSubmission,
+        pendingRecoveryStage,
+        pendingStatusMessage,
+        requiresLegacyDuplicateRiskAck,
+        lastReplayLifecycleHeader,
+        replayLifecycleBannerMessage,
         controllerSyncNonce,
       ];
 }
@@ -954,17 +1082,32 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     required this.dictionariesLookupPort,
     required this.accountsLookupPort,
     this.fxRateLookupPort,
+    this.scopeGovernanceLookupPort,
     this.filePickerPort,
     this.preferencesDriver,
+    this.secureVault,
+    EncryptedDraftAndPendingStore? encryptedStore,
     this.receiptOwnerCubit,
     this.coordinationCubit,
     this.toastController,
     this.utcNowProvider,
-  }) : super(
+    this.localWallClockUtcProvider,
+    this.clockTrackerProvider,
+    this.nodeBaselineProvider,
+  })  : _encryptedStore = encryptedStore ??
+            (preferencesDriver != null && secureVault != null
+                ? EncryptedDraftAndPendingStore(
+                    preferencesDriver: preferencesDriver,
+                    keyringStore: DraftKeyringStore(secureVault: secureVault),
+                  )
+                : null),
+        super(
           QuickAddState(
             bookId: activeScopeCubit.state.snapshot.bookId ?? 0,
             groupId: activeScopeCubit.state.snapshot.groupId ?? 0,
             bookBaseCurrency: activeScopeCubit.state.snapshot.baseCurrency,
+            isVisitorDraftFrozen:
+                activeScopeCubit.state.groupRole == GroupRole.visitor,
             tradeTime: ServerClockFormatter.formatNowInServerTimezone(
               serverTimezone: activeScopeCubit.state.snapshot.serverTimezone,
               utcInstantOverride: utcNowProvider?.call(),
@@ -972,9 +1115,12 @@ class QuickAddCubit extends Cubit<QuickAddState> {
           ),
         ) {
     _scopeSubscription = activeScopeCubit.stream.listen(_onActiveScopeChanged);
+    _coordSubscription =
+        coordinationCubit?.stream.listen(_onCoordinationStateChanged);
     final RequestScopeSnapshot snap = activeScopeCubit.state.snapshot;
     if (snap.hasAuthenticatedSession && (snap.bookId ?? 0) > 0) {
       unawaited(refreshBookAndGroupMetadata());
+      unawaited(reloadEncryptedDraftsAndPendingState());
     }
   }
 
@@ -983,27 +1129,45 @@ class QuickAddCubit extends Cubit<QuickAddState> {
   final BookFilterDictionariesLookupPort dictionariesLookupPort;
   final GroupQuickAddAccountsLookupPort accountsLookupPort;
   final FxReferenceRateLookupPort? fxRateLookupPort;
+  final GroupBookScopeGovernanceLookupPort? scopeGovernanceLookupPort;
   final FilePickerPort? filePickerPort;
   final LegacyPreferencesDriver? preferencesDriver;
+  final SecureVaultPort? secureVault;
+  final EncryptedDraftAndPendingStore? _encryptedStore;
   final ReceiptOwnerCubit? receiptOwnerCubit;
   final BillStreamCoordinationCubit? coordinationCubit;
   final MaskedToastController? toastController;
   final DateTime Function()? utcNowProvider;
+  final DateTime Function()? localWallClockUtcProvider;
+  final TrustedServerClockTracker? Function()? clockTrackerProvider;
+  final ServerNodeBaselineInfo? Function()? nodeBaselineProvider;
+
+  EncryptedDraftAndPendingStore? get encryptedDraftAndPendingStore =>
+      _encryptedStore;
 
   static const QuickAddCommandBuilder _commandBuilder =
       QuickAddCommandBuilder();
   static const BillAttachmentValidator _attachmentValidator =
       BillAttachmentValidator();
+  static const DualPartPayloadHasher _dualHasher = DualPartPayloadHasher();
+  static const QuickAddHomingPreflightEvaluator _homingEvaluator =
+      QuickAddHomingPreflightEvaluator();
 
   final AsyncMutex _submitMutex = AsyncMutex();
   StreamSubscription<ActiveScopeState>? _scopeSubscription;
+  StreamSubscription<BillStreamCoordinationState>? _coordSubscription;
+  bool _suppressScopeResetDuringHoming = false;
   int _splitRowSeed = 1;
 
   void _onActiveScopeChanged(ActiveScopeState nextScope) {
     final RequestScopeSnapshot snap = nextScope.snapshot;
     receiptOwnerCubit?.clearOnScopeChanged(snap);
+    if (_suppressScopeResetDuringHoming) {
+      return;
+    }
     final int nextBookId = snap.bookId ?? 0;
     final int nextGroupId = snap.groupId ?? 0;
+    final bool nextVisitor = nextScope.groupRole == GroupRole.visitor;
     if (nextBookId != state.bookId || nextGroupId != state.groupId) {
       final QuickAddStickyMemory keptSticky =
           state.stickyMemory.bookId == nextBookId
@@ -1014,6 +1178,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
           bookId: nextBookId,
           groupId: nextGroupId,
           bookBaseCurrency: snap.baseCurrency,
+          isVisitorDraftFrozen: nextVisitor,
           stickyMemory: keptSticky,
           tradeTime: _nowTradeTime(),
           controllerSyncNonce: state.controllerSyncNonce + 1,
@@ -1021,7 +1186,49 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       );
       if (snap.hasAuthenticatedSession && nextBookId > 0) {
         unawaited(refreshBookAndGroupMetadata());
+        unawaited(reloadEncryptedDraftsAndPendingState());
       }
+      return;
+    }
+    if (nextVisitor != state.isVisitorDraftFrozen) {
+      final bool hasStoredDraft = state.currentBookCreateDraft != null ||
+          state.currentBookEditDraft != null ||
+          state.allUserDrafts.isNotEmpty;
+      final DraftSlotLifecycleState nextDraftLife = nextVisitor
+          ? (hasStoredDraft
+              ? DraftSlotLifecycleState.visitorFrozenReadOnly
+              : DraftSlotLifecycleState.slotEmpty)
+          : (hasStoredDraft
+              ? DraftSlotLifecycleState.slotStoredActive
+              : DraftSlotLifecycleState.slotEmpty);
+      emit(
+        state.copyWith(
+          isVisitorDraftFrozen: nextVisitor,
+          draftLifecycleState: nextDraftLife,
+          overwriteArbitration:
+              nextVisitor ? null : state.overwriteArbitration,
+        ),
+      );
+    }
+  }
+
+  void _onCoordinationStateChanged(BillStreamCoordinationState coord) {
+    final WeakNetManualResolutionCommand? cmd =
+        coord.pendingWeakNetResolutionCommand;
+    if (cmd == null) {
+      return;
+    }
+    coordinationCubit?.consumeWeakNetResolutionCommand(cmd.commandNonce);
+    if (cmd.action ==
+        WeakNetManualResolutionAction.confirmedRecordedClearOnly) {
+      unawaited(confirmPendingRecordedAndClearOnly(slotKey: cmd.slotKey));
+    } else {
+      unawaited(
+        confirmPendingUnrecordedAndUnlockForResubmit(
+          legacyDuplicateRiskAcknowledged: cmd.legacyDuplicateRiskAcknowledged,
+          slotKey: cmd.slotKey,
+        ),
+      );
     }
   }
 
@@ -1117,7 +1324,9 @@ class QuickAddCubit extends Cubit<QuickAddState> {
 
       // 仅在纯净新建态且尚未手动选定分类/账户时自动补齐粘性默认值或首个合规项；
       // 编辑态与复制态严禁静默改写原绑定账户（确保撤权账户 100% 原位绯红保留！）。
-      if (updated.sessionMode == QuickAddSessionMode.cleanCreate) {
+      if (updated.sessionMode == QuickAddSessionMode.cleanCreate &&
+          updated.restoredFromDraftSlotKey == null &&
+          updated.homingPrecheckFailures.isEmpty) {
         updated = _applyDefaultSelectionsForCleanCreate(updated);
       }
       emit(updated);
@@ -1968,15 +2177,16 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         }
       }
     }
-    emit(
-      state.copyWith(
-        sessionMode: _nextSessionModeOnUserEdit,
-        modifiedSinceCopy: _nextModifiedSinceCopy,
-        selectedPrimaryCategoryId: categoryId,
-        selectedPrimaryCategoryName: resolvedName,
-        inlineValidationError: null,
-      ),
+    QuickAddState next = state.copyWith(
+      sessionMode: _nextSessionModeOnUserEdit,
+      modifiedSinceCopy: _nextModifiedSinceCopy,
+      companionFocus: QuickAddCompanionFocus.compose,
+      selectedPrimaryCategoryId: categoryId,
+      selectedPrimaryCategoryName: resolvedName,
+      inlineValidationError: null,
     );
+    next = _recheckHomingFailuresAfterUserFix(next);
+    emit(next);
   }
 
   Future<void> selectPrimaryAccount(int accountId) async {
@@ -1985,16 +2195,17 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     }
     final EnabledAccountOptionDto? found =
         state.accountsSnapshot.allKnownAccountsById[accountId];
-    emit(
-      state.copyWith(
-        sessionMode: _nextSessionModeOnUserEdit,
-        modifiedSinceCopy: _nextModifiedSinceCopy,
-        selectedAccountId: accountId,
-        fallbackAccountName: found?.accountName ?? '',
-        fallbackAccountCurrency: found?.currencyCode ?? '',
-        inlineValidationError: null,
-      ),
+    QuickAddState next = state.copyWith(
+      sessionMode: _nextSessionModeOnUserEdit,
+      modifiedSinceCopy: _nextModifiedSinceCopy,
+      companionFocus: QuickAddCompanionFocus.compose,
+      selectedAccountId: accountId,
+      fallbackAccountName: found?.accountName ?? '',
+      fallbackAccountCurrency: found?.currencyCode ?? '',
+      inlineValidationError: null,
     );
+    next = _recheckHomingFailuresAfterUserFix(next);
+    emit(next);
     await _refreshFxRateIfNeeded();
   }
 
@@ -2016,6 +2227,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         next.transferExtraAccountSide != 1) {
       next = next.copyWith(transferExtraAccountSide: 1);
     }
+    next = _recheckHomingFailuresAfterUserFix(next);
     emit(next);
   }
 
@@ -2216,15 +2428,15 @@ class QuickAddCubit extends Cubit<QuickAddState> {
   }
 
   void setSplitRows(List<QuickAddSplitRowDraft> rows) {
-    emit(
-      state.copyWith(
-        sessionMode: _nextSessionModeOnUserEdit,
-        modifiedSinceCopy: _nextModifiedSinceCopy,
-        isMultiSplitMode: true,
-        splitRows: List<QuickAddSplitRowDraft>.unmodifiable(rows),
-        inlineValidationError: null,
-      ),
+    QuickAddState next = state.copyWith(
+      sessionMode: _nextSessionModeOnUserEdit,
+      modifiedSinceCopy: _nextModifiedSinceCopy,
+      isMultiSplitMode: true,
+      splitRows: List<QuickAddSplitRowDraft>.unmodifiable(rows),
+      inlineValidationError: null,
     );
+    next = _recheckHomingFailuresAfterUserFix(next);
+    emit(next);
   }
 
   void removeSplitRow(int index) {
@@ -2263,14 +2475,14 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       categoryId: categoryId,
       categoryName: resolvedName,
     );
-    emit(
-      state.copyWith(
-        sessionMode: _nextSessionModeOnUserEdit,
-        modifiedSinceCopy: _nextModifiedSinceCopy,
-        splitRows: List<QuickAddSplitRowDraft>.unmodifiable(next),
-        inlineValidationError: null,
-      ),
+    QuickAddState updated = state.copyWith(
+      sessionMode: _nextSessionModeOnUserEdit,
+      modifiedSinceCopy: _nextModifiedSinceCopy,
+      splitRows: List<QuickAddSplitRowDraft>.unmodifiable(next),
+      inlineValidationError: null,
     );
+    updated = _recheckHomingFailuresAfterUserFix(updated);
+    emit(updated);
   }
 
   void updateSplitRowExpression(int index, String rawExpression) {
@@ -2697,6 +2909,22 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         return null;
       }
 
+      // 1B. G-M3-03 四项归航预检失效硬阻断（原位绯红未修复前发包数严格为 0！）
+      if (state.homingPrecheckFailures.isNotEmpty) {
+        final String msg = state.homingPrecheckFailures.first.reasonZh;
+        _emitBlockedToast(msg, severity: MaskedToastSeverity.danger);
+        emit(state.copyWith(inlineValidationError: msg));
+        return null;
+      }
+
+      // 1C. G-M3-04 未决提交持久化锁互斥门禁：存在未决记录时严禁重复提交产生双记！
+      if (state.activePendingSubmission != null) {
+        const String msg = '当前账本存在弱网未决提交锁，请先执行恢复重放或在流水页完成两步人工核对';
+        _emitBlockedToast(msg);
+        emit(state.copyWith(inlineValidationError: msg));
+        return null;
+      }
+
       // 2. 未登录演示外壳（供 G-M1-02 / G-M1-05 无后端 UI 沙盒回归测试）：先跑金额非零校验，保证 0 元必弹受控脱敏 Toast！
       final bool isDemoSandbox =
           !snap.hasAuthenticatedSession && !apiService.hasActiveClient;
@@ -2794,117 +3022,96 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         state.copyWith(
           isSubmitting: true,
           inlineValidationError: null,
+          replayLifecycleBannerMessage: null,
         ),
       );
 
-      try {
-        final QuickAddCommitOutcome outcome =
-            await apiService.executeValidatedSubmission(
-          validated,
-          authorizer: scopeState.authorizer,
-          targetGroupRole: scopeState.groupRole,
-        );
+      final int effectiveGroupId =
+          state.groupId > 0 ? state.groupId : (snap.groupId ?? 1);
+      final int effectiveUserId = snap.userId ?? 1;
+      final String effectiveServerId =
+          snap.serverId.trim().isNotEmpty ? snap.serverId.trim() : 'local_node';
 
-        final QuickAddStickyMemory updatedSticky =
-            state.stickyMemory.recordSuccess(
-          targetBookId: outcome.bookId,
-          billType: outcome.billType,
-          categoryId: state.selectedPrimaryCategoryId ??
-              (state.splitRows.isNotEmpty
-                  ? state.splitRows.first.categoryId
-                  : null),
-          categoryName: state.selectedPrimaryCategoryName,
-          accountId: state.selectedAccountId,
-          toAccountId: state.selectedToAccountId,
-        );
+      // Write-Ahead 持久化 PendingSubmissionRecord（发包前加密落盘并即时回读核验）
+      final TrustedServerClockTracker? clock =
+          clockTrackerProvider?.call() ?? apiService.activeClockTracker;
+      final TrustedServerClockSnapshot? clockSnap = clock?.currentSnapshot();
+      final int? localWallSec = localWallClockUtcProvider != null
+          ? localWallClockUtcProvider!().toUtc().millisecondsSinceEpoch ~/ 1000
+          : null;
+      final DualPartPayloadDigest payloadDigest = _dualHasher.compute(
+        dataJson: validated.dataJson,
+        files: validated.multipartFiles,
+      );
+      final QuickAddDraftFormSnapshot formSnap =
+          _captureFormSnapshotFromState(state);
+      final PendingSubmissionRecord pendingRecord = PendingSubmissionRecord(
+        slotKey: DraftSlotKey(
+          serverId: effectiveServerId,
+          userId: effectiveUserId,
+          groupId: effectiveGroupId,
+          bookId: effectiveBookId,
+          slot: DraftSlotKind.pending,
+        ),
+        pipeline: validated.isOrderV2Pipeline
+            ? PendingPipelineKind.orderV2Entry
+            : PendingPipelineKind.normalBill,
+        actionType: validated.isModifyExisting
+            ? PendingActionType.modify
+            : PendingActionType.add,
+        editingBillId: validated.existingBillId,
+        orderId: validated.orderId,
+        expectedVersion: state.orderContext?.version,
+        orderActionCode: state.orderAction?.actionCode,
+        requestId: validated.requestId,
+        digest: payloadDigest,
+        dataJson: validated.dataJson,
+        formStateJson: formSnap.toJson(),
+        baseline: PendingPreSubmitBaseline(
+          billType: validated.billType,
+          accountId: state.isWriteOffAction ? null : state.selectedAccountId,
+          toAccountId: state.billType == 3 ? state.selectedToAccountId : null,
+          signedAmountText:
+              validated.grossAmount.toWirePreservingHistoricalScale(),
+          title: validated.title,
+        ),
+        firstAttemptServerEpochSec: clockSnap?.serverUtcEpochSeconds,
+        firstAttemptLocalWallEpochSec: localWallSec,
+        bootId: clockSnap?.bootId ?? clock?.bootId ?? 'boot_unanchored',
+        firstAttemptMonotonicMs:
+            clockSnap?.monotonicElapsedMs ?? clock?.currentMonotonicMs ?? 0,
+        bookCurrency: state.bookBaseCurrency,
+        replayFiles: validated.multipartFiles,
+      );
 
-        final String accountLabel = state.billType == 3
-            ? '${state.primaryAccountDiagnostic.boundAccountName} → ${state.transferTargetAccountDiagnostic.boundAccountName}'
-            : state.primaryAccountDiagnostic.boundAccountName;
-        final String categoryLabel = state.billType == 3
-            ? '内部转账'
-            : (state.selectedPrimaryCategoryName.isNotEmpty
-                  ? state.selectedPrimaryCategoryName
-                  : outcome.title);
-
-        receiptOwnerCubit?.claimReceipt(
-          receiptId: outcome.requestId,
-          channel: validated.isOrderV2Pipeline
-              ? ReceiptSourceChannel.financeOrderV2
-              : ReceiptSourceChannel.quickAdd,
-          scopeSnapshot: snap,
-          billId: outcome.billId,
-          summaryCode:
-              '${validated.isModifyExisting ? "MODIFY" : "ADD"}_${outcome.billType}_#${outcome.billId}',
-          bookId: outcome.bookId,
-          orderId: outcome.orderId,
-          billType: outcome.billType,
-          title: outcome.title,
-          displayAmount: outcome.displayAmount,
-          currencyCode: outcome.currencyCode,
-          isConfirmed: outcome.isConfirmed,
-          accountSummary: accountLabel,
-          categorySummary: categoryLabel,
-          tradeTime: outcome.tradeTime,
+      if (_encryptedStore != null && snap.hasAuthenticatedSession) {
+        await _encryptedStore.savePendingSubmissionAndVerifyReadback(
+          pendingRecord,
         );
-
-        coordinationCubit?.notifyBillMutated(
-          bookId: outcome.bookId,
-          billId: outcome.billId,
-          orderId: outcome.orderId,
-          mutationAction: validated.isModifyExisting
-              ? 'quick_add_modify'
-              : 'quick_add_create',
-        );
-
-        final String sym = QuickAddEquationSummary.currencySymbolForIso(
-          outcome.currencyCode,
-        );
-        final String actionVerb =
-            validated.isModifyExisting ? '已保存修改' : '入账成功';
-        toastController?.show(
-          '$actionVerb #${outcome.billId} · ${outcome.title} $sym${outcome.displayAmount.abs().toWireFixed2()} ${outcome.currencyCode}',
-          severity: MaskedToastSeverity.success,
-        );
-
-        // 入账成功后复位至干净新建态并保留最新粘性分类/账户
-        final int nextCreateBillType =
-            BillTypeCapability.of(outcome.billType).allowPublicCreate
-                ? outcome.billType
-                : 1;
-        QuickAddState cleanNext = QuickAddState(
-              bookId: outcome.bookId,
-          groupId: state.groupId,
-          bookBaseCurrency: state.bookBaseCurrency,
-          billType: nextCreateBillType,
-          tradeTime: _nowTradeTime(),
-          dictionaries: state.dictionaries,
-          accountsSnapshot: state.accountsSnapshot,
-          accountsLoaded: state.accountsLoaded,
-          stickyMemory: updatedSticky,
-          controllerSyncNonce: state.controllerSyncNonce + 1,
-        );
-        cleanNext = _applyDefaultSelectionsForCleanCreate(cleanNext);
-        emit(cleanNext);
-        await _refreshFxRateIfNeeded();
-        return outcome;
-      } on IdempotencyPayloadConflictException catch (e) {
-        final String msg = '幂等请求号冲突 (${e.bizCode})：${e.message}';
-        _emitBlockedToast(msg, severity: MaskedToastSeverity.danger);
-        emit(state.copyWith(isSubmitting: false, inlineValidationError: msg));
-        return null;
-      } on FortuneBusinessException catch (e) {
-        _emitBlockedToast(e.message, severity: MaskedToastSeverity.danger);
-        emit(
-          state.copyWith(isSubmitting: false, inlineValidationError: e.message),
-        );
-        return null;
-      } on Object catch (e) {
-        final String msg = '提交失败：$e';
-        _emitBlockedToast(msg, severity: MaskedToastSeverity.danger);
-        emit(state.copyWith(isSubmitting: false, inlineValidationError: msg));
-        return null;
       }
+
+      final PendingWireAttemptResult wireResult =
+          await apiService.attemptRawSubmissionWire(
+        pipeline: pendingRecord.pipeline,
+        actionType: pendingRecord.actionType,
+        bookId: effectiveBookId,
+        dataJson: validated.dataJson,
+        files: validated.multipartFiles,
+        requestId: validated.requestId,
+        existingBillId: validated.existingBillId,
+        orderId: validated.orderId,
+        authorizer: scopeState.authorizer,
+        targetGroupRole: scopeState.groupRole,
+      );
+
+      return await _applyPendingWireAttemptOutcome(
+        record: pendingRecord,
+        wireResult: wireResult,
+        displayNetAmount: validated.primaryNetSettlement,
+        currencyCode: validated.currencyCode,
+        isConfirmed: validated.confirm,
+        tradeTime: validated.tradeTime,
+      );
     });
   }
 
@@ -3089,9 +3296,1456 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     );
   }
 
+  // ══════════════════════════════════════════════════════════════════════════
+  // G-M3-03 五元组双槽加密草稿箱、覆盖仲裁、访客只读冻结与跨账本四项归航预检
+  // ══════════════════════════════════════════════════════════════════════════
+
+  QuickAddDraftFormSnapshot _captureFormSnapshotFromState(QuickAddState s) {
+    return QuickAddDraftFormSnapshot(
+      isEditSlot: s.isEditMode,
+      billType: s.billType,
+      editingBillId: s.editingBillId,
+      mainExpression: s.mainExpression,
+      untouchedMainHistoricalAmount: s.untouchedMainHistoricalAmount,
+      isMainAmountTouched: s.isMainAmountTouched,
+      isMultiSplitMode: s.isMultiSplitMode,
+      splitRows: s.splitRows,
+      selectedPrimaryCategoryId: s.selectedPrimaryCategoryId,
+      selectedPrimaryCategoryName: s.selectedPrimaryCategoryName,
+      selectedAccountId: s.selectedAccountId,
+      fallbackAccountName: s.primaryAccountDiagnostic.boundAccountName,
+      fallbackAccountCurrency: s.primaryAccountDiagnostic.currencyCode,
+      selectedToAccountId: s.selectedToAccountId,
+      fallbackToAccountName: s.transferTargetAccountDiagnostic.boundAccountName,
+      fallbackToAccountCurrency: s.transferTargetAccountDiagnostic.currencyCode,
+      transferConvertedAmountExpression: s.transferConvertedAmountExpression,
+      untouchedTransferConvertedAmount: s.untouchedTransferConvertedAmount,
+      isTransferConvertedAmountTouched: s.isTransferConvertedAmountTouched,
+      originalEditAccountId: s.originalEditAccountId,
+      originalEditToAccountId: s.originalEditToAccountId,
+      selectedPayeeId: s.selectedPayeeId,
+      selectedTagIds: s.selectedTagIds,
+      selectedMemberIds: s.selectedMemberIds,
+      discountEnabled: s.discountEnabled,
+      discountExpression: s.discountExpression,
+      untouchedDiscountHistoricalAmount: s.untouchedDiscountHistoricalAmount,
+      isDiscountAmountTouched: s.isDiscountAmountTouched,
+      discountCategoryId: s.discountCategoryId,
+      discountRemark: s.discountRemark,
+      feeEnabled: s.feeEnabled,
+      feeExpression: s.feeExpression,
+      untouchedFeeHistoricalAmount: s.untouchedFeeHistoricalAmount,
+      isFeeAmountTouched: s.isFeeAmountTouched,
+      feeCategoryId: s.feeCategoryId,
+      feeRemark: s.feeRemark,
+      transferExtraAccountSide: s.transferExtraAccountSide,
+      extraExplicitItemsOverride: s.extraExplicitItemsOverride,
+      customTitle: s.customTitle,
+      hasExplicitCustomTitle: s.hasExplicitCustomTitle,
+      remark: s.remark,
+      tradeTime: s.tradeTime,
+      confirm: s.confirm,
+      include: s.include,
+      orderId: s.orderContext?.orderId,
+      orderType: s.orderContext?.orderType,
+      orderTitle: s.orderContext?.title ?? '',
+      orderCurrencyCode: s.orderContext?.currencyCode ?? s.bookBaseCurrency,
+      orderExpectedVersion: s.orderContext?.version,
+      orderActionCode: s.orderAction?.actionCode,
+      omittedAttachmentCount: s.activeAttachmentCount,
+    );
+  }
+
+  /// 重新加载当前作用域与跨账本的加密双槽草稿及弱网未决提交锁状态。
+  Future<void> reloadEncryptedDraftsAndPendingState() async {
+    final EncryptedDraftAndPendingStore? store = _encryptedStore;
+    final ActiveScopeState scopeState = activeScopeCubit.state;
+    final RequestScopeSnapshot snap = scopeState.snapshot;
+    if (store == null ||
+        !snap.hasAuthenticatedSession ||
+        snap.userId == null ||
+        snap.serverId.trim().isEmpty) {
+      return;
+    }
+
+    final String serverId = snap.serverId.trim();
+    final int userId = snap.userId!;
+    final int groupId = snap.groupId ?? state.groupId;
+    final int bookId = snap.bookId ?? state.bookId;
+    final bool isVisitor = scopeState.groupRole == GroupRole.visitor;
+
+    EncryptedDraftRecord? createRec;
+    EncryptedDraftRecord? editRec;
+    PendingSubmissionRecord? pendingRec;
+    if (groupId > 0 && bookId > 0) {
+      try {
+        createRec = await store.readDraft(
+          DraftSlotKey(
+            serverId: serverId,
+            userId: userId,
+            groupId: groupId,
+            bookId: bookId,
+            slot: DraftSlotKind.create,
+          ),
+        );
+      } on CipherAuthenticationFailedException {
+        createRec = null;
+      }
+      try {
+        editRec = await store.readDraft(
+          DraftSlotKey(
+            serverId: serverId,
+            userId: userId,
+            groupId: groupId,
+            bookId: bookId,
+            slot: DraftSlotKind.edit,
+          ),
+        );
+      } on CipherAuthenticationFailedException {
+        editRec = null;
+      }
+      try {
+        pendingRec = await store.readPendingSubmission(
+          serverId: serverId,
+          userId: userId,
+          groupId: groupId,
+          bookId: bookId,
+        );
+      } on CipherAuthenticationFailedException {
+        pendingRec = null;
+      }
+    }
+
+    final List<EncryptedDraftRecord> allDrafts =
+        await store.listAllDraftsForUser(serverId: serverId, userId: userId);
+    final List<PendingSubmissionRecord> allPendings =
+        await store.listAllPendingSubmissionsForUser(
+      serverId: serverId,
+      userId: userId,
+    );
+
+    final bool hasAnyDraft =
+        createRec != null || editRec != null || allDrafts.isNotEmpty;
+    DraftSlotLifecycleState nextLifecycle = state.draftLifecycleState;
+    if (state.overwriteArbitration != null && !isVisitor) {
+      nextLifecycle = DraftSlotLifecycleState.overwriteArbitration;
+    } else if (state.homingPrecheckFailures.isNotEmpty && !isVisitor) {
+      nextLifecycle = DraftSlotLifecycleState.restoredWithWarning;
+    } else if (isVisitor && hasAnyDraft) {
+      nextLifecycle = DraftSlotLifecycleState.visitorFrozenReadOnly;
+    } else if (state.restoredFromDraftSlotKey != null && !isVisitor) {
+      nextLifecycle = DraftSlotLifecycleState.restoredInEditor;
+    } else if (hasAnyDraft) {
+      nextLifecycle = DraftSlotLifecycleState.slotStoredActive;
+    } else {
+      nextLifecycle = DraftSlotLifecycleState.slotEmpty;
+    }
+
+    final PendingSubmissionRecord? effectivePending =
+        pendingRec ?? (allPendings.isNotEmpty ? allPendings.first : null);
+    final PendingRecoveryStage nextPendingStage = effectivePending == null
+        ? (state.pendingRecoveryStage ==
+                    PendingRecoveryStage.replayRejectedEditable ||
+                state.pendingRecoveryStage ==
+                    PendingRecoveryStage.lockClearedDone
+            ? state.pendingRecoveryStage
+            : PendingRecoveryStage.none)
+        : (state.pendingRecoveryStage == PendingRecoveryStage.none ||
+                state.pendingRecoveryStage == PendingRecoveryStage.lockClearedDone
+            ? PendingRecoveryStage.persistedPendingLock
+            : state.pendingRecoveryStage);
+
+    final ServerNodeBaselineInfo effectiveBaseline =
+        nodeBaselineProvider?.call() ??
+            const ServerNodeBaselineInfo.modernFreeze();
+    final bool effectiveRequiresRiskAck = effectivePending != null &&
+        (state.requiresLegacyDuplicateRiskAck ||
+            !effectiveBaseline.supportsM0S4KeysetAndBookRevision ||
+            nextPendingStage == PendingRecoveryStage.legacyManualReconciliation);
+
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          isVisitorDraftFrozen: isVisitor,
+          draftLifecycleState: nextLifecycle,
+          currentBookCreateDraft: createRec,
+          currentBookEditDraft: editRec,
+          allUserDrafts: allDrafts,
+          activePendingSubmission: pendingRec,
+          pendingRecoveryStage: nextPendingStage,
+          requiresLegacyDuplicateRiskAck: effectiveRequiresRiskAck,
+        ),
+      );
+    }
+
+    _publishPendingSummaryToCoordination(
+      effectivePending,
+      stage: nextPendingStage,
+      requiresRiskAck: effectiveRequiresRiskAck,
+      reasonZh: state.pendingStatusMessage ?? '',
+    );
+  }
+
+  /// 将当前记账台脏数据暂存至五元组双槽草稿箱（`create` 或 `edit`）：
+  /// - 物理隔离「复制同款」瞬态缓冲（复制态调用绝不写草稿箱！）；
+  /// - 访客 `VISITOR(3)` 态 100% 硬阻断；
+  /// - 若目标槽已存在旧草稿且内容有差异，自动转入不透明高对比 `OverwriteArbitration` 仲裁态！
+  Future<bool> stashOrArbitrateCurrentDraft({
+    String groupName = '',
+    String bookName = '',
+  }) async {
+    final EncryptedDraftAndPendingStore? store = _encryptedStore;
+    final ActiveScopeState scopeState = activeScopeCubit.state;
+    final RequestScopeSnapshot snap = scopeState.snapshot;
+    if (store == null || !snap.hasAuthenticatedSession || snap.userId == null) {
+      return false;
+    }
+    if (state.isCopyMode) {
+      // 复制同款瞬态与草稿箱物理隔离，零草稿污染！
+      return false;
+    }
+    if (scopeState.groupRole == GroupRole.visitor ||
+        !scopeState.bookPermission.canWriteBillsAndOrders) {
+      const String msg = '当前为只读访客角色 (VISITOR)，草稿箱已冻结保护，禁止写入或覆盖草稿';
+      _emitBlockedToast(msg);
+      emit(
+        state.copyWith(
+          isVisitorDraftFrozen: true,
+          draftLifecycleState: DraftSlotLifecycleState.visitorFrozenReadOnly,
+          inlineValidationError: msg,
+        ),
+      );
+      return false;
+    }
+
+    final int targetGroupId =
+        state.groupId > 0 ? state.groupId : (snap.groupId ?? 0);
+    final int targetBookId =
+        state.bookId > 0 ? state.bookId : (snap.bookId ?? 0);
+    if (targetGroupId <= 0 || targetBookId <= 0) {
+      return false;
+    }
+
+    final DraftSlotKind slotKind =
+        state.isEditMode ? DraftSlotKind.edit : DraftSlotKind.create;
+    final DraftSlotKey slotKey = DraftSlotKey(
+      serverId: snap.serverId.trim(),
+      userId: snap.userId!,
+      groupId: targetGroupId,
+      bookId: targetBookId,
+      slot: slotKind,
+    );
+    final QuickAddDraftFormSnapshot candidateSnap =
+        _captureFormSnapshotFromState(state);
+    final EncryptedDraftRecord candidateRecord = EncryptedDraftRecord(
+      slotKey: slotKey,
+      formStateJson: candidateSnap.toJson(),
+      groupName: groupName,
+      bookName: bookName,
+      bookCurrency: state.bookBaseCurrency,
+      omittedAttachmentCount: state.activeAttachmentCount,
+      savedAtText: _nowTradeTime(),
+    );
+
+    final EncryptedDraftRecord? existing = await store.readDraft(slotKey);
+    if (existing != null) {
+      final QuickAddDraftFormSnapshot prevSnap =
+          QuickAddDraftFormSnapshot.fromJson(existing.formStateJson);
+      if (prevSnap != candidateSnap) {
+        emit(
+          state.copyWith(
+            draftLifecycleState: DraftSlotLifecycleState.overwriteArbitration,
+            overwriteArbitration: QuickAddOverwriteArbitrationRequest(
+              slotKey: slotKey,
+              previousRecord: existing,
+              previousSnapshot: prevSnap,
+              candidateRecord: candidateRecord,
+              candidateSnapshot: candidateSnap,
+            ),
+          ),
+        );
+        return false;
+      }
+    }
+
+    await store.saveDraftAndVerifyReadback(candidateRecord);
+    emit(
+      state.copyWith(
+        draftLifecycleState: DraftSlotLifecycleState.slotStoredActive,
+        overwriteArbitration: null,
+      ),
+    );
+    await reloadEncryptedDraftsAndPendingState();
+    return true;
+  }
+
+  /// 同槽覆盖仲裁卡点击 `>= 44x44pt`「覆盖为当前草稿」。
+  Future<bool> confirmOverwriteStoredDraft() async {
+    final EncryptedDraftAndPendingStore? store = _encryptedStore;
+    final QuickAddOverwriteArbitrationRequest? req = state.overwriteArbitration;
+    if (store == null || req == null) {
+      return false;
+    }
+    if (activeScopeCubit.state.groupRole == GroupRole.visitor ||
+        !activeScopeCubit.state.bookPermission.canWriteBillsAndOrders) {
+      const String msg = '只读访客角色禁止覆盖存量草稿';
+      _emitBlockedToast(msg);
+      return false;
+    }
+    await store.saveDraftAndVerifyReadback(req.candidateRecord);
+    emit(
+      state.copyWith(
+        draftLifecycleState: DraftSlotLifecycleState.slotStoredActive,
+        overwriteArbitration: null,
+      ),
+    );
+    await reloadEncryptedDraftsAndPendingState();
+    return true;
+  }
+
+  /// 同槽覆盖仲裁卡点击 `>= 44x44pt`「保留上一份草稿」。
+  Future<bool> keepPreviousStoredDraft() async {
+    if (state.overwriteArbitration == null) {
+      return false;
+    }
+    if (activeScopeCubit.state.groupRole == GroupRole.visitor ||
+        !activeScopeCubit.state.bookPermission.canWriteBillsAndOrders) {
+      const String msg = '只读访客角色禁止变更草稿仲裁状态';
+      _emitBlockedToast(msg);
+      return false;
+    }
+    emit(
+      state.copyWith(
+        draftLifecycleState: DraftSlotLifecycleState.slotStoredActive,
+        overwriteArbitration: null,
+      ),
+    );
+    await reloadEncryptedDraftsAndPendingState();
+    return true;
+  }
+
+  /// 手动放弃并物理清空指定五元组草稿槽（访客 `VISITOR(3)` 角色下硬阻断！）。
+  Future<bool> discardStoredDraftSlot(DraftSlotKey slotKey) async {
+    final EncryptedDraftAndPendingStore? store = _encryptedStore;
+    if (store == null) {
+      return false;
+    }
+    if (activeScopeCubit.state.groupRole == GroupRole.visitor ||
+        !activeScopeCubit.state.bookPermission.canWriteBillsAndOrders) {
+      const String msg = '当前为只读访客角色 (VISITOR)，草稿箱已冻结保护，禁止放弃或清空草稿';
+      _emitBlockedToast(msg);
+      emit(
+        state.copyWith(
+          isVisitorDraftFrozen: true,
+          draftLifecycleState: DraftSlotLifecycleState.visitorFrozenReadOnly,
+          inlineValidationError: msg,
+        ),
+      );
+      return false;
+    }
+    await store.deleteDraft(slotKey);
+    if (state.restoredFromDraftSlotKey == slotKey) {
+      emit(
+        state.copyWith(
+          restoredFromDraftSlotKey: null,
+          homingPrecheckFailures: const <HomingPrecheckFailureItem>[],
+        ),
+      );
+    }
+    await reloadEncryptedDraftsAndPendingState();
+    return true;
+  }
+
+  /// 访客只读冻结态开放的只读动作 ①：切换「预览备忘」展开态。
+  void togglePreviewFrozenDraftMemo(DraftSlotKey slotKey) {
+    final DraftSlotKey? next =
+        state.previewingFrozenDraftSlot == slotKey ? null : slotKey;
+    emit(state.copyWith(previewingFrozenDraftSlot: next));
+  }
+
+  /// 访客只读冻结态开放的只读动作 ②：生成并记录脱敏「复制全部备忘」文本（遵守 `AmountMaskCubit`）。
+  String? copyFrozenDraftMemoText(
+    DraftSlotKey slotKey, {
+    required AmountPrivacyMasker masker,
+  }) {
+    EncryptedDraftRecord? target;
+    for (final EncryptedDraftRecord rec in state.allUserDrafts) {
+      if (rec.slotKey == slotKey) {
+        target = rec;
+        break;
+      }
+    }
+    if (target == null && state.currentBookCreateDraft?.slotKey == slotKey) {
+      target = state.currentBookCreateDraft;
+    }
+    if (target == null && state.currentBookEditDraft?.slotKey == slotKey) {
+      target = state.currentBookEditDraft;
+    }
+    if (target == null) {
+      return null;
+    }
+    final QuickAddDraftFormSnapshot snap =
+        QuickAddDraftFormSnapshot.fromJson(target.formStateJson);
+    final String memo = snap.buildReadOnlyMemoText(
+      masker,
+      bookLabel: target.bookName.isNotEmpty
+          ? target.bookName
+          : '#${target.slotKey.bookId}',
+    );
+    emit(state.copyWith(lastCopiedFrozenDraftMemo: memo));
+    _emitBlockedToast('已复制只读草稿备忘摘要', severity: MaskedToastSeverity.info);
+    return memo;
+  }
+
+  /// 跨分组/跨账本自动归航并执行四项归航预检（`G-M3-03` 核心门禁！）：
+  /// 1. 校验五元组 `AAD` 解密目标草稿；
+  /// 2. 预查目标 `(G1, B1)` 角色与账本启用态：若已降级为 `VISITOR(3)`，立即锁定 `VisitorFrozenReadOnly` 并硬拦截；
+  /// 3. 若当前处于 `(G2, B2)`，先调用 `ActiveScopeCubit.switchActiveBookScope` **原子切回 `(G1, B1)`**，绝不串账本留存分类/账户 ID！
+  /// 4. 同步拉取 `(G1, B1)` 最新字典、账户及关联单据 V2 最新版本，执行四项归航预检：
+  ///    - 四项全通过 -> `RestoredInEditor`（可正常提交，提交成功自动清槽）；
+  ///    - 任一项失效 -> `RestoredWithWarning`（原位 58 色绯红标红全部失效原因并硬锁禁用提交，`0` 脏发包；重选修复后自动解锁）。
+  Future<bool> restoreDraftWithHomingPrecheck(DraftSlotKey targetSlotKey) async {
+    final EncryptedDraftAndPendingStore? store = _encryptedStore;
+    final ActiveScopeState initialScope = activeScopeCubit.state;
+    final RequestScopeSnapshot initialSnap = initialScope.snapshot;
+    if (store == null || !initialSnap.hasAuthenticatedSession) {
+      return false;
+    }
+
+    // 同分组已知处于 VISITOR(3) 时前置硬拦截
+    if (initialSnap.groupId == targetSlotKey.groupId &&
+        initialScope.groupRole == GroupRole.visitor) {
+      const String msg = '当前为只读访客角色 (VISITOR)，草稿处于只读冻结保护态，禁止恢复进编辑器';
+      _emitBlockedToast(msg);
+      emit(
+        state.copyWith(
+          isVisitorDraftFrozen: true,
+          draftLifecycleState: DraftSlotLifecycleState.visitorFrozenReadOnly,
+          inlineValidationError: msg,
+        ),
+      );
+      return false;
+    }
+
+    final EncryptedDraftRecord? record = await store.readDraft(targetSlotKey);
+    if (record == null) {
+      _emitBlockedToast('目标草稿不存在或已被清理');
+      return false;
+    }
+    final QuickAddDraftFormSnapshot draftSnap =
+        QuickAddDraftFormSnapshot.fromJson(record.formStateJson);
+
+    emit(
+      state.copyWith(
+        draftLifecycleState: DraftSlotLifecycleState.homingPrecheck,
+      ),
+    );
+
+    // 查询目标 (G1, B1) 最新写权限与启用态
+    final GroupRole? fallbackRole = initialSnap.groupId == targetSlotKey.groupId
+        ? initialScope.groupRole
+        : (initialScope.groupRole ?? GroupRole.owner);
+    final String fallbackCurr = record.bookCurrency.isNotEmpty
+        ? record.bookCurrency
+        : initialSnap.baseCurrency;
+
+    final GroupBookHomingGovernanceSnapshot governance =
+        scopeGovernanceLookupPort != null
+            ? await scopeGovernanceLookupPort!.inspectGroupBookScope(
+                groupId: targetSlotKey.groupId,
+                bookId: targetSlotKey.bookId,
+                authorizer: initialScope.authorizer,
+                fallbackGroupRole: fallbackRole,
+                fallbackCurrency: fallbackCurr,
+              )
+            : GroupBookHomingGovernanceSnapshot(
+                groupId: targetSlotKey.groupId,
+                bookId: targetSlotKey.bookId,
+                groupName: record.groupName,
+                bookName: record.bookName,
+                bookDefaultCurrency: fallbackCurr,
+                groupRole: fallbackRole,
+              );
+
+    if (governance.isVisitorReadOnly) {
+      const String msg = '目标分组角色已降级为只读访客 (VISITOR)，该草稿已进入只读冻结保护态';
+      _emitBlockedToast(msg);
+      emit(
+        state.copyWith(
+          isVisitorDraftFrozen: true,
+          draftLifecycleState: DraftSlotLifecycleState.visitorFrozenReadOnly,
+          inlineValidationError: msg,
+        ),
+      );
+      return false;
+    }
+
+    // Step 1：跨分组 / 跨账本自动归航（原子切回目标 (G1, B1)）
+    final GroupRole effectiveTargetRole =
+        governance.groupRole ?? GroupRole.owner;
+    if (initialSnap.groupId != targetSlotKey.groupId ||
+        initialSnap.bookId != targetSlotKey.bookId) {
+      _suppressScopeResetDuringHoming = true;
+      try {
+        activeScopeCubit.switchActiveBookScope(
+          groupId: targetSlotKey.groupId,
+          groupRole: effectiveTargetRole,
+          bookId: targetSlotKey.bookId,
+          baseCurrency: governance.bookDefaultCurrency,
+        );
+      } finally {
+        _suppressScopeResetDuringHoming = false;
+      }
+    }
+
+    // Step 2：同步拉取目标账本最新分类/标签/商户/成员字典、分组账户快照（含待检账户）与关联单据最新详情
+    final ActiveScopeState targetScope = activeScopeCubit.state;
+    BookFilterDictionariesSnapshot targetDicts =
+        BookFilterDictionariesSnapshot.empty;
+    try {
+      targetDicts = await dictionariesLookupPort.fetchBookFilterDictionaries(
+        bookId: targetSlotKey.bookId,
+        authorizer: targetScope.authorizer,
+        targetGroupRole: effectiveTargetRole,
+      );
+    } on Object {
+      targetDicts = state.bookId == targetSlotKey.bookId
+          ? state.dictionaries
+          : BookFilterDictionariesSnapshot.empty;
+    }
+
+    final Set<int> inspectAccIds = <int>{
+      if (draftSnap.selectedAccountId != null) draftSnap.selectedAccountId!,
+      if (draftSnap.selectedToAccountId != null) draftSnap.selectedToAccountId!,
+    };
+    GroupQuickAddAccountsSnapshot targetAccs =
+        GroupQuickAddAccountsSnapshot.empty;
+    bool didLoadAccs = false;
+    try {
+      targetAccs = await accountsLookupPort.fetchQuickAddAccountsSnapshot(
+        groupId: targetSlotKey.groupId,
+        authorizer: targetScope.authorizer,
+        targetGroupRole: effectiveTargetRole,
+        inspectAccountIds: inspectAccIds,
+      );
+      didLoadAccs = true;
+    } on Object {
+      if (state.groupId == targetSlotKey.groupId) {
+        targetAccs = state.accountsSnapshot;
+        didLoadAccs = state.accountsLoaded;
+      }
+    }
+
+    FinanceOrderQuickAddContextDto? liveOrder;
+    String? orderErr;
+    OrderActionCapability? liveOrderAction;
+    if (draftSnap.orderId != null) {
+      if (apiService.hasActiveClient) {
+        try {
+          liveOrder = await apiService.orderV2Port.fetchOrderDetail(
+            bookId: targetSlotKey.bookId,
+            orderId: draftSnap.orderId!,
+            authorizer: targetScope.authorizer,
+            targetGroupRole: effectiveTargetRole,
+          );
+        } on Object catch (e) {
+          orderErr = '$e';
+        }
+      } else {
+        liveOrder = FinanceOrderQuickAddContextDto(
+          orderId: draftSnap.orderId!,
+          bookId: targetSlotKey.bookId,
+          orderType: draftSnap.orderType ?? 1,
+          status: 100,
+          reconciliationStatus: 'READY',
+          currencyCode: draftSnap.orderCurrencyCode,
+          version: draftSnap.orderExpectedVersion ?? 1,
+          title: draftSnap.orderTitle,
+          pendingAmount: DecimalMoney.parse('100.00'),
+          allowedEntryActions: <String>[
+            if (draftSnap.orderActionCode != null) draftSnap.orderActionCode!,
+          ],
+        );
+      }
+      if (draftSnap.orderActionCode != null) {
+        liveOrderAction = OrderActionCapability.lookup(
+          orderType: liveOrder?.orderType ?? draftSnap.orderType ?? 1,
+          actionCode: draftSnap.orderActionCode!,
+        );
+      }
+    }
+
+    // Step 3：执行四项归航预检裁决
+    final QuickAddHomingPrecheckReport report = _homingEvaluator.evaluate(
+      draft: draftSnap,
+      governance: governance,
+      dictionaries: targetDicts,
+      accountsSnapshot: targetAccs,
+      liveOrderContext: liveOrder,
+      orderFetchError: orderErr,
+    );
+
+    final DraftSlotLifecycleState verdictState = report.passedAllFour
+        ? DraftSlotLifecycleState.restoredInEditor
+        : DraftSlotLifecycleState.restoredWithWarning;
+
+    final QuickAddState hydrated = _buildStateFromDraftFormSnapshot(
+      draftSnap: draftSnap,
+      groupId: targetSlotKey.groupId,
+      bookId: targetSlotKey.bookId,
+      bookBaseCurrency: governance.bookDefaultCurrency,
+      dictionaries: targetDicts,
+      accountsSnapshot: targetAccs,
+      accountsLoaded: didLoadAccs,
+      liveOrderContext: report.refreshedOrderContext ?? liveOrder,
+      liveOrderAction: liveOrderAction,
+      restoredSlotKey: targetSlotKey,
+      lifecycleState: verdictState,
+      failures: report.failures,
+    );
+
+    emit(hydrated);
+    await reloadEncryptedDraftsAndPendingState();
+    await _refreshFxRateIfNeeded();
+
+    if (!report.passedAllFour && report.failures.isNotEmpty) {
+      _emitBlockedToast(
+        '草稿归航预检发现 ${report.failures.length} 项失效配置：${report.failures.first.reasonZh}',
+        severity: MaskedToastSeverity.danger,
+      );
+    }
+    return report.passedAllFour;
+  }
+
+  QuickAddState _buildStateFromDraftFormSnapshot({
+    required QuickAddDraftFormSnapshot draftSnap,
+    required int groupId,
+    required int bookId,
+    required String bookBaseCurrency,
+    required BookFilterDictionariesSnapshot dictionaries,
+    required GroupQuickAddAccountsSnapshot accountsSnapshot,
+    required bool accountsLoaded,
+    required FinanceOrderQuickAddContextDto? liveOrderContext,
+    required OrderActionCapability? liveOrderAction,
+    required DraftSlotKey? restoredSlotKey,
+    required DraftSlotLifecycleState lifecycleState,
+    required List<HomingPrecheckFailureItem> failures,
+  }) {
+    return QuickAddState(
+      sessionMode: draftSnap.isEditSlot
+          ? QuickAddSessionMode.editExisting
+          : QuickAddSessionMode.cleanCreate,
+      bookId: bookId,
+      groupId: groupId,
+      bookBaseCurrency: bookBaseCurrency,
+      billType: draftSnap.billType,
+      editingBillId: draftSnap.editingBillId,
+      selectedBillId: draftSnap.editingBillId,
+      companionFocus: QuickAddCompanionFocus.compose,
+      orderContext: liveOrderContext,
+      orderAction: liveOrderAction,
+      mainExpression: draftSnap.mainExpression,
+      untouchedMainHistoricalAmount: draftSnap.untouchedMainHistoricalAmount,
+      isMainAmountTouched: draftSnap.isMainAmountTouched,
+      isMultiSplitMode: draftSnap.isMultiSplitMode,
+      splitRows: draftSnap.splitRows,
+      selectedPrimaryCategoryId: draftSnap.selectedPrimaryCategoryId,
+      selectedPrimaryCategoryName: draftSnap.selectedPrimaryCategoryName,
+      selectedAccountId: draftSnap.selectedAccountId,
+      fallbackAccountName: draftSnap.fallbackAccountName,
+      fallbackAccountCurrency: draftSnap.fallbackAccountCurrency,
+      selectedToAccountId: draftSnap.selectedToAccountId,
+      fallbackToAccountName: draftSnap.fallbackToAccountName,
+      fallbackToAccountCurrency: draftSnap.fallbackToAccountCurrency,
+      transferConvertedAmountExpression:
+          draftSnap.transferConvertedAmountExpression,
+      untouchedTransferConvertedAmount:
+          draftSnap.untouchedTransferConvertedAmount,
+      isTransferConvertedAmountTouched:
+          draftSnap.isTransferConvertedAmountTouched,
+      originalEditAccountId: draftSnap.originalEditAccountId,
+      originalEditToAccountId: draftSnap.originalEditToAccountId,
+      selectedPayeeId: draftSnap.selectedPayeeId,
+      selectedTagIds: draftSnap.selectedTagIds,
+      selectedMemberIds: draftSnap.selectedMemberIds,
+      discountEnabled: draftSnap.discountEnabled,
+      discountExpression: draftSnap.discountExpression,
+      untouchedDiscountHistoricalAmount:
+          draftSnap.untouchedDiscountHistoricalAmount,
+      isDiscountAmountTouched: draftSnap.isDiscountAmountTouched,
+      discountCategoryId: draftSnap.discountCategoryId,
+      discountRemark: draftSnap.discountRemark,
+      feeEnabled: draftSnap.feeEnabled,
+      feeExpression: draftSnap.feeExpression,
+      untouchedFeeHistoricalAmount: draftSnap.untouchedFeeHistoricalAmount,
+      isFeeAmountTouched: draftSnap.isFeeAmountTouched,
+      feeCategoryId: draftSnap.feeCategoryId,
+      feeRemark: draftSnap.feeRemark,
+      transferExtraAccountSide: draftSnap.transferExtraAccountSide,
+      extraExplicitItemsOverride: draftSnap.extraExplicitItemsOverride,
+      customTitle: draftSnap.customTitle,
+      hasExplicitCustomTitle: draftSnap.hasExplicitCustomTitle,
+      remark: draftSnap.remark,
+      tradeTime:
+          draftSnap.tradeTime.isNotEmpty ? draftSnap.tradeTime : _nowTradeTime(),
+      confirm: draftSnap.confirm,
+      include: draftSnap.include,
+      dictionaries: dictionaries,
+      accountsSnapshot: accountsSnapshot,
+      accountsLoaded: accountsLoaded,
+      stickyMemory: state.stickyMemory,
+      currentBookCreateDraft: state.currentBookCreateDraft,
+      currentBookEditDraft: state.currentBookEditDraft,
+      allUserDrafts: state.allUserDrafts,
+      restoredFromDraftSlotKey: restoredSlotKey,
+      draftLifecycleState: lifecycleState,
+      homingPrecheckFailures: failures,
+      inlineValidationError:
+          failures.isNotEmpty ? failures.first.reasonZh : null,
+      controllerSyncNonce: state.controllerSyncNonce + 1,
+    );
+  }
+
+  /// 用户在 `RestoredWithWarning` 态下重选有效分类或账户后，即时复跑本地归航校验：
+  /// 一旦全部失效项均被修复，自动由 `RestoredWithWarning` 跃迁至 `RestoredInEditor` 并解除提交锁！
+  QuickAddState _recheckHomingFailuresAfterUserFix(QuickAddState candidate) {
+    if (candidate.homingPrecheckFailures.isEmpty) {
+      return candidate;
+    }
+    final ActiveScopeState scopeState = activeScopeCubit.state;
+    // 保留预检 ① 账本级停用/回收站错误（若有），重新评估分类 ②、账户 ③ 与单据 ④
+    final List<HomingPrecheckFailureItem> retainedScopeFailures = candidate
+        .homingPrecheckFailures
+        .where(
+          (HomingPrecheckFailureItem f) =>
+              f.dimension == HomingPrecheckDimension.groupBookWriteOrActive,
+        )
+        .toList(growable: false);
+
+    final GroupBookHomingGovernanceSnapshot gov =
+        GroupBookHomingGovernanceSnapshot(
+      groupId: candidate.groupId,
+      bookId: candidate.bookId,
+      bookDefaultCurrency: candidate.bookBaseCurrency,
+      groupRole: scopeState.groupRole ?? GroupRole.owner,
+    );
+    final QuickAddHomingPrecheckReport rechecked = _homingEvaluator.evaluate(
+      draft: _captureFormSnapshotFromState(candidate),
+      governance: gov,
+      dictionaries: candidate.dictionaries,
+      accountsSnapshot: candidate.accountsSnapshot,
+      liveOrderContext: candidate.orderContext,
+    );
+    final List<HomingPrecheckFailureItem> merged = <HomingPrecheckFailureItem>[
+      ...retainedScopeFailures,
+      for (final HomingPrecheckFailureItem item in rechecked.failures)
+        if (item.dimension != HomingPrecheckDimension.groupBookWriteOrActive)
+          item,
+    ];
+    return candidate.copyWith(
+      homingPrecheckFailures:
+          List<HomingPrecheckFailureItem>.unmodifiable(merged),
+      draftLifecycleState: merged.isEmpty
+          ? DraftSlotLifecycleState.restoredInEditor
+          : DraftSlotLifecycleState.restoredWithWarning,
+      inlineValidationError: merged.isEmpty ? null : merged.first.reasonZh,
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // G-M3-04 弱网超时未决提交锁、7 天防回拨重放、HTTP 200 失败码守卫与人工对账终态
+  // ══════════════════════════════════════════════════════════════════════════
+
+  Future<QuickAddCommitOutcome?> _applyPendingWireAttemptOutcome({
+    required PendingSubmissionRecord record,
+    required PendingWireAttemptResult wireResult,
+    required DecimalMoney displayNetAmount,
+    required String currencyCode,
+    required bool isConfirmed,
+    required String tradeTime,
+  }) async {
+    final EncryptedDraftAndPendingStore? store = _encryptedStore;
+    final RequestScopeSnapshot snap = activeScopeCubit.state.snapshot;
+
+    switch (wireResult.kind) {
+      case PendingWireOutcomeKind.lockClearedDone:
+        if (store != null && snap.hasAuthenticatedSession) {
+          await store.clearPendingSubmission(
+            serverId: record.slotKey.normalizedServerId,
+            userId: record.slotKey.userId,
+            groupId: record.slotKey.groupId,
+            bookId: record.slotKey.bookId,
+          );
+          if (state.restoredFromDraftSlotKey != null) {
+            await store.deleteDraft(state.restoredFromDraftSlotKey!);
+          }
+        }
+        _publishPendingSummaryToCoordination(
+          null,
+          stage: PendingRecoveryStage.lockClearedDone,
+          requiresRiskAck: false,
+          reasonZh: '',
+        );
+
+        final int resolvedBillId =
+            wireResult.billId ?? record.editingBillId ?? 0;
+        final BillLifecycleHeader lifecycle = wireResult.billLifecycle;
+        final QuickAddCommitOutcome outcome = QuickAddCommitOutcome(
+          billId: resolvedBillId,
+          bookId: record.slotKey.bookId,
+          orderId: record.orderId,
+          billType: record.baseline.billType,
+          title: record.baseline.title,
+          displayAmount: displayNetAmount,
+          currencyCode: currencyCode,
+          isConfirmed: isConfirmed,
+          tradeTime: tradeTime,
+          requestId: record.requestId,
+          updatedOrderVersion: wireResult.updatedOrderVersion,
+          idempotentReplayed: wireResult.idempotentReplayed,
+          billLifecycle: lifecycle,
+        );
+
+        // X-Fortune-Bill-Lifecycle 删后回放三态分流
+        if (lifecycle == BillLifecycleHeader.recycled ||
+            lifecycle == BillLifecycleHeader.deleted) {
+          final String lifecycleNotice =
+              lifecycle == BillLifecycleHeader.recycled
+                  ? '该笔请求早先已入账，且原账单目前位于回收站（未重复记账）'
+                  : '该笔请求早先已入账，且原账单已被删除（未重复记账）';
+          _emitBlockedToast(lifecycleNotice);
+          final int nextCreateBillType =
+              BillTypeCapability.of(outcome.billType).allowPublicCreate
+                  ? outcome.billType
+                  : 1;
+          QuickAddState resetAfterLifecycle = QuickAddState(
+            bookId: outcome.bookId,
+            groupId: record.slotKey.groupId,
+            bookBaseCurrency: state.bookBaseCurrency,
+            billType: nextCreateBillType,
+            tradeTime: _nowTradeTime(),
+            dictionaries: state.dictionaries,
+            accountsSnapshot: state.accountsSnapshot,
+            accountsLoaded: state.accountsLoaded,
+            stickyMemory: state.stickyMemory,
+            pendingRecoveryStage: PendingRecoveryStage.lockClearedDone,
+            lastReplayLifecycleHeader: lifecycle,
+            replayLifecycleBannerMessage: lifecycleNotice,
+            controllerSyncNonce: state.controllerSyncNonce + 1,
+          );
+          resetAfterLifecycle =
+              _applyDefaultSelectionsForCleanCreate(resetAfterLifecycle);
+          emit(resetAfterLifecycle);
+          await reloadEncryptedDraftsAndPendingState();
+          return outcome;
+        }
+
+        // ACTIVE（或空头）正常入账回执
+        final QuickAddStickyMemory updatedSticky =
+            state.stickyMemory.recordSuccess(
+          targetBookId: outcome.bookId,
+          billType: outcome.billType,
+          categoryId: state.selectedPrimaryCategoryId ??
+              (state.splitRows.isNotEmpty
+                  ? state.splitRows.first.categoryId
+                  : null),
+          categoryName: state.selectedPrimaryCategoryName,
+          accountId: state.selectedAccountId,
+          toAccountId: state.selectedToAccountId,
+        );
+
+        final String accountLabel = state.billType == 3
+            ? '${state.primaryAccountDiagnostic.boundAccountName} → ${state.transferTargetAccountDiagnostic.boundAccountName}'
+            : state.primaryAccountDiagnostic.boundAccountName;
+        final String categoryLabel = state.billType == 3
+            ? '内部转账'
+            : (state.selectedPrimaryCategoryName.isNotEmpty
+                  ? state.selectedPrimaryCategoryName
+                  : outcome.title);
+
+        receiptOwnerCubit?.claimReceipt(
+          receiptId: outcome.requestId,
+          channel: record.pipeline == PendingPipelineKind.orderV2Entry
+              ? ReceiptSourceChannel.financeOrderV2
+              : ReceiptSourceChannel.quickAdd,
+          scopeSnapshot: snap,
+          billId: outcome.billId,
+          summaryCode:
+              '${record.actionType.wireCode}_${outcome.billType}_#${outcome.billId}',
+          bookId: outcome.bookId,
+          orderId: outcome.orderId,
+          billType: outcome.billType,
+          title: outcome.title,
+          displayAmount: outcome.displayAmount,
+          currencyCode: outcome.currencyCode,
+          isConfirmed: outcome.isConfirmed,
+          accountSummary: accountLabel,
+          categorySummary: categoryLabel,
+          tradeTime: outcome.tradeTime,
+        );
+
+        coordinationCubit?.notifyBillMutated(
+          bookId: outcome.bookId,
+          billId: outcome.billId,
+          orderId: outcome.orderId,
+          mutationAction: record.actionType == PendingActionType.modify
+              ? 'quick_add_modify'
+              : 'quick_add_create',
+        );
+
+        final String sym = QuickAddEquationSummary.currencySymbolForIso(
+          outcome.currencyCode,
+        );
+        final String actionVerb = record.actionType == PendingActionType.modify
+            ? '已保存修改'
+            : '入账成功';
+        toastController?.show(
+          '$actionVerb #${outcome.billId} · ${outcome.title} $sym${outcome.displayAmount.abs().toWireFixed2()} ${outcome.currencyCode}',
+          severity: MaskedToastSeverity.success,
+        );
+
+        final int nextCreateBillType =
+            BillTypeCapability.of(outcome.billType).allowPublicCreate
+                ? outcome.billType
+                : 1;
+        QuickAddState cleanNext = QuickAddState(
+          bookId: outcome.bookId,
+          groupId: record.slotKey.groupId,
+          bookBaseCurrency: state.bookBaseCurrency,
+          billType: nextCreateBillType,
+          tradeTime: _nowTradeTime(),
+          dictionaries: state.dictionaries,
+          accountsSnapshot: state.accountsSnapshot,
+          accountsLoaded: state.accountsLoaded,
+          stickyMemory: updatedSticky,
+          pendingRecoveryStage: PendingRecoveryStage.lockClearedDone,
+          lastReplayLifecycleHeader: lifecycle,
+          controllerSyncNonce: state.controllerSyncNonce + 1,
+        );
+        cleanNext = _applyDefaultSelectionsForCleanCreate(cleanNext);
+        emit(cleanNext);
+        await reloadEncryptedDraftsAndPendingState();
+        await _refreshFxRateIfNeeded();
+        return outcome;
+
+      case PendingWireOutcomeKind.replayDeferredRetry:
+        // 严禁清锁！保留 PendingSubmissionRecord 与原 requestId 不变
+        _emitBlockedToast(wireResult.errorMessage);
+        emit(
+          state.copyWith(
+            isSubmitting: false,
+            activePendingSubmission: record,
+            pendingRecoveryStage: PendingRecoveryStage.replayDeferredRetry,
+            pendingStatusMessage: wireResult.errorMessage,
+            inlineValidationError: wireResult.errorMessage,
+          ),
+        );
+        _publishPendingSummaryToCoordination(
+          record,
+          stage: PendingRecoveryStage.replayDeferredRetry,
+          requiresRiskAck: state.requiresLegacyDuplicateRiskAck,
+          reasonZh: wireResult.errorMessage,
+        );
+        return null;
+
+      case PendingWireOutcomeKind.replayConflictManual:
+        // 28016 / 30016 载荷冲突：立即停止自动重放，保留锁进入人工冲突裁决视图（零成功回执！）
+        _emitBlockedToast(
+          wireResult.errorMessage,
+          severity: MaskedToastSeverity.danger,
+        );
+        emit(
+          state.copyWith(
+            isSubmitting: false,
+            activePendingSubmission: record,
+            pendingRecoveryStage: PendingRecoveryStage.replayConflictManual,
+            pendingStatusMessage: wireResult.errorMessage,
+            inlineValidationError: wireResult.errorMessage,
+          ),
+        );
+        _publishPendingSummaryToCoordination(
+          record,
+          stage: PendingRecoveryStage.replayConflictManual,
+          requiresRiskAck: false,
+          reasonZh: wireResult.errorMessage,
+        );
+        return null;
+
+      case PendingWireOutcomeKind.orderCasConflict:
+        // 30011 单据版本冲突
+        _emitBlockedToast(
+          wireResult.errorMessage,
+          severity: MaskedToastSeverity.danger,
+        );
+        emit(
+          state.copyWith(
+            isSubmitting: false,
+            activePendingSubmission: record,
+            pendingRecoveryStage: PendingRecoveryStage.orderCasArbitration,
+            pendingStatusMessage: wireResult.errorMessage,
+            inlineValidationError: wireResult.errorMessage,
+          ),
+        );
+        _publishPendingSummaryToCoordination(
+          record,
+          stage: PendingRecoveryStage.orderCasArbitration,
+          requiresRiskAck: false,
+          reasonZh: wireResult.errorMessage,
+        );
+        return null;
+
+      case PendingWireOutcomeKind.replayRejectedEditable:
+        // 确定性预校验拒绝（103 / 101 / 403 / 停用实体）：服务端确定未入账 -> 销毁失效未决锁（零成功回执！），退回编辑器改稿换全新 requestId！
+        if (store != null && snap.hasAuthenticatedSession) {
+          await store.clearPendingSubmission(
+            serverId: record.slotKey.normalizedServerId,
+            userId: record.slotKey.userId,
+            groupId: record.slotKey.groupId,
+            bookId: record.slotKey.bookId,
+          );
+        }
+        _publishPendingSummaryToCoordination(
+          null,
+          stage: PendingRecoveryStage.replayRejectedEditable,
+          requiresRiskAck: false,
+          reasonZh: wireResult.errorMessage,
+        );
+        final QuickAddDraftFormSnapshot rejectedForm =
+            QuickAddDraftFormSnapshot.fromJson(record.formStateJson);
+        final QuickAddState editableRestored = _buildStateFromDraftFormSnapshot(
+          draftSnap: rejectedForm,
+          groupId: record.slotKey.groupId,
+          bookId: record.slotKey.bookId,
+          bookBaseCurrency: record.bookCurrency,
+          dictionaries: state.dictionaries,
+          accountsSnapshot: state.accountsSnapshot,
+          accountsLoaded: state.accountsLoaded,
+          liveOrderContext: state.orderContext,
+          liveOrderAction: state.orderAction,
+          restoredSlotKey: state.restoredFromDraftSlotKey,
+          lifecycleState: state.draftLifecycleState,
+          failures: const <HomingPrecheckFailureItem>[],
+        ).copyWith(
+          isSubmitting: false,
+          activePendingSubmission: null,
+          pendingRecoveryStage: PendingRecoveryStage.replayRejectedEditable,
+          pendingStatusMessage: wireResult.errorMessage,
+          inlineValidationError: wireResult.errorMessage,
+        );
+        _emitBlockedToast(
+          wireResult.errorMessage,
+          severity: MaskedToastSeverity.danger,
+        );
+        emit(editableRestored);
+        return null;
+    }
+  }
+
+  /// 重连恢复仲裁入口（对齐《卷 C-01 §8.4 UML 图 8D》）：
+  /// - 普通流水管线强制经 [IdempotentReplayLeaseEvaluator] 校验受认证服务端 `HTTP Date` + 单调时钟 `<= 7` 天无回拨租约；
+  /// - 超 `7` 天（如第 91/92 天回拨本地时钟至第 6 天）、时钟回拨、缺可信授时或旧 `< 1.8.2` 节点 100% 阻断原键自动重放（`0` 写发包），转入 `LegacyManualReconciliation`！
+  Future<PendingRecoveryStage> attemptPendingSubmissionRecovery({
+    int? groupIdOverride,
+    int? bookIdOverride,
+  }) {
+    return _submitMutex.synchronized<PendingRecoveryStage>(() async {
+      final EncryptedDraftAndPendingStore? store = _encryptedStore;
+      final ActiveScopeState scopeState = activeScopeCubit.state;
+      final RequestScopeSnapshot snap = scopeState.snapshot;
+      if (store == null || !snap.hasAuthenticatedSession || snap.userId == null) {
+        return PendingRecoveryStage.none;
+      }
+
+      final int targetGroupId =
+          groupIdOverride ?? (state.groupId > 0 ? state.groupId : (snap.groupId ?? 0));
+      final int targetBookId =
+          bookIdOverride ?? (state.bookId > 0 ? state.bookId : (snap.bookId ?? 0));
+      if (targetGroupId <= 0 || targetBookId <= 0) {
+        return PendingRecoveryStage.none;
+      }
+
+      final PendingSubmissionRecord? record = await store.readPendingSubmission(
+        serverId: snap.serverId.trim(),
+        userId: snap.userId!,
+        groupId: targetGroupId,
+        bookId: targetBookId,
+      );
+      if (record == null) {
+        return PendingRecoveryStage.none;
+      }
+
+      // 已处于 28016 / 30016 人工冲突裁决态时严禁继续自动重放！
+      if (state.pendingRecoveryStage ==
+          PendingRecoveryStage.replayConflictManual) {
+        return PendingRecoveryStage.replayConflictManual;
+      }
+
+      final DecimalMoney grossMoney =
+          DecimalMoney.tryParse(record.baseline.signedAmountText) ??
+              DecimalMoney.zero;
+
+      // 分支 A：单据 V2 写管线（持有服务端无 TTL 单据级幂等表，走 OrderV2Replay）
+      if (record.pipeline == PendingPipelineKind.orderV2Entry) {
+        emit(
+          state.copyWith(
+            isSubmitting: true,
+            activePendingSubmission: record,
+            pendingRecoveryStage: PendingRecoveryStage.orderV2Replay,
+          ),
+        );
+        final PendingWireAttemptResult wire =
+            await apiService.attemptRawSubmissionWire(
+          pipeline: record.pipeline,
+          actionType: record.actionType,
+          bookId: record.slotKey.bookId,
+          dataJson: record.dataJson,
+          files: record.replayFiles,
+          requestId: record.requestId,
+          existingBillId: record.editingBillId,
+          orderId: record.orderId,
+          authorizer: scopeState.authorizer,
+          targetGroupRole: scopeState.groupRole,
+        );
+        await _applyPendingWireAttemptOutcome(
+          record: record,
+          wireResult: wire,
+          displayNetAmount: grossMoney,
+          currencyCode: record.bookCurrency,
+          isConfirmed: record.dataJson['confirm'] == true,
+          tradeTime: record.dataJson['tradeTime']?.toString() ?? _nowTradeTime(),
+        );
+        return state.pendingRecoveryStage;
+      }
+
+      // 分支 B：普通流水管线 —— 重连仲裁前必发 1 次轻量受认证 HTTPS 只读请求同步实时服务端 HTTP Date（严禁复用断网前旧锚点）
+      ServerNodeBaselineInfo? probedBaseline = nodeBaselineProvider?.call();
+      bool syncedLiveServerDate = !apiService.hasActiveClient;
+      if (apiService.hasActiveClient) {
+        if (probedBaseline == null) {
+          probedBaseline = await apiService.probeBaselineAndSyncTrustedClock();
+          final TrustedServerClockTracker? afterProbe =
+              clockTrackerProvider?.call() ?? apiService.activeClockTracker;
+          syncedLiveServerDate =
+              probedBaseline != null && (afterProbe?.isAnchored ?? false);
+        }
+        if (!syncedLiveServerDate) {
+          try {
+            await apiService.fetchRecentUnfilteredBills(
+              bookId: record.slotKey.bookId,
+              baseCurrency: record.bookCurrency,
+              authorizer: scopeState.authorizer,
+              targetGroupRole: scopeState.groupRole,
+              pageSize: 1,
+            );
+            syncedLiveServerDate = true;
+          } on Object {
+            syncedLiveServerDate = false;
+          }
+        }
+      }
+      final TrustedServerClockTracker? clock =
+          clockTrackerProvider?.call() ?? apiService.activeClockTracker;
+      final TrustedServerClockSnapshot? latestClockSnap =
+          syncedLiveServerDate ? clock?.currentSnapshot() : null;
+      final int? currentLocalWallSec = localWallClockUtcProvider != null
+          ? localWallClockUtcProvider!().toUtc().millisecondsSinceEpoch ~/ 1000
+          : null;
+
+      final ServerNodeBaselineInfo effectiveBaseline =
+          probedBaseline ?? const ServerNodeBaselineInfo.modernFreeze();
+      final bool supportsM0S7 =
+          effectiveBaseline.supportsM0S4KeysetAndBookRevision;
+
+      final IdempotentReplayLeaseDecision leaseDecision =
+          IdempotentReplayLeaseEvaluator.evaluate(
+        serverSupportsM0S7Idempotency: supportsM0S7,
+        firstAttemptServerEpochSec: record.firstAttemptServerEpochSec,
+        firstAttemptBootId: record.bootId,
+        firstAttemptMonotonicMs: record.firstAttemptMonotonicMs,
+        latestTrustedServerEpochSec: latestClockSnap?.serverUtcEpochSeconds,
+        currentBootId: latestClockSnap?.bootId ?? clock?.bootId ?? '',
+        currentMonotonicMs:
+            latestClockSnap?.monotonicElapsedMs ?? clock?.currentMonotonicMs ?? 0,
+        firstAttemptLocalWallEpochSec: record.firstAttemptLocalWallEpochSec,
+        currentLocalWallEpochSec: currentLocalWallSec,
+      );
+
+      if (leaseDecision.allowAutoIdempotentReplay) {
+        emit(
+          state.copyWith(
+            isSubmitting: true,
+            activePendingSubmission: record,
+            pendingRecoveryStage: PendingRecoveryStage.ordinaryIdempotentReplay,
+          ),
+        );
+        final PendingWireAttemptResult wire =
+            await apiService.attemptRawSubmissionWire(
+          pipeline: record.pipeline,
+          actionType: record.actionType,
+          bookId: record.slotKey.bookId,
+          dataJson: record.dataJson,
+          files: record.replayFiles,
+          requestId: record.requestId,
+          existingBillId: record.editingBillId,
+          orderId: record.orderId,
+          authorizer: scopeState.authorizer,
+          targetGroupRole: scopeState.groupRole,
+        );
+        await _applyPendingWireAttemptOutcome(
+          record: record,
+          wireResult: wire,
+          displayNetAmount: grossMoney,
+          currencyCode: record.bookCurrency,
+          isConfirmed: record.dataJson['confirm'] == true,
+          tradeTime: record.dataJson['tradeTime']?.toString() ?? _nowTradeTime(),
+        );
+        return state.pendingRecoveryStage;
+      }
+
+      // 分支 C：超出 7 天重放租约、时钟回拨、缺失可信 HTTP Date 或旧 < 1.8.2 无幂等节点
+      // 100% 禁止自动发送原 requestId 重放写请求（0 写包）！定向回查原账本无筛选最新流水对比候选基线：
+      int candidateCount = 0;
+      FortuneBillDto? uniqueMatchedBill;
+      if (apiService.hasActiveClient) {
+        try {
+          final BillPageResultDto? recentPage =
+              await apiService.fetchRecentUnfilteredBills(
+            bookId: record.slotKey.bookId,
+            baseCurrency: record.bookCurrency,
+            authorizer: scopeState.authorizer,
+            targetGroupRole: scopeState.groupRole,
+          );
+          if (recentPage != null) {
+            final Set<int> preKnown = record.baseline.knownTopBillIds.toSet();
+            final List<FortuneBillDto> matches = recentPage.rows.where(
+              (FortuneBillDto b) {
+                if (preKnown.contains(b.billId)) {
+                  return false;
+                }
+                return b.billType == record.baseline.billType &&
+                    b.accountId == record.baseline.accountId &&
+                    b.toAccountId == record.baseline.toAccountId &&
+                    b.amount == grossMoney &&
+                    b.title.trim() == record.baseline.title.trim();
+              },
+            ).toList(growable: false);
+            candidateCount = matches.length;
+            if (matches.length == 1) {
+              uniqueMatchedBill = matches.single;
+            }
+          }
+        } on Object {
+          candidateCount = 0;
+        }
+      }
+
+      if (uniqueMatchedBill != null &&
+          record.actionType == PendingActionType.add) {
+        await _applyPendingWireAttemptOutcome(
+          record: record,
+          wireResult: PendingWireAttemptResult(
+            kind: PendingWireOutcomeKind.lockClearedDone,
+            billId: uniqueMatchedBill.billId,
+          ),
+          displayNetAmount: grossMoney,
+          currencyCode: record.bookCurrency,
+          isConfirmed: uniqueMatchedBill.confirm,
+          tradeTime: uniqueMatchedBill.tradeTime,
+        );
+        return PendingRecoveryStage.lockClearedDone;
+      }
+
+      // 命中 0 条或 >= 2 条候选：严禁用任何固定等待秒数假定远端已回滚自动解锁，持久驻留 LegacyManualReconciliation！
+      final String leaseReasonZh = switch (leaseDecision.rejectReason) {
+        ReplayLeaseRejectReason.legacyServerBelow182 =>
+          '当前节点 (< 1.8.2) 无 M0-S7 幂等表且回查命中 $candidateCount 条同指纹候选，已持久锁定转两步人工核对',
+        ReplayLeaseRejectReason.leaseExpiredOver7Days =>
+          '未决请求距首次提交服务端授时已超 7 天安全重放租约，已拦截原键自动重放并转人工核对（防越过 90 天收据 TTL 双记）',
+        ReplayLeaseRejectReason.serverClockRollbackDetected ||
+        ReplayLeaseRejectReason.monotonicClockRollbackDetected ||
+        ReplayLeaseRejectReason.localWallClockRollbackAnomaly =>
+          '检测到时钟回拨异常，已硬阻断原 requestId 自动重放并转人工核对',
+        _ => '缺失可信服务端 HTTP Date 授时锚点，已阻断自动重放并转人工核对',
+      };
+
+      _emitBlockedToast(leaseReasonZh);
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          activePendingSubmission: record,
+          pendingRecoveryStage: PendingRecoveryStage.legacyManualReconciliation,
+          pendingStatusMessage: leaseReasonZh,
+          requiresLegacyDuplicateRiskAck: true,
+          inlineValidationError: leaseReasonZh,
+        ),
+      );
+      _publishPendingSummaryToCoordination(
+        record,
+        stage: PendingRecoveryStage.legacyManualReconciliation,
+        requiresRiskAck: true,
+        reasonZh: leaseReasonZh,
+        candidateMatchCount: candidateCount,
+      );
+      return PendingRecoveryStage.legacyManualReconciliation;
+    });
+  }
+
+  /// 第二步人工核对终态出口 ①：「已看到入账·清理未决」（仅物理销毁未决锁，绝不重发请求）。
+  Future<bool> confirmPendingRecordedAndClearOnly({
+    DraftSlotKey? slotKey,
+  }) async {
+    final EncryptedDraftAndPendingStore? store = _encryptedStore;
+    final DraftSlotKey? targetKey =
+        slotKey ?? state.activePendingSubmission?.slotKey;
+    if (store == null || targetKey == null) {
+      return false;
+    }
+    await store.clearPendingSubmission(
+      serverId: targetKey.normalizedServerId,
+      userId: targetKey.userId,
+      groupId: targetKey.groupId,
+      bookId: targetKey.bookId,
+    );
+    emit(
+      state.copyWith(
+        activePendingSubmission: null,
+        pendingRecoveryStage: PendingRecoveryStage.lockClearedDone,
+        pendingStatusMessage: null,
+        requiresLegacyDuplicateRiskAck: false,
+        inlineValidationError: null,
+      ),
+    );
+    _publishPendingSummaryToCoordination(
+      null,
+      stage: PendingRecoveryStage.lockClearedDone,
+      requiresRiskAck: false,
+      reasonZh: '',
+    );
+    return true;
+  }
+
+  /// 第二步人工核对终态出口 ②：「确认未入账·解锁提交」：
+  /// - 在旧 `< 1.8.2` 无幂等节点或超 `7` 天租约（`requiresLegacyDuplicateRiskAck == true`）下，
+  ///   未勾选风险知悉复选框前 **100% 硬阻断解锁**；
+  /// - 勾选后物理清除旧未决锁并将原表单退回极速记账台，下次点击提交将签发**全新 UUIDv4 `requestId`**！
+  Future<bool> confirmPendingUnrecordedAndUnlockForResubmit({
+    required bool legacyDuplicateRiskAcknowledged,
+    DraftSlotKey? slotKey,
+  }) async {
+    final EncryptedDraftAndPendingStore? store = _encryptedStore;
+    final DraftSlotKey? targetKey =
+        slotKey ?? state.activePendingSubmission?.slotKey;
+    if (store == null || targetKey == null) {
+      return false;
+    }
+    if (state.requiresLegacyDuplicateRiskAck &&
+        !legacyDuplicateRiskAcknowledged) {
+      const String msg =
+          '请先勾选确认「我已人工核对服务端流水确认未入账，知悉旧版无幂等可能产生重复记账风险」';
+      _emitBlockedToast(msg);
+      emit(state.copyWith(inlineValidationError: msg));
+      return false;
+    }
+
+    final PendingSubmissionRecord? record =
+        state.activePendingSubmission ??
+            await store.readPendingSubmission(
+              serverId: targetKey.normalizedServerId,
+              userId: targetKey.userId,
+              groupId: targetKey.groupId,
+              bookId: targetKey.bookId,
+            );
+    await store.clearPendingSubmission(
+      serverId: targetKey.normalizedServerId,
+      userId: targetKey.userId,
+      groupId: targetKey.groupId,
+      bookId: targetKey.bookId,
+    );
+    _publishPendingSummaryToCoordination(
+      null,
+      stage: PendingRecoveryStage.none,
+      requiresRiskAck: false,
+      reasonZh: '',
+    );
+
+    if (record != null) {
+      final QuickAddDraftFormSnapshot snapForm =
+          QuickAddDraftFormSnapshot.fromJson(record.formStateJson);
+      final QuickAddState unlocked = _buildStateFromDraftFormSnapshot(
+        draftSnap: snapForm,
+        groupId: record.slotKey.groupId,
+        bookId: record.slotKey.bookId,
+        bookBaseCurrency: record.bookCurrency,
+        dictionaries: state.dictionaries,
+        accountsSnapshot: state.accountsSnapshot,
+        accountsLoaded: state.accountsLoaded,
+        liveOrderContext: state.orderContext,
+        liveOrderAction: state.orderAction,
+        restoredSlotKey: state.restoredFromDraftSlotKey,
+        lifecycleState: state.draftLifecycleState,
+        failures: const <HomingPrecheckFailureItem>[],
+      ).copyWith(
+        activePendingSubmission: null,
+        pendingRecoveryStage: PendingRecoveryStage.none,
+        pendingStatusMessage: null,
+        requiresLegacyDuplicateRiskAck: false,
+        inlineValidationError: null,
+      );
+      emit(unlocked);
+    } else {
+      emit(
+        state.copyWith(
+          activePendingSubmission: null,
+          pendingRecoveryStage: PendingRecoveryStage.none,
+          pendingStatusMessage: null,
+          requiresLegacyDuplicateRiskAck: false,
+          inlineValidationError: null,
+        ),
+      );
+    }
+    return true;
+  }
+
+  void dismissReplayLifecycleBanner() {
+    if (state.replayLifecycleBannerMessage != null) {
+      emit(state.copyWith(replayLifecycleBannerMessage: null));
+    }
+  }
+
+  void _publishPendingSummaryToCoordination(
+    PendingSubmissionRecord? record, {
+    required PendingRecoveryStage stage,
+    required bool requiresRiskAck,
+    required String reasonZh,
+    int? candidateMatchCount,
+  }) {
+    if (record == null) {
+      coordinationCubit?.publishWeakNetPendingState(null);
+      return;
+    }
+    final DecimalMoney amt =
+        DecimalMoney.tryParse(record.baseline.signedAmountText) ??
+            DecimalMoney.zero;
+    coordinationCubit?.publishWeakNetPendingState(
+      WeakNetPendingSummaryDto(
+        slotKey: record.slotKey,
+        requestId: record.requestId,
+        stage: stage,
+        billType: record.baseline.billType,
+        title: record.baseline.title,
+        signedAmount: amt,
+        currencyCode: record.bookCurrency,
+        requiresLegacyDuplicateRiskAck: requiresRiskAck,
+        statusReasonZh: reasonZh,
+        candidateMatchCount: candidateMatchCount,
+      ),
+    );
+  }
+
   @override
   Future<void> close() async {
     await _scopeSubscription?.cancel();
+    await _coordSubscription?.cancel();
     await super.close();
   }
 }

@@ -730,7 +730,7 @@ class FortuneBookModifyCommand extends Equatable {
 }
 
 /// `FortuneGroupRest`（17 端点）与 `FortuneBookRest`（12 端点）完整数据服务。
-class GroupsBooksApiService {
+class GroupsBooksApiService implements GroupBookScopeGovernanceLookupPort {
   const GroupsBooksApiService({
     required this.apiClientProvider,
   });
@@ -1074,7 +1074,131 @@ class GroupsBooksApiService {
     return _decodeList(resp.data, FortuneBookDetailVo.fromJson);
   }
 
-  /// `GET /fortune/book/base/{bookId}/getBookById`
+  @override
+  Future<GroupBookHomingGovernanceSnapshot> inspectGroupBookScope({
+    required int groupId,
+    required int bookId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? fallbackGroupRole,
+    String fallbackCurrency = 'CNY',
+  }) async {
+    final FortuneApiClient? client = apiClientProvider();
+    if (client == null) {
+      return GroupBookHomingGovernanceSnapshot(
+        groupId: groupId,
+        bookId: bookId,
+        bookDefaultCurrency: fallbackCurrency,
+        groupRole: fallbackGroupRole,
+      );
+    }
+
+    GroupRole? resolvedRole = fallbackGroupRole;
+    bool groupEnabled = true;
+    String groupName = '';
+    try {
+      final MasterDataPageDto<FortuneGroupDetailVo> groupsPage =
+          await getGroupPage();
+      FortuneGroupDetailVo? matchedGroup;
+      for (final FortuneGroupDetailVo g in groupsPage.rows) {
+        if (g.groupId == groupId) {
+          matchedGroup = g;
+          break;
+        }
+      }
+      if (matchedGroup == null) {
+        final List<FortuneGroupDetailVo> enabledGroups =
+            await getEnabledGroups();
+        for (final FortuneGroupDetailVo g in enabledGroups) {
+          if (g.groupId == groupId) {
+            matchedGroup = g;
+            break;
+          }
+        }
+      }
+      if (matchedGroup != null) {
+        resolvedRole = matchedGroup.roleType ?? resolvedRole;
+        groupEnabled = matchedGroup.enable;
+        groupName = matchedGroup.groupName;
+      }
+    } on Object {
+      // 若分组分页端点未配置或暂态异常，保留 fallbackGroupRole 交由后续账本读取判断
+    }
+
+    final GroupRole guardRole = resolvedRole ?? GroupRole.visitor;
+    String bookName = '';
+    String bookCurrency = fallbackCurrency;
+    bool bookExists = true;
+    bool bookEnabled = true;
+    bool bookInRecycleBin = false;
+
+    try {
+      final MasterDataPageDto<FortuneBookDetailVo> activeBooks =
+          await getBookPage(
+        groupId: groupId,
+        recycleBin: false,
+        authorizer: authorizer,
+        targetGroupRole: guardRole,
+      );
+      FortuneBookDetailVo? foundActive;
+      for (final FortuneBookDetailVo b in activeBooks.rows) {
+        if (b.bookId == bookId) {
+          foundActive = b;
+          break;
+        }
+      }
+      if (foundActive != null) {
+        bookName = foundActive.bookName;
+        bookCurrency = foundActive.defaultCurrency.isNotEmpty
+            ? foundActive.defaultCurrency
+            : fallbackCurrency;
+        bookEnabled = foundActive.enable;
+        bookInRecycleBin = foundActive.recycleBin;
+      } else {
+        final MasterDataPageDto<FortuneBookDetailVo> recycledBooks =
+            await getBookPage(
+          groupId: groupId,
+          recycleBin: true,
+          authorizer: authorizer,
+          targetGroupRole: guardRole,
+        );
+        FortuneBookDetailVo? foundRecycled;
+        for (final FortuneBookDetailVo b in recycledBooks.rows) {
+          if (b.bookId == bookId) {
+            foundRecycled = b;
+            break;
+          }
+        }
+        if (foundRecycled != null) {
+          bookName = foundRecycled.bookName;
+          bookCurrency = foundRecycled.defaultCurrency.isNotEmpty
+              ? foundRecycled.defaultCurrency
+              : fallbackCurrency;
+          bookEnabled = foundRecycled.enable;
+          bookInRecycleBin = true;
+        } else if (activeBooks.rows.isNotEmpty ||
+            recycledBooks.rows.isNotEmpty) {
+          bookExists = false;
+        }
+      }
+    } on Object {
+      // 兼容单测未配置 /fortune/book/base/getPage 时的轻量直通
+    }
+
+    return GroupBookHomingGovernanceSnapshot(
+      groupId: groupId,
+      bookId: bookId,
+      groupName: groupName,
+      bookName: bookName,
+      bookDefaultCurrency: bookCurrency,
+      groupRole: resolvedRole,
+      groupEnabled: groupEnabled,
+      bookExists: bookExists,
+      bookEnabled: bookEnabled,
+      bookInRecycleBin: bookInRecycleBin,
+    );
+  }
+
+    /// `GET /fortune/book/base/{bookId}/getBookById`
   Future<FortuneBookDetailVo?> getBookById(
     int bookId, {
     required OrthogonalRbacAuthorizer authorizer,

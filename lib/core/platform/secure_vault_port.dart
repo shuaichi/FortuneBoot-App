@@ -31,6 +31,9 @@ enum VaultNamespace {
   /// 语义同义静态别名（与 `revocationOutbox` 指向同一物理隔离命名空间）。
   static const VaultNamespace serverRevocationOutbox = revocationOutbox;
 
+  /// 五元组双槽加密草稿箱与未决提交主密钥环语义别名（与 `draftAesKey` 指向同一物理隔离命名空间）。
+  static const VaultNamespace draftKeyring = draftAesKey;
+
   final String storagePrefix;
 
   String qualifyKey(String key) => '$storagePrefix::$key';

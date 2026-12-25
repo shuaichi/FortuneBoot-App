@@ -5,6 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/quick_add/data/quick_add_draft_and_recovery_models.dart';
 import 'package:meta/meta.dart';
 
 /// 服务端单笔流水金额绝对值硬上限：`999,999,999,999.99`（对齐 `DECIMAL(20,4)` 与业务防溢出门禁）。
@@ -1615,6 +1616,7 @@ class QuickAddCommitOutcome extends Equatable {
     this.orderId,
     this.updatedOrderVersion,
     this.idempotentReplayed = false,
+    this.billLifecycle = BillLifecycleHeader.active,
   });
 
   final int billId;
@@ -1629,6 +1631,7 @@ class QuickAddCommitOutcome extends Equatable {
   final String requestId;
   final int? updatedOrderVersion;
   final bool idempotentReplayed;
+  final BillLifecycleHeader billLifecycle;
 
   @override
   List<Object?> get props => <Object?>[
@@ -1644,6 +1647,7 @@ class QuickAddCommitOutcome extends Equatable {
         requestId,
         updatedOrderVersion,
         idempotentReplayed,
+        billLifecycle,
       ];
 }
 
@@ -1662,6 +1666,9 @@ class QuickAddApiService {
   final OrderV2QuickAddPort _orderV2Port;
 
   bool get hasActiveClient => _apiClientProvider() != null;
+
+  TrustedServerClockTracker? get activeClockTracker =>
+      _apiClientProvider()?.clockTracker;
 
   OrderV2QuickAddPort get orderV2Port => _orderV2Port;
 
@@ -1836,6 +1843,183 @@ class QuickAddApiService {
         idempotentReplayed: resp.idempotentReplayed,
       );
     }
+  }
+
+  /// 执行底层写操作或原 `requestId` 幂等重放，并经 [PendingWireOutcomeClassifier] 输出精确五分流结果（绝不将 `HTTP 200 + code=500 / 坏 JSON` 误判为成功清锁！）。
+  Future<PendingWireAttemptResult> attemptRawSubmissionWire({
+    required PendingPipelineKind pipeline,
+    required PendingActionType actionType,
+    required int bookId,
+    required Map<String, Object?> dataJson,
+    required List<MultipartAttachmentPart> files,
+    required String requestId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+    int? existingBillId,
+    int? orderId,
+  }) async {
+    try {
+      authorizer.requireBookActor(targetGroupRole: targetGroupRole);
+      if (pipeline == PendingPipelineKind.orderV2Entry) {
+        final int targetOrderId = orderId ?? 0;
+        if (actionType == PendingActionType.modify) {
+          final int targetBillId = existingBillId ?? 0;
+          final FinanceOrderMutationResultDto res =
+              await _orderV2Port.modifyOrderEntry(
+            bookId: bookId,
+            orderId: targetOrderId,
+            billId: targetBillId,
+            dataJson: dataJson,
+            files: files,
+            requestId: requestId,
+            authorizer: authorizer,
+            targetGroupRole: targetGroupRole,
+          );
+          return PendingWireAttemptResult(
+            kind: PendingWireOutcomeKind.lockClearedDone,
+            billId: res.billId ?? targetBillId,
+            updatedOrderVersion: res.version,
+            idempotentReplayed: res.replayed,
+          );
+        } else {
+          final FinanceOrderMutationResultDto res =
+              await _orderV2Port.createOrderEntry(
+            bookId: bookId,
+            orderId: targetOrderId,
+            dataJson: dataJson,
+            files: files,
+            requestId: requestId,
+            authorizer: authorizer,
+            targetGroupRole: targetGroupRole,
+          );
+          final int resolvedBillId = res.billId ?? 0;
+          if (resolvedBillId <= 0) {
+            return const PendingWireAttemptResult(
+              kind: PendingWireOutcomeKind.replayDeferredRetry,
+              errorMessage: '单据分录响应缺少有效正整数 billId，已保留原未决锁',
+            );
+          }
+          return PendingWireAttemptResult(
+            kind: PendingWireOutcomeKind.lockClearedDone,
+            billId: resolvedBillId,
+            updatedOrderVersion: res.version,
+            idempotentReplayed: res.replayed,
+          );
+        }
+      }
+
+      // 普通流水管线（POST /fortune/bill/add | PUT /fortune/bill/modify）
+      final FortuneApiResponse<Object?> resp =
+          actionType == PendingActionType.modify
+              ? await _requireClient().putMultipartDataAndFiles(
+                  '/fortune/bill/modify',
+                  dataJson: dataJson,
+                  files: files,
+                  clientRequestId: requestId,
+                )
+              : await _requireClient().postMultipartDataAndFiles(
+                  '/fortune/bill/add',
+                  dataJson: dataJson,
+                  files: files,
+                  clientRequestId: requestId,
+                );
+      return PendingWireOutcomeClassifier.classifyNormalBillResponse(
+        resp: resp,
+        actionType: actionType,
+        existingBillId: existingBillId,
+      );
+    } on Object catch (e) {
+      return PendingWireOutcomeClassifier.classifyThrownException(e);
+    }
+  }
+
+  /// 重连恢复前发起轻量受认证只读探针同步真实服务端 `HTTP Date` 授时与节点三阶基线版本（`1.8.2` vs `< 1.8.2`）。
+  Future<ServerNodeBaselineInfo?> probeBaselineAndSyncTrustedClock() async {
+    final FortuneApiClient? client = _apiClientProvider();
+    if (client == null) {
+      return null;
+    }
+    String apiVersion = '';
+    bool? registerEnabled;
+    bool? passwordRsaSupported;
+    try {
+      final FortuneApiResponse<Object?> verResp =
+          await client.getJson('/getApiVersion');
+      if (verResp.isValidJsonEnvelope &&
+          verResp.code == FortuneBizCodes.success &&
+          verResp.data != null) {
+        apiVersion = verResp.data.toString().trim();
+      }
+    } on Object {
+      // 允许单测或局部降级继续尝试 /getConfig
+    }
+    try {
+      final FortuneApiResponse<Object?> cfgResp =
+          await client.getJson('/getConfig');
+      if (cfgResp.isValidJsonEnvelope &&
+          cfgResp.code == FortuneBizCodes.success &&
+          cfgResp.data is Map) {
+        final Map<Object?, Object?> m = cfgResp.data! as Map<Object?, Object?>;
+        final Object? reg = m['registerEnabled'] ?? m['isRegisterEnabled'];
+        if (reg is bool) {
+          registerEnabled = reg;
+        }
+        final Object? rsa = m['passwordRsaTransportSupported'];
+        if (rsa is bool) {
+          passwordRsaSupported = rsa;
+        }
+      }
+    } on Object {
+      // 忽略探针非致命异常
+    }
+    if (apiVersion.isEmpty &&
+        registerEnabled == null &&
+        passwordRsaSupported == null) {
+      return null;
+    }
+    return ServerNodeBaselineInfo.fromProbe(
+      apiVersion: apiVersion,
+      registerEnabled: registerEnabled,
+      passwordRsaTransportSupported: passwordRsaSupported,
+    );
+  }
+
+  /// 定向拉取目标账本无筛选最新流水（同时更新受认证 `HTTP Date` 授时），供提交前基线快照与旧 `< 1.8.2` 节点唯一同指纹比对使用。
+  Future<BillPageResultDto?> fetchRecentUnfilteredBills({
+    required int bookId,
+    required String baseCurrency,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+    int pageSize = 50,
+  }) async {
+    final FortuneApiClient? client = _apiClientProvider();
+    if (client == null || bookId <= 0) {
+      return null;
+    }
+    authorizer.requireBookVisitor(targetGroupRole: targetGroupRole);
+    final FortuneApiResponse<Object?> resp = await client.getJson(
+      '/fortune/bill/getPage',
+      queryParameters: <String, Object?>{
+        'bookId': bookId,
+        'recycleBin': false,
+        'pageNum': 1,
+        'pageSize': pageSize,
+        'orderColumn': BillSortColumn.tradeTime.wireName,
+        'orderDirection': BillSortDirection.descending.wireName,
+      },
+    );
+    if (!resp.isValidJsonEnvelope ||
+        resp.code != FortuneBizCodes.success ||
+        resp.data is! Map) {
+      return null;
+    }
+    final Map<String, Object?> map = (resp.data! as Map<Object?, Object?>).map(
+      (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
+    );
+    return BillPageResultDto.fromJson(
+      map,
+      fallbackCurrencyCode: baseCurrency,
+    );
   }
 
   static int? _extractBillId(Object? rawData) {

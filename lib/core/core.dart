@@ -1,6 +1,8 @@
 export 'calendar/trusted_clock.dart';
 export 'contracts/request_scope_snapshot.dart';
 export 'contracts/session_scope_reader.dart';
+export 'crypto/aes_256_gcm_cipher.dart';
+export 'crypto/dual_part_payload_digest.dart';
 export 'crypto/sha256_fingerprint.dart';
 export 'errors/fortune_failure.dart';
 export 'money/decimal_money.dart';
@@ -20,7 +22,9 @@ export 'security/app_lock_controller.dart';
 export 'security/app_lock_verifier_format.dart';
 export 'security/rsa_password_encryptor.dart';
 export 'storage/app_lock_migration_gate.dart';
+export 'storage/draft_keyring_store.dart';
 export 'storage/draft_slot_key.dart';
+export 'storage/encrypted_draft_and_pending_store.dart';
 export 'storage/legacy_storage_keys.dart';
 export 'storage/legacy_storage_migrator.dart';
 export 'storage/sanitized_ring_logger.dart';
