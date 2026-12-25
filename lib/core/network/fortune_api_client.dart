@@ -647,11 +647,13 @@ class FortuneApiClient {
   Future<FortuneApiResponse<Object?>> postJson(
     String pathOrUrl, {
     Object? body,
+    Map<String, Object?>? queryParameters,
     String? clientRequestId,
   }) async {
     return await _requestJson(
       method: 'POST',
       pathOrUrl: pathOrUrl,
+      queryParameters: queryParameters,
       body: body,
       clientRequestId: clientRequestId,
     );
@@ -660,11 +662,13 @@ class FortuneApiClient {
   Future<FortuneApiResponse<Object?>> putJson(
     String pathOrUrl, {
     Object? body,
+    Map<String, Object?>? queryParameters,
     String? clientRequestId,
   }) async {
     return await _requestJson(
       method: 'PUT',
       pathOrUrl: pathOrUrl,
+      queryParameters: queryParameters,
       body: body,
       clientRequestId: clientRequestId,
     );

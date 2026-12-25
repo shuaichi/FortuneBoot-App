@@ -13,12 +13,14 @@ class BillsStreamScreen extends StatefulWidget {
     this.topHeaderSlot,
     this.onOpenQuickAddSheet,
     this.onOpenImportExportCenter,
+    this.onOpenRecurringBillsCenter,
   });
 
   final BillsStreamCubit cubit;
   final Widget? topHeaderSlot;
   final VoidCallback? onOpenQuickAddSheet;
   final VoidCallback? onOpenImportExportCenter;
+  final VoidCallback? onOpenRecurringBillsCenter;
 
   @override
   State<BillsStreamScreen> createState() => _BillsStreamScreenState();
@@ -644,6 +646,15 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     label: '导入导出中心',
                     leadingIcon: Icons.import_export_outlined,
                     onTap: widget.onOpenImportExportCenter,
+                  ),
+                if (widget.onOpenRecurringBillsCenter != null)
+                  HigActionChip(
+                    key: const ValueKey<String>(
+                      'bills_open_recurring_bills_center_chip',
+                    ),
+                    label: '周期自动记账',
+                    leadingIcon: Icons.autorenew_outlined,
+                    onTap: widget.onOpenRecurringBillsCenter,
                   ),
                 HigActionChip(
                   key: const ValueKey<String>(

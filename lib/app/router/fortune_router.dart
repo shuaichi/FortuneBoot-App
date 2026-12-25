@@ -92,6 +92,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
     FinanceOrdersCubit? financeOrdersCubit,
+    GoodsKeeperCubit? goodsKeeperCubit,
+    RecurringBillsCubit? recurringBillsCubit,
     DictionariesCubit? dictionariesCubit,
     CurrenciesCubit? currenciesCubit,
     BillImportExportCubit? billImportExportCubit,
@@ -110,6 +112,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _groupsBooksCubit = groupsBooksCubit,
         _accountsCubit = accountsCubit,
         _financeOrdersCubit = financeOrdersCubit,
+        _goodsKeeperCubit = goodsKeeperCubit,
+        _recurringBillsCubit = recurringBillsCubit,
         _dictionariesCubit = dictionariesCubit,
         _currenciesCubit = currenciesCubit,
         _billImportExportCubit = billImportExportCubit,
@@ -131,6 +135,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   GroupsBooksCubit? _groupsBooksCubit;
   AccountsCubit? _accountsCubit;
   FinanceOrdersCubit? _financeOrdersCubit;
+  GoodsKeeperCubit? _goodsKeeperCubit;
+  RecurringBillsCubit? _recurringBillsCubit;
   DictionariesCubit? _dictionariesCubit;
   CurrenciesCubit? _currenciesCubit;
   BillImportExportCubit? _billImportExportCubit;
@@ -164,6 +170,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
     FinanceOrdersCubit? financeOrdersCubit,
+    GoodsKeeperCubit? goodsKeeperCubit,
+    RecurringBillsCubit? recurringBillsCubit,
     DictionariesCubit? dictionariesCubit,
     CurrenciesCubit? currenciesCubit,
     BillImportExportCubit? billImportExportCubit,
@@ -183,6 +191,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         !identical(_groupsBooksCubit, groupsBooksCubit) ||
         !identical(_accountsCubit, accountsCubit) ||
         !identical(_financeOrdersCubit, financeOrdersCubit) ||
+        !identical(_goodsKeeperCubit, goodsKeeperCubit) ||
+        !identical(_recurringBillsCubit, recurringBillsCubit) ||
         !identical(_dictionariesCubit, dictionariesCubit) ||
         !identical(_currenciesCubit, currenciesCubit) ||
         !identical(_billImportExportCubit, billImportExportCubit) ||
@@ -204,6 +214,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     _groupsBooksCubit = groupsBooksCubit;
     _accountsCubit = accountsCubit;
     _financeOrdersCubit = financeOrdersCubit;
+    _goodsKeeperCubit = goodsKeeperCubit;
+    _recurringBillsCubit = recurringBillsCubit;
     _dictionariesCubit = dictionariesCubit;
     _currenciesCubit = currenciesCubit;
     _billImportExportCubit = billImportExportCubit;
@@ -272,6 +284,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
                 groupsBooksCubit: _groupsBooksCubit,
                 accountsCubit: _accountsCubit,
                 financeOrdersCubit: _financeOrdersCubit,
+                goodsKeeperCubit: _goodsKeeperCubit,
+                recurringBillsCubit: _recurringBillsCubit,
                 dictionariesCubit: _dictionariesCubit,
                 currenciesCubit: _currenciesCubit,
                 billImportExportCubit: _billImportExportCubit,

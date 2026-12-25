@@ -1,6 +1,9 @@
 import 'package:meta/meta.dart';
 
+export 'application/goods_keeper_cubit.dart';
+export 'data/goods_keeper_models_and_service.dart';
 export 'modals/goods_lightbox_modal.dart';
+export 'presentation/goods_keeper_screen.dart';
 
 /// L2 业务特性模块：`goods_keeper`（归物折旧管理与 P3 原子使用次数递增）。
 ///

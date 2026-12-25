@@ -17,6 +17,7 @@ class DiagnosticsAuditCenterView extends StatefulWidget {
     this.onOpenPasswordChangeModal,
     this.onOpenHandshakeDetailModal,
     this.onOpenImportExportCenter,
+    this.onOpenRecurringBillsCenter,
     this.onSafeLogout,
   });
 
@@ -24,6 +25,7 @@ class DiagnosticsAuditCenterView extends StatefulWidget {
   final VoidCallback? onOpenPasswordChangeModal;
   final VoidCallback? onOpenHandshakeDetailModal;
   final VoidCallback? onOpenImportExportCenter;
+  final VoidCallback? onOpenRecurringBillsCenter;
   final VoidCallback? onSafeLogout;
 
   @override
@@ -111,6 +113,7 @@ class _DiagnosticsAuditCenterViewState
                           if (widget.onOpenPasswordChangeModal != null ||
                               widget.onOpenHandshakeDetailModal != null ||
                               widget.onOpenImportExportCenter != null ||
+                              widget.onOpenRecurringBillsCenter != null ||
                               widget.onSafeLogout != null) ...<Widget>[
                             const SizedBox(height: 12.0),
                             Wrap(
@@ -141,6 +144,14 @@ class _DiagnosticsAuditCenterViewState
                                     ),
                                     label: '账单数据导入导出',
                                     onTap: widget.onOpenImportExportCenter,
+                                  ),
+                                if (widget.onOpenRecurringBillsCenter != null)
+                                  HigActionChip(
+                                    key: const ValueKey<String>(
+                                      'settings_open_recurring_bills_btn',
+                                    ),
+                                    label: '周期自动记账',
+                                    onTap: widget.onOpenRecurringBillsCenter,
                                   ),
                                 if (widget.onSafeLogout != null)
                                   HigActionChip(

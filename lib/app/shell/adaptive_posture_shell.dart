@@ -15,8 +15,10 @@ import 'package:fortuneboot/features/currencies/currencies.dart';
 import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/finance_orders/finance_orders.dart';
+import 'package:fortuneboot/features/goods_keeper/goods_keeper.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
+import 'package:fortuneboot/features/recurring_bills/recurring_bills.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
@@ -27,6 +29,8 @@ enum ShellSecondarySubView {
   dictionariesGovernance,
   accountsCenter,
   financeOrdersCenter,
+  goodsKeeperCenter,
+  recurringBillsCenter,
   currenciesCenter,
   billImportExportCenter,
   diagnosticsAuditCenter,
@@ -54,6 +58,8 @@ class AdaptivePostureShell extends StatefulWidget {
     this.groupsBooksCubit,
     this.accountsCubit,
     this.financeOrdersCubit,
+    this.goodsKeeperCubit,
+    this.recurringBillsCubit,
     this.dictionariesCubit,
     this.currenciesCubit,
     this.billImportExportCubit,
@@ -75,6 +81,8 @@ class AdaptivePostureShell extends StatefulWidget {
   final GroupsBooksCubit? groupsBooksCubit;
   final AccountsCubit? accountsCubit;
   final FinanceOrdersCubit? financeOrdersCubit;
+  final GoodsKeeperCubit? goodsKeeperCubit;
+  final RecurringBillsCubit? recurringBillsCubit;
   final DictionariesCubit? dictionariesCubit;
   final CurrenciesCubit? currenciesCubit;
   final BillImportExportCubit? billImportExportCubit;
@@ -111,6 +119,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   GroupsBooksCubit? _ownedGroupsBooksCubit;
   AccountsCubit? _ownedAccountsCubit;
   FinanceOrdersCubit? _ownedFinanceOrdersCubit;
+  GoodsKeeperCubit? _ownedGoodsKeeperCubit;
+  RecurringBillsCubit? _ownedRecurringBillsCubit;
   DictionariesCubit? _ownedDictionariesCubit;
   CurrenciesCubit? _ownedCurrenciesCubit;
   BillImportExportCubit? _ownedBillImportExportCubit;
@@ -264,6 +274,43 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
   }
 
+  GoodsKeeperCubit _resolveGoodsKeeperCubit(BuildContext context) {
+    if (widget.goodsKeeperCubit != null) {
+      return widget.goodsKeeperCubit!;
+    }
+    try {
+      return context.read<GoodsKeeperCubit>();
+    } on Object {
+      return _ownedGoodsKeeperCubit ??= GoodsKeeperCubit(
+        apiService: GoodsKeeperApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        dictionariesLookupPort:
+            DictionariesApiService(apiClientProvider: () => null),
+        modalHostCubit: _tryReadModalHost(context),
+        toastController: toastController,
+      );
+    }
+  }
+
+  RecurringBillsCubit _resolveRecurringBillsCubit(BuildContext context) {
+    if (widget.recurringBillsCubit != null) {
+      return widget.recurringBillsCubit!;
+    }
+    try {
+      return context.read<RecurringBillsCubit>();
+    } on Object {
+      return _ownedRecurringBillsCubit ??= RecurringBillsCubit(
+        apiService: RecurringBillsApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        dictionariesLookupPort:
+            DictionariesApiService(apiClientProvider: () => null),
+        accountsLookupPort: AccountsApiService(apiClientProvider: () => null),
+        coordinationCubit: _resolveCoordinationCubit(context),
+        toastController: toastController,
+      );
+    }
+  }
+
   DictionariesCubit _resolveDictionariesCubit(BuildContext context) {
     if (widget.dictionariesCubit != null) {
       return widget.dictionariesCubit!;
@@ -350,6 +397,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     _ownedDashboardCubit?.close();
     _ownedCoordinationCubit?.close();
     _ownedGroupsBooksCubit?.close();
+    _ownedRecurringBillsCubit?.close();
+    _ownedGoodsKeeperCubit?.close();
     _ownedFinanceOrdersCubit?.close();
     _ownedAccountsCubit?.close();
     _ownedDictionariesCubit?.close();
@@ -824,6 +873,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
   }
 
+  /// 二级子视图与资产分栏共享顶栏容器：
+  /// 在 1.0x 常态下仅占自然内禀高度；在 `360×780 @ 3.0x` AX5 极限字阶或半折矮半屏下限制顶栏最高不超过可用高度 34% 并开启局部纵滚，
+  /// 防止 14+ 个顶栏快捷胶囊折行撑爆外层 `Column` 引发底部 `RenderFlex overflow`。
   Widget _buildSubViewWithTopHeader({
     required BuildContext context,
     required FortuneSemanticTheme semantic,
@@ -831,20 +883,30 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     required bool showOpenEditorAction,
     required Widget child,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 0.0),
-          child: _buildTopScopeAndActionsWrap(
-            context: context,
-            semantic: semantic,
-            l10n: l10n,
-            showOpenEditorAction: showOpenEditorAction,
-          ),
-        ),
-        Expanded(child: child),
-      ],
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double maxHeaderHeight = constraints.maxHeight.isFinite
+            ? math.max(88.0, constraints.maxHeight * 0.34)
+            : 260.0;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 0.0),
+                child: _buildTopScopeAndActionsWrap(
+                  context: context,
+                  semantic: semantic,
+                  l10n: l10n,
+                  showOpenEditorAction: showOpenEditorAction,
+                ),
+              ),
+            ),
+            Expanded(child: child),
+          ],
+        );
+      },
     );
   }
 
@@ -882,6 +944,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             onOpenQuickAddSheet: openEditorSheet,
             onOpenImportExportCenter: () =>
                 openBillImportExportCenter(context),
+            onOpenRecurringBillsCenter: () => showSecondarySubView(
+              ShellSecondarySubView.recurringBillsCenter,
+            ),
           );
         }
         if (_selectedNavIndex == 2) {
@@ -893,37 +958,50 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 4.0),
-                  child: Wrap(
-                    spacing: 8.0,
-                    runSpacing: 6.0,
-                    children: <Widget>[
-                      HigActionChip(
-                        key: const ValueKey<String>('assets_tab_segment_accounts'),
-                        label: '资金账户',
-                        selected: _assetsTabSegmentIndex == 0,
-                        onTap: () => setState(() => _assetsTabSegmentIndex = 0),
-                      ),
-                      HigActionChip(
-                        key: const ValueKey<String>('assets_tab_segment_orders'),
-                        label: '报销与借贷单据',
-                        selected: _assetsTabSegmentIndex == 1,
-                        semanticCard: semantic.orderIndigo,
-                        onTap: () => setState(() => _assetsTabSegmentIndex = 1),
-                      ),
-                    ],
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 140.0),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 4.0),
+                    child: Wrap(
+                      spacing: 8.0,
+                      runSpacing: 6.0,
+                      children: <Widget>[
+                        HigActionChip(
+                          key: const ValueKey<String>('assets_tab_segment_accounts'),
+                          label: '资金账户',
+                          selected: _assetsTabSegmentIndex == 0,
+                          onTap: () => setState(() => _assetsTabSegmentIndex = 0),
+                        ),
+                        HigActionChip(
+                          key: const ValueKey<String>('assets_tab_segment_orders'),
+                          label: '报销与借贷单据',
+                          selected: _assetsTabSegmentIndex == 1,
+                          semanticCard: semantic.orderIndigo,
+                          onTap: () => setState(() => _assetsTabSegmentIndex = 1),
+                        ),
+                        HigActionChip(
+                          key: const ValueKey<String>('assets_tab_segment_goods'),
+                          label: '归物资产',
+                          selected: _assetsTabSegmentIndex == 2,
+                          onTap: () => setState(() => _assetsTabSegmentIndex = 2),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 Expanded(
-                  child: _assetsTabSegmentIndex == 1
-                      ? BlocProvider<FinanceOrdersCubit>.value(
-                          value: _resolveFinanceOrdersCubit(context),
-                          child: const FinanceOrdersScreen(),
-                        )
-                      : AccountsCenterView(
-                          cubit: _resolveAccountsCubit(context),
-                        ),
+                  child: switch (_assetsTabSegmentIndex) {
+                    1 => BlocProvider<FinanceOrdersCubit>.value(
+                        value: _resolveFinanceOrdersCubit(context),
+                        child: const FinanceOrdersScreen(),
+                      ),
+                    2 => GoodsKeeperScreen(
+                        cubit: _resolveGoodsKeeperCubit(context),
+                      ),
+                    _ => AccountsCenterView(
+                        cubit: _resolveAccountsCubit(context),
+                      ),
+                  },
                 ),
               ],
             ),
@@ -988,6 +1066,28 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           ),
         );
 
+      case ShellSecondarySubView.goodsKeeperCenter:
+        return _buildSubViewWithTopHeader(
+          context: context,
+          semantic: semantic,
+          l10n: l10n,
+          showOpenEditorAction: showOpenEditorAction,
+          child: GoodsKeeperScreen(
+            cubit: _resolveGoodsKeeperCubit(context),
+          ),
+        );
+
+      case ShellSecondarySubView.recurringBillsCenter:
+        return _buildSubViewWithTopHeader(
+          context: context,
+          semantic: semantic,
+          l10n: l10n,
+          showOpenEditorAction: showOpenEditorAction,
+          child: RecurringBillsScreen(
+            cubit: _resolveRecurringBillsCubit(context),
+          ),
+        );
+
       case ShellSecondarySubView.currenciesCenter:
         return _buildSubViewWithTopHeader(
           context: context,
@@ -1031,6 +1131,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     ),
             onOpenImportExportCenter: () =>
                 openBillImportExportCenter(context),
+            onOpenRecurringBillsCenter: () => showSecondarySubView(
+              ShellSecondarySubView.recurringBillsCenter,
+            ),
             onSafeLogout: widget.onSafeLogout,
           ),
         );
@@ -1360,6 +1463,24 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           semanticCard: semantic.orderIndigo,
           onTap: () =>
               showSecondarySubView(ShellSecondarySubView.financeOrdersCenter),
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_open_goods_keeper_chip'),
+          label: '归物资产',
+          selected: _activeSubView == ShellSecondarySubView.goodsKeeperCenter ||
+              (_activeSubView == ShellSecondarySubView.none &&
+                  _selectedNavIndex == 2 &&
+                  _assetsTabSegmentIndex == 2),
+          onTap: () =>
+              showSecondarySubView(ShellSecondarySubView.goodsKeeperCenter),
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_open_recurring_bills_chip'),
+          label: '周期记账',
+          selected:
+              _activeSubView == ShellSecondarySubView.recurringBillsCenter,
+          onTap: () =>
+              showSecondarySubView(ShellSecondarySubView.recurringBillsCenter),
         ),
         HigActionChip(
           key: const ValueKey<String>('top_open_currencies_center_chip'),

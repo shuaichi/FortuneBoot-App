@@ -16,8 +16,10 @@ import 'package:fortuneboot/features/currencies/currencies.dart';
 import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/finance_orders/finance_orders.dart';
+import 'package:fortuneboot/features/goods_keeper/goods_keeper.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
+import 'package:fortuneboot/features/recurring_bills/recurring_bills.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
@@ -49,6 +51,8 @@ class FortuneApp extends StatefulWidget {
     this.groupsBooksCubit,
     this.accountsCubit,
     this.financeOrdersCubit,
+    this.goodsKeeperCubit,
+    this.recurringBillsCubit,
     this.dictionariesCubit,
     this.currenciesCubit,
     this.billImportExportCubit,
@@ -127,6 +131,8 @@ class FortuneApp extends StatefulWidget {
       groupsBooksCubit: bootstrap.groupsBooksCubit,
       accountsCubit: bootstrap.accountsCubit,
       financeOrdersCubit: bootstrap.financeOrdersCubit,
+      goodsKeeperCubit: bootstrap.goodsKeeperCubit,
+      recurringBillsCubit: bootstrap.recurringBillsCubit,
       dictionariesCubit: bootstrap.dictionariesCubit,
       currenciesCubit: bootstrap.currenciesCubit,
       billImportExportCubit: bootstrap.billImportExportCubit,
@@ -174,6 +180,8 @@ class FortuneApp extends StatefulWidget {
   final GroupsBooksCubit? groupsBooksCubit;
   final AccountsCubit? accountsCubit;
   final FinanceOrdersCubit? financeOrdersCubit;
+  final GoodsKeeperCubit? goodsKeeperCubit;
+  final RecurringBillsCubit? recurringBillsCubit;
   final DictionariesCubit? dictionariesCubit;
   final CurrenciesCubit? currenciesCubit;
   final BillImportExportCubit? billImportExportCubit;
@@ -257,6 +265,8 @@ class _FortuneAppState extends State<FortuneApp> {
       groupsBooksCubit: widget.groupsBooksCubit,
       accountsCubit: widget.accountsCubit,
       financeOrdersCubit: widget.financeOrdersCubit,
+      goodsKeeperCubit: widget.goodsKeeperCubit,
+      recurringBillsCubit: widget.recurringBillsCubit,
       dictionariesCubit: widget.dictionariesCubit,
       currenciesCubit: widget.currenciesCubit,
       billImportExportCubit: widget.billImportExportCubit,
@@ -283,6 +293,8 @@ class _FortuneAppState extends State<FortuneApp> {
       groupsBooksCubit: widget.groupsBooksCubit,
       accountsCubit: widget.accountsCubit,
       financeOrdersCubit: widget.financeOrdersCubit,
+      goodsKeeperCubit: widget.goodsKeeperCubit,
+      recurringBillsCubit: widget.recurringBillsCubit,
       dictionariesCubit: widget.dictionariesCubit,
       currenciesCubit: widget.currenciesCubit,
       billImportExportCubit: widget.billImportExportCubit,
@@ -349,6 +361,14 @@ class _FortuneAppState extends State<FortuneApp> {
         if (widget.financeOrdersCubit != null)
           BlocProvider<FinanceOrdersCubit>.value(
             value: widget.financeOrdersCubit!,
+          ),
+        if (widget.goodsKeeperCubit != null)
+          BlocProvider<GoodsKeeperCubit>.value(
+            value: widget.goodsKeeperCubit!,
+          ),
+        if (widget.recurringBillsCubit != null)
+          BlocProvider<RecurringBillsCubit>.value(
+            value: widget.recurringBillsCubit!,
           ),
         if (widget.dictionariesCubit != null)
           BlocProvider<DictionariesCubit>.value(

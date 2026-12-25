@@ -17,6 +17,7 @@ import 'package:fortuneboot/features/finance_orders/finance_orders.dart';
 import 'package:fortuneboot/features/goods_keeper/goods_keeper.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
+import 'package:fortuneboot/features/recurring_bills/recurring_bills.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/features/stats_insights/stats_insights.dart';
 
@@ -53,6 +54,10 @@ class AppBootstrapResult {
     required this.accountsCubit,
     required this.financeOrdersApiService,
     required this.financeOrdersCubit,
+    required this.goodsKeeperApiService,
+    required this.goodsKeeperCubit,
+    required this.recurringBillsApiService,
+    required this.recurringBillsCubit,
     required this.dictionariesCubit,
     required this.currenciesCubit,
     required this.billImportExportCubit,
@@ -110,6 +115,10 @@ class AppBootstrapResult {
   final AccountsCubit accountsCubit;
   final FinanceOrdersApiService financeOrdersApiService;
   final FinanceOrdersCubit financeOrdersCubit;
+  final GoodsKeeperApiService goodsKeeperApiService;
+  final GoodsKeeperCubit goodsKeeperCubit;
+  final RecurringBillsApiService recurringBillsApiService;
+  final RecurringBillsCubit recurringBillsCubit;
   final DictionariesCubit dictionariesCubit;
   final CurrenciesCubit currenciesCubit;
   final BillImportExportCubit billImportExportCubit;
@@ -158,6 +167,8 @@ class AppBootstrapResult {
     await billImportExportCubit.close();
     await currenciesCubit.close();
     await dictionariesCubit.close();
+    await recurringBillsCubit.close();
+    await goodsKeeperCubit.close();
     await financeOrdersCubit.close();
     await accountsCubit.close();
     await groupsBooksCubit.close();
@@ -709,6 +720,34 @@ class AppBootstrapCoordinator {
         toastController: toastController,
       );
 
+      final GoodsKeeperApiService goodsKeeperApiService = GoodsKeeperApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
+      final GoodsKeeperCubit goodsKeeperCubit = GoodsKeeperCubit(
+        apiService: goodsKeeperApiService,
+        activeScopeCubit: activeScopeCubit,
+        dictionariesLookupPort: dictionariesApiService,
+        filePickerPort: ports.filePicker,
+        documentExportPort: ports.documentExport,
+        imageSavePort: ports.imageSave,
+        modalHostCubit: modalHostCubit,
+        toastController: toastController,
+        nodeBaselineProvider: resolveNodeBaseline,
+      );
+
+      final RecurringBillsApiService recurringBillsApiService =
+          RecurringBillsApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
+      final RecurringBillsCubit recurringBillsCubit = RecurringBillsCubit(
+        apiService: recurringBillsApiService,
+        activeScopeCubit: activeScopeCubit,
+        dictionariesLookupPort: dictionariesApiService,
+        accountsLookupPort: accountsApiService,
+        coordinationCubit: billStreamCoordinationCubit,
+        toastController: toastController,
+      );
+
       final QuickAddCubit quickAddCubit = QuickAddCubit(
         apiService: QuickAddApiService(
           apiClientProvider: resolveCurrentActiveClient,
@@ -760,6 +799,10 @@ class AppBootstrapCoordinator {
         accountsCubit: accountsCubit,
         financeOrdersApiService: financeOrdersApiService,
         financeOrdersCubit: financeOrdersCubit,
+        goodsKeeperApiService: goodsKeeperApiService,
+        goodsKeeperCubit: goodsKeeperCubit,
+        recurringBillsApiService: recurringBillsApiService,
+        recurringBillsCubit: recurringBillsCubit,
         dictionariesCubit: dictionariesCubit,
         currenciesCubit: currenciesCubit,
         billImportExportCubit: billImportExportCubit,

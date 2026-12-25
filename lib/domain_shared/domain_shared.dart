@@ -1,6 +1,7 @@
 /// L3 跨模块共享领域层统一导出入口（严格仅依赖 L4B `lib/core/`，零 L1/L2/L4A UI 依赖）。
 library;
 
+export 'attachments/multipart_attachment_reassembler.dart';
 export 'auth/auth_models.dart';
 export 'bills/bill_stream_contracts.dart';
 export 'capabilities/bill_type_capability.dart';

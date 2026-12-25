@@ -74,6 +74,10 @@ class ServerNodeBaselineInfo extends Equatable {
   final bool supportsM0S4KeysetAndBookRevision;
   final bool supportsOrderV2SummaryExactLedgerFilter;
 
+  /// `>= 839f0b2 / v1.8.2-freeze` 原生支持 Compat P3 `PATCH /fortune/goods/keeper/{bookId}/{goodsKeeperId}/incrementUsage` 原子递增；
+  /// 旧版 `db214a9` 不含该第 257 号端点，客户端必须双层禁用卡片一键 `+1` 快捷钮（0 非原子 GET+PUT 回退）。
+  bool get supportsGoodsAtomicUsageIncrement => !isLegacyDb214a9;
+
   static bool _isAtLeast182(String rawVersion) {
     final String stripped = rawVersion.replaceFirst(RegExp('^[vV]'), '');
     final String core = stripped.split(RegExp('[-+]')).first;

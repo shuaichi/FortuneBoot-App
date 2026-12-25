@@ -218,8 +218,8 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                   spacing: 16.0,
                   runSpacing: 8.0,
                   children: <Widget>[
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
                         const Text(
                           '总资产 ',
@@ -242,8 +242,8 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         ),
                       ],
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
                         const Text(
                           '总负债 ',
