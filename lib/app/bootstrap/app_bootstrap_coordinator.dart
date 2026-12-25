@@ -9,9 +9,13 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
+import 'package:fortuneboot/features/bills/bills.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
+import 'package:fortuneboot/features/goods_keeper/goods_keeper.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
+import 'package:fortuneboot/features/stats_insights/stats_insights.dart';
 
 /// `AppBootstrapCoordinator.bootstrap()` 产出的全栈运行时上下文句柄。
 class AppBootstrapResult {
@@ -40,8 +44,12 @@ class AppBootstrapResult {
     required this.authOnboardingCubit,
     required this.groupsBooksCubit,
     required this.accountsCubit,
+    required this.dictionariesCubit,
     required this.currenciesCubit,
     required this.diagnosticsLogsCubit,
+    required this.goodsAttachmentsApiService,
+    required this.importedBillsResolutionService,
+    required this.statsInsightsModalsApiService,
     required this.editorRegistry,
     required this.toastController,
     required this.apiClientResolver,
@@ -86,8 +94,12 @@ class AppBootstrapResult {
   final AuthOnboardingCubit authOnboardingCubit;
   final GroupsBooksCubit groupsBooksCubit;
   final AccountsCubit accountsCubit;
+  final DictionariesCubit dictionariesCubit;
   final CurrenciesCubit currenciesCubit;
   final DiagnosticsLogsCubit diagnosticsLogsCubit;
+  final GoodsAttachmentsApiService goodsAttachmentsApiService;
+  final ImportedBillsResolutionService importedBillsResolutionService;
+  final StatsInsightsModalsApiService statsInsightsModalsApiService;
   final EditorControllerRegistry editorRegistry;
   final MaskedToastController toastController;
 
@@ -123,6 +135,7 @@ class AppBootstrapResult {
     toastController.dispose();
     await diagnosticsLogsCubit.close();
     await currenciesCubit.close();
+    await dictionariesCubit.close();
     await accountsCubit.close();
     await groupsBooksCubit.close();
     await authOnboardingCubit.close();
@@ -465,6 +478,13 @@ class AppBootstrapCoordinator {
         activeScopeCubit: activeScopeCubit,
         modalHostCubit: modalHostCubit,
       );
+      final DictionariesCubit dictionariesCubit = DictionariesCubit(
+        apiService: DictionariesApiService(
+          apiClientProvider: resolveCurrentActiveClient,
+        ),
+        activeScopeCubit: activeScopeCubit,
+        modalHostCubit: modalHostCubit,
+      );
 
       final CurrenciesCubit currenciesCubit = CurrenciesCubit(
         apiService: CurrenciesApiService(
@@ -480,6 +500,19 @@ class AppBootstrapCoordinator {
         ringLogger: _logger,
         documentExportPort: ports.documentExport,
         modalHostCubit: modalHostCubit,
+      );
+
+      final GoodsAttachmentsApiService goodsAttachmentsApiService =
+          GoodsAttachmentsApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
+      final ImportedBillsResolutionService importedBillsResolutionService =
+          ImportedBillsResolutionService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
+      final StatsInsightsModalsApiService statsInsightsModalsApiService =
+          StatsInsightsModalsApiService(
+        apiClientProvider: resolveCurrentActiveClient,
       );
 
       Future<OutboxFlushSummary?> flushPendingRevocationsSafely() {
@@ -586,8 +619,12 @@ class AppBootstrapCoordinator {
         authOnboardingCubit: authOnboardingCubit,
         groupsBooksCubit: groupsBooksCubit,
         accountsCubit: accountsCubit,
+        dictionariesCubit: dictionariesCubit,
         currenciesCubit: currenciesCubit,
         diagnosticsLogsCubit: diagnosticsLogsCubit,
+        goodsAttachmentsApiService: goodsAttachmentsApiService,
+        importedBillsResolutionService: importedBillsResolutionService,
+        statsInsightsModalsApiService: statsInsightsModalsApiService,
         editorRegistry: editorRegistry,
         toastController: toastController,
         activeApiClient: activeApiClient,

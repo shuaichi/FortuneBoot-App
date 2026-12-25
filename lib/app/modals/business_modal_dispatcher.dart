@@ -5,23 +5,32 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
+import 'package:fortuneboot/features/bills/bills.dart';
+import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
+import 'package:fortuneboot/features/goods_keeper/goods_keeper.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
+import 'package:fortuneboot/features/stats_insights/stats_insights.dart';
 
-/// `L1` 16 类专属业务模态弹窗统一双射调度层（100% 穷尽映射 `BusinessModalKind.values`，复用 `HigAdaptiveModal` 五姿态零跨折痕容器）。
+/// `L1` 16 类专属业务模态弹窗统一 **16 / 16 严格 1:1 双射** 调度层（对齐《卷 B-02 §6.4》与门禁 `G-M2-02`）。
 ///
-/// 当前已完整点亮 **`10 / 16`** 个生产级业务模态弹窗（`M2-P1` 4 项 + `M2-P2` 6 项）：
-/// - `#1 handshake_detail` (`HandshakeDetailModal`)
-/// - `#2 pwd_change` (`PasswordChangeModal` · 每次 `openNonce` 全新空白控制器，零预填空框禁提)
-/// - `#3 applock_recovery` (`AppLockRecoveryModal` · 只读锁定 `serverOrigin + username` 联机 RSA `/login` 重设 PIN)
-/// - `#4 group_create` (`GroupCreateModal` · 任意已登录用户新建分组，`SelectOptionDto.label` 币种代码绑定)
-/// - `#5 group_modify` (`GroupModifyModal` · 双基线只读锁定并原样回传 `defaultCurrency`)
-/// - `#6 group_delete_confirm` (`GroupDeleteConfirmModal` · 高危二次确认与 `21006` 跨成员默认组拦截)
-/// - `#7 member_remove_fallback` (`MemberRemoveFallbackModal` · 统一 `switchDefaultGroupAtomic` 默认组安全回退确认)
-/// - `#8 book_create` (`BookCreateModal` · 无创建期启停开关，强制 `enable = true`)
-/// - `#11 balance_adjust` (`BalanceAdjustModal` · `bookActorPermission` 四必填字段 + 初开/切类型/切户三场景置空禁提)
-/// - `#14 log_detail` (`AuditLogDetailModal` · `1.0x~3.0x` 自动折行零横向溢出)
-/// 剩余 6 个枚举槽位（`#9, #10, #12, #13, #15, #16`）由后续字典/归物/导入/洞察阶段填充生产表单。
+/// 全量 16 个枚举槽位 100% 绑定独立生产级交互 Widget，零占位壳卡片：
+/// - `#1 handshake_detail` -> `HandshakeDetailModal`
+/// - `#2 pwd_change` -> `PasswordChangeModal`
+/// - `#3 applock_recovery` -> `AppLockRecoveryModal`
+/// - `#4 group_create` -> `GroupCreateModal`
+/// - `#5 group_modify` -> `GroupModifyModal`
+/// - `#6 group_delete_confirm` -> `GroupDeleteConfirmModal`
+/// - `#7 member_remove_fallback` -> `MemberRemoveFallbackModal`
+/// - `#8 book_create` -> `BookCreateModal`
+/// - `#9 dict_form` -> `DictFormModal`
+/// - `#10 dict_hard_delete` -> `DictHardDeleteModal`
+/// - `#11 balance_adjust` -> `BalanceAdjustModal`
+/// - `#12 goods_lightbox` -> `GoodsLightboxModal`
+/// - `#13 imported_bills_modal` -> `ImportedBillsModal`
+/// - `#14 log_detail` -> `AuditLogDetailModal`
+/// - `#15 calendar_day_drawer` -> `CalendarDayDrawerModal`
+/// - `#16 include_policy` -> `IncludePolicyModal`
 class BusinessModalDispatcher extends StatelessWidget {
   const BusinessModalDispatcher({
     required this.posture,
@@ -29,7 +38,7 @@ class BusinessModalDispatcher extends StatelessWidget {
     this.defaultPasswordChangePayload,
   });
 
-  /// 当前已落地完整生产级交互组件的 10 类业务弹窗集合（供门禁 `G-M2-02 / G-M2-03` 反射断言）。
+  /// 全量 16 类已完整落地的生产级业务模态弹窗集合（`16 / 16` 100% 闭合）。
   static const Set<BusinessModalKind> productionImplementedModalKinds =
       <BusinessModalKind>{
     BusinessModalKind.handshakeDetail,
@@ -40,8 +49,35 @@ class BusinessModalDispatcher extends StatelessWidget {
     BusinessModalKind.groupDeleteConfirm,
     BusinessModalKind.memberRemoveFallback,
     BusinessModalKind.bookCreate,
+    BusinessModalKind.dictForm,
+    BusinessModalKind.dictHardDelete,
     BusinessModalKind.balanceAdjust,
+    BusinessModalKind.goodsLightbox,
+    BusinessModalKind.importedBillsModal,
     BusinessModalKind.logDetail,
+    BusinessModalKind.calendarDayDrawer,
+    BusinessModalKind.includePolicy,
+  };
+
+  /// 16 类 `BusinessModalKind` 到 16 个互不重复生产级 `Widget` 类型的权威 1:1 双射注册表（供 `G-M2-02` 门禁校验）。
+  static const Map<BusinessModalKind, Type> productionWidgetBijectionMap =
+      <BusinessModalKind, Type>{
+    BusinessModalKind.handshakeDetail: HandshakeDetailModal,
+    BusinessModalKind.pwdChange: PasswordChangeModal,
+    BusinessModalKind.applockRecovery: AppLockRecoveryModal,
+    BusinessModalKind.groupCreate: GroupCreateModal,
+    BusinessModalKind.groupModify: GroupModifyModal,
+    BusinessModalKind.groupDeleteConfirm: GroupDeleteConfirmModal,
+    BusinessModalKind.memberRemoveFallback: MemberRemoveFallbackModal,
+    BusinessModalKind.bookCreate: BookCreateModal,
+    BusinessModalKind.dictForm: DictFormModal,
+    BusinessModalKind.dictHardDelete: DictHardDeleteModal,
+    BusinessModalKind.balanceAdjust: BalanceAdjustModal,
+    BusinessModalKind.goodsLightbox: GoodsLightboxModal,
+    BusinessModalKind.importedBillsModal: ImportedBillsModal,
+    BusinessModalKind.logDetail: AuditLogDetailModal,
+    BusinessModalKind.calendarDayDrawer: CalendarDayDrawerModal,
+    BusinessModalKind.includePolicy: IncludePolicyModal,
   };
 
   final PostureMetrics posture;
@@ -74,7 +110,7 @@ class BusinessModalDispatcher extends StatelessWidget {
             key: ValueKey<String>(
               'business_modal_body_${req.kind.wireKey}_nonce_${req.openNonce}',
             ),
-            child: _buildModalContentForRequest(
+            child: buildProductionModalContent(
               context: context,
               request: req,
               hostCubit: hostCubit,
@@ -85,7 +121,8 @@ class BusinessModalDispatcher extends StatelessWidget {
     );
   }
 
-  Widget _buildModalContentForRequest({
+  /// 构建对应 `BusinessModalRequest` 的唯一生产级弹窗组件实例（公开供 `G-M2-02` 运行时 `runtimeType` 1:1 双射核验）。
+  Widget buildProductionModalContent({
     required BuildContext context,
     required BusinessModalRequest request,
     required BusinessModalHostCubit hostCubit,
@@ -169,6 +206,30 @@ class BusinessModalDispatcher extends StatelessWidget {
                   );
         return BookCreateModal(payload: effectivePayload);
 
+      case BusinessModalKind.dictForm:
+        final DictFormModalPayload effectivePayload =
+            payload is DictFormModalPayload
+                ? payload
+                : DictFormModalPayload(
+                    domain: DictionaryDomainKind.category,
+                    bookId: 1,
+                    onCompleted: hostCubit.closeModal,
+                  );
+        return DictFormModal(payload: effectivePayload);
+
+      case BusinessModalKind.dictHardDelete:
+        final DictHardDeleteModalPayload effectivePayload =
+            payload is DictHardDeleteModalPayload
+                ? payload
+                : DictHardDeleteModalPayload(
+                    domain: DictionaryDomainKind.category,
+                    bookId: 1,
+                    recordId: 1,
+                    recordName: '待删除条目',
+                    onCompleted: hostCubit.closeModal,
+                  );
+        return DictHardDeleteModal(payload: effectivePayload);
+
       case BusinessModalKind.balanceAdjust:
         final BalanceAdjustModalPayload effectivePayload =
             payload is BalanceAdjustModalPayload
@@ -179,6 +240,20 @@ class BusinessModalDispatcher extends StatelessWidget {
                     onCompleted: hostCubit.closeModal,
                   );
         return BalanceAdjustModal(payload: effectivePayload);
+
+      case BusinessModalKind.goodsLightbox:
+        final GoodsLightboxModalPayload effectivePayload =
+            payload is GoodsLightboxModalPayload
+                ? payload
+                : const GoodsLightboxModalPayload();
+        return GoodsLightboxModal(payload: effectivePayload);
+
+      case BusinessModalKind.importedBillsModal:
+        final ImportedBillsModalPayload effectivePayload =
+            payload is ImportedBillsModalPayload
+                ? payload
+                : const ImportedBillsModalPayload(bookId: 1);
+        return ImportedBillsModal(payload: effectivePayload);
 
       case BusinessModalKind.logDetail:
         final AuditLogDetailModalPayload effectivePayload =
@@ -194,62 +269,22 @@ class BusinessModalDispatcher extends StatelessWidget {
                   );
         return AuditLogDetailModal(payload: effectivePayload);
 
-      case BusinessModalKind.dictForm:
-      case BusinessModalKind.dictHardDelete:
-      case BusinessModalKind.goodsLightbox:
-      case BusinessModalKind.importedBillsModal:
       case BusinessModalKind.calendarDayDrawer:
+        final CalendarDayDrawerModalPayload effectivePayload =
+            payload is CalendarDayDrawerModalPayload
+                ? payload
+                : const CalendarDayDrawerModalPayload(
+                    bookId: 1,
+                    dateText: '2026-12-24',
+                  );
+        return CalendarDayDrawerModal(payload: effectivePayload);
+
       case BusinessModalKind.includePolicy:
-        return _RegisteredModalContractSlotCard(kind: request.kind);
+        final IncludePolicyModalPayload effectivePayload =
+            payload is IncludePolicyModalPayload
+                ? payload
+                : const IncludePolicyModalPayload();
+        return IncludePolicyModal(payload: effectivePayload);
     }
-  }
-}
-
-class _RegisteredModalContractSlotCard extends StatelessWidget {
-  const _RegisteredModalContractSlotCard({required this.kind});
-
-  final BusinessModalKind kind;
-
-  @override
-  Widget build(BuildContext context) {
-    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
-    final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final SemanticColorCard toneCard = kind.isHighRiskConfirmation
-        ? semantic.dangerCrimson
-        : semantic.focusBlue;
-
-    return DecoratedBox(
-      key: ValueKey<String>('modal_${kind.wireKey}_root'),
-      decoration: BoxDecoration(
-        color: toneCard.tintSurface,
-        borderRadius: BorderRadius.circular(12.0),
-        border: Border.all(color: toneCard.foreground),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            BalancedCjkLabel(
-              '#${kind.slotNumber} ${kind.titleZh}',
-              style: TextStyle(
-                fontSize: 14.0,
-                fontWeight: FontWeight.w700,
-                color: toneCard.foreground,
-              ),
-            ),
-            const SizedBox(height: 6.0),
-            Text(
-              '模态契约标识：${kind.wireKey} · 所属视图：${kind.sourceViewCode}',
-              style: TextStyle(
-                fontSize: 12.0,
-                color: surfaces.primaryInk,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/core/network/https_only_endpoint_guard.dart';
 import 'package:fortuneboot/core/network/tofu_tls_http_client_factory.dart';
 import 'package:fortuneboot/domain_shared/auth/auth_models.dart';
+import 'package:fortuneboot/domain_shared/master_data/dictionaries_and_insights_contracts.dart';
 import 'package:fortuneboot/domain_shared/master_data/master_data_shared_contracts.dart';
 import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
 import 'package:meta/meta.dart';
@@ -473,6 +476,112 @@ class BookCreateModalPayload extends Equatable {
       ];
 }
 
+/// `#9 dict_form` 四类主数据字典新增与全量合并回传编辑弹窗跨层纯领域载荷（对齐《卷 B-02 §4.2 & §6.4 #9》）。
+///
+/// 【工程约束 / 防误报】
+/// 1. 根节点 `parentId` 严格默认并序列化为 `-1`（`kDictionaryRootParentId`），绝不传 `0` 或 `null`；
+/// 2. 编辑模式通过 [editingItem] 传入完整快照，`PUT /modify` 合并回传 `icon (<=64) / sort / enable / remark (<=512) / parentId / categoryType / 方向布尔值`，杜绝仅改名把 `icon` 抹成 `null`；
+/// 3. 新建模式每次通过 `openNonce` 重建全新空白输入状态（标签默认 `canExpense=true, canIncome=true, canTransfer=true`，商户默认 `canExpense=true, canIncome=true`）。
+@immutable
+class DictFormModalPayload extends Equatable {
+  const DictFormModalPayload({
+    required this.domain,
+    required this.bookId,
+    this.editingItem,
+    this.initialParentId = kDictionaryRootParentId,
+    this.initialCategoryType = CategoryTypeEnum.expense,
+    this.lockCategoryType = false,
+    this.parentCandidates = const <ParentSelectorCandidateDto>[],
+    this.targetGroupRole = GroupRole.owner,
+    this.onSubmitDictForm,
+    this.onCompleted,
+  });
+
+  final DictionaryDomainKind domain;
+  final int bookId;
+  final DictionaryItemSnapshotDto? editingItem;
+  final int initialParentId;
+  final CategoryTypeEnum initialCategoryType;
+  final bool lockCategoryType;
+  final List<ParentSelectorCandidateDto> parentCandidates;
+  final GroupRole? targetGroupRole;
+
+  bool get isEditMode => editingItem != null;
+
+  final Future<void> Function({
+    required DictionaryDomainKind domain,
+    required int bookId,
+    int? recordId,
+    required String name,
+    required int parentId,
+    required CategoryTypeEnum categoryType,
+    required String? icon,
+    required int sort,
+    required bool enable,
+    required bool canExpense,
+    required bool canIncome,
+    required bool canTransfer,
+    required String remark,
+  })? onSubmitDictForm;
+
+  final void Function()? onCompleted;
+
+  @override
+  List<Object?> get props => <Object?>[
+        domain,
+        bookId,
+        editingItem,
+        initialParentId,
+        initialCategoryType,
+        lockCategoryType,
+        parentCandidates,
+        targetGroupRole,
+      ];
+}
+
+/// `#10 dict_hard_delete` 字典回收站彻底物理删除高危二次确认弹窗跨层纯领域载荷（对齐《卷 B-02 §4.2 & §6.4 #10》）。
+@immutable
+class DictHardDeleteModalPayload extends Equatable {
+  const DictHardDeleteModalPayload({
+    required this.domain,
+    required this.bookId,
+    required this.recordId,
+    required this.recordName,
+    this.breadcrumbPath = '',
+    this.recycledDescendantCount = 0,
+    this.targetGroupRole = GroupRole.owner,
+    this.onConfirmHardDelete,
+    this.onCompleted,
+  });
+
+  final DictionaryDomainKind domain;
+  final int bookId;
+  final int recordId;
+  final String recordName;
+  final String breadcrumbPath;
+  final int recycledDescendantCount;
+  final GroupRole? targetGroupRole;
+
+  final Future<void> Function({
+    required DictionaryDomainKind domain,
+    required int bookId,
+    required int recordId,
+  })? onConfirmHardDelete;
+
+  final void Function()? onCompleted;
+
+  @override
+  List<Object?> get props => <Object?>[
+        domain,
+        bookId,
+        recordId,
+        recordName,
+        breadcrumbPath,
+        recycledDescendantCount,
+        targetGroupRole,
+      ];
+}
+
 /// `#11 balance_adjust` 资金账户余额校准弹窗跨层纯领域载荷（`G-M2-03` 最核心门禁！）。
 ///
 /// 【工程约束 / 防误报】严禁在此载荷中声明任何 `initialTargetBalance` 字段！
@@ -518,6 +627,99 @@ class BalanceAdjustModalPayload extends Equatable {
         serverTimezone,
         initialTradeTimeText,
         targetGroupRole,
+      ];
+}
+
+/// `#12 goods_lightbox` 归物与流水票据/铭牌 `FortuneFileVo` 全屏翻页灯箱弹窗跨层纯领域载荷（对齐《卷 B-02 §5 第三段 & §6.4 #12》）。
+@immutable
+class GoodsLightboxModalPayload extends Equatable {
+  const GoodsLightboxModalPayload({
+    this.bookId,
+    this.goodsKeeperId,
+    this.billId,
+    this.subjectTitle = '票据与铭牌附件预览',
+    this.initialFiles = const <FortuneFileVo>[],
+    this.initialIndex = 0,
+    this.referenceAmount,
+    this.currencyPrefix = '¥',
+    this.onLoadAttachmentFiles,
+    this.onExportPdfOrAttachment,
+    this.onSaveDecodedImage,
+  });
+
+  final int? bookId;
+  final int? goodsKeeperId;
+  final int? billId;
+  final String subjectTitle;
+  final List<FortuneFileVo> initialFiles;
+  final int initialIndex;
+
+  /// 灯箱顶部/底部关联的归物单价或账单金额摘要（开启 `hideAmounts` 时必须 100% 掩码为 `¥ ••••` 且无障碍标签脱敏！）。
+  final DecimalMoney? referenceAmount;
+  final String currencyPrefix;
+
+  final Future<List<FortuneFileVo>> Function()? onLoadAttachmentFiles;
+  final Future<void> Function(FortuneFileVo file, Uint8List bytes)?
+      onExportPdfOrAttachment;
+  final Future<void> Function(FortuneFileVo file, Uint8List bytes)?
+      onSaveDecodedImage;
+
+  @override
+  List<Object?> get props => <Object?>[
+        bookId,
+        goodsKeeperId,
+        billId,
+        subjectTitle,
+        initialFiles,
+        initialIndex,
+        referenceAmount,
+        currencyPrefix,
+      ];
+}
+
+/// `#13 imported_bills_modal` Excel 批量导入入账回执明细弹窗跨层纯领域载荷（对齐《卷 B-02 §6.1 & §6.4 #13》）。
+@immutable
+class ImportedBillsModalPayload extends Equatable {
+  const ImportedBillsModalPayload({
+    required this.bookId,
+    this.bookName = '当前账本',
+    this.baseCurrency = 'CNY',
+    this.importedBillIds = const <int>[],
+    this.supportsBatchBillIdsFilter = true,
+    this.initialLoadingSkeleton = false,
+    this.preloadedReport,
+    this.onResolveImportedBills,
+  });
+
+  final int bookId;
+  final String bookName;
+  final String baseCurrency;
+  final List<int> importedBillIds;
+
+  /// 服务端是否为支持 `M0-S6` `GET /fortune/bill/getPage?bookId={B}&billIds=...`（`<= 500`）的新版节点；
+  /// 若为 `false`，自动降级为有界扫描（`pageSize = 200`，最多 `5` 页）并在未全命中时进入状态 ③ 透明披露剩余 `#billId` 胶囊。
+  final bool supportsBatchBillIdsFilter;
+
+  /// 供状态 ① 骨架加载态确定性渲染与门禁核验（无旋转无限动画，安全兼容 `pumpAndSettle`）。
+  final bool initialLoadingSkeleton;
+  final ImportedBillsResolveReport? preloadedReport;
+
+  final Future<ImportedBillsResolveReport> Function({
+    required int bookId,
+    required List<int> billIds,
+    required bool supportsBatchBillIdsFilter,
+    required String baseCurrency,
+  })? onResolveImportedBills;
+
+  @override
+  List<Object?> get props => <Object?>[
+        bookId,
+        bookName,
+        baseCurrency,
+        importedBillIds,
+        supportsBatchBillIdsFilter,
+        initialLoadingSkeleton,
+        preloadedReport,
       ];
 }
 
@@ -599,6 +801,68 @@ class AuditLogDetailModalPayload extends Equatable {
         operationParam,
         operationResult,
         errorStack,
+      ];
+}
+
+/// `#15 calendar_day_drawer` 收支日历单日逐笔明细抽屉弹窗跨层纯领域载荷（对齐《卷 B-02 §6.2 & §6.4 #15》）。
+@immutable
+class CalendarDayDrawerModalPayload extends Equatable {
+  const CalendarDayDrawerModalPayload({
+    required this.bookId,
+    required this.dateText,
+    this.baseCurrency = 'CNY',
+    this.currencyPrefix = '¥',
+    this.initialLoading = false,
+    this.initialBills = const <BillPreviewItemDto>[],
+    this.onLoadDayBills,
+    this.onQuickAddForDate,
+  });
+
+  final int bookId;
+
+  /// 目标自然日（`YYYY-MM-DD`）。
+  final String dateText;
+  final String baseCurrency;
+  final String currencyPrefix;
+  final bool initialLoading;
+  final List<BillPreviewItemDto> initialBills;
+
+  final Future<List<BillPreviewItemDto>> Function({
+    required int bookId,
+    required String dateText,
+    required String baseCurrency,
+  })? onLoadDayBills;
+
+  final void Function(String dateText)? onQuickAddForDate;
+
+  @override
+  List<Object?> get props => <Object?>[
+        bookId,
+        dateText,
+        baseCurrency,
+        currencyPrefix,
+        initialLoading,
+        initialBills,
+      ];
+}
+
+/// `#16 include_policy` 统计口径契约与 `getDisplayConfig` 默认显隐说明弹窗跨层纯领域载荷（对齐《卷 B-02 §6.2 & §6.4 #16》）。
+@immutable
+class IncludePolicyModalPayload extends Equatable {
+  const IncludePolicyModalPayload({
+    this.initialSnapshot,
+    this.initialLoading = false,
+    this.onLoadPolicySnapshot,
+  });
+
+  final IncludePolicySnapshotDto? initialSnapshot;
+  final bool initialLoading;
+  final Future<IncludePolicySnapshotDto> Function()? onLoadPolicySnapshot;
+
+  @override
+  List<Object?> get props => <Object?>[
+        initialSnapshot,
+        initialLoading,
       ];
 }
 

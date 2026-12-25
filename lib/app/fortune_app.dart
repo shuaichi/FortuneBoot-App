@@ -12,6 +12,7 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/auth_onboarding/auth_onboarding.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
@@ -39,6 +40,7 @@ class FortuneApp extends StatefulWidget {
     this.authOnboardingCubit,
     this.groupsBooksCubit,
     this.accountsCubit,
+    this.dictionariesCubit,
     this.currenciesCubit,
     this.diagnosticsLogsCubit,
     this.defaultPasswordChangePayload,
@@ -108,6 +110,7 @@ class FortuneApp extends StatefulWidget {
       authOnboardingCubit: bootstrap.authOnboardingCubit,
       groupsBooksCubit: bootstrap.groupsBooksCubit,
       accountsCubit: bootstrap.accountsCubit,
+      dictionariesCubit: bootstrap.dictionariesCubit,
       currenciesCubit: bootstrap.currenciesCubit,
       diagnosticsLogsCubit: bootstrap.diagnosticsLogsCubit,
       defaultPasswordChangePayload: pwdPayload,
@@ -147,6 +150,7 @@ class FortuneApp extends StatefulWidget {
   final AuthOnboardingCubit? authOnboardingCubit;
   final GroupsBooksCubit? groupsBooksCubit;
   final AccountsCubit? accountsCubit;
+  final DictionariesCubit? dictionariesCubit;
   final CurrenciesCubit? currenciesCubit;
   final DiagnosticsLogsCubit? diagnosticsLogsCubit;
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
@@ -217,6 +221,7 @@ class _FortuneAppState extends State<FortuneApp> {
       authOnboardingCubit: widget.authOnboardingCubit,
       groupsBooksCubit: widget.groupsBooksCubit,
       accountsCubit: widget.accountsCubit,
+      dictionariesCubit: widget.dictionariesCubit,
       currenciesCubit: widget.currenciesCubit,
       diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
@@ -236,6 +241,7 @@ class _FortuneAppState extends State<FortuneApp> {
       authOnboardingCubit: widget.authOnboardingCubit,
       groupsBooksCubit: widget.groupsBooksCubit,
       accountsCubit: widget.accountsCubit,
+      dictionariesCubit: widget.dictionariesCubit,
       currenciesCubit: widget.currenciesCubit,
       diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
@@ -287,6 +293,10 @@ class _FortuneAppState extends State<FortuneApp> {
           ),
         if (widget.accountsCubit != null)
           BlocProvider<AccountsCubit>.value(value: widget.accountsCubit!),
+        if (widget.dictionariesCubit != null)
+          BlocProvider<DictionariesCubit>.value(
+            value: widget.dictionariesCubit!,
+          ),
         if (widget.currenciesCubit != null)
           BlocProvider<CurrenciesCubit>.value(value: widget.currenciesCubit!),
         if (widget.diagnosticsLogsCubit != null)

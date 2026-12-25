@@ -1,0 +1,731 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:decimal/decimal.dart';
+import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/money/decimal_money.dart';
+import 'package:meta/meta.dart';
+
+/// 服务端 `TreeUtil` 分类与标签树唯一合法根节点 `parentId` 常量（对齐《卷 B-02 §4.2》与门禁 `G-M2-04`）。
+///
+/// 【工程约束 / 防误报】创建或修改一级根节点时，客户端必须显式序列化整型 `-1`，**绝对禁止传 `0` 或 `null`**！
+const int kDictionaryRootParentId = -1;
+
+/// 分类树与标签树最大嵌套深度上限（`L1 -> L2 -> L3`，严格 `3` 级封顶）。
+const int kMaxDictionaryTreeDepth = 3;
+
+/// 未绑定家庭/协作成员的账单明细全局唯一标准兜底文案（对齐《卷 B-02 §4.2 View 3.4》）。
+const String kUnassignedMemberLabelZh = '未指定';
+
+/// 四类账本级主数据字典域枚举（对应 Views 3.1 ~ 3.4）。
+enum DictionaryDomainKind {
+  category(
+    wireSegment: 'category',
+    labelZh: '收支分类',
+    shortTabZh: '分类树',
+    idJsonKey: 'categoryId',
+    nameJsonKey: 'categoryName',
+    viewCode: 'View 3.1',
+    isTreeStructured: true,
+    supportsExpenseSwitch: false,
+    supportsIncomeSwitch: false,
+    supportsTransferSwitch: false,
+  ),
+  tag(
+    wireSegment: 'tag',
+    labelZh: '交易标签',
+    shortTabZh: '标签树',
+    idJsonKey: 'tagId',
+    nameJsonKey: 'tagName',
+    viewCode: 'View 3.2',
+    isTreeStructured: true,
+    supportsExpenseSwitch: true,
+    supportsIncomeSwitch: true,
+    supportsTransferSwitch: true,
+  ),
+  payee(
+    wireSegment: 'payee',
+    labelZh: '交易对象',
+    shortTabZh: '交易对象',
+    idJsonKey: 'payeeId',
+    nameJsonKey: 'payeeName',
+    viewCode: 'View 3.3',
+    isTreeStructured: false,
+    supportsExpenseSwitch: true,
+    supportsIncomeSwitch: true,
+    supportsTransferSwitch: false,
+  ),
+  member(
+    wireSegment: 'member',
+    labelZh: '账本成员',
+    shortTabZh: '账本成员',
+    idJsonKey: 'memberId',
+    nameJsonKey: 'memberName',
+    viewCode: 'View 3.4',
+    isTreeStructured: false,
+    supportsExpenseSwitch: false,
+    supportsIncomeSwitch: false,
+    supportsTransferSwitch: false,
+  );
+
+  const DictionaryDomainKind({
+    required this.wireSegment,
+    required this.labelZh,
+    required this.shortTabZh,
+    required this.idJsonKey,
+    required this.nameJsonKey,
+    required this.viewCode,
+    required this.isTreeStructured,
+    required this.supportsExpenseSwitch,
+    required this.supportsIncomeSwitch,
+    required this.supportsTransferSwitch,
+  });
+
+  final String wireSegment;
+  final String labelZh;
+  final String shortTabZh;
+  final String idJsonKey;
+  final String nameJsonKey;
+  final String viewCode;
+  final bool isTreeStructured;
+  final bool supportsExpenseSwitch;
+  final bool supportsIncomeSwitch;
+  final bool supportsTransferSwitch;
+}
+
+/// 分类收支类型枚举（`1 支出分类` / `2 收入分类`，对齐服务端 `CategoryTypeEnum`）。
+enum CategoryTypeEnum {
+  expense(1, '支出分类'),
+  income(2, '收入分类');
+
+  const CategoryTypeEnum(this.code, this.labelZh);
+
+  final int code;
+  final String labelZh;
+
+  static CategoryTypeEnum fromCode(int? raw) {
+    return raw == 2 ? CategoryTypeEnum.income : CategoryTypeEnum.expense;
+  }
+}
+
+/// 6 类主数据回收站全域治理维度（分组级：① 账本、② 资金账户；账本级：③ 分类、④ 标签、⑤ 交易对象、⑥ 成员）。
+enum MasterRecycleBinDomain {
+  books('账本回收站', true),
+  accounts('账户回收站', true),
+  categories('分类回收站', false),
+  tags('标签回收站', false),
+  payees('商户回收站', false),
+  members('成员回收站', false);
+
+  const MasterRecycleBinDomain(this.labelZh, this.isGroupScoped);
+
+  final String labelZh;
+  final bool isGroupScoped;
+
+  DictionaryDomainKind? get dictionaryKind => switch (this) {
+        MasterRecycleBinDomain.categories => DictionaryDomainKind.category,
+        MasterRecycleBinDomain.tags => DictionaryDomainKind.tag,
+        MasterRecycleBinDomain.payees => DictionaryDomainKind.payee,
+        MasterRecycleBinDomain.members => DictionaryDomainKind.member,
+        MasterRecycleBinDomain.books || MasterRecycleBinDomain.accounts => null,
+      };
+}
+
+/// `#9 dict_form` 上级父节点候选摘要（严格仅收录深度为 `L1` 或 `L2` 的有效同类型节点，杜绝选 `L3` 产生第 4 级）。
+@immutable
+class ParentSelectorCandidateDto extends Equatable {
+  const ParentSelectorCandidateDto({
+    required this.nodeId,
+    required this.parentId,
+    required this.depth,
+    required this.name,
+    required this.breadcrumbPath,
+    this.categoryType,
+    this.enable = true,
+  });
+
+  final int nodeId;
+  final int parentId;
+
+  /// 父候选节点自身层级（仅允许 `1` 或 `2`，选中后新建子节点层级为 `depth + 1 <= 3`）。
+  final int depth;
+  final String name;
+  final String breadcrumbPath;
+  final CategoryTypeEnum? categoryType;
+  final bool enable;
+
+  @override
+  List<Object?> get props => <Object?>[
+        nodeId,
+        parentId,
+        depth,
+        name,
+        breadcrumbPath,
+        categoryType,
+        enable,
+      ];
+}
+
+/// 四类字典条目完整快照（供 `#9 dict_form` 编辑态执行 100% 全字段合并回传，防止仅改名把 `icon/sort/enable/remark` 抹空）。
+@immutable
+class DictionaryItemSnapshotDto extends Equatable {
+  const DictionaryItemSnapshotDto({
+    required this.domain,
+    required this.bookId,
+    required this.recordId,
+    required this.name,
+    this.parentId = kDictionaryRootParentId,
+    this.depth = 1,
+    this.maxSubtreeRelativeDepth = 0,
+    this.hasChildren = false,
+    this.categoryType = CategoryTypeEnum.expense,
+    this.icon,
+    this.sort = 0,
+    this.enable = true,
+    this.canExpense = true,
+    this.canIncome = true,
+    this.canTransfer = true,
+    this.remark = '',
+    this.recycleBin = false,
+    this.breadcrumbPath = '',
+  });
+
+  final DictionaryDomainKind domain;
+  final int bookId;
+  final int recordId;
+  final String name;
+  final int parentId;
+
+  /// 当前节点所处深度（`1 = L1 根`, `2 = L2 二级`, `3 = L3 三级`）。
+  final int depth;
+
+  /// 当前节点向下挂载的最大子孙相对深度（无子节点为 `0`，含直接子节点为 `1`，含孙子节点为 `2`）。
+  /// 编辑父节点时必须满足 `newDepth + maxSubtreeRelativeDepth <= 3`，严防搬移父节点撑破 `L3` 上限。
+  final int maxSubtreeRelativeDepth;
+  final bool hasChildren;
+  final CategoryTypeEnum categoryType;
+  final String? icon;
+  final int sort;
+  final bool enable;
+  final bool canExpense;
+  final bool canIncome;
+  final bool canTransfer;
+  final String remark;
+  final bool recycleBin;
+  final String breadcrumbPath;
+
+  @override
+  List<Object?> get props => <Object?>[
+        domain,
+        bookId,
+        recordId,
+        name,
+        parentId,
+        depth,
+        maxSubtreeRelativeDepth,
+        hasChildren,
+        categoryType,
+        icon,
+        sort,
+        enable,
+        canExpense,
+        canIncome,
+        canTransfer,
+        remark,
+        recycleBin,
+        breadcrumbPath,
+      ];
+}
+
+/// 常用主数据字典标准 Iconify 键名预设目录（全部严格 `<= 64` 字符，零野生色，与 19 张内置图标互补）。
+@immutable
+final class DictionaryIconPresetCatalog {
+  const DictionaryIconPresetCatalog._();
+
+  static const List<(String, String)> presets = <(String, String)>[
+    ('mdi:food-fork-drink', '餐饮'),
+    ('mdi:cart-outline', '购物'),
+    ('mdi:train-car', '交通'),
+    ('mdi:home-city-outline', '居家'),
+    ('mdi:medical-bag', '医疗'),
+    ('mdi:school-outline', '教育'),
+    ('mdi:cash-plus', '薪资'),
+    ('mdi:tag-outline', '标签'),
+    ('mdi:storefront-outline', '商户'),
+    ('mdi:account-outline', '成员'),
+  ];
+}
+
+/// 服务端 `FortuneFileVo` JSON + Base64 票据/铭牌附件安全值对象（对齐《卷 B-02 §5 第三段 & §6.4 #12》）。
+///
+/// 【工程约束 / 防误报】
+/// - 服务端通过 `ResponseDTO<List<FortuneFileVo>>` 返回 JSON 对象（`fileData` 为 Base64 编码字节串），非裸二进制流；
+/// - 仅信任受控 7 扩展名与 MIME 元信息，损坏 Base64 由 [tryDecodeBytes] 优雅返回 `null` 触发降级占位卡片，绝不闪退。
+@immutable
+class FortuneFileVo extends Equatable {
+  const FortuneFileVo({
+    required this.fileId,
+    required this.contentType,
+    required this.fileDataBase64,
+    required this.sizeBytes,
+    required this.originalName,
+    this.billId,
+    this.goodsKeeperId,
+  });
+
+  factory FortuneFileVo.fromJson(Map<String, Object?> json) {
+    final String rawMime =
+        (json['contentType'] ?? json['mimeType'])?.toString().trim() ??
+            'application/octet-stream';
+    final String rawName =
+        (json['originalName'] ?? json['fileName'] ?? json['name'])
+                ?.toString()
+                .trim() ??
+            'attachment';
+    final String rawB64 =
+        (json['fileData'] ?? json['data'])?.toString().trim() ?? '';
+    return FortuneFileVo(
+      fileId: _parseInt(json['fileId'] ?? json['id']) ?? 0,
+      contentType: rawMime.isEmpty ? 'application/octet-stream' : rawMime,
+      fileDataBase64: rawB64,
+      sizeBytes: _parseInt(json['size'] ?? json['fileSize']) ?? 0,
+      originalName: rawName.isEmpty ? 'attachment' : rawName,
+      billId: _parseInt(json['billId']),
+      goodsKeeperId: _parseInt(json['goodsKeeperId']),
+    );
+  }
+
+  static const Set<String> supported7Extensions = <String>{
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'webp',
+    'bmp',
+    'pdf',
+  };
+
+  final int fileId;
+  final String contentType;
+  final String fileDataBase64;
+  final int sizeBytes;
+  final String originalName;
+  final int? billId;
+  final int? goodsKeeperId;
+
+  String get normalizedExtension {
+    final int dotIdx = originalName.lastIndexOf('.');
+    if (dotIdx < 0 || dotIdx == originalName.length - 1) {
+      return isPdf ? 'pdf' : '';
+    }
+    return originalName.substring(dotIdx + 1).trim().toLowerCase();
+  }
+
+  bool get isPdf =>
+      contentType.toLowerCase().contains('application/pdf') ||
+      contentType.toLowerCase().endsWith('/pdf') ||
+      originalName.toLowerCase().endsWith('.pdf');
+
+  bool get isRasterImage => !isPdf;
+
+  String get formattedSizeText {
+    if (sizeBytes <= 0) {
+      return '0 B';
+    }
+    if (sizeBytes < 1024) {
+      return '$sizeBytes B';
+    }
+    if (sizeBytes < 1024 * 1024) {
+      return '${(sizeBytes / 1024.0).toStringAsFixed(1)} KB';
+    }
+    return '${(sizeBytes / (1024.0 * 1024.0)).toStringAsFixed(2)} MB';
+  }
+
+  /// 安全解码 Base64 字节数组；若空串、非标准填充或损坏 Base64 则捕获 `FormatException` 返回 `null` 永不崩溃。
+  Uint8List? tryDecodeBytes() {
+    String cleaned = fileDataBase64.trim();
+    if (cleaned.isEmpty) {
+      return null;
+    }
+    final int commaIdx = cleaned.indexOf(',');
+    if (cleaned.startsWith('data:') && commaIdx >= 0) {
+      cleaned = cleaned.substring(commaIdx + 1);
+    }
+    cleaned = cleaned.replaceAll(RegExp(r'\s+'), '');
+    if (cleaned.isEmpty) {
+      return null;
+    }
+    try {
+      final Uint8List bytes = base64Decode(cleaned);
+      return bytes.isEmpty ? null : bytes;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+        fileId,
+        contentType,
+        fileDataBase64,
+        sizeBytes,
+        originalName,
+        billId,
+        goodsKeeperId,
+      ];
+}
+
+/// 跨特性轻量账单回执/日历单日明细值对象（供 `#13 imported_bills_modal` 与 `#15 calendar_day_drawer` 共享，严守 `L2` 零横向导入）。
+@immutable
+class BillPreviewItemDto extends Equatable {
+  BillPreviewItemDto({
+    required this.billId,
+    required this.bookId,
+    required this.title,
+    required this.billType,
+    DecimalMoney? amount,
+    this.convertedAmount,
+    this.currencyCode = 'CNY',
+    this.bookBaseCurrencyCode = 'CNY',
+    this.accountName = '',
+    this.toAccountName = '',
+    this.categoryBreadcrumb = '',
+    this.payeeName = '',
+    String? memberName,
+    this.tagNames = const <String>[],
+    this.tradeTime = '',
+    this.confirm = true,
+    this.include = true,
+  })  : amount = amount ?? DecimalMoney.zero,
+        memberName = _normalizeMemberDisplayName(memberName);
+
+  factory BillPreviewItemDto.fromJson(
+    Map<String, Object?> json, {
+    String defaultBaseCurrency = 'CNY',
+  }) {
+    final Decimal rawAmt =
+        Decimal.tryParse(json['amount']?.toString().trim() ?? '0') ??
+            Decimal.zero;
+    final String? rawConvStr =
+        (json['convertedAmount'] ?? json['bookConvertedAmount'])
+            ?.toString()
+            .trim();
+    final Decimal? parsedConv =
+        (rawConvStr == null || rawConvStr.isEmpty)
+            ? null
+            : Decimal.tryParse(rawConvStr);
+
+    final String curr = (json['currencyCode'] ?? json['currency'])
+            ?.toString()
+            .trim()
+            .toUpperCase() ??
+        '';
+    final String baseCurr =
+        (json['toCurrencyCode'] ?? json['baseCurrency'] ?? defaultBaseCurrency)
+            .toString()
+            .trim()
+            .toUpperCase();
+
+    final String extractedCategory = _extractCategoryBreadcrumb(json);
+    final List<String> extractedTags = _extractTagNames(json);
+    final int parsedBillType = _parseInt(json['billType']) ?? 1;
+    final String rawTitle = json['title']?.toString().trim() ?? '';
+
+    return BillPreviewItemDto(
+      billId: _parseInt(json['billId'] ?? json['id']) ?? 0,
+      bookId: _parseInt(json['bookId']) ?? 0,
+      title: rawTitle.isNotEmpty
+          ? rawTitle
+          : (extractedCategory.isNotEmpty
+              ? extractedCategory
+              : billTypeLabelFor(parsedBillType)),
+      billType: parsedBillType,
+      amount: DecimalMoney(rawAmt),
+      convertedAmount: parsedConv == null ? null : DecimalMoney(parsedConv),
+      currencyCode: curr.isEmpty ? baseCurr : curr,
+      bookBaseCurrencyCode: baseCurr.isEmpty ? 'CNY' : baseCurr,
+      accountName: json['accountName']?.toString().trim() ?? '',
+      toAccountName:
+          (json['toAccountName'] ?? json['targetAccountName'])
+                  ?.toString()
+                  .trim() ??
+              '',
+      categoryBreadcrumb: extractedCategory,
+      payeeName: json['payeeName']?.toString().trim() ?? '',
+      memberName: json['memberName']?.toString(),
+      tagNames: extractedTags,
+      tradeTime: json['tradeTime']?.toString().trim() ?? '',
+      confirm: _parseBool(json['confirm'], fallback: true),
+      include: _parseBool(json['include'], fallback: true),
+    );
+  }
+
+  final int billId;
+  final int bookId;
+  final String title;
+
+  /// `1` 支出 / `2` 收入 / `3` 转账 / `4` 余额调整 / `7` 垫付 / `8` 报销 / `61` 退款等。
+  final int billType;
+  final DecimalMoney amount;
+  final DecimalMoney? convertedAmount;
+  final String currencyCode;
+  final String bookBaseCurrencyCode;
+  final String accountName;
+  final String toAccountName;
+  final String categoryBreadcrumb;
+  final String payeeName;
+
+  /// 未绑定成员时严格恒为 `未指定`（对齐《卷 B-02 §4.2 View 3.4》）。
+  final String memberName;
+  final List<String> tagNames;
+  final String tradeTime;
+  final bool confirm;
+  final bool include;
+
+  bool get isCrossCurrency =>
+      currencyCode.toUpperCase() != bookBaseCurrencyCode.toUpperCase() &&
+      convertedAmount != null;
+
+  bool get isInflowType =>
+      billType == 2 || billType == 8 || billType == 10 || billType == 61;
+
+  bool get isTransferType => billType == 3;
+
+  String get billTypeLabelZh => billTypeLabelFor(billType);
+
+  static String billTypeLabelFor(int code) {
+    return switch (code) {
+      1 => '支出',
+      2 => '收入',
+      3 => '转账',
+      4 => '余额调整',
+      7 => '垫付',
+      8 => '报销',
+      9 => '借入',
+      10 => '借出',
+      11 => '还款',
+      12 => '收款',
+      61 => '退款',
+      _ => '流水',
+    };
+  }
+
+  static String _normalizeMemberDisplayName(String? raw) {
+    final String trimmed = (raw ?? '').trim();
+    return trimmed.isEmpty ? kUnassignedMemberLabelZh : trimmed;
+  }
+
+  static String _extractCategoryBreadcrumb(Map<String, Object?> json) {
+    final String direct =
+        (json['categoryBreadcrumb'] ?? json['categoryName'])
+                ?.toString()
+                .trim() ??
+            '';
+    if (direct.isNotEmpty) {
+      return direct;
+    }
+    final Object? pairList = json['categoryAmountPair'] ?? json['categoryList'];
+    if (pairList is Iterable) {
+      final List<String> names = <String>[];
+      for (final Object? item in pairList) {
+        if (item is Map) {
+          final String n =
+              (item['categoryName'] ?? item['name'])?.toString().trim() ?? '';
+          if (n.isNotEmpty) {
+            names.add(n);
+          }
+        }
+      }
+      if (names.isNotEmpty) {
+        return names.join(' · ');
+      }
+    }
+    return '';
+  }
+
+  static List<String> _extractTagNames(Map<String, Object?> json) {
+    final Object? rawTags = json['tagList'] ?? json['tags'];
+    if (rawTags is! Iterable) {
+      return const <String>[];
+    }
+    final List<String> result = <String>[];
+    for (final Object? t in rawTags) {
+      if (t is Map) {
+        final String name =
+            (t['tagName'] ?? t['name'])?.toString().trim() ?? '';
+        if (name.isNotEmpty) {
+          result.add(name);
+        }
+      } else if (t != null) {
+        final String name = t.toString().trim();
+        if (name.isNotEmpty) {
+          result.add(name);
+        }
+      }
+    }
+    return result;
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+        billId,
+        bookId,
+        title,
+        billType,
+        amount,
+        convertedAmount,
+        currencyCode,
+        bookBaseCurrencyCode,
+        accountName,
+        toAccountName,
+        categoryBreadcrumb,
+        payeeName,
+        memberName,
+        tagNames,
+        tradeTime,
+        confirm,
+        include,
+      ];
+}
+
+/// `#13 imported_bills_modal` 四态回执命中模式（对齐《卷 B-02 §6.1 & §6.4 #13》与门禁 `G-M2-02`）。
+enum ImportedBillsResolutionMode {
+  /// 状态 ②：`M0-S6` `billIds` 精确全量命中（或旧节点有界扫描 100% 命中全部导入 ID）。
+  exactFullMatch,
+
+  /// 状态 ③：旧节点未升级 `M0-S6`，经 `<= 5 页 × 200 条` 有界扫描部分命中，剩余未命中 `#billId` 胶囊透明披露。
+  legacyBoundedPartial,
+
+  /// 状态 ④：`0` 笔入账空态（本次导入未产生任何新增账单 ID）。
+  emptyZeroBills,
+}
+
+@immutable
+class ImportedBillsResolveReport extends Equatable {
+  const ImportedBillsResolveReport({
+    required this.mode,
+    required this.requestedBillIds,
+    required this.matchedBills,
+    required this.unmatchedBillIds,
+    this.scannedPages = 1,
+    this.usedLegacyBoundedFallback = false,
+  });
+
+  static const ImportedBillsResolveReport empty = ImportedBillsResolveReport(
+    mode: ImportedBillsResolutionMode.emptyZeroBills,
+    requestedBillIds: <int>[],
+    matchedBills: <BillPreviewItemDto>[],
+    unmatchedBillIds: <int>[],
+    scannedPages: 0,
+  );
+
+  final ImportedBillsResolutionMode mode;
+  final List<int> requestedBillIds;
+  final List<BillPreviewItemDto> matchedBills;
+  final List<int> unmatchedBillIds;
+  final int scannedPages;
+  final bool usedLegacyBoundedFallback;
+
+  @override
+  List<Object?> get props => <Object?>[
+        mode,
+        requestedBillIds,
+        matchedBills,
+        unmatchedBillIds,
+        scannedPages,
+        usedLegacyBoundedFallback,
+      ];
+}
+
+/// `#16 include_policy` 服务端统计口径契约与 `sys.account.display` 全局默认显隐配置快照（对齐《卷 B-02 §6.2 & §6.4 #16》）。
+@immutable
+class IncludePolicySnapshotDto extends Equatable {
+  const IncludePolicySnapshotDto({
+    required this.excludeTransferFromExpense,
+    required this.excludeLoanFromExpense,
+    required this.includeUnconfirmed,
+    required this.displayConfigRawString,
+  });
+
+  factory IncludePolicySnapshotDto.fromWireResponses({
+    required Map<String, Object?> policyJson,
+    required Object? displayConfigData,
+  }) {
+    final String rawDisplay =
+        displayConfigData?.toString().trim().toLowerCase() ?? 'true';
+    final String normalizedDisplay = rawDisplay == 'false' ? 'false' : 'true';
+    return IncludePolicySnapshotDto(
+      excludeTransferFromExpense: _parseBool(
+        policyJson['excludeTransferFromExpense'],
+        fallback: true,
+      ),
+      excludeLoanFromExpense: _parseBool(
+        policyJson['excludeLoanFromExpense'],
+        fallback: true,
+      ),
+      includeUnconfirmed: _parseBool(
+        policyJson['includeUnconfirmed'],
+        fallback: false,
+      ),
+      displayConfigRawString: normalizedDisplay,
+    );
+  }
+
+  static const IncludePolicySnapshotDto defaultContract =
+      IncludePolicySnapshotDto(
+    excludeTransferFromExpense: true,
+    excludeLoanFromExpense: true,
+    includeUnconfirmed: false,
+    displayConfigRawString: 'true',
+  );
+
+  final bool excludeTransferFromExpense;
+  final bool excludeLoanFromExpense;
+  final bool includeUnconfirmed;
+
+  /// `GET /fortune/include/getDisplayConfig` 返回的原始 `"true"` / `"false"` 字符串。
+  final String displayConfigRawString;
+
+  bool get isAccountDisplayDefaultEnabled => displayConfigRawString == 'true';
+
+  @override
+  List<Object?> get props => <Object?>[
+        excludeTransferFromExpense,
+        excludeLoanFromExpense,
+        includeUnconfirmed,
+        displayConfigRawString,
+      ];
+}
+
+int? _parseInt(Object? raw) {
+  if (raw == null) {
+    return null;
+  }
+  if (raw is int) {
+    return raw;
+  }
+  if (raw is num) {
+    return raw.toInt();
+  }
+  return int.tryParse(raw.toString().trim());
+}
+
+bool _parseBool(Object? raw, {required bool fallback}) {
+  if (raw == null) {
+    return fallback;
+  }
+  if (raw is bool) {
+    return raw;
+  }
+  if (raw is num) {
+    return raw != 0;
+  }
+  final String text = raw.toString().trim().toLowerCase();
+  if (text == 'true' || text == '1') {
+    return true;
+  }
+  if (text == 'false' || text == '0') {
+    return false;
+  }
+  return fallback;
+}

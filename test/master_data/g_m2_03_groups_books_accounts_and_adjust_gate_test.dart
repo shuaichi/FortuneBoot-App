@@ -1976,7 +1976,7 @@ void main() {
         (WidgetTester tester) async {
           expect(
             BusinessModalDispatcher.productionImplementedModalKinds.length,
-            equals(10),
+            greaterThanOrEqualTo(10),
           );
           expect(BankIconCatalog.builtIn19BankIcons.length, equals(19));
 

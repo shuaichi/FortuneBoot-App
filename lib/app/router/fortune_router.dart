@@ -87,6 +87,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     AuthOnboardingCubit? authOnboardingCubit,
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
+    DictionariesCubit? dictionariesCubit,
     CurrenciesCubit? currenciesCubit,
     DiagnosticsLogsCubit? diagnosticsLogsCubit,
     PasswordChangeModalPayload? defaultPasswordChangePayload,
@@ -98,6 +99,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _authOnboardingCubit = authOnboardingCubit,
         _groupsBooksCubit = groupsBooksCubit,
         _accountsCubit = accountsCubit,
+        _dictionariesCubit = dictionariesCubit,
         _currenciesCubit = currenciesCubit,
         _diagnosticsLogsCubit = diagnosticsLogsCubit,
         _defaultPasswordChangePayload = defaultPasswordChangePayload,
@@ -112,6 +114,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   AuthOnboardingCubit? _authOnboardingCubit;
   GroupsBooksCubit? _groupsBooksCubit;
   AccountsCubit? _accountsCubit;
+  DictionariesCubit? _dictionariesCubit;
   CurrenciesCubit? _currenciesCubit;
   DiagnosticsLogsCubit? _diagnosticsLogsCubit;
   PasswordChangeModalPayload? _defaultPasswordChangePayload;
@@ -138,6 +141,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     AuthOnboardingCubit? authOnboardingCubit,
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
+    DictionariesCubit? dictionariesCubit,
     CurrenciesCubit? currenciesCubit,
     DiagnosticsLogsCubit? diagnosticsLogsCubit,
     PasswordChangeModalPayload? defaultPasswordChangePayload,
@@ -150,6 +154,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         !identical(_authOnboardingCubit, authOnboardingCubit) ||
         !identical(_groupsBooksCubit, groupsBooksCubit) ||
         !identical(_accountsCubit, accountsCubit) ||
+        !identical(_dictionariesCubit, dictionariesCubit) ||
         !identical(_currenciesCubit, currenciesCubit) ||
         !identical(_diagnosticsLogsCubit, diagnosticsLogsCubit) ||
         _defaultPasswordChangePayload != defaultPasswordChangePayload;
@@ -164,6 +169,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     _authOnboardingCubit = authOnboardingCubit;
     _groupsBooksCubit = groupsBooksCubit;
     _accountsCubit = accountsCubit;
+    _dictionariesCubit = dictionariesCubit;
     _currenciesCubit = currenciesCubit;
     _diagnosticsLogsCubit = diagnosticsLogsCubit;
     _defaultPasswordChangePayload = defaultPasswordChangePayload;
@@ -226,6 +232,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
                 toastController: _toastController,
                 groupsBooksCubit: _groupsBooksCubit,
                 accountsCubit: _accountsCubit,
+                dictionariesCubit: _dictionariesCubit,
                 currenciesCubit: _currenciesCubit,
                 diagnosticsLogsCubit: _diagnosticsLogsCubit,
                 defaultPasswordChangePayload: _defaultPasswordChangePayload,

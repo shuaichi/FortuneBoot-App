@@ -167,6 +167,19 @@ class OrthogonalRbacAuthorizer extends Equatable {
     }
   }
 
+  void requireBookVisitor({GroupRole? targetGroupRole}) {
+    final GroupRole? effectiveRole = targetGroupRole ?? activeGroupRole;
+    final BookCapabilities caps = capabilitiesForBook(effectiveRole);
+    if (!caps.bookVisitorPermission) {
+      throw RbacPermissionDeniedException(
+        requiredPermission: 'fortune:book:visitor(1|2|3)',
+        currentGroupRole: effectiveRole,
+        currentSystemRoleKey: currentUser?.roleKey,
+        message: '未加入所属财务分组，禁止读取该账本字典、流水或统计数据',
+      );
+    }
+  }
+
   void requireBookActor({GroupRole? targetGroupRole}) {
     final GroupRole? effectiveRole = targetGroupRole ?? activeGroupRole;
     final BookCapabilities caps = capabilitiesForBook(effectiveRole);

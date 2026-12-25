@@ -11,14 +11,16 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
+import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
-/// 主舞台内嵌二级子视图枚举（Views 2.1~2.3 分组账本治理、View 4.1 资金账户、View 5.3 全球汇率中心、View 6.3 审计日志与诊断中心）。
+/// 主舞台内嵌二级子视图枚举（Views 2.1~2.3 分组账本治理、Views 3.1~3.4 四类字典与回收站治理、View 4.1 资金账户、View 5.3 全球汇率中心、View 6.3 审计日志与诊断中心）。
 enum ShellSecondarySubView {
   none,
   groupsBooksGovernance,
+  dictionariesGovernance,
   accountsCenter,
   currenciesCenter,
   diagnosticsAuditCenter,
@@ -42,6 +44,7 @@ class AdaptivePostureShell extends StatefulWidget {
     this.toastController,
     this.groupsBooksCubit,
     this.accountsCubit,
+    this.dictionariesCubit,
     this.currenciesCubit,
     this.diagnosticsLogsCubit,
     this.defaultPasswordChangePayload,
@@ -57,6 +60,7 @@ class AdaptivePostureShell extends StatefulWidget {
   final MaskedToastController? toastController;
   final GroupsBooksCubit? groupsBooksCubit;
   final AccountsCubit? accountsCubit;
+  final DictionariesCubit? dictionariesCubit;
   final CurrenciesCubit? currenciesCubit;
   final DiagnosticsLogsCubit? diagnosticsLogsCubit;
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
@@ -86,6 +90,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
 
   GroupsBooksCubit? _ownedGroupsBooksCubit;
   AccountsCubit? _ownedAccountsCubit;
+  DictionariesCubit? _ownedDictionariesCubit;
   CurrenciesCubit? _ownedCurrenciesCubit;
   DiagnosticsLogsCubit? _ownedDiagnosticsCubit;
 
@@ -146,6 +151,21 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
   }
 
+  DictionariesCubit _resolveDictionariesCubit(BuildContext context) {
+    if (widget.dictionariesCubit != null) {
+      return widget.dictionariesCubit!;
+    }
+    try {
+      return context.read<DictionariesCubit>();
+    } on Object {
+      return _ownedDictionariesCubit ??= DictionariesCubit(
+        apiService: DictionariesApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        modalHostCubit: _tryReadModalHost(context),
+      );
+    }
+  }
+
   CurrenciesCubit _resolveCurrenciesCubit(BuildContext context) {
     if (widget.currenciesCubit != null) {
       return widget.currenciesCubit!;
@@ -195,6 +215,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
     _ownedGroupsBooksCubit?.close();
     _ownedAccountsCubit?.close();
+    _ownedDictionariesCubit?.close();
     _ownedCurrenciesCubit?.close();
     _ownedDiagnosticsCubit?.close();
     _demoThresholdFilterCtrl.dispose();
@@ -358,7 +379,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 child: _buildDemoModalBody(semantic, surfaces),
               ),
 
-            // Slot 4B: 16 类专属业务模态弹窗统一调度层
+            // Slot 4B: 16 类专属业务模态弹窗统一调度层（16/16 严格 1:1 双射）
             if (!_isAdaptiveDialogOpen)
               BusinessModalDispatcher(
                 posture: posture,
@@ -639,6 +660,23 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           showOpenEditorAction: showOpenEditorAction,
           child: GroupsBooksGovernanceView(
             cubit: _resolveGroupsBooksCubit(context),
+          ),
+        );
+
+      case ShellSecondarySubView.dictionariesGovernance:
+        return _buildSubViewWithTopHeader(
+          context: context,
+          semantic: semantic,
+          l10n: l10n,
+          showOpenEditorAction: showOpenEditorAction,
+          child: DictionariesGovernanceView(
+            cubit: _resolveDictionariesCubit(context),
+            onNavigateToBooksRecycleBin: () => setState(
+              () => _activeSubView = ShellSecondarySubView.groupsBooksGovernance,
+            ),
+            onNavigateToAccountsRecycleBin: () => setState(
+              () => _activeSubView = ShellSecondarySubView.accountsCenter,
+            ),
           ),
         );
 
@@ -979,6 +1017,15 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
               _activeSubView == ShellSecondarySubView.groupsBooksGovernance,
           onTap: () => showSecondarySubView(
             ShellSecondarySubView.groupsBooksGovernance,
+          ),
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_open_dictionaries_chip'),
+          label: '分类字典',
+          selected:
+              _activeSubView == ShellSecondarySubView.dictionariesGovernance,
+          onTap: () => showSecondarySubView(
+            ShellSecondarySubView.dictionariesGovernance,
           ),
         ),
         HigActionChip(
