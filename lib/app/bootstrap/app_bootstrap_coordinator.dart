@@ -13,6 +13,7 @@ import 'package:fortuneboot/features/bills/bills.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
 import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
+import 'package:fortuneboot/features/finance_orders/finance_orders.dart';
 import 'package:fortuneboot/features/goods_keeper/goods_keeper.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
@@ -50,6 +51,8 @@ class AppBootstrapResult {
     required this.authOnboardingCubit,
     required this.groupsBooksCubit,
     required this.accountsCubit,
+    required this.financeOrdersApiService,
+    required this.financeOrdersCubit,
     required this.dictionariesCubit,
     required this.currenciesCubit,
     required this.billImportExportCubit,
@@ -105,6 +108,8 @@ class AppBootstrapResult {
   final AuthOnboardingCubit authOnboardingCubit;
   final GroupsBooksCubit groupsBooksCubit;
   final AccountsCubit accountsCubit;
+  final FinanceOrdersApiService financeOrdersApiService;
+  final FinanceOrdersCubit financeOrdersCubit;
   final DictionariesCubit dictionariesCubit;
   final CurrenciesCubit currenciesCubit;
   final BillImportExportCubit billImportExportCubit;
@@ -153,6 +158,7 @@ class AppBootstrapResult {
     await billImportExportCubit.close();
     await currenciesCubit.close();
     await dictionariesCubit.close();
+    await financeOrdersCubit.close();
     await accountsCubit.close();
     await groupsBooksCubit.close();
     await authOnboardingCubit.close();
@@ -173,6 +179,7 @@ class AppBootstrapCoordinator {
     MonotonicElapsedSource? monotonicSource,
     DnsLookupFn? dnsLookup,
     this.scheduleOhosCompensationTimers = false,
+    this.allowDebugLoopbackHttp = false,
   })  : _logger = logger ?? SanitizedRingLogger(),
         _monotonic = monotonicSource ?? StopwatchMonotonicSource(),
         _dnsLookup = dnsLookup;
@@ -184,6 +191,9 @@ class AppBootstrapCoordinator {
 
   /// 生产环境可开启 `+200ms / +1s` 鸿蒙桌面卡片异步定时器补偿；测试默认关闭以免遗留未决 Timer。
   final bool scheduleOhosCompensationTimers;
+
+  /// 是否允许本机回环明文 HTTP 联调（默认 `false` 保全 G-M1-04 / M1 零退化；`main.dart` 绑定非生产编译期常量，Release/Profile 恒为 `false`）。
+  final bool allowDebugLoopbackHttp;
 
   final AsyncMutex _bootMutex = AsyncMutex();
   final AsyncMutex _resumeFlushMutex = AsyncMutex();
@@ -211,9 +221,13 @@ class AppBootstrapCoordinator {
       final TrustedServerClockTracker clockTracker = TrustedServerClockTracker(
         monotonicMillisProvider: () => _monotonic.elapsed.inMilliseconds,
       );
+      final HttpsOnlyEndpointGuard endpointGuard = HttpsOnlyEndpointGuard(
+        allowDebugLoopbackHttp: allowDebugLoopbackHttp,
+      );
       final TofuTlsHttpClientFactory tlsClientFactory =
-      TofuTlsHttpClientFactory(
+          TofuTlsHttpClientFactory(
         pinStore: pinStore,
+        endpointGuard: endpointGuard,
         dnsLookup: _dnsLookup,
       );
       final ActiveSessionVault activeSessionVault =
@@ -342,6 +356,7 @@ class AppBootstrapCoordinator {
         pendingHttpSessionRaw: pendingHttpSessionRaw,
         stagedHttpsSessionRaw: stagedHttpsSessionRaw,
         activeRecord: activeSessionVault.currentRecord,
+        endpointGuard: endpointGuard,
       );
 
       if (endpointCfg.isLegacyPlainHttp) {
@@ -376,6 +391,7 @@ class AppBootstrapCoordinator {
             port: effectivePort,
             apiPrefix: endpointCfg.apiPrefix,
             scheme: endpointCfg.scheme,
+            endpointGuard: endpointGuard,
           );
 
           // 若阶段 4 迁移暂存了合法 https 会话且活跃槽尚空，提升至 ActiveSessionVault
@@ -444,6 +460,7 @@ class AppBootstrapCoordinator {
             final ServerOriginKey key = ServerOriginKey.fromValidatedUri(
               uri,
               apiPrefix: rec.apiPrefix,
+              endpointGuard: endpointGuard,
             );
             return resolveOrCreateClient(key);
           } on Object {
@@ -455,9 +472,10 @@ class AppBootstrapCoordinator {
 
       final ServerHistoryStore serverHistoryStore = ServerHistoryStore(
         preferencesDriver: ports.legacyPreferencesDriver,
+        endpointGuard: endpointGuard,
       );
       final AuthOnboardingApiService authOnboardingApiService =
-      AuthOnboardingApiService(
+          AuthOnboardingApiService(
         apiClientResolver: resolveOrCreateClient,
         tlsClientFactory: tlsClientFactory,
         activeSessionVault: activeSessionVault,
@@ -465,6 +483,7 @@ class AppBootstrapCoordinator {
         activeScopeCubit: activeScopeCubit,
         secureVault: ports.secureVault,
         ohosSnapshotBridge: ports.ohosSnapshotBridge,
+        endpointGuard: endpointGuard,
         logger: _logger,
       );
       final AuthOnboardingCubit authOnboardingCubit = AuthOnboardingCubit(
@@ -677,9 +696,23 @@ class AppBootstrapCoordinator {
       EditorControllerRegistry();
       final MaskedToastController toastController = MaskedToastController();
 
+      final FinanceOrdersApiService financeOrdersApiService =
+          FinanceOrdersApiService(
+        apiClientProvider: resolveCurrentActiveClient,
+      );
+      final FinanceOrdersCubit financeOrdersCubit = FinanceOrdersCubit(
+        apiService: financeOrdersApiService,
+        activeScopeCubit: activeScopeCubit,
+        coordinationCubit: billStreamCoordinationCubit,
+        modalHostCubit: modalHostCubit,
+        documentExportPort: ports.documentExport,
+        toastController: toastController,
+      );
+
       final QuickAddCubit quickAddCubit = QuickAddCubit(
         apiService: QuickAddApiService(
           apiClientProvider: resolveCurrentActiveClient,
+          orderV2Port: financeOrdersApiService,
         ),
         activeScopeCubit: activeScopeCubit,
         dictionariesLookupPort: dictionariesApiService,
@@ -725,6 +758,8 @@ class AppBootstrapCoordinator {
         authOnboardingCubit: authOnboardingCubit,
         groupsBooksCubit: groupsBooksCubit,
         accountsCubit: accountsCubit,
+        financeOrdersApiService: financeOrdersApiService,
+        financeOrdersCubit: financeOrdersCubit,
         dictionariesCubit: dictionariesCubit,
         currenciesCubit: currenciesCubit,
         billImportExportCubit: billImportExportCubit,
@@ -837,6 +872,7 @@ class _ParsedEndpointConfig {
     required String? pendingHttpSessionRaw,
     required String? stagedHttpsSessionRaw,
     required ActiveSessionRecord activeRecord,
+    HttpsOnlyEndpointGuard endpointGuard = const HttpsOnlyEndpointGuard(),
   }) {
     if (pendingHttpSessionRaw != null &&
         pendingHttpSessionRaw.trim().isNotEmpty) {
@@ -857,7 +893,7 @@ class _ParsedEndpointConfig {
       if (uri != null && uri.host.isNotEmpty) {
         final String scheme = uri.scheme.toLowerCase();
         if (scheme != 'https' &&
-            !HttpsOnlyEndpointGuard.isDebugLocalHttpAllowed(uri)) {
+            !endpointGuard.isAllowedDebugLoopbackHttpUri(uri)) {
           return _ParsedEndpointConfig(
             isLegacyPlainHttp: true,
             host: uri.host,
@@ -902,7 +938,7 @@ class _ParsedEndpointConfig {
             '${port.isEmpty ? '' : ':$port'}',
       );
       final bool allowDebugHttp = probeUri != null &&
-          HttpsOnlyEndpointGuard.isDebugLocalHttpAllowed(probeUri);
+          endpointGuard.isAllowedDebugLoopbackHttpUri(probeUri);
       final bool needsUpgrade = map?['requiresHttpsUpgrade'] == true ||
           (proto == 'http' && !allowDebugHttp);
       final String prefix = ServerOriginKey.normalizeApiPrefix(

@@ -653,6 +653,15 @@ class DashboardCubit extends Cubit<DashboardState> {
 
   // ── 跨特性跳转与弹窗联动（通过 L3 协调器，严守 L2 零横向依赖） ──
 
+  /// 点击右胶囊「就绪单内待确认」：经 `L3 BillStreamCoordinationCubit` 穿透报销与借贷单据工作台（零 `L2 <-> L2` 横向导入）。
+  void penetrateToFinanceOrdersWorkbench() {
+    final int bookId = _activeScopeCubit.state.snapshot.bookId ?? 1;
+    _coordinationCubit?.requestNavigateToFinanceOrders(
+      bookId: bookId,
+      sourceLabel: '就绪单内待确认',
+    );
+  }
+
   /// 点击左胶囊「普通待确认 (不含单)」：携带 `{confirm: false}` 筛选意图穿透主流水列表。
   void penetrateToUnconfirmedNormalBills() {
     final int bookId = _activeScopeCubit.state.snapshot.bookId ?? 1;

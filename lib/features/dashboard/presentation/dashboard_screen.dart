@@ -322,8 +322,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final Widget rightCapsule = HigTouchTarget(
       key: const ValueKey<String>('dashboard_right_order_pending_capsule'),
-      semanticsLabel: '$rightTitle $rightCount 笔',
-      onTap: () {},
+      semanticsLabel: '$rightTitle $rightCount 笔，点击进入报销与借贷单据工作台',
+      onTap: () => widget.cubit.penetrateToFinanceOrdersWorkbench(),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: surfaces.cardPrimary,

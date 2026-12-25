@@ -369,6 +369,9 @@ class FortuneBillDto extends Equatable {
     this.include = true,
     this.remark = '',
     this.hasFile = false,
+    this.orderComponent,
+    this.orderLedgerVersion,
+    this.recycleBin = false,
     List<BillCategoryAmountDto> categoryAmountPair =
         const <BillCategoryAmountDto>[],
     List<BillTagItemDto> tagList = const <BillTagItemDto>[],
@@ -442,6 +445,9 @@ class FortuneBillDto extends Equatable {
       include: _parseBillBool(json['include'], fallback: true),
       remark: _preserveNonBlankBillText(json['remark']),
       hasFile: _parseBillBool(json['hasFile'], fallback: false),
+      orderComponent: _normalizeBillOptStr(json['orderComponent'])?.toUpperCase(),
+      orderLedgerVersion: _parseBillInt(json['orderLedgerVersion']),
+      recycleBin: _parseBillBool(json['recycleBin'], fallback: false),
       categoryAmountPair: parsedCategories,
       tagList: parsedTags,
       memberList: parsedMembers,
@@ -485,6 +491,18 @@ class FortuneBillDto extends Equatable {
   final bool include;
   final String remark;
   final bool hasFile;
+
+  /// 单据 V2 组件分类（`'PRINCIPAL' | 'INTEREST' | 'FEE' | 'WRITE_OFF'`，普通流水或旧 V0 分录为 `null`）。
+  final String? orderComponent;
+
+  /// 单据 V2 账本版本（`1` 当前版本可编辑，`0` 历史旧版本禁原位编辑，普通流水为 `null`）。
+  final int? orderLedgerVersion;
+
+  /// 是否已作废移入回收站。
+  final bool recycleBin;
+
+  /// 是否属于旧账本 V0 单据历史流水（禁原位编辑）。
+  bool get isLegacyOrderLedgerV0 => orderId != null && orderLedgerVersion == 0;
 
   final List<BillCategoryAmountDto> categoryAmountPair;
   final List<BillTagItemDto> tagList;
@@ -716,6 +734,7 @@ class FortuneBillDto extends Equatable {
     bool? confirm,
     bool? include,
     bool? hasFile,
+    bool? recycleBin,
   }) {
     return FortuneBillDto(
       billId: billId,
@@ -743,6 +762,9 @@ class FortuneBillDto extends Equatable {
       include: include ?? this.include,
       remark: remark,
       hasFile: hasFile ?? this.hasFile,
+      orderComponent: orderComponent,
+      orderLedgerVersion: orderLedgerVersion,
+      recycleBin: recycleBin ?? this.recycleBin,
       categoryAmountPair: categoryAmountPair,
       tagList: tagList,
       memberList: memberList,
@@ -800,6 +822,9 @@ class FortuneBillDto extends Equatable {
         include,
         remark,
         hasFile,
+        orderComponent,
+        orderLedgerVersion,
+        recycleBin,
         categoryAmountPair,
         tagList,
         memberList,
@@ -1718,6 +1743,42 @@ class BillStreamNavigationIntent extends Equatable {
       ];
 }
 
+/// 总览看板或单据回执穿透跳转「报销与借贷单据工作台」意图对象（零 `L2 <-> L2` 横向依赖）。
+@immutable
+class FinanceOrdersNavigationIntent extends Equatable {
+  const FinanceOrdersNavigationIntent({
+    required this.intentNonce,
+    required this.bookId,
+    this.focusOrderId,
+    this.focusEntryBillId,
+    this.presetType,
+    this.presetStatus,
+    this.presetSettlementState,
+    this.sourceLabel = '',
+  });
+
+  final int intentNonce;
+  final int bookId;
+  final int? focusOrderId;
+  final int? focusEntryBillId;
+  final int? presetType;
+  final int? presetStatus;
+  final String? presetSettlementState;
+  final String sourceLabel;
+
+  @override
+  List<Object?> get props => <Object?>[
+        intentNonce,
+        bookId,
+        focusOrderId,
+        focusEntryBillId,
+        presetType,
+        presetStatus,
+        presetSettlementState,
+        sourceLabel,
+      ];
+}
+
 /// 单据分录切换 `include / exclude` 等动作触发关联父单据刷新最新 `version` 通知事件（对齐《卷 C-01》图 7C）。
 @immutable
 class OrderVersionRefreshNotice extends Equatable {
@@ -1775,6 +1836,7 @@ class BillStreamPreVerifySnapshot extends Equatable {
 class BillStreamCoordinationState extends Equatable {
   const BillStreamCoordinationState({
     this.pendingNavigationIntent,
+    this.pendingFinanceOrdersIntent,
     this.pendingQuickAddIntent,
     this.latestOrderVersionNotice,
     this.activeWeakNetPending,
@@ -1789,6 +1851,7 @@ class BillStreamCoordinationState extends Equatable {
       BillStreamCoordinationState();
 
   final BillStreamNavigationIntent? pendingNavigationIntent;
+  final FinanceOrdersNavigationIntent? pendingFinanceOrdersIntent;
   final QuickAddLaunchIntent? pendingQuickAddIntent;
   final OrderVersionRefreshNotice? latestOrderVersionNotice;
   final WeakNetPendingSummaryDto? activeWeakNetPending;
@@ -1801,6 +1864,8 @@ class BillStreamCoordinationState extends Equatable {
   BillStreamCoordinationState copyWith({
     BillStreamNavigationIntent? pendingNavigationIntent,
     bool clearNavigationIntent = false,
+    FinanceOrdersNavigationIntent? pendingFinanceOrdersIntent,
+    bool clearFinanceOrdersIntent = false,
     QuickAddLaunchIntent? pendingQuickAddIntent,
     bool clearQuickAddIntent = false,
     OrderVersionRefreshNotice? latestOrderVersionNotice,
@@ -1817,6 +1882,9 @@ class BillStreamCoordinationState extends Equatable {
       pendingNavigationIntent: clearNavigationIntent
           ? null
           : (pendingNavigationIntent ?? this.pendingNavigationIntent),
+      pendingFinanceOrdersIntent: clearFinanceOrdersIntent
+          ? null
+          : (pendingFinanceOrdersIntent ?? this.pendingFinanceOrdersIntent),
       pendingQuickAddIntent: clearQuickAddIntent
           ? null
           : (pendingQuickAddIntent ?? this.pendingQuickAddIntent),
@@ -1839,6 +1907,7 @@ class BillStreamCoordinationState extends Equatable {
   @override
   List<Object?> get props => <Object?>[
         pendingNavigationIntent,
+        pendingFinanceOrdersIntent,
         pendingQuickAddIntent,
         latestOrderVersionNotice,
         activeWeakNetPending,
@@ -1886,6 +1955,42 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
       return;
     }
     emit(state.copyWith(clearNavigationIntent: true));
+  }
+
+  /// 由总览右胶囊「单据待确认分录」或单据回执穿透跳转至报销与借贷单据工作台。
+  void requestNavigateToFinanceOrders({
+    required int bookId,
+    int? focusOrderId,
+    int? focusEntryBillId,
+    int? presetType,
+    int? presetStatus,
+    String? presetSettlementState,
+    String sourceLabel = '',
+  }) {
+    final int nonce = state.nextNonce;
+    emit(
+      state.copyWith(
+        pendingFinanceOrdersIntent: FinanceOrdersNavigationIntent(
+          intentNonce: nonce,
+          bookId: bookId,
+          focusOrderId: focusOrderId,
+          focusEntryBillId: focusEntryBillId,
+          presetType: presetType,
+          presetStatus: presetStatus,
+          presetSettlementState: presetSettlementState,
+          sourceLabel: sourceLabel,
+        ),
+        nextNonce: nonce + 1,
+      ),
+    );
+  }
+
+  /// 单据工作台或宿主壳消费跳转意图后幂等确认清除。
+  void consumeFinanceOrdersIntent(int intentNonce) {
+    if (state.pendingFinanceOrdersIntent?.intentNonce != intentNonce) {
+      return;
+    }
+    emit(state.copyWith(clearFinanceOrdersIntent: true));
   }
 
   /// 由主流水行「编辑 / 复制同款」、总览快捷记账卡或单据详情请求打开极速记账台。

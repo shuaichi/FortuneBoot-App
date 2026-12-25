@@ -925,6 +925,13 @@ class QuickAddCommandBuilder {
         '${cap.labelZh} 缺少关联父单据 #$effectiveOrderId 最新上下文快照，已拦截操作',
       );
     }
+    if (kind == QuickAddLaunchKind.editExisting &&
+        sourceBill != null &&
+        sourceBill.isLegacyOrderLedgerV0) {
+      return const ValidationFailure(
+        '历史旧版账本单据分录（orderLedgerVersion=0）仅供核对查阅，禁止原位编辑',
+      );
+    }
     if (orderContext.isReadOnlyLocked) {
       return ValidationFailure(
         '父单据 #${orderContext.orderId} 当前处于只读锁定态（status=${orderContext.status}, reconciliation=${orderContext.reconciliationStatus}），禁止新增、编辑或复制分录',
@@ -1279,6 +1286,18 @@ class QuickAddCommandBuilder {
           'amount': serializedGrossWire,
         });
       }
+    }
+
+    // 5B. 单据本金结清 / 差额核销超待结清余额前置硬拦截（!isModify 新建/复制时严禁超出 pendingAmount）
+    if (!isModify &&
+        isOrderV2 &&
+        orderAction != null &&
+        orderAction.lockedWhenPendingNonPositive &&
+        orderContext?.pendingAmount != null &&
+        grossTotal.compareTo(orderContext!.pendingAmount!) > 0) {
+      throw ValidationFailure(
+        '! 超出当前待结清余额 $primarySymbol${orderContext.pendingAmount!.toWireFixed2()}（结果无效）',
+      );
     }
 
     // 6. 跨币种转账 convertedAmount 解析

@@ -533,7 +533,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
         borderRadius: BorderRadius.circular(12.0),
         border: Border.all(color: semantic.pendingAmber.foreground),
       ),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(14.0),
         child: Column(
           mainAxisSize: MainAxisSize.min,

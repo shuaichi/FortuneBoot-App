@@ -116,13 +116,28 @@ class QuickAddSessionModeBanner extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
-          child: Text(
-            '单据分录 #${state.orderContext!.orderId} · ${state.orderAction?.labelZh ?? state.capability.labelZh}（v${state.orderContext!.version}）',
-            style: TextStyle(
-              fontSize: 12.0,
-              fontWeight: FontWeight.w600,
-              color: semantic.orderIndigo.foreground,
-            ),
+          child: Wrap(
+            spacing: 8.0,
+            runSpacing: 6.0,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(
+                '单据分录 #${state.orderContext!.orderId} · ${state.orderAction?.labelZh ?? state.capability.labelZh}（v${state.orderContext!.version}）',
+                style: TextStyle(
+                  fontSize: 12.0,
+                  fontWeight: FontWeight.w600,
+                  color: semantic.orderIndigo.foreground,
+                ),
+              ),
+              if (!state.isEditMode && !state.isCopyMode)
+                HigActionChip(
+                  key: const ValueKey<String>('quick_add_unbind_order_btn'),
+                  label: '解除单据绑定',
+                  semanticCard: semantic.orderIndigo,
+                  onTap: cubit.clearOrderBindingToOrdinaryExpense,
+                ),
+            ],
           ),
         ),
       );
@@ -696,6 +711,18 @@ class QuickAddStructuredFormSections extends StatelessWidget {
               semanticCard: semantic.focusBlue,
               onTap: cubit.pickAndAddAttachments,
             ),
+            // 【工程约束 / 防误报】仅在活跃在线会话开放手动关联单据胶囊，避免离线壳层在 390pt 与 560pt 间产生折行高度差触发滚动钳制（G-M1-02）。
+            if (!state.isEditMode &&
+                !state.isCopyMode &&
+                state.orderContext == null &&
+                cubit.canBindOrderInWorkbench)
+              HigActionChip(
+                key: const ValueKey<String>('quick_add_bind_order_chip'),
+                label: '关联单据',
+                selected: state.isOrderPickerExpanded,
+                semanticCard: semantic.orderIndigo,
+                onTap: cubit.toggleUnboundOrderPicker,
+              ),
             if (state.isCopyMode)
               HigActionChip(
                 key: const ValueKey<String>('editor_chip_discard_copy'),
@@ -708,6 +735,12 @@ class QuickAddStructuredFormSections extends StatelessWidget {
               ),
           ],
         ),
+
+        // ── 6B. 未预绑单据选择器（GET /{bookId}/options?billType=...&pageSize=50） ──
+        if (state.isOrderPickerExpanded && state.orderContext == null) ...<Widget>[
+          const SizedBox(height: 8.0),
+          _QuickAddInlineOrderPickerCard(state: state, cubit: cubit),
+        ],
 
         // ── 7. 存量 Base64 票据附件（移除 / 撤销移除）与新选本地附件清单 ──
         if (state.existingAttachments.isNotEmpty ||
@@ -1109,6 +1142,200 @@ class QuickAddStructuredFormSections extends StatelessWidget {
                   ],
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class _QuickAddInlineOrderPickerCard extends StatefulWidget {
+  const _QuickAddInlineOrderPickerCard({
+    required this.state,
+    required this.cubit,
+  });
+
+  final QuickAddState state;
+  final QuickAddCubit cubit;
+
+  @override
+  State<_QuickAddInlineOrderPickerCard> createState() =>
+      _QuickAddInlineOrderPickerCardState();
+}
+
+class _QuickAddInlineOrderPickerCardState
+    extends State<_QuickAddInlineOrderPickerCard> {
+  final TextEditingController _quickTitleCtrl = TextEditingController();
+  final TextEditingController _quickCounterpartyCtrl = TextEditingController();
+  int _selectedOrderType = 1;
+  int? _selectedPayeeId;
+  bool _showQuickCreate = false;
+
+  @override
+  void dispose() {
+    _quickTitleCtrl.dispose();
+    _quickCounterpartyCtrl.dispose();
+    super.dispose();
+  }
+
+  int _defaultBillTypeForOrderType(int type) => switch (type) {
+        2 => 9,
+        3 => 11,
+        _ => 7,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final List<FilterDictionaryOptionDto> enabledPayees = widget
+        .state.dictionaries.payees
+        .where((FilterDictionaryOptionDto p) => p.enable)
+        .toList(growable: false);
+
+    return DecoratedBox(
+      key: const ValueKey<String>('quick_add_inline_order_picker_card'),
+      decoration: BoxDecoration(
+        color: surfaces.insetSurface,
+        borderRadius: BorderRadius.circular(12.0),
+        border: Border.all(color: semantic.orderIndigo.foreground),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Wrap(
+              spacing: 6.0,
+              runSpacing: 6.0,
+              children: <Widget>[
+                for (final FinanceOrderType t in FinanceOrderType.values)
+                  HigActionChip(
+                    key: ValueKey<String>('quick_add_order_opt_type_${t.code}'),
+                    label: t.labelZh,
+                    selected: _selectedOrderType == t.code,
+                    semanticCard: semantic.orderIndigo,
+                    onTap: () {
+                      setState(() => _selectedOrderType = t.code);
+                      widget.cubit.loadSelectableOrderOptions(
+                        forBillType: _defaultBillTypeForOrderType(t.code),
+                      );
+                    },
+                  ),
+                HigActionChip(
+                  key: const ValueKey<String>(
+                    'quick_add_toggle_quick_create_order_btn',
+                  ),
+                  label: _showQuickCreate ? '返回选择已有单据' : '+ 原位快捷立项',
+                  selected: _showQuickCreate,
+                  semanticCard: semantic.focusBlue,
+                  onTap: () =>
+                      setState(() => _showQuickCreate = !_showQuickCreate),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8.0),
+            if (!_showQuickCreate) ...<Widget>[
+              if (widget.state.isLoadingOrderOptions)
+                Text(
+                  '正在加载进行中单据…',
+                  style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
+                )
+              else if (widget.state.availableOrderOptions.isEmpty)
+                Text(
+                  '当前类型暂无可记账单据，可点击上方「+ 原位快捷立项」。',
+                  style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
+                )
+              else
+                Wrap(
+                  spacing: 6.0,
+                  runSpacing: 6.0,
+                  children: <Widget>[
+                    for (final FinanceOrderQuickAddContextDto opt
+                        in widget.state.availableOrderOptions)
+                      HigActionChip(
+                        key: ValueKey<String>(
+                          'quick_add_select_order_opt_${opt.orderId}',
+                        ),
+                        label: '${opt.title.isEmpty ? "单据" : opt.title} (#${opt.orderId})',
+                        semanticCard: semantic.orderIndigo,
+                        onTap: () =>
+                            widget.cubit.bindSelectedOrderOption(opt),
+                      ),
+                  ],
+                ),
+            ] else ...<Widget>[
+              TextField(
+                key: const ValueKey<String>('quick_add_order_create_title'),
+                controller: _quickTitleCtrl,
+                style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
+                decoration: InputDecoration(
+                  hintText: '新单据标题（必填，<=50字）',
+                  hintStyle: TextStyle(
+                    fontSize: 12.0,
+                    color: surfaces.placeholderInk,
+                  ),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8.0),
+              if (enabledPayees.isNotEmpty) ...<Widget>[
+                Wrap(
+                  spacing: 6.0,
+                  runSpacing: 6.0,
+                  children: <Widget>[
+                    for (final FilterDictionaryOptionDto p in enabledPayees)
+                      HigActionChip(
+                        key: ValueKey<String>(
+                          'quick_add_order_create_payee_${p.id}',
+                        ),
+                        label: p.name,
+                        selected: _selectedPayeeId == p.id,
+                        semanticCard: semantic.focusBlue,
+                        onTap: () => setState(() {
+                          _selectedPayeeId = p.id;
+                          _quickCounterpartyCtrl.text = p.name;
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6.0),
+              ],
+              TextField(
+                key: const ValueKey<String>(
+                  'quick_add_order_create_counterparty',
+                ),
+                controller: _quickCounterpartyCtrl,
+                onChanged: (_) {
+                  if (_selectedPayeeId != null) {
+                    setState(() => _selectedPayeeId = null);
+                  }
+                },
+                style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
+                decoration: InputDecoration(
+                  hintText: '往来对象名称（仅限商户 Payee 或自定义名称，<=64字）',
+                  hintStyle: TextStyle(
+                    fontSize: 12.0,
+                    color: surfaces.placeholderInk,
+                  ),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8.0),
+              HigButton(
+                key: const ValueKey<String>(
+                  'quick_add_order_create_submit_btn',
+                ),
+                label: '立即立项并绑定单据',
+                onPressed: () => widget.cubit.quickCreateAndBindOrder(
+                  title: _quickTitleCtrl.text,
+                  orderType: _selectedOrderType,
+                  counterpartyId: _selectedPayeeId,
+                  counterpartyName: _quickCounterpartyCtrl.text,
+                ),
+              ),
+            ],
           ],
         ),
       ),

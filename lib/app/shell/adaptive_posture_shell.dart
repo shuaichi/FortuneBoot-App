@@ -14,6 +14,7 @@ import 'package:fortuneboot/features/bills/bills.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
 import 'package:fortuneboot/features/dashboard/dashboard.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
+import 'package:fortuneboot/features/finance_orders/finance_orders.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
@@ -25,6 +26,7 @@ enum ShellSecondarySubView {
   groupsBooksGovernance,
   dictionariesGovernance,
   accountsCenter,
+  financeOrdersCenter,
   currenciesCenter,
   billImportExportCenter,
   diagnosticsAuditCenter,
@@ -51,6 +53,7 @@ class AdaptivePostureShell extends StatefulWidget {
     this.quickAddCubit,
     this.groupsBooksCubit,
     this.accountsCubit,
+    this.financeOrdersCubit,
     this.dictionariesCubit,
     this.currenciesCubit,
     this.billImportExportCubit,
@@ -71,6 +74,7 @@ class AdaptivePostureShell extends StatefulWidget {
   final QuickAddCubit? quickAddCubit;
   final GroupsBooksCubit? groupsBooksCubit;
   final AccountsCubit? accountsCubit;
+  final FinanceOrdersCubit? financeOrdersCubit;
   final DictionariesCubit? dictionariesCubit;
   final CurrenciesCubit? currenciesCubit;
   final BillImportExportCubit? billImportExportCubit;
@@ -106,6 +110,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   QuickAddCubit? _ownedQuickAddCubit;
   GroupsBooksCubit? _ownedGroupsBooksCubit;
   AccountsCubit? _ownedAccountsCubit;
+  FinanceOrdersCubit? _ownedFinanceOrdersCubit;
   DictionariesCubit? _ownedDictionariesCubit;
   CurrenciesCubit? _ownedCurrenciesCubit;
   BillImportExportCubit? _ownedBillImportExportCubit;
@@ -116,6 +121,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   late bool _isAdaptiveDialogOpen;
   final bool _isSheetExpanded93 = false;
   ShellSecondarySubView _activeSubView = ShellSecondarySubView.none;
+  int _assetsTabSegmentIndex = 0;
 
   EditorControllerRegistry get controllers =>
       widget.editorRegistry ?? _internalRegistry;
@@ -241,6 +247,23 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
   }
 
+  FinanceOrdersCubit _resolveFinanceOrdersCubit(BuildContext context) {
+    if (widget.financeOrdersCubit != null) {
+      return widget.financeOrdersCubit!;
+    }
+    try {
+      return context.read<FinanceOrdersCubit>();
+    } on Object {
+      return _ownedFinanceOrdersCubit ??= FinanceOrdersCubit(
+        apiService: FinanceOrdersApiService(apiClientProvider: () => null),
+        activeScopeCubit: context.read<ActiveScopeCubit>(),
+        coordinationCubit: _resolveCoordinationCubit(context),
+        modalHostCubit: _tryReadModalHost(context),
+        toastController: toastController,
+      );
+    }
+  }
+
   DictionariesCubit _resolveDictionariesCubit(BuildContext context) {
     if (widget.dictionariesCubit != null) {
       return widget.dictionariesCubit!;
@@ -327,6 +350,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     _ownedDashboardCubit?.close();
     _ownedCoordinationCubit?.close();
     _ownedGroupsBooksCubit?.close();
+    _ownedFinanceOrdersCubit?.close();
     _ownedAccountsCubit?.close();
     _ownedDictionariesCubit?.close();
     _ownedCurrenciesCubit?.close();
@@ -434,6 +458,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           (curr.pendingNavigationIntent != null &&
               prev.pendingNavigationIntent?.intentNonce !=
                   curr.pendingNavigationIntent?.intentNonce) ||
+          (curr.pendingFinanceOrdersIntent != null &&
+              prev.pendingFinanceOrdersIntent?.intentNonce !=
+                  curr.pendingFinanceOrdersIntent?.intentNonce) ||
           (curr.pendingQuickAddIntent != null &&
               prev.pendingQuickAddIntent?.intentNonce !=
                   curr.pendingQuickAddIntent?.intentNonce),
@@ -442,6 +469,15 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           if (_selectedNavIndex != 1 ||
               _activeSubView != ShellSecondarySubView.none) {
             _selectNav(1);
+          }
+        }
+        if (coord.pendingFinanceOrdersIntent != null) {
+          // 确保 FinanceOrdersCubit 已初始化监听并切换到报销与借贷单据工作台
+          _resolveFinanceOrdersCubit(context);
+          if (_activeSubView != ShellSecondarySubView.financeOrdersCenter) {
+            setState(() {
+              _activeSubView = ShellSecondarySubView.financeOrdersCenter;
+            });
           }
         }
         final QuickAddLaunchIntent? launchIntent = coord.pendingQuickAddIntent;
@@ -652,12 +688,21 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           child: SizedBox(
             width: topHalf.width,
             height: topHalf.height,
-            child: _buildHalfFoldTopSummaryPane(
-              context: context,
-              semantic: semantic,
-              surfaces: surfaces,
-              l10n: l10n,
-            ),
+            child: (_selectedNavIndex == 0 &&
+                    _activeSubView == ShellSecondarySubView.none)
+                ? _buildHalfFoldTopSummaryPane(
+                    context: context,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    l10n: l10n,
+                  )
+                : _buildActiveStageContent(
+                    context: context,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    l10n: l10n,
+                    showOpenEditorAction: false,
+                  ),
           ),
         );
 
@@ -841,8 +886,42 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             semantic: semantic,
             l10n: l10n,
             showOpenEditorAction: showOpenEditorAction,
-            child: AccountsCenterView(
-              cubit: _resolveAccountsCubit(context),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 4.0),
+                  child: Wrap(
+                    spacing: 8.0,
+                    runSpacing: 6.0,
+                    children: <Widget>[
+                      HigActionChip(
+                        key: const ValueKey<String>('assets_tab_segment_accounts'),
+                        label: '资金账户',
+                        selected: _assetsTabSegmentIndex == 0,
+                        onTap: () => setState(() => _assetsTabSegmentIndex = 0),
+                      ),
+                      HigActionChip(
+                        key: const ValueKey<String>('assets_tab_segment_orders'),
+                        label: '报销与借贷单据',
+                        selected: _assetsTabSegmentIndex == 1,
+                        semanticCard: semantic.orderIndigo,
+                        onTap: () => setState(() => _assetsTabSegmentIndex = 1),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: _assetsTabSegmentIndex == 1
+                      ? BlocProvider<FinanceOrdersCubit>.value(
+                          value: _resolveFinanceOrdersCubit(context),
+                          child: const FinanceOrdersScreen(),
+                        )
+                      : AccountsCenterView(
+                          cubit: _resolveAccountsCubit(context),
+                        ),
+                ),
+              ],
             ),
           );
         }
@@ -890,6 +969,18 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           showOpenEditorAction: showOpenEditorAction,
           child: AccountsCenterView(
             cubit: _resolveAccountsCubit(context),
+          ),
+        );
+
+      case ShellSecondarySubView.financeOrdersCenter:
+        return _buildSubViewWithTopHeader(
+          context: context,
+          semantic: semantic,
+          l10n: l10n,
+          showOpenEditorAction: showOpenEditorAction,
+          child: BlocProvider<FinanceOrdersCubit>.value(
+            value: _resolveFinanceOrdersCubit(context),
+            child: const FinanceOrdersScreen(),
           ),
         );
 
@@ -1249,9 +1340,22 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           label: '资金账户',
           selected: _activeSubView == ShellSecondarySubView.accountsCenter ||
               (_activeSubView == ShellSecondarySubView.none &&
-                  _selectedNavIndex == 2),
+                  _selectedNavIndex == 2 &&
+                  _assetsTabSegmentIndex == 0),
           onTap: () =>
               showSecondarySubView(ShellSecondarySubView.accountsCenter),
+        ),
+        HigActionChip(
+          key: const ValueKey<String>('top_open_finance_orders_chip'),
+          label: '报销借贷单据',
+          selected: _activeSubView ==
+                  ShellSecondarySubView.financeOrdersCenter ||
+              (_activeSubView == ShellSecondarySubView.none &&
+                  _selectedNavIndex == 2 &&
+                  _assetsTabSegmentIndex == 1),
+          semanticCard: semantic.orderIndigo,
+          onTap: () =>
+              showSecondarySubView(ShellSecondarySubView.financeOrdersCenter),
         ),
         HigActionChip(
           key: const ValueKey<String>('top_open_currencies_center_chip'),

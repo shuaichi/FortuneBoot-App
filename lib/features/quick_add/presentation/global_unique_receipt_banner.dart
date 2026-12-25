@@ -286,7 +286,9 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
     return BlocBuilder<QuickAddCubit, QuickAddState>(
       bloc: quickAddCubit,
       buildWhen: (QuickAddState p, QuickAddState c) =>
-          p.inspectedReceiptDetailBill != c.inspectedReceiptDetailBill,
+          p.inspectedReceiptDetailBill != c.inspectedReceiptDetailBill ||
+          p.inspectedReceiptOrderContext != c.inspectedReceiptOrderContext ||
+          p.isConfirmingReceiptEntry != c.isConfirmingReceiptEntry,
       builder: (BuildContext context, QuickAddState state) {
         final FortuneBillDto? bill = state.inspectedReceiptDetailBill;
         if (bill == null) {
@@ -379,11 +381,37 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12.0),
+              if (!bill.confirm && state.inspectedReceiptOrderContext != null) ...<Widget>[
+                HigButton(
+                  key: const ValueKey<String>(
+                    'pending_order_receipt_confirm_btn',
+                  ),
+                  label: state.isConfirmingReceiptEntry ? '确认中…' : '原位确认入账',
+                  expandFullWidth: true,
+                  onPressed: state.isConfirmingReceiptEntry
+                      ? null
+                      : () => quickAddCubit.confirmInspectedReceiptOrderEntry(),
+                ),
+                const SizedBox(height: 8.0),
+              ],
+              if (bill.orderId != null) ...<Widget>[
+                HigButton(
+                  key: const ValueKey<String>(
+                    'pending_order_receipt_open_workbench_btn',
+                  ),
+                  label: '前往单据工作台定位',
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: quickAddCubit.jumpToFinanceOrderWorkbenchFromReceipt,
+                ),
+                const SizedBox(height: 8.0),
+              ],
               HigButton(
                 key: const ValueKey<String>(
                   'pending_order_receipt_detail_close_btn',
                 ),
                 label: '关闭详情',
+                variant: HigButtonVariant.secondary,
                 expandFullWidth: true,
                 onPressed: quickAddCubit.closeInspectedReceiptDetail,
               ),

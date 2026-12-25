@@ -201,6 +201,7 @@ class AuthOnboardingApiService {
     return ServerOriginKey.fromValidatedUri(
       validated,
       apiPrefix: derivedPrefix,
+      endpointGuard: endpointGuard,
     );
   }
 
@@ -257,6 +258,7 @@ class AuthOnboardingApiService {
         port: initialOrigin.effectivePort,
         apiPrefix: '/prod-api',
         scheme: initialOrigin.scheme,
+        endpointGuard: endpointGuard,
       );
       return await _runProbesOnSingleOrigin(
         prodApiOrigin,
@@ -275,6 +277,7 @@ class AuthOnboardingApiService {
         port: initialOrigin.effectivePort,
         apiPrefix: '/prod-api',
         scheme: initialOrigin.scheme,
+        endpointGuard: endpointGuard,
       );
       return await _runProbesOnSingleOrigin(
         prodApiOrigin,

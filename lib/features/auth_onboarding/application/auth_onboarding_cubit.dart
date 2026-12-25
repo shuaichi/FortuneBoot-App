@@ -346,7 +346,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
 
   void updateEndpointInput(String rawUrl, {String? apiPrefix}) {
     final PlainHttpCorrectionSuggestion? suggestion =
-    ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl);
+    ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl, endpointGuard: _apiService.endpointGuard);
     emit(
       state.copyWith(
         endpointUrlInput: rawUrl,
@@ -364,6 +364,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         state.plainHttpSuggestion ??
             ServerHistoryStore.detectPlainHttpUpgradeSuggestion(
               state.endpointUrlInput,
+              endpointGuard: _apiService.endpointGuard,
             );
     if (suggestion == null) {
       return;
@@ -397,7 +398,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     final String rawPrefix =
     (overrideApiPrefix ?? state.apiPrefixInput).trim();
     final PlainHttpCorrectionSuggestion? httpSuggestion =
-    ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl);
+    ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl, endpointGuard: _apiService.endpointGuard);
 
     ServerOriginKey candidateOrigin;
     try {

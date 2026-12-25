@@ -5,7 +5,7 @@ import 'package:meta/meta.dart';
 
 /// 单据 V2 业务类型（服务端 Java Wire 类型为 `Integer type`: `1/2/3`）。
 enum FinanceOrderType {
-  reimbursement(1, '报销单'),
+  reimbursement(1, '费用报销单'),
   loanOut(2, '借出债权单'),
   loanIn(3, '借入债务单');
 
@@ -21,17 +21,43 @@ enum FinanceOrderType {
     }
     throw ArgumentError.value(code, 'code', '未知单据类型（合法值 1/2/3）');
   }
+
+  static FinanceOrderType? tryFromWireCode(int? code) {
+    if (code == null) {
+      return null;
+    }
+    for (final FinanceOrderType value in FinanceOrderType.values) {
+      if (value.code == code) {
+        return value;
+      }
+    }
+    return null;
+  }
 }
 
-/// 单据 V2 分录账务组件分类。
+/// 单据 V2 分录账务组件分类（严格对齐服务端 `FinanceOrderComponentEnum`）。
 enum OrderComponentKind {
-  principal('PRINCIPAL'),
-  interest('INTEREST'),
-  fee('FEE'),
-  writeOff('WRITE_OFF');
+  principal('PRINCIPAL', '本金'),
+  interest('INTEREST', '利息'),
+  fee('FEE', '手续费'),
+  writeOff('WRITE_OFF', '差额结清');
 
-  const OrderComponentKind(this.wireCode);
+  const OrderComponentKind(this.wireCode, this.labelZh);
   final String wireCode;
+  final String labelZh;
+
+  static OrderComponentKind? tryFromWire(String? raw) {
+    if (raw == null) {
+      return null;
+    }
+    final String upper = raw.trim().toUpperCase();
+    for (final OrderComponentKind item in values) {
+      if (item.wireCode == upper) {
+        return item;
+      }
+    }
+    return null;
+  }
 }
 
 /// 单据 V2 分录资金账户选择约束。
@@ -68,7 +94,39 @@ class OrderReconciliationGuard {
   }
 }
 
-/// 单据 V2 显式动作能力 11 行富化映射表（严格 1:1 对齐《卷 C-01 §2.4》）。
+/// 工作台单据 `4 / 5 / 5` 显式动作胶囊富化描述项（供单据详情页渲染与禁用态灰锁提示）。
+@immutable
+class EnrichedOrderActionCapsuleDto extends Equatable {
+  const EnrichedOrderActionCapsuleDto({
+    required this.capability,
+    required this.isAllowedByServerWhitelist,
+    required this.isLockedByZeroPending,
+    required this.isLockedByReadOnlyGuard,
+    required this.disabledReasonZh,
+  });
+
+  final OrderActionCapability capability;
+  final bool isAllowedByServerWhitelist;
+  final bool isLockedByZeroPending;
+  final bool isLockedByReadOnlyGuard;
+  final String disabledReasonZh;
+
+  bool get isEnabled =>
+      isAllowedByServerWhitelist &&
+      !isLockedByZeroPending &&
+      !isLockedByReadOnlyGuard;
+
+  @override
+  List<Object?> get props => <Object?>[
+        capability,
+        isAllowedByServerWhitelist,
+        isLockedByZeroPending,
+        isLockedByReadOnlyGuard,
+        disabledReasonZh,
+      ];
+}
+
+/// 单据 V2 显式动作能力 11 行富化映射表（严格 1:1 对齐《卷 C-01 §2.4》与《卷 A-02 §5.1 #4~5》）。
 @immutable
 class OrderActionCapability extends Equatable {
   const OrderActionCapability({
@@ -105,6 +163,12 @@ class OrderActionCapability extends Equatable {
       accountPolicy == OrderAccountSelectionPolicy.forbidden;
 
   /// 全量 11 行不可变权威映射表（含 `WRITE_OFF` 按单据类型 `1/2` 与 `3` 拆分的 2 行独立映射）。
+  ///
+  /// 【工程约束 / 防误报】
+  /// - Type `1/2` 的 `WRITE_OFF` 走支出分类树（`mappedBillType=1`）；
+  /// - Type `3` 借入债务单的 `WRITE_OFF`（债务豁免）走**收入分类树**（`mappedBillType=2`）；
+  /// - 全部 `WRITE_OFF` 禁选账户（`accountId=null`）、强锁 `confirm=true`、必填原因写入 `remark`，
+  ///   且与 `REIMBURSE / LOAN_RECOVER / LOAN_REPAY` 一并在 `pendingAmount <= 0` 时锁止（`lockedWhenPendingNonPositive: true`）。
   static const List<OrderActionCapability> allElevenRows =
       <OrderActionCapability>[
     OrderActionCapability(
@@ -254,7 +318,7 @@ class OrderActionCapability extends Equatable {
       defaultConfirm: true,
       isConfirmLockedTrue: true,
       prefillsPendingAmount: false,
-      lockedWhenPendingNonPositive: false,
+      lockedWhenPendingNonPositive: true,
       requiresSecondaryConfirmAndRemark: true,
     ),
     OrderActionCapability(
@@ -269,17 +333,52 @@ class OrderActionCapability extends Equatable {
       defaultConfirm: true,
       isConfirmLockedTrue: true,
       prefillsPendingAmount: false,
-      lockedWhenPendingNonPositive: false,
+      lockedWhenPendingNonPositive: true,
       requiresSecondaryConfirmAndRemark: true,
     ),
   ];
+
+  /// 各单据类型（`1 / 2 / 3`）对应的标准 `4 / 5 / 5` 动作顺序（严格对齐服务端 `FinanceOrderTypeEnum.usingEntryActions()`）。
+  static List<OrderActionCapability> canonicalActionsForOrderType(
+    int orderType,
+  ) {
+    final List<String> codes = switch (orderType) {
+      1 => const <String>['ADVANCE', 'REIMBURSE', 'FEE', 'WRITE_OFF'],
+      2 => const <String>[
+          'LOAN_OUT',
+          'LOAN_RECOVER',
+          'INTEREST_IN',
+          'FEE',
+          'WRITE_OFF',
+        ],
+      3 => const <String>[
+          'LOAN_IN',
+          'LOAN_REPAY',
+          'INTEREST_OUT',
+          'FEE',
+          'WRITE_OFF',
+        ],
+      _ => const <String>[],
+    };
+    final List<OrderActionCapability> result = <OrderActionCapability>[];
+    for (final String code in codes) {
+      final OrderActionCapability? cap = lookup(
+        orderType: orderType,
+        actionCode: code,
+      );
+      if (cap != null) {
+        result.add(cap);
+      }
+    }
+    return List<OrderActionCapability>.unmodifiable(result);
+  }
 
   /// 按 `(orderType, actionCode)` 精确查找对应动作富化契约。
   static OrderActionCapability? lookup({
     required int orderType,
     required String actionCode,
   }) {
-    final String normalizedCode = actionCode.trim();
+    final String normalizedCode = actionCode.trim().toUpperCase();
     for (final OrderActionCapability row in allElevenRows) {
       if (row.actionCode == normalizedCode &&
           row.applicableOrderTypes.contains(orderType)) {
@@ -289,7 +388,62 @@ class OrderActionCapability extends Equatable {
     return null;
   }
 
-  /// 将服务端 `FinanceOrderDetailVo.allowedEntryActions`（Java `String[]`）富化为当前可用动作列表。
+  /// 由存量单据分录 `(orderType, orderComponent, billType, accountId)` 逆向精确反查源动作码（对齐 `G-M4-02` 分录复制白名单校验）。
+  ///
+  /// - 当 `orderComponent` 存在（V2 标准分录）时，`14` 种 `(orderType, orderComponent, billType)` 组合 100% 唯一映射（精确区分借入单 `INTEREST_OUT` 与 `FEE`）；
+  /// - 当 `orderComponent` 缺失（旧 `orderLedgerVersion == 0` 历史分录）时，仅对无歧义组合反推；若 `(orderType == 3, billType == 1, accountId != null)` 无法区分利息或手续费则返回 `null`（绝不盲猜）。
+  static OrderActionCapability? reverseLookupFromEntry({
+    required int orderType,
+    required int billType,
+    String? orderComponent,
+    int? accountId,
+  }) {
+    final OrderComponentKind? parsedComp =
+        OrderComponentKind.tryFromWire(orderComponent);
+    if (parsedComp != null) {
+      for (final OrderActionCapability row in allElevenRows) {
+        if (row.applicableOrderTypes.contains(orderType) &&
+            row.orderComponent == parsedComp &&
+            row.mappedBillType == billType) {
+          return row;
+        }
+      }
+      return null;
+    }
+
+    // 旧历史分录无 orderComponent 时的确定性无歧义反推
+    if (billType >= 7 && billType <= 12) {
+      for (final OrderActionCapability row in allElevenRows) {
+        if (row.applicableOrderTypes.contains(orderType) &&
+            row.mappedBillType == billType) {
+          return row;
+        }
+      }
+      return null;
+    }
+    if (accountId == null) {
+      final OrderActionCapability? wo = lookup(
+        orderType: orderType,
+        actionCode: 'WRITE_OFF',
+      );
+      if (wo != null && wo.mappedBillType == billType) {
+        return wo;
+      }
+      return null;
+    }
+    if (orderType == 1 && billType == 1) {
+      return lookup(orderType: 1, actionCode: 'FEE');
+    }
+    if (orderType == 2 && billType == 2) {
+      return lookup(orderType: 2, actionCode: 'INTEREST_IN');
+    }
+    if (orderType == 2 && billType == 1) {
+      return lookup(orderType: 2, actionCode: 'FEE');
+    }
+    return null;
+  }
+
+  /// 将服务端 `FinanceOrderDetailVo.allowedEntryActions`（Java `String[]`）富化为当前可执行动作列表。
   static List<OrderActionCapability> enrichAllowedActions({
     required int orderType,
     required List<String> allowedEntryActions,
@@ -322,7 +476,78 @@ class OrderActionCapability extends Equatable {
     return List<OrderActionCapability>.unmodifiable(enriched);
   }
 
-  /// 单据分录“复制同款”白名单精确守卫（对齐《卷 C-02 G-M4-02》）。
+  /// 为单据详情工作台生成完整的 `4 / 5 / 5` 动作胶囊栏状态（对齐《卷 C-01 §2.4》与《卷 A-02 §5.1 #4~5》）：
+  /// - `status == 200 (USING) && reconciliationStatus == 'READY'` 且 `pendingAmount <= 0` 时，
+  ///   本金结清与差额核销动作（`REIMBURSE / LOAN_RECOVER / LOAN_REPAY / WRITE_OFF`）呈 58 色不透明禁用灰锁止，
+  ///   而利息（`INTEREST_IN / INTEREST_OUT`）与手续费（`FEE`）继续开放可记！
+  static List<EnrichedOrderActionCapsuleDto> buildWorkbenchActionCapsules({
+    required int orderType,
+    required int orderStatus,
+    required List<String> allowedEntryActions,
+    required String reconciliationStatus,
+    required DecimalMoney? pendingAmount,
+    required bool hasBookActorWritePermission,
+    String? serverReadOnlyReason,
+  }) {
+    const OrderReconciliationGuard guard = OrderReconciliationGuard();
+    final bool forceReadOnlyByReconciliation = guard.isClientForceReadOnly(
+      reconciliationStatus: reconciliationStatus,
+      pendingAmount: pendingAmount,
+    );
+    final Set<String> normalizedAllowed = allowedEntryActions
+        .map((String e) => e.trim().toUpperCase())
+        .where((String e) => e.isNotEmpty)
+        .toSet();
+    final bool isZeroOrNegativePending =
+        pendingAmount != null && !pendingAmount.isPositive;
+
+    final List<OrderActionCapability> baseCaps =
+        canonicalActionsForOrderType(orderType);
+    final List<EnrichedOrderActionCapsuleDto> out =
+        <EnrichedOrderActionCapsuleDto>[];
+
+    for (final OrderActionCapability cap in baseCaps) {
+      final bool inWhitelist = normalizedAllowed.contains(cap.actionCode);
+      final bool lockedByZeroPending = orderStatus == 200 &&
+          !forceReadOnlyByReconciliation &&
+          isZeroOrNegativePending &&
+          cap.lockedWhenPendingNonPositive;
+      final bool lockedByReadOnly = !hasBookActorWritePermission ||
+          orderStatus == 1000 ||
+          forceReadOnlyByReconciliation;
+
+      String reason = '';
+      if (!hasBookActorWritePermission) {
+        reason = '访客角色只读，无记账写权限';
+      } else if (forceReadOnlyByReconciliation) {
+        reason = (serverReadOnlyReason != null &&
+                serverReadOnlyReason.trim().isNotEmpty)
+            ? serverReadOnlyReason.trim()
+            : '单据处于待核对只读保护态，请先核对确认';
+      } else if (orderStatus == 1000) {
+        reason = '单据已归档关闭，不可新增单内分录';
+      } else if (lockedByZeroPending) {
+        reason = '当前待结清余额为 0，本金结清与核销动作已锁止（利息与手续费仍可记）';
+      } else if (!inWhitelist) {
+        reason = orderStatus == 100
+            ? '草稿预立项阶段请先记首笔本金发生分录'
+            : '当前单据状态不允许执行「${cap.labelZh}」';
+      }
+
+      out.add(
+        EnrichedOrderActionCapsuleDto(
+          capability: cap,
+          isAllowedByServerWhitelist: inWhitelist,
+          isLockedByZeroPending: lockedByZeroPending,
+          isLockedByReadOnlyGuard: lockedByReadOnly,
+          disabledReasonZh: reason,
+        ),
+      );
+    }
+    return List<EnrichedOrderActionCapsuleDto>.unmodifiable(out);
+  }
+
+  /// 单据分录“复制同款”白名单精确守卫（对齐《卷 C-02 G-M4-02》：严禁静默回退 `allowedEntryActions.first`）。
   static OrderActionCapability? resolveCopyTargetStrict({
     required int orderType,
     required String sourceActionCode,
@@ -330,6 +555,10 @@ class OrderActionCapability extends Equatable {
     required String reconciliationStatus,
     required DecimalMoney? pendingAmount,
   }) {
+    final String cleanCode = sourceActionCode.trim().toUpperCase();
+    if (cleanCode.isEmpty) {
+      return null;
+    }
     final List<OrderActionCapability> activeActions = enrichAllowedActions(
       orderType: orderType,
       allowedEntryActions: latestAllowedEntryActions,
@@ -337,7 +566,7 @@ class OrderActionCapability extends Equatable {
       pendingAmount: pendingAmount,
     );
     for (final OrderActionCapability candidate in activeActions) {
-      if (candidate.actionCode == sourceActionCode) {
+      if (candidate.actionCode == cleanCode) {
         return candidate;
       }
     }

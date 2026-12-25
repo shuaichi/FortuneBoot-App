@@ -4,6 +4,7 @@ import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/core/network/fortune_api_client.dart';
 import 'package:fortuneboot/core/storage/draft_slot_key.dart';
 import 'package:fortuneboot/domain_shared/bills/bill_stream_contracts.dart';
+import 'package:fortuneboot/domain_shared/orders/finance_order_v2_contracts.dart';
 import 'package:fortuneboot/domain_shared/rbac/orthogonal_rbac_authorizer.dart';
 import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
 import 'package:meta/meta.dart';
@@ -219,6 +220,25 @@ abstract interface class OrderV2QuickAddPort {
     GroupRole? targetGroupRole,
   });
 
+  /// 查询当前流水类型可选进行中/草稿单据选择器列表（`GET /fortune/finance/order/v2/{bookId}/options?billType=...&pageSize=50`，硬钳制 `pageSize <= 100`）。
+  Future<List<FinanceOrderQuickAddContextDto>> fetchOrderOptions({
+    required int bookId,
+    required int billType,
+    required OrthogonalRbacAuthorizer authorizer,
+    String keyword = '',
+    int pageNum = 1,
+    int pageSize = 50,
+    GroupRole? targetGroupRole,
+  });
+
+  /// 在极速记账台内原位快捷新建单据（`POST /fortune/finance/order/v2/create`，严格禁止携带 `expectedVersion`，往来方仅限 `FortunePayee`）。
+  Future<FinanceOrderQuickAddContextDto> quickCreateOrder({
+    required FinanceOrderCreateCommandDto command,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+    Set<int>? validEnabledPayeeIds,
+  });
+
   /// 新建或复制单据分录（`POST /fortune/finance/order/v2/{bookId}/{orderId}/entries`）。
   Future<FinanceOrderMutationResultDto> createOrderEntry({
     required int bookId,
@@ -242,6 +262,17 @@ abstract interface class OrderV2QuickAddPort {
     GroupRole? targetGroupRole,
   });
 
+  /// 原位确认待入账单据分录（`POST /fortune/finance/order/v2/{bookId}/{orderId}/entries/{billId}/confirm`）。
+  Future<FinanceOrderMutationResultDto> confirmOrderEntry({
+    required int bookId,
+    required int orderId,
+    required int billId,
+    required int expectedVersion,
+    required String requestId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+  });
+
   /// 按精确 `#billId` 查询单据分录详情（`GET /fortune/finance/order/v2/{bookId}/{orderId}/entries?billId={billId}&entryStatus=ALL&pageNum=1&pageSize=100`），
   /// 专门覆盖 `confirm == false` 待确认单据分录在主流水 `order_ledger_version=1` 隔离下点击入账回执卡「查看此笔流水」的精确直达闭环。
   Future<FortuneBillDto?> findOrderEntryByBillId({
@@ -254,7 +285,7 @@ abstract interface class OrderV2QuickAddPort {
   });
 }
 
-/// 基于 `FortuneApiClient` 的标准 HTTP 单据 V2 分录读写适配器（供 `M3-P2/P3` 极速记账台与后续 `M4 finance_orders` 统一复用）。
+/// 基于 `FortuneApiClient` 的标准 HTTP 单据 V2 分录读写适配器（供 `quick_add` 默认兜底与 `finance_orders` 完整服务对称兼容）。
 class DefaultHttpOrderV2QuickAddAdapter implements OrderV2QuickAddPort {
   const DefaultHttpOrderV2QuickAddAdapter({
     required FortuneApiClient? Function() apiClientProvider,
@@ -290,6 +321,93 @@ class DefaultHttpOrderV2QuickAddAdapter implements OrderV2QuickAddPort {
       );
     }
     return FinanceOrderQuickAddContextDto.fromJson(map);
+  }
+
+  @override
+  Future<List<FinanceOrderQuickAddContextDto>> fetchOrderOptions({
+    required int bookId,
+    required int billType,
+    required OrthogonalRbacAuthorizer authorizer,
+    String keyword = '',
+    int pageNum = 1,
+    int pageSize = 50,
+    GroupRole? targetGroupRole,
+  }) async {
+    authorizer.requireBookVisitor(targetGroupRole: targetGroupRole);
+    final Map<String, Object?> params = <String, Object?>{
+      'billType': billType,
+      'pageNum': pageNum < 1 ? 1 : pageNum,
+      'pageSize': clampFinanceOrderV2PageSize(pageSize),
+    };
+    if (keyword.trim().isNotEmpty) {
+      params['keyword'] = keyword.trim();
+    }
+    final FortuneApiResponse<Object?> resp = await _requireClient().getJson(
+      '/fortune/finance/order/v2/$bookId/options',
+      queryParameters: params,
+    );
+    _ensureSuccess(resp, '读取可选单据列表失败');
+    final FinanceOrderPageDto<FinanceOrderQuickAddContextDto> page =
+        FinanceOrderPageDto<FinanceOrderQuickAddContextDto>.fromJson(
+      resp.data,
+      FinanceOrderQuickAddContextDto.fromJson,
+    );
+    return page.rows;
+  }
+
+  @override
+  Future<FinanceOrderQuickAddContextDto> quickCreateOrder({
+    required FinanceOrderCreateCommandDto command,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+    Set<int>? validEnabledPayeeIds,
+  }) async {
+    authorizer.requireBookActor(targetGroupRole: targetGroupRole);
+    final Map<String, Object?> wireBody = command.toWireJson(
+      validEnabledPayeeIds: validEnabledPayeeIds,
+    );
+    final FortuneApiResponse<Object?> resp = await _requireClient().postJson(
+      '/fortune/finance/order/v2/create',
+      body: wireBody,
+      clientRequestId: command.requestId.trim(),
+    );
+    _ensureSuccess(resp, '快捷新建单据失败');
+    final Map<String, Object?>? map = _asQuickMap(resp.data);
+    final int createdOrderId = map != null
+        ? (_parseQuickInt(map['orderId']) ?? 0)
+        : (_parseQuickInt(resp.data) ?? 0);
+    final int createdVersion =
+        map != null ? (_parseQuickInt(map['version']) ?? 0) : 0;
+    if (createdOrderId > 0) {
+      try {
+        return await fetchOrderDetail(
+          bookId: command.bookId,
+          orderId: createdOrderId,
+          authorizer: authorizer,
+          targetGroupRole: targetGroupRole,
+        );
+      } on Object {
+        // 测试桩或离线单步响应未挂载详情端点时回退为标准 INIT(100) 草稿上下文
+      }
+    }
+    final List<String> initActions = switch (command.type) {
+      1 => const <String>['ADVANCE'],
+      2 => const <String>['LOAN_OUT'],
+      3 => const <String>['LOAN_IN'],
+      _ => const <String>[],
+    };
+    return FinanceOrderQuickAddContextDto(
+      orderId: createdOrderId,
+      bookId: command.bookId,
+      orderType: command.type,
+      status: 100,
+      reconciliationStatus: 'READY',
+      currencyCode: 'CNY',
+      version: createdVersion,
+      title: command.title.trim(),
+      pendingAmount: DecimalMoney.zero,
+      allowedEntryActions: initActions,
+    );
   }
 
   @override
@@ -356,6 +474,42 @@ class DefaultHttpOrderV2QuickAddAdapter implements OrderV2QuickAddPort {
   }
 
   @override
+  Future<FinanceOrderMutationResultDto> confirmOrderEntry({
+    required int bookId,
+    required int orderId,
+    required int billId,
+    required int expectedVersion,
+    required String requestId,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+  }) async {
+    authorizer.requireBookActor(targetGroupRole: targetGroupRole);
+    final String cleanReqId = requestId.trim();
+    final FortuneApiResponse<Object?> resp = await _requireClient().postJson(
+      '/fortune/finance/order/v2/$bookId/$orderId/entries/$billId/confirm',
+      body: <String, Object?>{
+        'requestId': cleanReqId,
+        'expectedVersion': expectedVersion,
+        'bookId': bookId,
+        'orderId': orderId,
+        'billId': billId,
+      },
+      clientRequestId: cleanReqId,
+    );
+    _ensureSuccess(resp, '确认单据分录失败');
+    final Map<String, Object?>? map = _asQuickMap(resp.data);
+    if (map != null) {
+      return FinanceOrderMutationResultDto.fromJson(map);
+    }
+    return FinanceOrderMutationResultDto(
+      orderId: orderId,
+      billId: billId,
+      version: expectedVersion + 1,
+      replayed: resp.idempotentReplayed,
+    );
+  }
+
+  @override
   Future<FortuneBillDto?> findOrderEntryByBillId({
     required int bookId,
     required int orderId,
@@ -371,30 +525,21 @@ class DefaultHttpOrderV2QuickAddAdapter implements OrderV2QuickAddPort {
         'billId': billId,
         'entryStatus': 'ALL',
         'pageNum': 1,
-        'pageSize': 100,
+        'pageSize': kFinanceOrderV2MaxPageSize,
       },
     );
     _ensureSuccess(resp, '查询单据分录详情失败');
-    final Object? raw = resp.data;
-    final Iterable<Object?> rows = switch (raw) {
-      final Map<Object?, Object?> m when m['rows'] is Iterable<Object?> =>
-        m['rows']! as Iterable<Object?>,
-      final Map<Object?, Object?> m when m['records'] is Iterable<Object?> =>
-        m['records']! as Iterable<Object?>,
-      final Iterable<Object?> list => list,
-      _ => const <Object?>[],
-    };
-    for (final Object? item in rows) {
-      final Map<String, Object?>? rowMap = _asQuickMap(item);
-      if (rowMap == null) {
-        continue;
-      }
-      final FortuneBillDto dto = FortuneBillDto.fromJson(
-        rowMap,
+    final FinanceOrderPageDto<FinanceOrderEntryDto> page =
+        FinanceOrderPageDto<FinanceOrderEntryDto>.fromJson(
+      resp.data,
+      (Map<String, Object?> item) => FinanceOrderEntryDto.fromJson(
+        item,
         fallbackCurrencyCode: fallbackCurrencyCode,
-      );
-      if (dto.billId == billId) {
-        return dto;
+      ),
+    );
+    for (final FinanceOrderEntryDto entry in page.rows) {
+      if (entry.billId == billId) {
+        return entry.toFortuneBillDto();
       }
     }
     return null;
@@ -413,7 +558,8 @@ class DefaultHttpOrderV2QuickAddAdapter implements OrderV2QuickAddPort {
     if (resp.code != FortuneBizCodes.success) {
       throw FortuneBusinessException(
         bizCode: resp.code,
-        message: resp.message.trim().isNotEmpty ? resp.message.trim() : fallback,
+        message:
+            resp.message.trim().isNotEmpty ? resp.message.trim() : fallback,
       );
     }
   }

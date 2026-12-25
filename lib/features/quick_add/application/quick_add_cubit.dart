@@ -235,7 +235,12 @@ class QuickAddState extends Equatable {
     this.inlineValidationError,
     this.stickyMemory = QuickAddStickyMemory.empty,
     this.inspectedReceiptDetailBill,
+    this.inspectedReceiptOrderContext,
     this.isLoadingReceiptDetail = false,
+    this.isConfirmingReceiptEntry = false,
+    this.isOrderPickerExpanded = false,
+    this.availableOrderOptions = const <FinanceOrderQuickAddContextDto>[],
+    this.isLoadingOrderOptions = false,
     this.selectedBillId,
     this.companionFocus = QuickAddCompanionFocus.inspect,
     this.isVisitorDraftFrozen = false,
@@ -344,9 +349,16 @@ class QuickAddState extends Equatable {
   final String? inlineValidationError;
   final QuickAddStickyMemory stickyMemory;
 
-  /// 点击唯一回执卡「查看此笔流水」命中 `confirm == false` 待确认单据分录时查询到的 `#billId` 详情快照。
+  /// 点击唯一回执卡「查看此笔流水」命中 `confirm == false` 待确认单据分录时查询到的 `#billId` 详情快照与父单据快照。
   final FortuneBillDto? inspectedReceiptDetailBill;
+  final FinanceOrderQuickAddContextDto? inspectedReceiptOrderContext;
   final bool isLoadingReceiptDetail;
+  final bool isConfirmingReceiptEntry;
+
+  /// 未预绑单据打开记账台时的进行中单据选择器与原位快捷立项状态（`GET /{bookId}/options?billType=...&pageSize=50`）。
+  final bool isOrderPickerExpanded;
+  final List<FinanceOrderQuickAddContextDto> availableOrderOptions;
+  final bool isLoadingOrderOptions;
 
   /// 冷启动宽屏空选驻留契约（《卷 A-02 §4.3 #1》）：初始强制 `selectedBillId == null` 且 `companionFocus == inspect`。
   final int? selectedBillId;
@@ -789,7 +801,12 @@ class QuickAddState extends Equatable {
     Object? inlineValidationError = _unset,
     QuickAddStickyMemory? stickyMemory,
     Object? inspectedReceiptDetailBill = _unset,
+    Object? inspectedReceiptOrderContext = _unset,
     bool? isLoadingReceiptDetail,
+    bool? isConfirmingReceiptEntry,
+    bool? isOrderPickerExpanded,
+    List<FinanceOrderQuickAddContextDto>? availableOrderOptions,
+    bool? isLoadingOrderOptions,
     Object? selectedBillId = _unset,
     QuickAddCompanionFocus? companionFocus,
     bool? isVisitorDraftFrozen,
@@ -933,8 +950,20 @@ class QuickAddState extends Equatable {
       inspectedReceiptDetailBill: identical(inspectedReceiptDetailBill, _unset)
           ? this.inspectedReceiptDetailBill
           : inspectedReceiptDetailBill as FortuneBillDto?,
+      inspectedReceiptOrderContext:
+          identical(inspectedReceiptOrderContext, _unset)
+              ? this.inspectedReceiptOrderContext
+              : inspectedReceiptOrderContext as FinanceOrderQuickAddContextDto?,
       isLoadingReceiptDetail:
           isLoadingReceiptDetail ?? this.isLoadingReceiptDetail,
+      isConfirmingReceiptEntry:
+          isConfirmingReceiptEntry ?? this.isConfirmingReceiptEntry,
+      isOrderPickerExpanded:
+          isOrderPickerExpanded ?? this.isOrderPickerExpanded,
+      availableOrderOptions:
+          availableOrderOptions ?? this.availableOrderOptions,
+      isLoadingOrderOptions:
+          isLoadingOrderOptions ?? this.isLoadingOrderOptions,
       selectedBillId: identical(selectedBillId, _unset)
           ? this.selectedBillId
           : selectedBillId as int?,
@@ -1051,7 +1080,12 @@ class QuickAddState extends Equatable {
         inlineValidationError,
         stickyMemory,
         inspectedReceiptDetailBill,
+        inspectedReceiptOrderContext,
         isLoadingReceiptDetail,
+        isConfirmingReceiptEntry,
+        isOrderPickerExpanded,
+        availableOrderOptions,
+        isLoadingOrderOptions,
         selectedBillId,
         companionFocus,
         isVisitorDraftFrozen,
@@ -1125,6 +1159,11 @@ class QuickAddCubit extends Cubit<QuickAddState> {
   }
 
   final QuickAddApiService apiService;
+
+  /// 【工程约束 / 防误报】仅在已建立受认证 API 会话时开放普通流水手动关联单据选择器：
+  /// 离线冷启动与纯壳层姿态测试下无法拉取 `/fortune/finance/order/v2/{bookId}/options`，
+  /// 同时保证 `P01..P06` 跨姿态切换时底部辅助胶囊条行高与滚动偏移严格恒定（`G-M1-02`）。
+  bool get canBindOrderInWorkbench => apiService.hasActiveClient;
   final ActiveScopeCubit activeScopeCubit;
   final BookFilterDictionariesLookupPort dictionariesLookupPort;
   final GroupQuickAddAccountsLookupPort accountsLookupPort;
@@ -1607,8 +1646,11 @@ class QuickAddCubit extends Cubit<QuickAddState> {
 
     OrderActionCapability? resolvedAction;
     if (resolvedOrderCtx != null) {
-      final String inferredAction =
-          sourceActionCode ?? _inferOrderActionCodeFromBill(bill);
+      final String inferredAction = sourceActionCode ??
+          _inferOrderActionCodeFromBill(
+            bill,
+            orderType: resolvedOrderCtx.orderType,
+          );
       resolvedAction = OrderActionCapability.lookup(
         orderType: resolvedOrderCtx.orderType,
         actionCode: inferredAction,
@@ -1802,9 +1844,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     String? sourceActionCode,
   }) async {
     FinanceOrderQuickAddContextDto? resolvedOrderCtx = orderContext;
-    if (sourceBill.orderId != null &&
-        resolvedOrderCtx == null &&
-        apiService.hasActiveClient) {
+    if (sourceBill.orderId != null && apiService.hasActiveClient) {
       try {
         resolvedOrderCtx = await apiService.orderV2Port.fetchOrderDetail(
           bookId: sourceBill.bookId,
@@ -1813,13 +1853,18 @@ class QuickAddCubit extends Cubit<QuickAddState> {
           targetGroupRole: activeScopeCubit.state.groupRole,
         );
       } on Object catch (e) {
-        _emitBlockedToast('读取关联父单据 #${sourceBill.orderId} 失败：$e');
-        return false;
+        if (resolvedOrderCtx == null) {
+          _emitBlockedToast('读取关联父单据 #${sourceBill.orderId} 失败：$e');
+          return false;
+        }
       }
     }
 
-    final String candidateActionCode =
-        sourceActionCode ?? _inferOrderActionCodeFromBill(sourceBill);
+    final String candidateActionCode = sourceActionCode ??
+        _inferOrderActionCodeFromBill(
+          sourceBill,
+          orderType: resolvedOrderCtx?.orderType,
+        );
 
     final ValidationFailure? launchErr =
         QuickAddCommandBuilder.validateLaunchIntent(
@@ -3129,8 +3174,8 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     if (receipt.routesViaPendingOrderEntryEndpoint && receipt.orderId != null) {
       emit(state.copyWith(isLoadingReceiptDetail: true));
       try {
-        final FortuneBillDto? entry =
-            await apiService.orderV2Port.findOrderEntryByBillId(
+        final Future<FortuneBillDto?> entryFuture =
+            apiService.orderV2Port.findOrderEntryByBillId(
           bookId: targetBookId,
           orderId: receipt.orderId!,
           billId: targetBillId,
@@ -3139,10 +3184,27 @@ class QuickAddCubit extends Cubit<QuickAddState> {
           fallbackCurrencyCode:
               receipt.currencyCode ?? state.bookBaseCurrency,
         );
+        final Future<FinanceOrderQuickAddContextDto?> detailFuture = apiService
+            .orderV2Port
+            .fetchOrderDetail(
+              bookId: targetBookId,
+              orderId: receipt.orderId!,
+              authorizer: activeScopeCubit.authorizer,
+              targetGroupRole: activeScopeCubit.state.groupRole,
+            )
+            .then<FinanceOrderQuickAddContextDto?>(
+              (FinanceOrderQuickAddContextDto v) => v,
+            )
+            .catchError((Object _) => null);
+
+        final FortuneBillDto? entry = await entryFuture;
+        final FinanceOrderQuickAddContextDto? orderCtx = await detailFuture;
+
         if (!isClosed) {
           emit(
             state.copyWith(
               isLoadingReceiptDetail: false,
+              inspectedReceiptOrderContext: orderCtx,
               inspectedReceiptDetailBill: entry ??
                   FortuneBillDto(
                     billId: targetBillId,
@@ -3178,9 +3240,233 @@ class QuickAddCubit extends Cubit<QuickAddState> {
   }
 
   void closeInspectedReceiptDetail() {
-    if (state.inspectedReceiptDetailBill != null) {
-      emit(state.copyWith(inspectedReceiptDetailBill: null));
+    if (state.inspectedReceiptDetailBill != null ||
+        state.inspectedReceiptOrderContext != null) {
+      emit(
+        state.copyWith(
+          inspectedReceiptDetailBill: null,
+          inspectedReceiptOrderContext: null,
+          isConfirmingReceiptEntry: false,
+        ),
+      );
     }
+  }
+
+  /// 在 P5 单据待确认分录回执详情弹窗中原位点击「确认入账」（`POST .../{bookId}/{orderId}/entries/{billId}/confirm`）。
+  Future<bool> confirmInspectedReceiptOrderEntry() async {
+    final FortuneBillDto? bill = state.inspectedReceiptDetailBill;
+    final FinanceOrderQuickAddContextDto? orderCtx =
+        state.inspectedReceiptOrderContext;
+    if (bill == null ||
+        bill.confirm ||
+        bill.orderId == null ||
+        orderCtx == null ||
+        state.isConfirmingReceiptEntry) {
+      return false;
+    }
+    emit(state.copyWith(isConfirmingReceiptEntry: true));
+    try {
+      final FinanceOrderMutationResultDto res =
+          await apiService.orderV2Port.confirmOrderEntry(
+        bookId: bill.bookId,
+        orderId: bill.orderId!,
+        billId: bill.billId,
+        expectedVersion: orderCtx.version,
+        requestId: UuidV4Generator.generate(),
+        authorizer: activeScopeCubit.authorizer,
+        targetGroupRole: activeScopeCubit.state.groupRole,
+      );
+      if (!isClosed) {
+        final FinanceOrderQuickAddContextDto updatedCtx =
+            FinanceOrderQuickAddContextDto(
+          orderId: orderCtx.orderId,
+          bookId: orderCtx.bookId,
+          orderType: orderCtx.orderType,
+          status: orderCtx.status,
+          reconciliationStatus: orderCtx.reconciliationStatus,
+          currencyCode: orderCtx.currencyCode,
+          version: res.version,
+          title: orderCtx.title,
+          pendingAmount: orderCtx.pendingAmount,
+          allowedEntryActions: orderCtx.allowedEntryActions,
+        );
+        emit(
+          state.copyWith(
+            isConfirmingReceiptEntry: false,
+            inspectedReceiptDetailBill: bill.copyWith(confirm: true),
+            inspectedReceiptOrderContext: updatedCtx,
+            orderContext: state.orderContext?.orderId == orderCtx.orderId
+                ? updatedCtx
+                : state.orderContext,
+          ),
+        );
+        coordinationCubit?.notifyBillMutated(
+          bookId: bill.bookId,
+          billId: bill.billId,
+          orderId: bill.orderId,
+          mutationAction: 'order_entry_confirm',
+        );
+        _emitBlockedToast(
+          '单据分录 #${bill.billId} 已确认入账',
+          severity: MaskedToastSeverity.success,
+        );
+      }
+      return true;
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(state.copyWith(isConfirmingReceiptEntry: false));
+        _emitBlockedToast('确认单据分录失败：$e', severity: MaskedToastSeverity.danger);
+      }
+      return false;
+    }
+  }
+
+  /// 从 P5 单据回执详情弹窗一键穿透至单据详情工作台并高亮 `#billId`。
+  void jumpToFinanceOrderWorkbenchFromReceipt() {
+    final FortuneBillDto? bill = state.inspectedReceiptDetailBill;
+    if (bill == null || bill.orderId == null) {
+      return;
+    }
+    closeInspectedReceiptDetail();
+    coordinationCubit?.requestNavigateToFinanceOrders(
+      bookId: bill.bookId,
+      focusOrderId: bill.orderId,
+      focusEntryBillId: bill.billId,
+      sourceLabel: '单据分录回执 #${bill.billId}',
+    );
+  }
+
+  /// 展开或收起未预绑单据选择器，并在展开时查询 `GET /fortune/finance/order/v2/{bookId}/options?billType=...&pageSize=50`。
+  Future<void> toggleUnboundOrderPicker({int orderEntryBillType = 7}) async {
+    final bool nextExpanded = !state.isOrderPickerExpanded;
+    emit(state.copyWith(isOrderPickerExpanded: nextExpanded));
+    if (nextExpanded) {
+      await loadSelectableOrderOptions(forBillType: orderEntryBillType);
+    }
+  }
+
+  Future<void> loadSelectableOrderOptions({
+    int forBillType = 7,
+    String keyword = '',
+  }) async {
+    final int targetBookId =
+        activeScopeCubit.currentScopeSnapshot.bookId ?? state.bookId;
+    if (targetBookId <= 0 || !apiService.hasActiveClient) {
+      return;
+    }
+    emit(state.copyWith(isLoadingOrderOptions: true));
+    try {
+      final List<FinanceOrderQuickAddContextDto> options =
+          await apiService.orderV2Port.fetchOrderOptions(
+        bookId: targetBookId,
+        billType: forBillType,
+        keyword: keyword,
+        authorizer: activeScopeCubit.authorizer,
+        targetGroupRole: activeScopeCubit.state.groupRole,
+      );
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            availableOrderOptions: options,
+            isLoadingOrderOptions: false,
+          ),
+        );
+      }
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(state.copyWith(isLoadingOrderOptions: false));
+        _emitBlockedToast('读取可选单据失败：$e');
+      }
+    }
+  }
+
+  /// 绑定从选择器选中的进行中/草稿单据并切换到其首个可用显式动作（或指定动作）。
+  Future<bool> bindSelectedOrderOption(
+    FinanceOrderQuickAddContextDto selectedOrder, {
+    String? preferredActionCode,
+  }) async {
+    final List<OrderActionCapability> activeActions =
+        OrderActionCapability.enrichAllowedActions(
+      orderType: selectedOrder.orderType,
+      allowedEntryActions: selectedOrder.allowedEntryActions,
+      reconciliationStatus: selectedOrder.reconciliationStatus,
+      pendingAmount: selectedOrder.pendingAmount,
+    );
+    if (activeActions.isEmpty) {
+      _emitBlockedToast('单据 #${selectedOrder.orderId} 当前无可用分录记账动作');
+      return false;
+    }
+    OrderActionCapability chosen = activeActions.first;
+    if (preferredActionCode != null) {
+      for (final OrderActionCapability cap in activeActions) {
+        if (cap.actionCode == preferredActionCode.trim().toUpperCase()) {
+          chosen = cap;
+          break;
+        }
+      }
+    }
+    emit(state.copyWith(isOrderPickerExpanded: false));
+    return await enterCleanCreate(
+      billType: chosen.mappedBillType,
+      orderContext: selectedOrder,
+      orderActionCode: chosen.actionCode,
+    );
+  }
+
+  /// 在极速记账台内原位快捷新建单据并立即绑定记首笔本金（严格禁止携带 `expectedVersion`，往来方仅限 `FortunePayee`！）。
+  Future<bool> quickCreateAndBindOrder({
+    required String title,
+    required int orderType,
+    required String counterpartyName,
+    int? counterpartyId,
+    String? dueDate,
+    String? remark,
+  }) async {
+    final int targetBookId =
+        activeScopeCubit.currentScopeSnapshot.bookId ?? state.bookId;
+    if (targetBookId <= 0 || !apiService.hasActiveClient) {
+      return false;
+    }
+    final Set<int>? payeeIds = state.dictionaries.payees.isNotEmpty
+        ? state.dictionaries.payees
+            .where((FilterDictionaryOptionDto p) => p.enable)
+            .map((FilterDictionaryOptionDto p) => p.id)
+            .toSet()
+        : null;
+    final FinanceOrderCreateCommandDto cmd = FinanceOrderCreateCommandDto(
+      bookId: targetBookId,
+      requestId: UuidV4Generator.generate(),
+      title: title,
+      type: orderType,
+      counterpartyId: counterpartyId,
+      counterpartyName: counterpartyName,
+      dueDate: dueDate,
+      remark: remark,
+    );
+    final ValidationFailure? err = cmd.validate(validEnabledPayeeIds: payeeIds);
+    if (err != null) {
+      _emitBlockedToast(err.message);
+      return false;
+    }
+    try {
+      final FinanceOrderQuickAddContextDto createdCtx =
+          await apiService.orderV2Port.quickCreateOrder(
+        command: cmd,
+        authorizer: activeScopeCubit.authorizer,
+        targetGroupRole: activeScopeCubit.state.groupRole,
+        validEnabledPayeeIds: payeeIds,
+      );
+      return await bindSelectedOrderOption(createdCtx);
+    } on Object catch (e) {
+      _emitBlockedToast('快捷新建单据失败：$e', severity: MaskedToastSeverity.danger);
+      return false;
+    }
+  }
+
+  /// 解除极速记账台的单据上下文绑定，退回纯净普通支出新建态。
+  Future<bool> clearOrderBindingToOrdinaryExpense() {
+    emit(state.copyWith(isOrderPickerExpanded: false));
+    return enterCleanCreate();
   }
 
   void _emitBlockedToast(
@@ -3190,7 +3476,23 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     toastController?.show(rawMessage, severity: severity);
   }
 
-  static String _inferOrderActionCodeFromBill(FortuneBillDto bill) {
+  static String _inferOrderActionCodeFromBill(
+    FortuneBillDto bill, {
+    int? orderType,
+  }) {
+    if (orderType != null) {
+      final OrderActionCapability? exact =
+          OrderActionCapability.reverseLookupFromEntry(
+        orderType: orderType,
+        orderComponent: bill.orderComponent,
+        billType: bill.billType,
+        accountId: bill.accountId,
+      );
+      if (exact != null) {
+        return exact.actionCode;
+      }
+      return '';
+    }
     return switch (bill.billType) {
       7 => 'ADVANCE',
       8 => 'REIMBURSE',

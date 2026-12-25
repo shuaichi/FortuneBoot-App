@@ -91,6 +91,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     QuickAddCubit? quickAddCubit,
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
+    FinanceOrdersCubit? financeOrdersCubit,
     DictionariesCubit? dictionariesCubit,
     CurrenciesCubit? currenciesCubit,
     BillImportExportCubit? billImportExportCubit,
@@ -108,6 +109,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _quickAddCubit = quickAddCubit,
         _groupsBooksCubit = groupsBooksCubit,
         _accountsCubit = accountsCubit,
+        _financeOrdersCubit = financeOrdersCubit,
         _dictionariesCubit = dictionariesCubit,
         _currenciesCubit = currenciesCubit,
         _billImportExportCubit = billImportExportCubit,
@@ -128,6 +130,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   QuickAddCubit? _quickAddCubit;
   GroupsBooksCubit? _groupsBooksCubit;
   AccountsCubit? _accountsCubit;
+  FinanceOrdersCubit? _financeOrdersCubit;
   DictionariesCubit? _dictionariesCubit;
   CurrenciesCubit? _currenciesCubit;
   BillImportExportCubit? _billImportExportCubit;
@@ -160,6 +163,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     QuickAddCubit? quickAddCubit,
     GroupsBooksCubit? groupsBooksCubit,
     AccountsCubit? accountsCubit,
+    FinanceOrdersCubit? financeOrdersCubit,
     DictionariesCubit? dictionariesCubit,
     CurrenciesCubit? currenciesCubit,
     BillImportExportCubit? billImportExportCubit,
@@ -178,6 +182,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         !identical(_quickAddCubit, quickAddCubit) ||
         !identical(_groupsBooksCubit, groupsBooksCubit) ||
         !identical(_accountsCubit, accountsCubit) ||
+        !identical(_financeOrdersCubit, financeOrdersCubit) ||
         !identical(_dictionariesCubit, dictionariesCubit) ||
         !identical(_currenciesCubit, currenciesCubit) ||
         !identical(_billImportExportCubit, billImportExportCubit) ||
@@ -198,6 +203,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     _quickAddCubit = quickAddCubit;
     _groupsBooksCubit = groupsBooksCubit;
     _accountsCubit = accountsCubit;
+    _financeOrdersCubit = financeOrdersCubit;
     _dictionariesCubit = dictionariesCubit;
     _currenciesCubit = currenciesCubit;
     _billImportExportCubit = billImportExportCubit;
@@ -265,6 +271,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
                 quickAddCubit: _quickAddCubit,
                 groupsBooksCubit: _groupsBooksCubit,
                 accountsCubit: _accountsCubit,
+                financeOrdersCubit: _financeOrdersCubit,
                 dictionariesCubit: _dictionariesCubit,
                 currenciesCubit: _currenciesCubit,
                 billImportExportCubit: _billImportExportCubit,
