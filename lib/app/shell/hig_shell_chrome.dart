@@ -1711,7 +1711,7 @@ class HigBookSwitcherModalBody extends StatelessWidget {
   }
 }
 
-/// 顶栏右上角头像唤起的 Apple Settings 分组列表式管理中心（收敛全部二级子页入口）。
+/// 顶栏右上角头像唤起的 Apple Settings 分组列表式管理中心（收敛全部二级子页入口 · `UI-P5` 超椭圆无框白卡岛 + 28×28 彩底徽章 + 56pt 缩进 0.5pt 细线）。
 class HigSettingsHubModalBody extends StatelessWidget {
   const HigSettingsHubModalBody({
     required this.userDisplayName,
@@ -1750,48 +1750,51 @@ class HigSettingsHubModalBody extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: semantic.focusBlue.tintSurface,
-            borderRadius: BorderRadius.circular(16.0),
-          ),
+        HigGroupedSectionCard(
           child: Padding(
             padding:
-                const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+                const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+            child: Row(
               children: <Widget>[
-                BalancedCjkLabel(
-                  '当前账号：$userDisplayName',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: surfaces.primaryInk,
-                  ),
+                const HigSquircleIconBadge(
+                  icon: Icons.verified_user_rounded,
                 ),
-                const SizedBox(height: 2.0),
-                BalancedCjkLabel(
-                  '当前分组角色：$roleSummaryLabel',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: surfaces.mutedInk,
+                const SizedBox(width: 12.0),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      BalancedCjkLabel(
+                        '当前账号：$userDisplayName',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                      const SizedBox(height: 2.0),
+                      BalancedCjkLabel(
+                        '当前分组角色：$roleSummaryLabel',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: surfaces.mutedInk,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 14.0),
-        _buildSectionCaption('账本与基础字典', surfaces),
-        const SizedBox(height: 6.0),
+        const HigGroupedSectionHeader('账本与基础字典'),
         _buildGroupedCard(
-          surfaces: surfaces,
           tiles: <Widget>[
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_groups_books_chip'),
-              icon: Icons.folder_copy_outlined,
-              iconColor: semantic.focusBlue.foreground,
+              icon: Icons.folder_copy_rounded,
+              tone: HigBadgeTone.focusBlue,
               title: '分组、成员与账本管理',
               subtitle: '分组切换、成员邀请与账本回收站',
               surfaces: surfaces,
@@ -1799,8 +1802,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
             ),
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_dictionaries_chip'),
-              icon: Icons.category_outlined,
-              iconColor: semantic.orderIndigo.foreground,
+              icon: Icons.grid_view_rounded,
+              tone: HigBadgeTone.orderIndigo,
               title: '分类、标签、商户与成员',
               subtitle: '收支分类树、标签与分类回收站',
               surfaces: surfaces,
@@ -1808,8 +1811,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
             ),
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_currencies_center_chip'),
-              icon: Icons.currency_exchange,
-              iconColor: semantic.systemSuccessTeal.foreground,
+              icon: Icons.currency_exchange_rounded,
+              tone: HigBadgeTone.successTeal,
               title: '全球汇率与多币种',
               subtitle: '参考汇率查询与即时刷新',
               surfaces: surfaces,
@@ -1817,16 +1820,13 @@ class HigSettingsHubModalBody extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14.0),
-        _buildSectionCaption('自动化与账单工具', surfaces),
-        const SizedBox(height: 6.0),
+        const HigGroupedSectionHeader('自动化与账单工具'),
         _buildGroupedCard(
-          surfaces: surfaces,
           tiles: <Widget>[
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_recurring_bills_chip'),
-              icon: Icons.event_repeat_outlined,
-              iconColor: semantic.transferPurple.foreground,
+              icon: Icons.event_repeat_rounded,
+              tone: HigBadgeTone.transferPurple,
               title: '周期自动记账',
               subtitle: '按月/按周自动入账规则与执行记录',
               surfaces: surfaces,
@@ -1835,7 +1835,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_import_export_center_chip'),
               icon: Icons.import_export_rounded,
-              iconColor: semantic.focusBlue.foreground,
+              tone: HigBadgeTone.focusBlue,
               title: '账单导入与对账导出',
               subtitle: '表格批量导入与筛选流水导出',
               surfaces: surfaces,
@@ -1843,16 +1843,13 @@ class HigSettingsHubModalBody extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14.0),
-        _buildSectionCaption('个人资料、安全与连接', surfaces),
-        const SizedBox(height: 6.0),
+        const HigGroupedSectionHeader('个人资料、安全与连接'),
         _buildGroupedCard(
-          surfaces: surfaces,
           tiles: <Widget>[
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_user_profile_chip'),
-              icon: Icons.person_outline,
-              iconColor: semantic.focusBlue.foreground,
+              icon: Icons.person_rounded,
+              tone: HigBadgeTone.focusBlue,
               title: '个人资料与账号管理',
               subtitle: '昵称头像、联系方式与安全退出',
               surfaces: surfaces,
@@ -1861,7 +1858,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_global_preferences_chip'),
               icon: Icons.tune_rounded,
-              iconColor: semantic.systemSuccessTeal.foreground,
+              tone: HigBadgeTone.successTeal,
               title: '偏好设置与应用锁',
               subtitle: '账期起始日、左手持握、外观主题与生物识别锁',
               surfaces: surfaces,
@@ -1869,8 +1866,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
             ),
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_pwd_change_chip'),
-              icon: Icons.lock_reset_outlined,
-              iconColor: semantic.pendingAmber.foreground,
+              icon: Icons.lock_reset_rounded,
+              tone: HigBadgeTone.pendingAmber,
               title: '修改登录密码',
               subtitle: '更新当前账号密码并重新验证登录',
               surfaces: surfaces,
@@ -1878,8 +1875,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
             ),
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_diagnostics_center_chip'),
-              icon: Icons.dns_outlined,
-              iconColor: semantic.neutralGraphite.foreground,
+              icon: Icons.dns_rounded,
+              tone: HigBadgeTone.neutralSlate,
               title: '服务器连接与操作日志',
               subtitle: '连接状态诊断、运行日志导出与审计记录',
               surfaces: surfaces,
@@ -1891,42 +1888,15 @@ class HigSettingsHubModalBody extends StatelessWidget {
     );
   }
 
-  Widget _buildSectionCaption(String text, FortuneSurfacePalette surfaces) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6.0),
-      child: BalancedCjkLabel(
-        text,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          color: surfaces.mutedInk,
-        ),
-      ),
-    );
-  }
-
   Widget _buildGroupedCard({
-    required FortuneSurfacePalette surfaces,
     required List<Widget> tiles,
   }) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
+    return HigGroupedSectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           for (int i = 0; i < tiles.length; i++) ...<Widget>[
-            if (i > 0)
-              Padding(
-                padding: const EdgeInsets.only(left: 48.0),
-                child: SizedBox(
-                  height: 1.0,
-                  child: ColoredBox(color: surfaces.cardDivider),
-                ),
-              ),
+            if (i > 0) const HigInsetHairline(),
             tiles[i],
           ],
         ],
@@ -1937,34 +1907,23 @@ class HigSettingsHubModalBody extends StatelessWidget {
   Widget _buildSettingsTile({
     required Key key,
     required IconData icon,
-    required Color iconColor,
+    required HigBadgeTone tone,
     required String title,
     required String subtitle,
     required FortuneSurfacePalette surfaces,
     required VoidCallback onTap,
   }) {
-    return HigTouchTarget(
-      key: key,
+    return HigCupertinoPressableRow(
+      rowKey: key,
+      minHeight: 54.0,
       semanticsLabel: title,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 11.0),
+        padding: const EdgeInsets.fromLTRB(16.0, 10.0, 14.0, 10.0),
         child: Row(
           children: <Widget>[
-            SizedBox(
-              width: 30.0,
-              height: 30.0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: surfaces.insetSurface,
-                  borderRadius: BorderRadius.circular(9.0),
-                ),
-                child: Center(
-                  child: Icon(icon, size: 17.0, color: iconColor),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10.0),
+            HigSquircleIconBadge(icon: icon, tone: tone),
+            const SizedBox(width: 12.0),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1973,7 +1932,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
                   BalancedCjkLabel(
                     title,
                     style: TextStyle(
-                      fontSize: 13.0,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                       height: 1.25,
                       color: surfaces.primaryInk,
@@ -1983,8 +1942,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
                   BalancedCjkLabel(
                     subtitle,
                     style: TextStyle(
-                      fontSize: 11.0,
-                      fontWeight: FontWeight.w500,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w400,
                       height: 1.22,
                       color: surfaces.mutedInk,
                     ),
@@ -1993,11 +1952,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6.0),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 19.0,
-              color: surfaces.mutedInk,
-            ),
+            const HigCupertinoChevron(),
           ],
         ),
       ),

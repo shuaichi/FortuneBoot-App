@@ -1,0 +1,710 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:fortuneboot/design_system/components/hig_touch_targets.dart';
+import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
+import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
+import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
+import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
+
+/// Apple HIG / Cupertino 分组卡片圆角与分割线缩进常量（`UI-P5` 光学质感标准）。
+abstract final class HigCupertinoMetrics {
+  /// `ContinuousRectangleBorder` 超椭圆半径 `28pt`（光学等效 iOS 17/18 原生 `~16.5pt` 连续曲率平滑圆角）。
+  static const double groupedSectionSquircleRadius = 28.0;
+
+  /// 左侧 `28×28pt` 超椭圆彩底图标徽章尺寸。
+  static const double iconBadgeDimension = 28.0;
+
+  /// 左侧图标徽章连续超椭圆圆角半径。
+  static const double iconBadgeSquircleRadius = 14.0;
+
+  /// 带 `28×28pt` 前置图标徽章行的分割线标准左缩进（`16pt` 左边距 + `28pt` 徽章 + `12pt` 间距 = `56pt`）。
+  static const double badgedRowHairlineIndent = 56.0;
+
+  /// 无前置图标纯文本行的分割线标准左缩进（`16pt`）。
+  static const double plainRowHairlineIndent = 16.0;
+
+  /// 苹果原生 `0.5pt` 物理发丝分割线高度。
+  static const double hairlineThickness = 0.5;
+}
+
+/// 预设 6 组符合 58 色白名单与双主题 WCAG `>= 4.94:1` 对比度的超椭圆图标徽章配色语义槽。
+enum HigBadgeTone {
+  focusBlue,
+  successTeal,
+  orderIndigo,
+  pendingAmber,
+  transferPurple,
+  neutralSlate,
+}
+
+/// Apple Settings / iCost 风格 `28×28pt` 连续超椭圆彩底图标徽章。
+class HigSquircleIconBadge extends StatelessWidget {
+  const HigSquircleIconBadge({
+    required this.icon,
+    super.key,
+    this.tone = HigBadgeTone.focusBlue,
+    this.customCard,
+    this.dimension = HigCupertinoMetrics.iconBadgeDimension,
+    this.iconSize = 16.5,
+  });
+
+  final IconData icon;
+  final HigBadgeTone tone;
+  final SemanticColorCard? customCard;
+  final double dimension;
+  final double iconSize;
+
+  SemanticColorCard _resolveCard(FortuneSemanticTheme semantic) {
+    if (customCard != null) {
+      return customCard!;
+    }
+    return switch (tone) {
+      HigBadgeTone.focusBlue => semantic.focusBlue,
+      HigBadgeTone.successTeal => semantic.systemSuccessTeal,
+      HigBadgeTone.orderIndigo => semantic.orderIndigo,
+      HigBadgeTone.pendingAmber => semantic.pendingAmber,
+      HigBadgeTone.transferPurple => semantic.transferPurple,
+      HigBadgeTone.neutralSlate => semantic.neutralGraphite,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final SemanticColorCard card = _resolveCard(semantic);
+
+    return SizedBox(
+      width: dimension,
+      height: dimension,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: card.tintSurface,
+          shape: ContinuousRectangleBorder(
+            borderRadius: BorderRadius.circular(
+              HigCupertinoMetrics.iconBadgeSquircleRadius,
+            ),
+          ),
+        ),
+        child: Center(
+          child: Icon(
+            icon,
+            size: iconSize,
+            color: card.foreground,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Apple Inset Grouped 无框超椭圆纯白分组卡片岛（`Surface Contrast over Wireframes`）。
+///
+/// - 亮色模式：纯白 `#FFFFFF` 悬浮于 `#F2F2F7` 分组浅灰画布上，**零实线外框**，配 `#0F172A` `4%` 弥散鹅卵石环境浮影；
+/// - 暗色模式：`#1C1C1E` 卡片主表面，配 `#1E232B` `0.5pt` 微内高光细边；
+/// - 内置连续超椭圆裁切，确保首尾行点按高亮与超椭圆曲率严丝合缝。
+class HigGroupedSectionCard extends StatelessWidget {
+  const HigGroupedSectionCard({
+    required this.child,
+    super.key,
+    this.squircleRadius = HigCupertinoMetrics.groupedSectionSquircleRadius,
+    this.backgroundColor,
+  });
+
+  final Widget child;
+  final double squircleRadius;
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
+
+    final ShapeBorder squircleShape = ContinuousRectangleBorder(
+      borderRadius: BorderRadius.circular(squircleRadius),
+      side: isDark
+          ? const BorderSide(
+              color: HigColorTokens.borderSubtleDark,
+              width: HigCupertinoMetrics.hairlineThickness,
+            )
+          : BorderSide.none,
+    );
+
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: backgroundColor ?? surfaces.cardPrimary,
+        shape: squircleShape,
+        shadows: isDark
+            ? null
+            : <BoxShadow>[
+                BoxShadow(
+                  color:
+                      HigColorTokens.primaryInkSlate.withValues(alpha: 0.04),
+                  blurRadius: 12.0,
+                  offset: const Offset(0.0, 2.0),
+                ),
+              ],
+      ),
+      child: ClipPath(
+        clipper: ShapeBorderClipper(shape: squircleShape),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 苹果原生左侧缩进式 `0.5pt` 极细分割线（默认左缩进 `56pt` 与标题文字左边缘严格对齐，绝不横穿左侧色块图标下方）。
+class HigInsetHairline extends StatelessWidget {
+  const HigInsetHairline({
+    super.key,
+    this.indent = HigCupertinoMetrics.badgedRowHairlineIndent,
+    this.endIndent = 0.0,
+  });
+
+  final double indent;
+  final double endIndent;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final bool isDark = semantic.brightness == Brightness.dark;
+    final Color lineColor = isDark
+        ? HigColorTokens.insetSecondaryDark
+        : HigColorTokens.cardDividerLight;
+
+    return Padding(
+      padding: EdgeInsets.only(left: indent, right: endIndent),
+      child: ColoredBox(
+        color: lineColor,
+        child: const SizedBox(
+          height: HigCupertinoMetrics.hairlineThickness,
+          width: double.infinity,
+        ),
+      ),
+    );
+  }
+}
+
+/// SF-Symbols 风格精绘 `15pt` 纤细矢量右尖角 `›`（支持平滑 `AnimatedRotation` 旋转展开为向下尖角 `⌄`）。
+class HigCupertinoChevron extends StatelessWidget {
+  const HigCupertinoChevron({
+    super.key,
+    this.expanded = false,
+    this.size = 15.0,
+    this.color,
+  });
+
+  final bool expanded;
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final bool isDark = semantic.brightness == Brightness.dark;
+    final Color resolvedColor = color ??
+        (isDark
+            ? HigColorTokens.captionCoolGrayDark
+            : HigColorTokens.mutedSlateLight);
+
+    return AnimatedRotation(
+      turns: expanded ? 0.25 : 0.0,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _SfChevronPainter(color: resolvedColor),
+        ),
+      ),
+    );
+  }
+}
+
+class _SfChevronPainter extends CustomPainter {
+  const _SfChevronPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.65
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final double cx = size.width * 0.50;
+    final double cy = size.height * 0.50;
+    final double arm = size.shortestSide * 0.26;
+
+    final Path path = Path()
+      ..moveTo(cx - arm * 0.55, cy - arm)
+      ..lineTo(cx + arm * 0.55, cy)
+      ..lineTo(cx - arm * 0.55, cy + arm);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SfChevronPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// iOS 原生列表行温润点按高亮包装器（彻底消灭生硬 Android 圆形扩散灰水波纹）。
+///
+/// - 手指按下瞬间平滑过渡为 `#F1F5F9`（暗色 `#2C2C2E`）并触发 `HapticFeedback.selectionClick()`；
+/// - 松手或取消后 `180ms` `Curves.easeOutCubic` 温润淡出回卡片底色（零无限动画，100% 兼容 `pumpAndSettle`）。
+class HigCupertinoPressableRow extends StatefulWidget {
+  const HigCupertinoPressableRow({
+    required this.child,
+    super.key,
+    this.rowKey,
+    this.onTap,
+    this.minWidth = HigTouchTargets.minInteractiveDimension,
+    this.minHeight = HigTouchTargets.minInteractiveDimension,
+    this.semanticsLabel,
+    this.selected = false,
+    this.borderRadius,
+    this.restingColor = HigColorTokens.transparent,
+  });
+
+  final Widget child;
+  final Key? rowKey;
+  final VoidCallback? onTap;
+  final double minWidth;
+  final double minHeight;
+  final String? semanticsLabel;
+  final bool selected;
+  final BorderRadius? borderRadius;
+  final Color restingColor;
+
+  @override
+  State<HigCupertinoPressableRow> createState() =>
+      _HigCupertinoPressableRowState();
+}
+
+class _HigCupertinoPressableRowState extends State<HigCupertinoPressableRow> {
+  bool _isPressed = false;
+
+  void _setPressed(bool next) {
+    if (_isPressed == next || !mounted) {
+      return;
+    }
+    setState(() => _isPressed = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final bool isDark = semantic.brightness == Brightness.dark;
+    final bool interactive = widget.onTap != null;
+
+    final Color pressedHighlight = isDark
+        ? HigColorTokens.insetSecondaryDark
+        : HigColorTokens.insetSlateLight;
+
+    return Listener(
+      onPointerDown: interactive
+          ? (_) {
+              _setPressed(true);
+              HapticFeedback.selectionClick();
+            }
+          : null,
+      onPointerUp: interactive ? (_) => _setPressed(false) : null,
+      onPointerCancel: interactive ? (_) => _setPressed(false) : null,
+      child: HigTouchTarget(
+        key: widget.rowKey,
+        minWidth: widget.minWidth,
+        minHeight: widget.minHeight,
+        selected: widget.selected,
+        semanticsLabel: widget.semanticsLabel,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: _isPressed ? 35 : 180),
+          curve: Curves.easeOutCubic,
+          decoration: BoxDecoration(
+            color: (_isPressed && interactive)
+                ? pressedHighlight
+                : widget.restingColor,
+            borderRadius: widget.borderRadius,
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// 满足 `>= 44×44pt` 无障碍热区门禁的苹果原生物理滑动开关 `CupertinoSwitch` 封装。
+class HigCupertinoSwitch extends StatelessWidget {
+  const HigCupertinoSwitch({
+    required this.value,
+    required this.onChanged,
+    super.key,
+    this.switchKey,
+    this.activeTrackColor,
+    this.semanticsLabel,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final Key? switchKey;
+  final Color? activeTrackColor;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final bool isDark = semantic.brightness == Brightness.dark;
+    final bool enabled = onChanged != null;
+
+    final Color resolvedActive =
+        activeTrackColor ?? semantic.focusBlue.solidFill;
+    final Color resolvedInactive = isDark
+        ? HigColorTokens.insetSecondaryDark
+        : HigColorTokens.cardDividerLight;
+
+    return GestureDetector(
+      key: switchKey,
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled
+          ? () {
+              HapticFeedback.selectionClick();
+              onChanged!(!value);
+            }
+          : null,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: HigTouchTargets.minInteractiveDimension,
+          minHeight: HigTouchTargets.minInteractiveDimension,
+        ),
+        child: Center(
+          child: CupertinoSwitch(
+            value: value,
+            activeTrackColor: enabled
+                ? resolvedActive
+                : semantic.surfaces.disabledContainer,
+            inactiveTrackColor: resolvedInactive,
+            thumbColor: HigColorTokens.cardPrimaryLight,
+            onChanged: enabled
+                ? (bool next) {
+                    HapticFeedback.selectionClick();
+                    onChanged!(next);
+                  }
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Apple Sheet 顶缘标准 `36×5pt` 圆角胶囊拖拽指示条（亮色 `#CBD5E1`，暗色 `#475569`）。
+class HigSheetGrabber extends StatelessWidget {
+  const HigSheetGrabber({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark =
+        FortuneSemanticTheme.of(context).brightness == Brightness.dark;
+    return Center(
+      child: SizedBox(
+        width: 36.0,
+        height: 5.0,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: isDark
+                ? HigColorTokens.mutedSlateLight
+                : HigColorTokens.inputSlateLight,
+            borderRadius: BorderRadius.circular(999.0),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// iOS 原生 Sheet 标志性的 `30×30pt` 浅灰实心圆形 `✕` 关闭按钮（外扩透明触控热区至 `44×44pt`）。
+class HigSheetCloseButton extends StatefulWidget {
+  const HigSheetCloseButton({
+    required this.onPressed,
+    super.key,
+    this.buttonKey,
+    this.semanticsLabel = '关闭面板',
+  });
+
+  final VoidCallback? onPressed;
+  final Key? buttonKey;
+  final String semanticsLabel;
+
+  @override
+  State<HigSheetCloseButton> createState() => _HigSheetCloseButtonState();
+}
+
+class _HigSheetCloseButtonState extends State<HigSheetCloseButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final bool isDark = semantic.brightness == Brightness.dark;
+
+    final Color circleBg = isDark
+        ? (_pressed
+            ? HigColorTokens.disabledZincDark
+            : HigColorTokens.insetSecondaryDark)
+        : (_pressed
+            ? HigColorTokens.inputSlateLight
+            : HigColorTokens.cardDividerLight);
+    final Color iconFg = isDark
+        ? HigColorTokens.captionCoolGrayDark
+        : HigColorTokens.mutedSlateLight;
+
+    return Listener(
+      onPointerDown: widget.onPressed != null
+          ? (_) {
+              setState(() => _pressed = true);
+              HapticFeedback.selectionClick();
+            }
+          : null,
+      onPointerUp: (_) {
+        if (mounted && _pressed) {
+          setState(() => _pressed = false);
+        }
+      },
+      onPointerCancel: (_) {
+        if (mounted && _pressed) {
+          setState(() => _pressed = false);
+        }
+      },
+      child: HigTouchTarget(
+        key: widget.buttonKey,
+        semanticsLabel: widget.semanticsLabel,
+        onTap: widget.onPressed,
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOutCubic,
+            width: 30.0,
+            height: 30.0,
+            decoration: BoxDecoration(
+              color: circleBg,
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: Icon(
+                Icons.close_rounded,
+                size: 17.5,
+                color: iconFg,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Apple Sheet 磨砂毛玻璃漫射顶栏（`BackdropFilter sigma=24` + `92%` `#F9F9FB` / `#141416` + 顶缘胶囊抓手 + `0.5pt` 底边）。
+class HigVibrancySheetHeader extends StatelessWidget {
+  const HigVibrancySheetHeader({
+    required this.child,
+    super.key,
+    this.showGrabber = true,
+    this.showBottomHairline = true,
+    this.padding = const EdgeInsets.fromLTRB(16.0, 6.0, 10.0, 10.0),
+  });
+
+  final Widget child;
+  final bool showGrabber;
+  final bool showBottomHairline;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final bool isDark = semantic.brightness == Brightness.dark;
+
+    final Color glassFill = (isDark
+            ? HigColorTokens.elevatedBarDark
+            : HigColorTokens.sheetNeutralLight)
+        .withValues(alpha: 0.92);
+    final Color bottomHairlineColor = isDark
+        ? HigColorTokens.borderSubtleDark
+        : HigColorTokens.cardDividerLight;
+
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: glassFill,
+            border: showBottomHairline
+                ? Border(
+                    bottom: BorderSide(
+                      color: bottomHairlineColor,
+                      width: HigCupertinoMetrics.hairlineThickness,
+                    ),
+                  )
+                : null,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (showGrabber)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8.0, bottom: 2.0),
+                  child: HigSheetGrabber(),
+                ),
+              Padding(
+                padding: padding,
+                child: child,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// iOS 原生 `UISearchTextField` 无外描边内嵌胶囊搜索条（圆角 `11pt`，填充 `#E2E8F0` / `#2C2C2E`，内置放大镜与实心圆底 `⊗` 一键清除钮）。
+class HigCupertinoSearchField extends StatelessWidget {
+  const HigCupertinoSearchField({
+    required this.controller,
+    required this.hintText,
+    required this.onChanged,
+    super.key,
+    this.textFieldKey,
+    this.clearButtonKey,
+    this.onClear,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String> onChanged;
+  final Key? textFieldKey;
+  final Key? clearButtonKey;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
+
+    final Color capsuleFill = isDark
+        ? HigColorTokens.insetSecondaryDark
+        : HigColorTokens.cardDividerLight.withValues(alpha: 0.72);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: capsuleFill,
+        borderRadius: BorderRadius.circular(11.0),
+      ),
+      child: Row(
+        children: <Widget>[
+          const SizedBox(width: 11.0),
+          Icon(
+            Icons.search_rounded,
+            size: 18.0,
+            color: surfaces.mutedInk,
+          ),
+          const SizedBox(width: 7.0),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: 120.0,
+                minHeight: 39.0,
+              ),
+              child: TextField(
+                key: textFieldKey,
+                controller: controller,
+                onChanged: onChanged,
+                style: TextStyle(
+                  fontSize: 14.0,
+                  fontWeight: FontWeight.w400,
+                  color: surfaces.primaryInk,
+                ),
+                decoration: InputDecoration(
+                  hintText: hintText,
+                  hintMaxLines: 2,
+                  hintStyle: TextStyle(
+                    fontSize: 14.0,
+                    color: surfaces.placeholderInk,
+                  ),
+                  isDense: true,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 10.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (controller.text.isNotEmpty)
+            HigTouchTarget(
+              key: clearButtonKey,
+                          semanticsLabel: '清空搜索词',
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (onClear != null) {
+                  onClear!();
+                } else {
+                  controller.clear();
+                  onChanged('');
+                }
+              },
+              child: Center(
+                child: Icon(
+                  Icons.cancel_rounded,
+                  size: 17.5,
+                  color: surfaces.mutedInk,
+                ),
+              ),
+            )
+          else
+            const SizedBox(width: 11.0),
+        ],
+      ),
+    );
+  }
+}
+
+/// 分组小标题（iOS Inset Grouped Section Header 排版规范）。
+class HigGroupedSectionHeader extends StatelessWidget {
+  const HigGroupedSectionHeader(
+    this.title, {
+    super.key,
+    this.padding = const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 6.0),
+  });
+
+  final String title;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSurfacePalette surfaces =
+        FortuneSemanticTheme.of(context).surfaces;
+    return Padding(
+      padding: padding,
+      child: BalancedCjkLabel(
+        title,
+        style: TextStyle(
+          fontSize: 12.0,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.1,
+          color: surfaces.mutedInk,
+        ),
+      ),
+    );
+  }
+}

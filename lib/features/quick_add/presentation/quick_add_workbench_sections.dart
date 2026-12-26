@@ -26,7 +26,7 @@ String resolveQuickAddCurrencySymbol(String rawCurrencyCode) {
   };
 }
 
-/// 极速记账台顶部温和会话提示条（复制同款 `>= 44×44pt`「放弃复制并新建」出口、编辑态 `#billId` 提示与已关联单据解绑入口，零散装药丸）。
+/// 极速记账台顶部温和会话提示条（无框超椭圆纯白卡片岛，复制同款 `>= 44×44pt`「放弃复制并新建」出口、编辑态 `#billId` 提示与已关联单据解绑入口）。
 class QuickAddSessionModeBanner extends StatelessWidget {
   const QuickAddSessionModeBanner({
     required this.state,
@@ -54,6 +54,8 @@ class QuickAddSessionModeBanner extends StatelessWidget {
         bannerKey: const ValueKey<String>('quick_add_copy_mode_banner'),
         surfaces: surfaces,
         expandedScale: expandedScale,
+        icon: Icons.copy_rounded,
+        tone: HigBadgeTone.focusBlue,
         message:
             '复制自流水 #${state.copySourceBillId ?? "-"} · 旧附件已清空${state.modifiedSinceCopy ? "（已修改）" : ""}',
         actionKey: const ValueKey<String>('quick_add_header_discard_copy_btn'),
@@ -71,6 +73,8 @@ class QuickAddSessionModeBanner extends StatelessWidget {
         bannerKey: const ValueKey<String>('quick_add_edit_mode_banner'),
         surfaces: surfaces,
         expandedScale: expandedScale,
+        icon: Icons.edit_rounded,
+        tone: HigBadgeTone.focusBlue,
         message: '正在编辑流水 #${state.editingBillId} · ${state.capability.labelZh}',
         actionKey: const ValueKey<String>('quick_add_cancel_edit_btn'),
         actionLabel: '退出编辑',
@@ -86,6 +90,8 @@ class QuickAddSessionModeBanner extends StatelessWidget {
         bannerKey: const ValueKey<String>('quick_add_order_v2_banner'),
         surfaces: surfaces,
         expandedScale: expandedScale,
+        icon: Icons.receipt_long_rounded,
+        tone: HigBadgeTone.orderIndigo,
         message:
             '已关联单据 #${state.orderContext!.orderId} · ${state.orderAction?.labelZh ?? state.capability.labelZh}',
         actionKey: (!state.isEditMode && !state.isCopyMode)
@@ -106,6 +112,8 @@ class QuickAddSessionModeBanner extends StatelessWidget {
     required Key bannerKey,
     required FortuneSurfacePalette surfaces,
     required bool expandedScale,
+    required IconData icon,
+    required HigBadgeTone tone,
     required String message,
     required Color accentColor,
     Key? actionKey,
@@ -114,13 +122,14 @@ class QuickAddSessionModeBanner extends StatelessWidget {
   }) {
     final Widget? actionButton =
         (actionLabel != null && onActionTap != null)
-            ? HigTouchTarget(
-                key: actionKey,
+            ? HigCupertinoPressableRow(
+                rowKey: actionKey,
                 semanticsLabel: actionLabel,
+                borderRadius: BorderRadius.circular(10.0),
                 onTap: onActionTap,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8.0,
+                    horizontal: 10.0,
                     vertical: 6.0,
                   ),
                   child: Center(
@@ -137,15 +146,11 @@ class QuickAddSessionModeBanner extends StatelessWidget {
               )
             : null;
 
-    return DecoratedBox(
+    return HigGroupedSectionCard(
       key: bannerKey,
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(12.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
+      squircleRadius: 22.0,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+        padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 6.0),
         child: expandedScale
             ? Column(
                 mainAxisSize: MainAxisSize.min,
@@ -153,13 +158,21 @@ class QuickAddSessionModeBanner extends StatelessWidget {
                 children: <Widget>[
                   Padding(
                     padding: const EdgeInsets.only(top: 6.0),
-                    child: BalancedCjkLabel(
-                      message,
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        fontWeight: FontWeight.w500,
-                        color: surfaces.secondaryInk,
-                      ),
+                    child: Row(
+                      children: <Widget>[
+                        HigSquircleIconBadge(icon: icon, tone: tone),
+                        const SizedBox(width: 10.0),
+                        Expanded(
+                          child: BalancedCjkLabel(
+                            message,
+                            style: TextStyle(
+                              fontSize: 12.0,
+                              fontWeight: FontWeight.w500,
+                              color: surfaces.secondaryInk,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   if (actionButton != null)
@@ -171,6 +184,8 @@ class QuickAddSessionModeBanner extends StatelessWidget {
               )
             : Row(
                 children: <Widget>[
+                  HigSquircleIconBadge(icon: icon, tone: tone),
+                  const SizedBox(width: 10.0),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6.0),
@@ -192,7 +207,7 @@ class QuickAddSessionModeBanner extends StatelessWidget {
   }
 }
 
-/// 按需渐进净额摘要、外币账户双行无截断折算与半折悬停态单色焦点分段条（`UI-P4` 零值绝对静音 `0px`）。
+/// 按需渐进净额摘要、外币账户双行无截断折算与半折悬停态分段条（`0` 值绝对静音 `0px`）。
 class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
   const QuickAddLiveEquationAndFxPanel({
     required this.state,
@@ -265,9 +280,9 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            // 半折悬停态（Tabletop）保留单色分段焦点切换器以满足《卷 A-02 §5.1》与 G-M3-02（零彩色药丸）
+            // 半折悬停态保留物理滑动分段焦点切换器
             if (isHalfFold && supportsExtras) ...<Widget>[
-              const SizedBox(height: 6.0),
+              const SizedBox(height: 8.0),
               HigSegmentedControl<QuickAddKeypadFocusSlot>(
                 key: const ValueKey<String>('quick_add_keypad_focus_switcher'),
                 selectedValue: selectedFocus,
@@ -347,26 +362,22 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
               ),
             ],
 
-            // 外币账户双行无截断折算与实时参考汇率展示（单色干净卡片面，隐藏态全遮蔽）
+            // 外币账户双行无截断折算与实时参考汇率展示（无框超椭圆纯白卡片岛，隐藏态全遮蔽）
             if (eq.isCrossCurrencyAccount) ...<Widget>[
-              const SizedBox(height: 6.0),
+              const SizedBox(height: 8.0),
               Semantics(
                 label: masker.formatSemanticsLabel(
                   visibleLabel:
                       '${eq.formatForeignPrimaryLine(masker)}，${eq.formatForeignSecondaryLine(masker)}',
                 ),
                 excludeSemantics: true,
-                child: DecoratedBox(
+                child: HigGroupedSectionCard(
                   key: const ValueKey<String>('quick_add_fx_dual_line_box'),
-                  decoration: BoxDecoration(
-                    color: surfaces.cardPrimary,
-                    borderRadius: BorderRadius.circular(12.0),
-                    border: Border.all(color: surfaces.cardDivider),
-                  ),
+                  squircleRadius: 22.0,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12.0,
-                      vertical: 8.0,
+                      horizontal: 14.0,
+                      vertical: 9.0,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -427,7 +438,10 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
   }
 }
 
-/// 极速记账台 Apple HIG 内嵌分组白卡布局（`UI-P4` 单色系秩序美学：核心 4 行白卡 + 渐进折叠「更多选项」白卡，0 彩色药丸汤）。
+/// 极速记账台纯正 Apple HIG / Cupertino 无框超椭圆分组白卡岛布局（`UI-P5` 光学质感与物理阻尼动效升级）：
+/// - 核心 4 行鹅卵石白卡岛 + 渐进折叠「更多选项」白卡岛，悬浮于 `#F2F2F7` / `#121214` 系统分组浅灰画布之上；
+/// - 每一行前置 `28×28pt` 连续超椭圆圆角色块图标徽章，行间采用严格左缩进 `56pt` 的 `0.5pt` 极细线（绝不横穿色块图标下方）；
+/// - 开关统一升级为苹果原生 `CupertinoSwitch`（`>= 44×44pt` 热区），展开/收起全链路接入 `230~240ms` `Curves.easeOutQuart` 平滑阻尼动画。
 class QuickAddStructuredFormSections extends StatefulWidget {
   const QuickAddStructuredFormSections({
     required this.state,
@@ -448,7 +462,7 @@ class QuickAddStructuredFormSections extends StatefulWidget {
   final VoidCallback? onNonAmountControlInteract;
   final VoidCallback? onAmountSlotInteract;
 
-  /// 将扁平/带 `parentId` 的 `FilterDictionaryOptionDto` 列表还原为三级树节点列表供 `FbHierarchicalPickerSheet` 渲染。
+  /// 将扁平/带 `parentId` 的分类或标签列表还原为三级树节点列表供 `FbHierarchicalPickerSheet` 渲染。
   static List<FbTreePickerNode<int>> buildDictionaryTreeNodes(
     List<FilterDictionaryOptionDto> flatItems,
   ) {
@@ -686,6 +700,7 @@ class _QuickAddStructuredFormSectionsState
             label: acc.accountName,
             groupLabel: acc.accountType.labelZh,
             trailingBadgeText: cleanIso,
+            leadingIcon: Icons.account_balance_wallet_rounded,
             subtitleWidget: SensitiveAmountText(
               money: acc.balance,
               currencyPrefix: cleanIso,
@@ -748,6 +763,7 @@ class _QuickAddStructuredFormSectionsState
           (FilterDictionaryOptionDto p) => FbPickerOption<int>(
             value: p.id,
             label: p.name,
+            leadingIcon: Icons.storefront_rounded,
           ),
         )
         .toList(growable: false);
@@ -775,6 +791,7 @@ class _QuickAddStructuredFormSectionsState
           (FilterDictionaryOptionDto m) => FbPickerOption<int>(
             value: m.id,
             label: m.name,
+            leadingIcon: Icons.person_rounded,
           ),
         )
         .toList(growable: false);
@@ -830,21 +847,25 @@ class _QuickAddStructuredFormSectionsState
         value: fmt(now),
         label: '当前时间（${_formatCompactTradeTime(fmt(now))}）',
         groupLabel: '快捷时间',
+        leadingIcon: Icons.access_time_filled_rounded,
       ),
       FbPickerOption<String>(
         value: fmt(yesterday),
         label: '昨天同一时刻（${_formatCompactTradeTime(fmt(yesterday))}）',
         groupLabel: '快捷时间',
+        leadingIcon: Icons.history_rounded,
       ),
       FbPickerOption<String>(
         value: fmt(twoDaysAgo),
         label: '前天同一时刻（${_formatCompactTradeTime(fmt(twoDaysAgo))}）',
         groupLabel: '快捷时间',
+        leadingIcon: Icons.history_rounded,
       ),
       const FbPickerOption<String>(
         value: '__PICK_CUSTOM_DATE__',
         label: '自定义日期与时间…',
         groupLabel: '精确选择',
+        leadingIcon: Icons.calendar_month_rounded,
       ),
     ];
 
@@ -1063,6 +1084,7 @@ class _QuickAddStructuredFormSectionsState
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     final bool expandedScale = scaler is HigTypographyScale
         ? scaler.isExpandedAccessibilityLayout
@@ -1120,15 +1142,10 @@ class _QuickAddStructuredFormSectionsState
         ],
 
         // ════════════════════════════════════════════════════════════════════
-        // 第一组：核心记账分组白卡（Core Card —— 覆盖 95% 日常记账，清爽 4 行，0 药丸）
+        // 第一组：核心记账无框超椭圆分组白卡岛（Core Island —— 28×28 彩底图标徽章 + 56pt 缩进 0.5pt 细线）
         // ════════════════════════════════════════════════════════════════════
-        DecoratedBox(
+        HigGroupedSectionCard(
           key: const ValueKey<String>('quick_add_core_grouped_card'),
-          decoration: BoxDecoration(
-            color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(16.0),
-            border: Border.all(color: surfaces.cardDivider),
-          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1136,6 +1153,7 @@ class _QuickAddStructuredFormSectionsState
               context: context,
               semantic: semantic,
               surfaces: surfaces,
+              isDark: isDark,
               expandedScale: expandedScale,
               primaryDiag: primaryDiag,
               toDiag: toDiag,
@@ -1143,10 +1161,10 @@ class _QuickAddStructuredFormSectionsState
           ),
         ),
 
-        const SizedBox(height: 10.0),
+        const SizedBox(height: 12.0),
 
         // ════════════════════════════════════════════════════════════════════
-        // 第二组：渐进式「更多选项」折叠分组白卡（默认仅 1 行 48pt，展开 0 彩色药丸）
+        // 第二组：渐进式「更多选项」无框超椭圆分组白卡岛（240ms Curves.easeOutQuart 丝滑展开 + CupertinoSwitch）
         // ════════════════════════════════════════════════════════════════════
         BlocBuilder<AmountMaskCubit, AmountMaskState>(
           builder: (BuildContext context, AmountMaskState maskState) {
@@ -1156,13 +1174,8 @@ class _QuickAddStructuredFormSectionsState
             final String overviewText =
                 _formatCollapsedMoreOptionsOverview(masker);
 
-            return DecoratedBox(
+            return HigGroupedSectionCard(
               key: const ValueKey<String>('quick_add_advanced_grouped_card'),
-              decoration: BoxDecoration(
-                color: surfaces.cardPrimary,
-                borderRadius: BorderRadius.circular(16.0),
-                border: Border.all(color: surfaces.cardDivider),
-              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1174,13 +1187,14 @@ class _QuickAddStructuredFormSectionsState
                     surfaces: surfaces,
                     expandedScale: expandedScale,
                     icon: Icons.tune_rounded,
+                    badgeTone: hasModifiedAdvanced
+                        ? HigBadgeTone.focusBlue
+                        : HigBadgeTone.neutralSlate,
                     label: '更多选项',
                     valueText: overviewText,
                     isPlaceholder: !hasModifiedAdvanced,
                     isEmphasizedValue: hasModifiedAdvanced,
-                    trailingIcon: _isMoreOptionsExpanded
-                        ? Icons.keyboard_arrow_down_rounded
-                        : Icons.chevron_right_rounded,
+                    chevronExpanded: _isMoreOptionsExpanded,
                     semanticsLabel: masker.formatSemanticsLabel(
                       visibleLabel: '更多选项，$overviewText',
                     ),
@@ -1191,16 +1205,29 @@ class _QuickAddStructuredFormSectionsState
                       );
                     },
                   ),
-                  if (_isMoreOptionsExpanded)
-                    ..._buildExpandedMoreOptionsRows(
-                      context: context,
-                      semantic: semantic,
-                      surfaces: surfaces,
-                      expandedScale: expandedScale,
-                      supportsExtras: supportsExtras,
-                      masker: masker,
-                      hideAmounts: maskState.hideAmounts,
+                  ClipRect(
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutQuart,
+                      alignment: Alignment.topCenter,
+                      child: !_isMoreOptionsExpanded
+                          ? const SizedBox.shrink()
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: _buildExpandedMoreOptionsRows(
+                                context: context,
+                                semantic: semantic,
+                                surfaces: surfaces,
+                                isDark: isDark,
+                                expandedScale: expandedScale,
+                                supportsExtras: supportsExtras,
+                                masker: masker,
+                                hideAmounts: maskState.hideAmounts,
+                              ),
+                            ),
                     ),
+                  ),
                 ],
               ),
             );
@@ -1218,13 +1245,18 @@ class _QuickAddStructuredFormSectionsState
               );
               return DecoratedBox(
                 key: const ValueKey<String>('quick_add_inline_error_banner'),
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: semantic.dangerCrimson.tintSurface,
-                  borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: semantic.dangerCrimson.foreground),
+                  shape: ContinuousRectangleBorder(
+                    borderRadius: BorderRadius.circular(20.0),
+                    side: BorderSide(
+                      color: semantic.dangerCrimson.foreground
+                          .withValues(alpha: 0.45),
+                    ),
+                  ),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(10.0),
+                  padding: const EdgeInsets.all(11.0),
                   child: Text(
                     safeErr,
                     style: TextStyle(
@@ -1246,6 +1278,7 @@ class _QuickAddStructuredFormSectionsState
     required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
+    required bool isDark,
     required bool expandedScale,
     required AccountSlotDiagnostic primaryDiag,
     required AccountSlotDiagnostic toDiag,
@@ -1254,11 +1287,11 @@ class _QuickAddStructuredFormSectionsState
 
     void addHairline() {
       if (children.isNotEmpty) {
-        children.add(_buildCardHairline(surfaces));
+        children.add(const HigInsetHairline());
       }
     }
 
-    // 1. 分类行（支出/收入/非空分类模式）或 转账双账户区
+    // 1. 分类行（支出/收入/非空分类模式，支持 240ms 平滑切换多分类拆分）或 转账双账户区
     if (state.billType == 3) {
       children.add(
         Column(
@@ -1272,7 +1305,7 @@ class _QuickAddStructuredFormSectionsState
               ),
               surfaces: surfaces,
               expandedScale: expandedScale,
-              icon: Icons.call_made_rounded,
+              icon: Icons.arrow_upward_rounded,
               label: '转出账户',
               valueText: _formatAccountSummary(
                 options: state.eligiblePrimaryAccounts,
@@ -1291,31 +1324,51 @@ class _QuickAddStructuredFormSectionsState
                         onSelected: (int id) => cubit.selectPrimaryAccount(id),
                       ),
             ),
-            // 分割线配精致无框互换方向图标按钮 `⇅`
+            // 56pt 缩进 0.5pt 极细线配精致圆润互换方向按钮 `⇅`（>= 44×44pt 热区）
             Padding(
-              padding: const EdgeInsets.only(left: 42.0, right: 8.0),
+              padding: const EdgeInsets.only(
+                left: HigCupertinoMetrics.badgedRowHairlineIndent,
+                right: 10.0,
+              ),
               child: Row(
                 children: <Widget>[
                   Expanded(
                     child: ColoredBox(
-                      color: surfaces.cardDivider,
-                      child: const SizedBox(height: 1.0),
+                      color: isDark
+                          ? HigColorTokens.insetSecondaryDark
+                          : HigColorTokens.cardDividerLight,
+                      child: const SizedBox(
+                        height: HigCupertinoMetrics.hairlineThickness,
+                      ),
                     ),
                   ),
-                  HigTouchTarget(
-                    key: const ValueKey<String>(
+                  HigCupertinoPressableRow(
+                    rowKey: const ValueKey<String>(
                       'quick_add_swap_transfer_accounts_btn',
                     ),
                     semanticsLabel: '互换转出与转入账户',
+                    borderRadius: BorderRadius.circular(999.0),
                     onTap: () {
                       widget.onNonAmountControlInteract?.call();
                       cubit.swapTransferAccounts();
                     },
                     child: Center(
-                      child: Icon(
-                        Icons.swap_vert_rounded,
-                        size: 19.0,
-                        color: surfaces.secondaryInk,
+                      child: SizedBox(
+                        width: 28.0,
+                        height: 28.0,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: surfaces.insetSurface,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.swap_vert_rounded,
+                              size: 17.5,
+                              color: semantic.focusBlue.foreground,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1328,7 +1381,8 @@ class _QuickAddStructuredFormSectionsState
               ),
               surfaces: surfaces,
               expandedScale: expandedScale,
-              icon: Icons.call_received_rounded,
+              icon: Icons.arrow_downward_rounded,
+              badgeTone: HigBadgeTone.transferPurple,
               label: '转入账户',
               valueText: _formatAccountSummary(
                 options: state.eligibleTransferTargetAccounts,
@@ -1348,12 +1402,13 @@ class _QuickAddStructuredFormSectionsState
                       ),
             ),
             if (state.liveEquationSummary.isCrossCurrencyTransfer) ...<Widget>[
-              _buildCardHairline(surfaces),
+              const HigInsetHairline(),
               _buildInlineAmountSlotRow(
                 rowKey: const ValueKey<String>(
                   'quick_add_transfer_converted_slot',
                 ),
                 icon: Icons.currency_exchange_rounded,
+                badgeTone: HigBadgeTone.orderIndigo,
                 label:
                     '转入折算额 (${FbCurrencyDisplayHelper.extractCleanIsoCode(toDiag.currencyCode.isEmpty ? state.bookBaseCurrency : toDiag.currencyCode)})',
                 rawExpression: state.transferConvertedAmountExpression,
@@ -1375,35 +1430,39 @@ class _QuickAddStructuredFormSectionsState
       );
     } else {
       if (!state.capability.requiresEmptyCategoryPair) {
-        if (!state.isMultiSplitMode) {
-          final String catPath =
-              QuickAddStructuredFormSections.formatCategoryHierarchyPath(
-            categories: state.dictionaries.categories,
-            categoryId: state.selectedPrimaryCategoryId,
-            fallbackName: state.selectedPrimaryCategoryName,
-          );
-          children.add(
-            _buildGroupedDisclosureRow(
-              rowKey: const ValueKey<String>('quick_add_category_row'),
-              surfaces: surfaces,
-              expandedScale: expandedScale,
-              icon: Icons.category_outlined,
-              label: '分类',
-              valueText: catPath.isEmpty ? '请选择分类' : catPath,
-              isPlaceholder: catPath.isEmpty,
-              onTap: () => _openCategoryTreePicker(context),
+        final String catPath =
+            QuickAddStructuredFormSections.formatCategoryHierarchyPath(
+          categories: state.dictionaries.categories,
+          categoryId: state.selectedPrimaryCategoryId,
+          fallbackName: state.selectedPrimaryCategoryName,
+        );
+        children.add(
+          ClipRect(
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutQuart,
+              alignment: Alignment.topCenter,
+              child: !state.isMultiSplitMode
+                  ? _buildGroupedDisclosureRow(
+                      rowKey: const ValueKey<String>('quick_add_category_row'),
+                      surfaces: surfaces,
+                      expandedScale: expandedScale,
+                      icon: Icons.grid_view_rounded,
+                      label: '分类',
+                      valueText: catPath.isEmpty ? '请选择分类' : catPath,
+                      isPlaceholder: catPath.isEmpty,
+                      onTap: () => _openCategoryTreePicker(context),
+                    )
+                  : _buildInlineMultiSplitRows(
+                      context: context,
+                      semantic: semantic,
+                      surfaces: surfaces,
+                      isDark: isDark,
+                      expandedScale: expandedScale,
+                    ),
             ),
-          );
-        } else {
-          children.add(
-            _buildInlineMultiSplitRows(
-              context: context,
-              semantic: semantic,
-              surfaces: surfaces,
-              expandedScale: expandedScale,
-            ),
-          );
-        }
+          ),
+        );
       }
 
       // 2. 账户行
@@ -1413,17 +1472,16 @@ class _QuickAddStructuredFormSectionsState
           Padding(
             key: const ValueKey<String>('quick_add_write_off_no_account_hint'),
             padding: const EdgeInsets.symmetric(
-              horizontal: 14.0,
-              vertical: 12.0,
+              horizontal: 16.0,
+              vertical: 11.0,
             ),
             child: Row(
               children: <Widget>[
-                Icon(
-                  Icons.info_outline_rounded,
-                  size: 18.0,
-                  color: surfaces.mutedInk,
+                const HigSquircleIconBadge(
+                  icon: Icons.info_outline_rounded,
+                  tone: HigBadgeTone.neutralSlate,
                 ),
-                const SizedBox(width: 10.0),
+                const SizedBox(width: 12.0),
                 Expanded(
                   child: BalancedCjkLabel(
                     '差额核销不产生实际收付款，无需选择账户',
@@ -1445,7 +1503,8 @@ class _QuickAddStructuredFormSectionsState
             ),
             surfaces: surfaces,
             expandedScale: expandedScale,
-            icon: Icons.account_balance_wallet_outlined,
+            icon: Icons.account_balance_wallet_rounded,
+            badgeTone: HigBadgeTone.successTeal,
             label: '账户',
             valueText: _formatAccountSummary(
               options: state.eligiblePrimaryAccounts,
@@ -1478,6 +1537,7 @@ class _QuickAddStructuredFormSectionsState
         surfaces: surfaces,
         expandedScale: expandedScale,
         icon: Icons.schedule_rounded,
+        badgeTone: HigBadgeTone.orderIndigo,
         label: '时间',
         valueText: _formatCompactTradeTime(state.tradeTime),
         isPlaceholder: false,
@@ -1485,19 +1545,18 @@ class _QuickAddStructuredFormSectionsState
       ),
     );
 
-    // 4. 备注与票据行（无外框内联备注输入 + 行尾安静回形针 `📎` 图标按钮 + 角标）
+    // 4. 备注与票据行（28×28 超椭圆图标徽章 + 无框内联备注输入 + 行尾安静回形针 `📎` 图标按钮）
     addHairline();
     children.add(
       Padding(
-        padding: const EdgeInsets.only(left: 14.0, right: 6.0),
+        padding: const EdgeInsets.only(left: 16.0, right: 6.0),
         child: Row(
           children: <Widget>[
-            Icon(
-              Icons.notes_rounded,
-              size: 18.0,
-              color: surfaces.mutedInk,
+            const HigSquircleIconBadge(
+              icon: Icons.edit_note_rounded,
+              tone: HigBadgeTone.neutralSlate,
             ),
-            const SizedBox(width: 10.0),
+            const SizedBox(width: 12.0),
             Expanded(child: widget.inlineNoteField),
             const SizedBox(width: 4.0),
             _buildAttachmentClipButton(
@@ -1509,7 +1568,7 @@ class _QuickAddStructuredFormSectionsState
       ),
     );
 
-    // 已选附件清单（干净单色细分割线行，零彩色药丸）
+    // 已选附件清单（56pt 缩进极细线行）
     if (state.existingAttachments.isNotEmpty ||
         state.newAttachments.isNotEmpty) {
       addHairline();
@@ -1517,7 +1576,6 @@ class _QuickAddStructuredFormSectionsState
         _buildMonochromeAttachmentsList(
           semantic: semantic,
           surfaces: surfaces,
-          expandedScale: expandedScale,
         ),
       );
     }
@@ -1530,9 +1588,10 @@ class _QuickAddStructuredFormSectionsState
     required FortuneSurfacePalette surfaces,
   }) {
     final int count = state.activeAttachmentCount;
-    return HigTouchTarget(
-      key: const ValueKey<String>('quick_add_pick_attachment_btn'),
+    return HigCupertinoPressableRow(
+      rowKey: const ValueKey<String>('quick_add_pick_attachment_btn'),
       semanticsLabel: count > 0 ? '管理票据附件（已选 $count 个）' : '上传票据附件',
+      borderRadius: BorderRadius.circular(12.0),
       onTap: () {
         widget.onNonAmountControlInteract?.call();
         cubit.pickAndAddAttachments();
@@ -1587,6 +1646,7 @@ class _QuickAddStructuredFormSectionsState
     required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
+    required bool isDark,
     required bool expandedScale,
     required bool supportsExtras,
     required AmountPrivacyMasker masker,
@@ -1596,7 +1656,7 @@ class _QuickAddStructuredFormSectionsState
 
     void addRow(Widget row) {
       rows
-        ..add(_buildCardHairline(surfaces))
+        ..add(const HigInsetHairline())
         ..add(row);
     }
 
@@ -1606,7 +1666,8 @@ class _QuickAddStructuredFormSectionsState
         rowKey: const ValueKey<String>('quick_add_tags_row'),
         surfaces: surfaces,
         expandedScale: expandedScale,
-        icon: Icons.tag_rounded,
+        icon: Icons.sell_rounded,
+        badgeTone: HigBadgeTone.pendingAmber,
         label: '标签',
         valueText: _formatTagsRowValue(),
         isPlaceholder: state.selectedTagIds.isEmpty,
@@ -1621,7 +1682,7 @@ class _QuickAddStructuredFormSectionsState
           rowKey: const ValueKey<String>('quick_add_payee_row'),
           surfaces: surfaces,
           expandedScale: expandedScale,
-          icon: Icons.storefront_outlined,
+          icon: Icons.storefront_rounded,
           label: '交易对象',
           valueText: _formatPayeeRowValue(),
           isPlaceholder: state.selectedPayeeId == null,
@@ -1636,7 +1697,8 @@ class _QuickAddStructuredFormSectionsState
         rowKey: const ValueKey<String>('quick_add_members_row'),
         surfaces: surfaces,
         expandedScale: expandedScale,
-        icon: Icons.person_outline_rounded,
+        icon: Icons.people_alt_rounded,
+        badgeTone: HigBadgeTone.neutralSlate,
         label: '成员',
         valueText: _formatMembersRowValue(),
         isPlaceholder: state.selectedMemberIds.isEmpty,
@@ -1644,7 +1706,7 @@ class _QuickAddStructuredFormSectionsState
       ),
     );
 
-    // 4. 优惠与手续费行（清爽单色分段录入，零红框/棕底药丸）
+    // 4. 优惠与手续费行（230ms Curves.easeOutQuart 平滑展开内联面板）
     if (supportsExtras) {
       final String extrasSummary = _formatExtrasRowValue(masker);
       final bool showInlineExtras =
@@ -1654,13 +1716,12 @@ class _QuickAddStructuredFormSectionsState
           rowKey: const ValueKey<String>('quick_add_extras_row'),
           surfaces: surfaces,
           expandedScale: expandedScale,
-          icon: Icons.percent_rounded,
+          icon: Icons.local_offer_rounded,
+          badgeTone: HigBadgeTone.pendingAmber,
           label: '优惠与手续费',
           valueText: extrasSummary,
           isPlaceholder: extrasSummary == '无',
-          trailingIcon: showInlineExtras
-              ? Icons.keyboard_arrow_down_rounded
-              : Icons.chevron_right_rounded,
+          chevronExpanded: showInlineExtras,
           semanticsLabel: masker.formatSemanticsLabel(
             visibleLabel: '优惠与手续费，$extrasSummary',
           ),
@@ -1670,20 +1731,28 @@ class _QuickAddStructuredFormSectionsState
         ),
       );
 
-      if (showInlineExtras) {
-        rows.add(
-          _buildInlineMonochromeExtrasPanel(
-            context: context,
-            semantic: semantic,
-            surfaces: surfaces,
-            expandedScale: expandedScale,
-            hideAmounts: hideAmounts,
+      rows.add(
+        ClipRect(
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 230),
+            curve: Curves.easeOutQuart,
+            alignment: Alignment.topCenter,
+            child: !showInlineExtras
+                ? const SizedBox.shrink()
+                : _buildInlineMonochromeExtrasPanel(
+                    context: context,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    isDark: isDark,
+                    expandedScale: expandedScale,
+                    hideAmounts: hideAmounts,
+                  ),
           ),
-        );
-      }
+        ),
+      );
     }
 
-    // 5. 多分类拆分开关行（仅普通支出/收入展示）
+    // 5. 多分类拆分 CupertinoSwitch 开关行（仅普通支出/收入展示）
     if (!state.capability.requiresEmptyCategoryPair && !state.isOrderV2Mode) {
       addRow(
         _buildGroupedSwitchRow(
@@ -1693,8 +1762,10 @@ class _QuickAddStructuredFormSectionsState
           surfaces: surfaces,
           expandedScale: expandedScale,
           icon: Icons.call_split_rounded,
+          badgeTone: HigBadgeTone.transferPurple,
           label: '多分类拆分',
           value: state.isMultiSplitMode,
+          activeTrackColor: semantic.focusBlue.solidFill,
           onToggle: () {
             widget.onNonAmountControlInteract?.call();
             cubit.toggleMultiSplitMode();
@@ -1703,14 +1774,15 @@ class _QuickAddStructuredFormSectionsState
       );
     }
 
-    // 6. 关联报销 / 借贷单行（点击弹出干净搜索底部面板，彻底删除内联粗紫框）
+    // 6. 关联报销 / 借贷单行（点击弹出干净毛玻璃底部面板）
     if (!state.isEditMode && !state.isCopyMode) {
       addRow(
         _buildGroupedDisclosureRow(
           rowKey: const ValueKey<String>('quick_add_bind_order_row'),
           surfaces: surfaces,
           expandedScale: expandedScale,
-          icon: Icons.receipt_long_outlined,
+          icon: Icons.receipt_long_rounded,
+          badgeTone: HigBadgeTone.orderIndigo,
           label: '关联报销 / 借贷单',
           valueText: _formatOrderRowValue(),
           isPlaceholder: state.orderContext == null,
@@ -1719,7 +1791,7 @@ class _QuickAddStructuredFormSectionsState
       );
     }
 
-    // 7. 已确认开关行
+    // 7. 已确认 CupertinoSwitch 开关行
     final bool confirmLocked = state.orderAction?.isConfirmLockedTrue == true;
     addRow(
       _buildGroupedSwitchRow(
@@ -1728,10 +1800,12 @@ class _QuickAddStructuredFormSectionsState
         semantic: semantic,
         surfaces: surfaces,
         expandedScale: expandedScale,
-        icon: Icons.check_circle_outline_rounded,
+        icon: Icons.verified_rounded,
+        badgeTone: HigBadgeTone.successTeal,
         label: '已确认',
         value: state.confirm,
         enabled: !confirmLocked,
+        activeTrackColor: semantic.systemSuccessTeal.solidFill,
         onToggle: () {
           widget.onNonAmountControlInteract?.call();
           cubit.toggleConfirm();
@@ -1739,7 +1813,7 @@ class _QuickAddStructuredFormSectionsState
       ),
     );
 
-    // 8. 计入统计开关行
+    // 8. 计入统计 CupertinoSwitch 开关行
     addRow(
       _buildGroupedSwitchRow(
         rowKey: const ValueKey<String>('quick_add_include_switch_row'),
@@ -1747,9 +1821,11 @@ class _QuickAddStructuredFormSectionsState
         semantic: semantic,
         surfaces: surfaces,
         expandedScale: expandedScale,
-        icon: Icons.pie_chart_outline_rounded,
+        icon: Icons.pie_chart_rounded,
+        badgeTone: HigBadgeTone.focusBlue,
         label: '计入统计',
         value: state.include,
+        activeTrackColor: semantic.focusBlue.solidFill,
         onToggle: () {
           widget.onNonAmountControlInteract?.call();
           cubit.toggleInclude();
@@ -1764,6 +1840,7 @@ class _QuickAddStructuredFormSectionsState
     required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
+    required bool isDark,
     required bool expandedScale,
     required bool hideAmounts,
   }) {
@@ -1798,15 +1875,24 @@ class _QuickAddStructuredFormSectionsState
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: surfaces.subtleRowSurface,
-        border: Border(top: BorderSide(color: surfaces.cardDivider)),
+        color: isDark
+            ? HigColorTokens.insetSecondaryDark.withValues(alpha: 0.45)
+            : HigColorTokens.subtleRowLight,
+        border: Border(
+          top: BorderSide(
+            color: isDark
+                ? HigColorTokens.insetSecondaryDark
+                : HigColorTokens.cardDividerLight,
+            width: HigCupertinoMetrics.hairlineThickness,
+          ),
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(14.0, 10.0, 14.0, 8.0),
+            padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 8.0),
             child: HigSegmentedControl<QuickAddKeypadFocusSlot>(
               key: const ValueKey<String>('quick_add_extras_focus_segmented'),
               selectedValue: activeSlot,
@@ -1851,7 +1937,7 @@ class _QuickAddStructuredFormSectionsState
               state.feeEnabled &&
               !state.isCrossCurrencyTransferSideLocked)
             Padding(
-              padding: const EdgeInsets.fromLTRB(14.0, 0.0, 14.0, 8.0),
+              padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 8.0),
               child: HigSegmentedControl<int>(
                 key: const ValueKey<String>('quick_add_transfer_side_toggle'),
                 selectedValue: state.transferExtraAccountSide,
@@ -1876,7 +1962,7 @@ class _QuickAddStructuredFormSectionsState
           if (state.billType == 1 &&
               (state.discountEnabled ||
                   activeSlot == QuickAddKeypadFocusSlot.discount)) ...<Widget>[
-            _buildCardHairline(surfaces),
+            const HigInsetHairline(),
             _buildInlineAmountSlotRow(
               rowKey: const ValueKey<String>('quick_add_discount_slot_tile'),
               label: '优惠金额',
@@ -1903,7 +1989,7 @@ class _QuickAddStructuredFormSectionsState
               },
             ),
             if (state.eligibleCategories.isNotEmpty) ...<Widget>[
-              _buildCardHairline(surfaces),
+              const HigInsetHairline(),
               _buildGroupedDisclosureRow(
                 rowKey: const ValueKey<String>(
                   'quick_add_discount_category_row',
@@ -1922,7 +2008,7 @@ class _QuickAddStructuredFormSectionsState
           ],
           if (state.feeEnabled ||
               activeSlot == QuickAddKeypadFocusSlot.fee) ...<Widget>[
-            _buildCardHairline(surfaces),
+            const HigInsetHairline(),
             _buildInlineAmountSlotRow(
               rowKey: const ValueKey<String>('quick_add_fee_slot_tile'),
               label: '手续费金额',
@@ -1949,7 +2035,7 @@ class _QuickAddStructuredFormSectionsState
             ),
             if (state.billType != 3 &&
                 state.eligibleCategories.isNotEmpty) ...<Widget>[
-              _buildCardHairline(surfaces),
+              const HigInsetHairline(),
               _buildGroupedDisclosureRow(
                 rowKey: const ValueKey<String>('quick_add_fee_category_row'),
                 surfaces: surfaces,
@@ -1973,6 +2059,7 @@ class _QuickAddStructuredFormSectionsState
     required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
+    required bool isDark,
     required bool expandedScale,
   }) {
     final List<FbTreePickerNode<int>> treeRoots =
@@ -1986,7 +2073,7 @@ class _QuickAddStructuredFormSectionsState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         for (int i = 0; i < state.splitRows.length; i++) ...<Widget>[
-          if (i > 0) _buildCardHairline(surfaces),
+          if (i > 0) const HigInsetHairline(),
           Builder(
             builder: (BuildContext context) {
               final QuickAddSplitRowDraft row = state.splitRows[i];
@@ -2011,7 +2098,7 @@ class _QuickAddStructuredFormSectionsState
                   if (expandedScale) {
                     return Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14.0,
+                        horizontal: 16.0,
                         vertical: 8.0,
                       ),
                       child: Column(
@@ -2019,9 +2106,14 @@ class _QuickAddStructuredFormSectionsState
                         children: <Widget>[
                           Row(
                             children: <Widget>[
+                              const HigSquircleIconBadge(
+                                icon: Icons.call_split_rounded,
+                                tone: HigBadgeTone.transferPurple,
+                              ),
+                              const SizedBox(width: 12.0),
                               Expanded(
-                                child: HigTouchTarget(
-                                  key: ValueKey<String>(
+                                child: HigCupertinoPressableRow(
+                                  rowKey: ValueKey<String>(
                                     'quick_add_split_${i}_cat_picker',
                                   ),
                                   semanticsLabel:
@@ -2069,7 +2161,7 @@ class _QuickAddStructuredFormSectionsState
                                   child: Center(
                                     child: Icon(
                                       Icons.remove_circle_outline_rounded,
-                                      size: 18.0,
+                                      size: 18.5,
                                       color: surfaces.mutedInk,
                                     ),
                                   ),
@@ -2115,19 +2207,18 @@ class _QuickAddStructuredFormSectionsState
                   }
 
                   return Padding(
-                    padding: const EdgeInsets.only(left: 14.0, right: 6.0),
+                    padding: const EdgeInsets.only(left: 16.0, right: 8.0),
                     child: Row(
                       children: <Widget>[
-                        Icon(
-                          Icons.subdirectory_arrow_right_rounded,
-                          size: 17.0,
-                          color: surfaces.mutedInk,
+                        const HigSquircleIconBadge(
+                          icon: Icons.call_split_rounded,
+                          tone: HigBadgeTone.transferPurple,
                         ),
-                        const SizedBox(width: 8.0),
+                        const SizedBox(width: 12.0),
                         Expanded(
                           flex: 6,
-                          child: HigTouchTarget(
-                            key: ValueKey<String>(
+                          child: HigCupertinoPressableRow(
+                            rowKey: ValueKey<String>(
                               'quick_add_split_${i}_cat_picker',
                             ),
                             minHeight: 48.0,
@@ -2162,25 +2253,23 @@ class _QuickAddStructuredFormSectionsState
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 2.0),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 17.0,
-                                  color: surfaces.mutedInk,
-                                ),
+                                const SizedBox(width: 4.0),
+                                const HigCupertinoChevron(),
                               ],
                             ),
                           ),
                         ),
                         Container(
-                          width: 1.0,
+                          width: HigCupertinoMetrics.hairlineThickness,
                           height: 22.0,
-                          color: surfaces.cardDivider,
+                          color: isDark
+                              ? HigColorTokens.insetSecondaryDark
+                              : HigColorTokens.cardDividerLight,
                         ),
                         Expanded(
                           flex: 4,
-                          child: HigTouchTarget(
-                            key: ValueKey<String>(
+                          child: HigCupertinoPressableRow(
+                            rowKey: ValueKey<String>(
                               'quick_add_split_amount_slot_$i',
                             ),
                             minHeight: 48.0,
@@ -2230,7 +2319,7 @@ class _QuickAddStructuredFormSectionsState
                             child: Center(
                               child: Icon(
                                 Icons.remove_circle_outline_rounded,
-                                size: 18.0,
+                                size: 18.5,
                                 color: surfaces.mutedInk,
                               ),
                             ),
@@ -2243,28 +2332,31 @@ class _QuickAddStructuredFormSectionsState
             },
           ),
         ],
-        _buildCardHairline(surfaces),
-        HigTouchTarget(
-          key: const ValueKey<String>('quick_add_add_split_row_btn'),
+        const HigInsetHairline(),
+        HigCupertinoPressableRow(
+          rowKey: const ValueKey<String>('quick_add_add_split_row_btn'),
           minHeight: 46.0,
           semanticsLabel: '添加拆分项',
           onTap: cubit.addSplitRow,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14.0),
+            padding: const EdgeInsets.only(
+              left: HigCupertinoMetrics.badgedRowHairlineIndent,
+              right: 16.0,
+            ),
             child: Row(
               children: <Widget>[
                 Icon(
-                  Icons.add_rounded,
-                  size: 18.0,
-                  color: surfaces.secondaryInk,
+                  Icons.add_circle_outline_rounded,
+                  size: 17.5,
+                  color: semantic.focusBlue.foreground,
                 ),
-                const SizedBox(width: 8.0),
+                const SizedBox(width: 6.0),
                 BalancedCjkLabel(
                   '添加拆分项',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: surfaces.secondaryInk,
+                    color: semantic.focusBlue.foreground,
                   ),
                 ),
               ],
@@ -2285,6 +2377,7 @@ class _QuickAddStructuredFormSectionsState
     required bool expandedScale,
     required VoidCallback onTap,
     IconData? icon,
+    HigBadgeTone badgeTone = HigBadgeTone.neutralSlate,
     VoidCallback? onClear,
   }) {
     return BlocBuilder<AmountMaskCubit, AmountMaskState>(
@@ -2299,8 +2392,8 @@ class _QuickAddStructuredFormSectionsState
         return Row(
           children: <Widget>[
             Expanded(
-              child: HigTouchTarget(
-                key: rowKey,
+              child: HigCupertinoPressableRow(
+                rowKey: rowKey,
                 minHeight: 48.0,
                 semanticsLabel: maskState.masker.formatSemanticsLabel(
                   visibleLabel: '$label $shownValue',
@@ -2308,24 +2401,39 @@ class _QuickAddStructuredFormSectionsState
                 onTap: onTap,
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
-                    icon != null ? 14.0 : 28.0,
+                    icon != null
+                        ? 16.0
+                        : HigCupertinoMetrics.badgedRowHairlineIndent,
                     11.0,
-                    onClear != null ? 4.0 : 14.0,
+                    onClear != null ? 4.0 : 16.0,
                     11.0,
                   ),
                   child: expandedScale
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            BalancedCjkLabel(
-                              label,
-                              style: TextStyle(
-                                fontSize: 13.0,
-                                fontWeight: FontWeight.w500,
-                                color: isFocused
-                                    ? semantic.focusBlue.foreground
-                                    : surfaces.secondaryInk,
-                              ),
+                            Row(
+                              children: <Widget>[
+                                if (icon != null) ...<Widget>[
+                                  HigSquircleIconBadge(
+                                    icon: icon,
+                                    tone: badgeTone,
+                                  ),
+                                  const SizedBox(width: 12.0),
+                                ],
+                                Expanded(
+                                  child: BalancedCjkLabel(
+                                    label,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: isFocused
+                                          ? semantic.focusBlue.foreground
+                                          : surfaces.secondaryInk,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 2.0),
                             Text(
@@ -2348,12 +2456,11 @@ class _QuickAddStructuredFormSectionsState
                       : Row(
                           children: <Widget>[
                             if (icon != null) ...<Widget>[
-                              Icon(
-                                icon,
-                                size: 18.0,
-                                color: surfaces.mutedInk,
+                              HigSquircleIconBadge(
+                                icon: icon,
+                                tone: badgeTone,
                               ),
-                              const SizedBox(width: 10.0),
+                              const SizedBox(width: 12.0),
                             ],
                             Expanded(
                               child: BalancedCjkLabel(
@@ -2393,8 +2500,8 @@ class _QuickAddStructuredFormSectionsState
                 onTap: onClear,
                 child: Center(
                   child: Icon(
-                    Icons.close_rounded,
-                    size: 17.0,
+                    Icons.cancel_rounded,
+                    size: 17.5,
                     color: surfaces.mutedInk,
                   ),
                 ),
@@ -2414,7 +2521,8 @@ class _QuickAddStructuredFormSectionsState
     required bool isPlaceholder,
     required VoidCallback onTap,
     IconData? icon,
-    IconData trailingIcon = Icons.chevron_right_rounded,
+    HigBadgeTone badgeTone = HigBadgeTone.focusBlue,
+    bool chevronExpanded = false,
     bool isEmphasizedValue = false,
     String? semanticsLabel,
   }) {
@@ -2422,16 +2530,18 @@ class _QuickAddStructuredFormSectionsState
         ? surfaces.placeholderInk
         : (isEmphasizedValue ? surfaces.primaryInk : surfaces.secondaryInk);
 
-    return HigTouchTarget(
-      key: rowKey,
-      minHeight: 48.0,
+    return HigCupertinoPressableRow(
+      rowKey: rowKey,
+      minHeight: 49.0,
       semanticsLabel: semanticsLabel ?? '$label：$valueText',
       onTap: onTap,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          icon != null ? 12.0 : 26.0,
+          icon != null
+              ? 16.0
+              : HigCupertinoMetrics.badgedRowHairlineIndent,
           10.0,
-          10.0,
+          14.0,
           10.0,
         ),
         child: LayoutBuilder(
@@ -2447,8 +2557,8 @@ class _QuickAddStructuredFormSectionsState
                   Row(
                     children: <Widget>[
                       if (icon != null) ...<Widget>[
-                        Icon(icon, size: 18.0, color: surfaces.mutedInk),
-                        const SizedBox(width: 10.0),
+                        HigSquircleIconBadge(icon: icon, tone: badgeTone),
+                        const SizedBox(width: 12.0),
                       ],
                       Expanded(
                         child: BalancedCjkLabel(
@@ -2460,11 +2570,7 @@ class _QuickAddStructuredFormSectionsState
                           ),
                         ),
                       ),
-                      Icon(
-                        trailingIcon,
-                        size: 18.0,
-                        color: surfaces.mutedInk,
-                      ),
+                      HigCupertinoChevron(expanded: chevronExpanded),
                     ],
                   ),
                   const SizedBox(height: 3.0),
@@ -2474,7 +2580,7 @@ class _QuickAddStructuredFormSectionsState
                       fontSize: 13.0,
                       fontWeight: (isPlaceholder && !isEmphasizedValue)
                           ? FontWeight.w400
-                          : FontWeight.w600,
+                          : FontWeight.w500,
                       color: valueColor,
                     ),
                   ),
@@ -2485,13 +2591,13 @@ class _QuickAddStructuredFormSectionsState
             return Row(
               children: <Widget>[
                 if (icon != null) ...<Widget>[
-                  Icon(icon, size: 18.0, color: surfaces.mutedInk),
-                  const SizedBox(width: 8.0),
+                  HigSquircleIconBadge(icon: icon, tone: badgeTone),
+                  const SizedBox(width: 12.0),
                 ],
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: constraints.maxWidth.isFinite
-                        ? constraints.maxWidth * 0.54
+                        ? constraints.maxWidth * 0.50
                         : 180.0,
                   ),
                   child: BalancedCjkLabel(
@@ -2511,7 +2617,7 @@ class _QuickAddStructuredFormSectionsState
                       valueText,
                       textAlign: TextAlign.end,
                       style: TextStyle(
-                        fontSize: 13.0,
+                        fontSize: 13.5,
                         fontWeight: isPlaceholder
                             ? FontWeight.w400
                             : (isEmphasizedValue
@@ -2522,12 +2628,8 @@ class _QuickAddStructuredFormSectionsState
                     ),
                   ),
                 ),
-                const SizedBox(width: 4.0),
-                Icon(
-                  trailingIcon,
-                  size: 18.0,
-                  color: surfaces.mutedInk,
-                ),
+                const SizedBox(width: 6.0),
+                HigCupertinoChevron(expanded: chevronExpanded),
               ],
             );
           },
@@ -2543,54 +2645,28 @@ class _QuickAddStructuredFormSectionsState
     required FortuneSurfacePalette surfaces,
     required bool expandedScale,
     required IconData icon,
+    required HigBadgeTone badgeTone,
     required String label,
     required bool value,
     required VoidCallback onToggle,
+    Color? activeTrackColor,
     bool enabled = true,
   }) {
-    final Widget switchControl = SizedBox(
-      height: 32.0,
-      child: Switch(
-        key: switchKey,
-        value: value,
-        onChanged: enabled ? (_) => onToggle() : null,
-        thumbColor: WidgetStateProperty.resolveWith<Color>(
-          (Set<WidgetState> states) {
-            if (states.contains(WidgetState.selected)) {
-              return HigColorTokens.cardPrimaryLight;
-            }
-            return surfaces.cardPrimary;
-          },
-        ),
-        trackColor: WidgetStateProperty.resolveWith<Color>(
-          (Set<WidgetState> states) {
-            if (states.contains(WidgetState.selected)) {
-              return enabled
-                  ? semantic.focusBlue.solidFill
-                  : surfaces.disabledContainer;
-            }
-            return surfaces.disabledContainer;
-          },
-        ),
-        trackOutlineColor: WidgetStateProperty.resolveWith<Color>(
-          (Set<WidgetState> states) {
-            if (states.contains(WidgetState.selected)) {
-              return HigColorTokens.transparent;
-            }
-            return surfaces.inputBorder;
-          },
-        ),
-      ),
+    final Widget switchControl = HigCupertinoSwitch(
+      switchKey: switchKey,
+      value: value,
+      activeTrackColor: activeTrackColor ?? semantic.focusBlue.solidFill,
+      onChanged: enabled ? (_) => onToggle() : null,
     );
 
-    return HigTouchTarget(
-      key: rowKey,
-      minHeight: 48.0,
+    return HigCupertinoPressableRow(
+      rowKey: rowKey,
+      minHeight: 49.0,
       selected: value,
       semanticsLabel: '$label：${value ? "已开启" : "已关闭"}',
       onTap: enabled ? onToggle : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14.0, 8.0, 10.0, 8.0),
+        padding: const EdgeInsets.fromLTRB(16.0, 5.0, 12.0, 5.0),
         child: expandedScale
             ? Column(
                 mainAxisSize: MainAxisSize.min,
@@ -2598,8 +2674,8 @@ class _QuickAddStructuredFormSectionsState
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      Icon(icon, size: 18.0, color: surfaces.mutedInk),
-                      const SizedBox(width: 10.0),
+                      HigSquircleIconBadge(icon: icon, tone: badgeTone),
+                      const SizedBox(width: 12.0),
                       Expanded(
                         child: BalancedCjkLabel(
                           label,
@@ -2622,8 +2698,8 @@ class _QuickAddStructuredFormSectionsState
               )
             : Row(
                 children: <Widget>[
-                  Icon(icon, size: 18.0, color: surfaces.mutedInk),
-                  const SizedBox(width: 10.0),
+                  HigSquircleIconBadge(icon: icon, tone: badgeTone),
+                  const SizedBox(width: 12.0),
                   Expanded(
                     child: BalancedCjkLabel(
                       label,
@@ -2642,20 +2718,9 @@ class _QuickAddStructuredFormSectionsState
     );
   }
 
-  Widget _buildCardHairline(FortuneSurfacePalette surfaces) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 42.0),
-      child: ColoredBox(
-        color: surfaces.cardDivider,
-        child: const SizedBox(height: 1.0, width: double.infinity),
-      ),
-    );
-  }
-
   Widget _buildMonochromeAttachmentsList({
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
-    required bool expandedScale,
   }) {
     return Column(
       key: const ValueKey<String>('quick_add_attachments_list_card'),
@@ -2664,13 +2729,18 @@ class _QuickAddStructuredFormSectionsState
       children: <Widget>[
         for (int idx = 0; idx < state.existingAttachments.length; idx++) ...<
             Widget>[
-          if (idx > 0) _buildCardHairline(surfaces),
+          if (idx > 0) const HigInsetHairline(),
           Builder(
             builder: (BuildContext context) {
               final RetainedExistingAttachment existing =
                   state.existingAttachments[idx];
               return Padding(
-                padding: const EdgeInsets.fromLTRB(42.0, 4.0, 8.0, 4.0),
+                padding: const EdgeInsets.fromLTRB(
+                  HigCupertinoMetrics.badgedRowHairlineIndent,
+                  4.0,
+                  8.0,
+                  4.0,
+                ),
                 child: Row(
                   children: <Widget>[
                     Expanded(
@@ -2744,9 +2814,14 @@ class _QuickAddStructuredFormSectionsState
         ],
         for (int i = 0; i < state.newAttachments.length; i++) ...<Widget>[
           if (state.existingAttachments.isNotEmpty || i > 0)
-            _buildCardHairline(surfaces),
+            const HigInsetHairline(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(42.0, 4.0, 8.0, 4.0),
+            padding: const EdgeInsets.fromLTRB(
+              HigCupertinoMetrics.badgedRowHairlineIndent,
+              4.0,
+              8.0,
+              4.0,
+            ),
             child: Row(
               children: <Widget>[
                 Expanded(
@@ -2766,8 +2841,8 @@ class _QuickAddStructuredFormSectionsState
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8.0),
                       child: Icon(
-                        Icons.close_rounded,
-                        size: 17.0,
+                        Icons.cancel_rounded,
+                        size: 17.5,
                         color: surfaces.mutedInk,
                       ),
                     ),
@@ -2789,16 +2864,18 @@ class _QuickAddStructuredFormSectionsState
   }) {
     return DecoratedBox(
       key: key,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: semantic.dangerCrimson.tintSurface,
-        borderRadius: BorderRadius.circular(12.0),
-        border: Border.all(
-          color: semantic.dangerCrimson.foreground,
-          width: 1.5,
+        shape: ContinuousRectangleBorder(
+          borderRadius: BorderRadius.circular(22.0),
+          side: BorderSide(
+            color: semantic.dangerCrimson.foreground,
+            width: 1.2,
+          ),
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(10.0),
+        padding: const EdgeInsets.all(12.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -2826,7 +2903,7 @@ class _QuickAddStructuredFormSectionsState
   }
 }
 
-/// 关联报销 / 借贷单据可搜索底部选择与快捷新建面板（单色分段过滤 + 搜索列表 + `+ 新建单据`，零内联粗紫框）。
+/// 关联报销 / 借贷单据 Apple HIG 毛玻璃底部选择与快捷新建面板（零空心圆圈 `○`、零厚重线框）。
 class _QuickAddOrderBindingSheet extends StatefulWidget {
   const _QuickAddOrderBindingSheet({required this.cubit});
 
@@ -2911,166 +2988,129 @@ class _QuickAddOrderBindingSheetState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            // 顶部标题与无框 `×`
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 10.0, 8.0, 6.0),
-              child: Row(
+            // 磨砂毛玻璃顶栏 + 36×5pt 胶囊抓手 + 30×30pt 圆形 ✕ + 物理滑动分段栏 + UISearchTextField
+            HigVibrancySheetHeader(
+              padding: const EdgeInsets.fromLTRB(16.0, 4.0, 10.0, 12.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Expanded(
-                    child: BalancedCjkLabel(
-                      '关联报销 / 借贷单',
-                      style: textStyles.cardTitle(color: surfaces.primaryInk),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          '关联报销 / 借贷单',
+                          style:
+                              textStyles.cardTitle(color: surfaces.primaryInk),
+                        ),
+                      ),
+                      HigSheetCloseButton(
+                        buttonKey: const ValueKey<String>(
+                          'quick_add_order_sheet_close',
+                        ),
+                        semanticsLabel: '关闭单据面板',
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8.0),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6.0),
+                    child: HigSegmentedControl<int>(
+                      selectedValue: _selectedOrderType,
+                      onChanged: (int code) {
+                        setState(() => _selectedOrderType = code);
+                        if (widget.cubit.canBindOrderInWorkbench) {
+                          widget.cubit.loadSelectableOrderOptions(
+                            forBillType: _defaultBillTypeForOrderType(code),
+                          );
+                        }
+                      },
+                      items: <HigSegmentItem<int>>[
+                        for (final FinanceOrderType t
+                            in FinanceOrderType.values)
+                          HigSegmentItem<int>(
+                            value: t.code,
+                            label: t.labelZh,
+                            itemKey: ValueKey<String>(
+                              'quick_add_order_opt_type_${t.code}',
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  HigTouchTarget(
-                    key: const ValueKey<String>('quick_add_order_sheet_close'),
-                    semanticsLabel: '关闭单据面板',
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Center(
-                      child: Icon(
-                        Icons.close_rounded,
-                        size: 22.0,
-                        color: surfaces.secondaryInk,
+                  if (!_showQuickCreate) ...<Widget>[
+                    const SizedBox(height: 8.0),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6.0),
+                      child: HigCupertinoSearchField(
+                        textFieldKey: const ValueKey<String>(
+                          'quick_add_order_search_field',
+                        ),
+                        controller: _searchCtrl,
+                        hintText: '搜索单据标题或编号...',
+                        onChanged: (_) => setState(() {}),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
-            ),
-
-            // 单色分段过滤：费用报销 / 借出 / 借入
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 8.0),
-              child: HigSegmentedControl<int>(
-                selectedValue: _selectedOrderType,
-                onChanged: (int code) {
-                  setState(() => _selectedOrderType = code);
-                  if (widget.cubit.canBindOrderInWorkbench) {
-                    widget.cubit.loadSelectableOrderOptions(
-                      forBillType: _defaultBillTypeForOrderType(code),
-                    );
-                  }
-                },
-                items: <HigSegmentItem<int>>[
-                  for (final FinanceOrderType t in FinanceOrderType.values)
-                    HigSegmentItem<int>(
-                      value: t.code,
-                      label: t.labelZh,
-                      itemKey: ValueKey<String>(
-                        'quick_add_order_opt_type_${t.code}',
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            if (!_showQuickCreate)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 8.0),
-                child: TextField(
-                  key: const ValueKey<String>('quick_add_order_search_field'),
-                  controller: _searchCtrl,
-                  onChanged: (_) => setState(() {}),
-                  style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-                  decoration: InputDecoration(
-                    hintText: '搜索单据标题或编号...',
-                    hintMaxLines: 2,
-                    isDense: true,
-                    filled: true,
-                    fillColor: surfaces.insetSurface,
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: 18.0,
-                      color: surfaces.mutedInk,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12.0,
-                      vertical: 10.0,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10.0),
-                      borderSide: BorderSide(color: surfaces.cardDivider),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10.0),
-                      borderSide: BorderSide(color: surfaces.cardDivider),
-                    ),
-                  ),
-                ),
-              ),
-
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: surfaces.cardDivider)),
-              ),
-              child: const SizedBox(height: 1.0),
             ),
 
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 20.0),
+                padding: const EdgeInsets.fromLTRB(14.0, 12.0, 14.0, 24.0),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    // `+ 新建单据` / `返回单据列表` 轻量切换行
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: surfaces.cardPrimary,
-                        borderRadius: BorderRadius.circular(12.0),
-                        border: Border.all(color: surfaces.cardDivider),
-                      ),
-                      child: HigTouchTarget(
-                        key: const ValueKey<String>(
+                    // `+ 新建单据` / `返回单据列表` 无框纯白分组卡
+                    HigGroupedSectionCard(
+                      child: HigCupertinoPressableRow(
+                        rowKey: const ValueKey<String>(
                           'quick_add_toggle_quick_create_order_btn',
                         ),
-                        minHeight: 46.0,
+                        minHeight: 48.0,
                         semanticsLabel:
                             _showQuickCreate ? '返回选择已有单据' : '新建单据',
                         onTap: () =>
                             setState(() => _showQuickCreate = !_showQuickCreate),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                          padding: const EdgeInsets.symmetric(horizontal: 16.0),
                           child: Row(
                             children: <Widget>[
-                              Icon(
-                                _showQuickCreate
+                              HigSquircleIconBadge(
+                                icon: _showQuickCreate
                                     ? Icons.arrow_back_ios_new_rounded
                                     : Icons.add_rounded,
-                                size: 17.0,
-                                color: semantic.focusBlue.foreground,
                               ),
-                              const SizedBox(width: 8.0),
+                              const SizedBox(width: 12.0),
                               Expanded(
                                 child: BalancedCjkLabel(
                                   _showQuickCreate ? '返回选择已有单据' : '+ 新建单据',
                                   style: TextStyle(
-                                    fontSize: 13.5,
+                                    fontSize: 14.0,
                                     fontWeight: FontWeight.w600,
                                     color: semantic.focusBlue.foreground,
                                   ),
                                 ),
                               ),
+                              const HigCupertinoChevron(),
                             ],
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10.0),
+                    const SizedBox(height: 12.0),
 
                     if (state.orderContext != null && !_showQuickCreate) ...<
                         Widget>[
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: surfaces.cardPrimary,
-                          borderRadius: BorderRadius.circular(12.0),
-                          border: Border.all(color: surfaces.cardDivider),
-                        ),
-                        child: HigTouchTarget(
-                          key: const ValueKey<String>(
+                      HigGroupedSectionCard(
+                        child: HigCupertinoPressableRow(
+                          rowKey: const ValueKey<String>(
                             'quick_add_sheet_unbind_order_row',
                           ),
-                          minHeight: 46.0,
+                          minHeight: 48.0,
                           semanticsLabel: '不关联单据',
                           onTap: () {
                             widget.cubit.clearOrderBindingToOrdinaryExpense();
@@ -3078,14 +3118,14 @@ class _QuickAddOrderBindingSheetState
                           },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 14.0,
+                              horizontal: 16.0,
                             ),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: BalancedCjkLabel(
                                 '不关联单据（解除当前关联）',
                                 style: TextStyle(
-                                  fontSize: 13.5,
+                                  fontSize: 14.0,
                                   fontWeight: FontWeight.w500,
                                   color: surfaces.secondaryInk,
                                 ),
@@ -3094,7 +3134,7 @@ class _QuickAddOrderBindingSheetState
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10.0),
+                      const SizedBox(height: 12.0),
                     ],
 
                     if (!_showQuickCreate) ...<Widget>[
@@ -3126,26 +3166,15 @@ class _QuickAddOrderBindingSheetState
                           ),
                         )
                       else
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: surfaces.cardPrimary,
-                            borderRadius: BorderRadius.circular(12.0),
-                            border: Border.all(color: surfaces.cardDivider),
-                          ),
+                        HigGroupedSectionCard(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
-                              for (int i = 0; i < filteredOrders.length; i++) ...<
-                                  Widget>[
-                                if (i > 0)
-                                  Padding(
-                                    padding: const EdgeInsets.only(left: 14.0),
-                                    child: ColoredBox(
-                                      color: surfaces.cardDivider,
-                                      child: const SizedBox(height: 1.0),
-                                    ),
-                                  ),
+                              for (int i = 0;
+                                  i < filteredOrders.length;
+                                  i++) ...<Widget>[
+                                if (i > 0) const HigInsetHairline(),
                                 Builder(
                                   builder: (BuildContext context) {
                                     final FinanceOrderQuickAddContextDto opt =
@@ -3157,11 +3186,11 @@ class _QuickAddOrderBindingSheetState
                                         opt.title.trim().isEmpty
                                             ? '单据 #${opt.orderId}'
                                             : '${opt.title.trim()} (#${opt.orderId})';
-                                    return HigTouchTarget(
-                                      key: ValueKey<String>(
+                                    return HigCupertinoPressableRow(
+                                      rowKey: ValueKey<String>(
                                         'quick_add_select_order_opt_${opt.orderId}',
                                       ),
-                                      minHeight: 48.0,
+                                      minHeight: 49.0,
                                       selected: isBound,
                                       semanticsLabel: titleText,
                                       onTap: () async {
@@ -3173,18 +3202,23 @@ class _QuickAddOrderBindingSheetState
                                       },
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 14.0,
+                                          horizontal: 16.0,
                                           vertical: 11.0,
                                         ),
                                         child: Row(
                                           children: <Widget>[
+                                            const HigSquircleIconBadge(
+                                              icon: Icons.receipt_long_rounded,
+                                              tone: HigBadgeTone.orderIndigo,
+                                            ),
+                                            const SizedBox(width: 12.0),
                                             Expanded(
                                               child: BalancedCjkLabel(
                                                 titleText,
                                                 style: TextStyle(
                                                   fontSize: 14.0,
                                                   fontWeight: isBound
-                                                      ? FontWeight.w700
+                                                      ? FontWeight.w600
                                                       : FontWeight.w500,
                                                   color: isBound
                                                       ? semantic
@@ -3193,17 +3227,13 @@ class _QuickAddOrderBindingSheetState
                                                 ),
                                               ),
                                             ),
-                                            Icon(
-                                              isBound
-                                                  ? Icons.check_circle_rounded
-                                                  : Icons
-                                                      .radio_button_unchecked_rounded,
-                                              size: 19.0,
-                                              color: isBound
-                                                  ? semantic
-                                                      .focusBlue.foreground
-                                                  : surfaces.mutedInk,
-                                            ),
+                                            if (isBound)
+                                              Icon(
+                                                Icons.check_rounded,
+                                                size: 20.0,
+                                                color: semantic
+                                                    .focusBlue.foreground,
+                                              ),
                                           ],
                                         ),
                                       ),
@@ -3215,131 +3245,148 @@ class _QuickAddOrderBindingSheetState
                           ),
                         ),
                     ] else ...<Widget>[
-                      TextField(
-                        key: const ValueKey<String>(
-                          'quick_add_order_create_title',
-                        ),
-                        controller: _quickTitleCtrl,
-                        style: TextStyle(
-                          fontSize: 14.0,
-                          color: surfaces.primaryInk,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: '请输入单据标题（例如：杭州出差报销）',
-                          hintMaxLines: 2,
-                          hintStyle: TextStyle(
-                            fontSize: 13.0,
-                            color: surfaces.placeholderInk,
-                          ),
-                          filled: true,
-                          fillColor: surfaces.cardPrimary,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12.0,
-                            vertical: 11.0,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10.0),
-                            borderSide: BorderSide(color: surfaces.cardDivider),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10.0),
-                            borderSide: BorderSide(color: surfaces.cardDivider),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8.0),
-                      if (enabledPayees.isNotEmpty) ...<Widget>[
-                        FbPickerSummaryRow(
-                          key: const ValueKey<String>(
-                            'quick_add_order_create_payee_picker',
-                          ),
-                          label: '已有对象',
-                          placeholder: _selectedPayeeId == null,
-                          summaryText: selectedPayeeLabel,
-                          onTap: () async {
-                            final FbPickerOption<FilterDictionaryOptionDto>?
-                                picked = await FbSearchablePickerSheet
-                                    .showSingle<FilterDictionaryOptionDto>(
-                              context: context,
-                              title: '选择往来对象',
-                              options: enabledPayees
-                                  .map(
-                                    (FilterDictionaryOptionDto p) =>
-                                        FbPickerOption<
+                      HigGroupedSectionCard(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14.0),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              TextField(
+                                key: const ValueKey<String>(
+                                  'quick_add_order_create_title',
+                                ),
+                                controller: _quickTitleCtrl,
+                                style: TextStyle(
+                                  fontSize: 14.0,
+                                  color: surfaces.primaryInk,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: '请输入单据标题（例如：杭州出差报销）',
+                                  hintMaxLines: 2,
+                                  hintStyle: TextStyle(
+                                    fontSize: 13.0,
+                                    color: surfaces.placeholderInk,
+                                  ),
+                                  filled: true,
+                                  fillColor: surfaces.insetSurface,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12.0,
+                                    vertical: 11.0,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12.0),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12.0),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10.0),
+                              if (enabledPayees.isNotEmpty) ...<Widget>[
+                                FbPickerSummaryRow(
+                                  key: const ValueKey<String>(
+                                    'quick_add_order_create_payee_picker',
+                                  ),
+                                  leadingIcon: Icons.storefront_rounded,
+                                  label: '已有对象',
+                                  placeholder: _selectedPayeeId == null,
+                                  summaryText: selectedPayeeLabel,
+                                  onTap: () async {
+                                    final FbPickerOption<
+                                            FilterDictionaryOptionDto>? picked =
+                                        await FbSearchablePickerSheet.showSingle<
                                             FilterDictionaryOptionDto>(
-                                      value: p,
-                                      label: p.name,
-                                    ),
-                                  )
-                                  .toList(growable: false),
-                              searchHintText: '搜索对象名称...',
-                            );
-                            if (picked != null) {
-                              setState(() {
-                                _selectedPayeeId = picked.value.id;
-                                _quickCounterpartyCtrl.text = picked.value.name;
-                              });
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 8.0),
-                      ],
-                      TextField(
-                        key: const ValueKey<String>(
-                          'quick_add_order_create_counterparty',
-                        ),
-                        controller: _quickCounterpartyCtrl,
-                        onChanged: (_) {
-                          if (_selectedPayeeId != null) {
-                            setState(() => _selectedPayeeId = null);
-                          }
-                        },
-                        style: TextStyle(
-                          fontSize: 14.0,
-                          color: surfaces.primaryInk,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: '请输入商户或往来对象名称',
-                          hintMaxLines: 2,
-                          hintStyle: TextStyle(
-                            fontSize: 13.0,
-                            color: surfaces.placeholderInk,
+                                      context: context,
+                                      title: '选择往来对象',
+                                      options: enabledPayees
+                                          .map(
+                                            (FilterDictionaryOptionDto p) =>
+                                                FbPickerOption<
+                                                    FilterDictionaryOptionDto>(
+                                              value: p,
+                                              label: p.name,
+                                              leadingIcon:
+                                                  Icons.storefront_rounded,
+                                            ),
+                                          )
+                                          .toList(growable: false),
+                                      searchHintText: '搜索对象名称...',
+                                    );
+                                    if (picked != null) {
+                                      setState(() {
+                                        _selectedPayeeId = picked.value.id;
+                                        _quickCounterpartyCtrl.text =
+                                            picked.value.name;
+                                      });
+                                    }
+                                  },
+                                ),
+                                const SizedBox(height: 10.0),
+                              ],
+                              TextField(
+                                key: const ValueKey<String>(
+                                  'quick_add_order_create_counterparty',
+                                ),
+                                controller: _quickCounterpartyCtrl,
+                                onChanged: (_) {
+                                  if (_selectedPayeeId != null) {
+                                    setState(() => _selectedPayeeId = null);
+                                  }
+                                },
+                                style: TextStyle(
+                                  fontSize: 14.0,
+                                  color: surfaces.primaryInk,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: '请输入商户或往来对象名称',
+                                  hintMaxLines: 2,
+                                  hintStyle: TextStyle(
+                                    fontSize: 13.0,
+                                    color: surfaces.placeholderInk,
+                                  ),
+                                  filled: true,
+                                  fillColor: surfaces.insetSurface,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12.0,
+                                    vertical: 11.0,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12.0),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12.0),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 14.0),
+                              HigButton(
+                                key: const ValueKey<String>(
+                                  'quick_add_order_create_submit_btn',
+                                ),
+                                label: '立即创建并关联',
+                                expandFullWidth: true,
+                                onPressed: () async {
+                                  await widget.cubit.quickCreateAndBindOrder(
+                                    title: _quickTitleCtrl.text,
+                                    orderType: _selectedOrderType,
+                                    counterpartyId: _selectedPayeeId,
+                                    counterpartyName:
+                                        _quickCounterpartyCtrl.text,
+                                  );
+                                  if (context.mounted &&
+                                      widget.cubit.state.orderContext != null) {
+                                    Navigator.of(context).pop();
+                                  }
+                                },
+                              ),
+                            ],
                           ),
-                          filled: true,
-                          fillColor: surfaces.cardPrimary,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12.0,
-                            vertical: 11.0,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10.0),
-                            borderSide: BorderSide(color: surfaces.cardDivider),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10.0),
-                            borderSide: BorderSide(color: surfaces.cardDivider),
-                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12.0),
-                      HigButton(
-                        key: const ValueKey<String>(
-                          'quick_add_order_create_submit_btn',
-                        ),
-                        label: '立即创建并关联',
-                        expandFullWidth: true,
-                        onPressed: () async {
-                          await widget.cubit.quickCreateAndBindOrder(
-                            title: _quickTitleCtrl.text,
-                            orderType: _selectedOrderType,
-                            counterpartyId: _selectedPayeeId,
-                            counterpartyName: _quickCounterpartyCtrl.text,
-                          );
-                          if (context.mounted &&
-                              widget.cubit.state.orderContext != null) {
-                            Navigator.of(context).pop();
-                          }
-                        },
                       ),
                     ],
                   ],

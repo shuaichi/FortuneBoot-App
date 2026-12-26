@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:fortuneboot/design_system/components/hig_cupertino_grouped.dart';
 import 'package:fortuneboot/design_system/components/hig_touch_targets.dart';
 import 'package:fortuneboot/design_system/layout/posture_metrics.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
@@ -132,11 +134,10 @@ class FbTreePickerNode<T> {
   }
 }
 
-/// 单行紧凑表单触发行（`>= 44×44pt`，左侧图标 + 字段名，右侧已选摘要 + `▾` 指示符，`1.0x~3.0x` 零溢出）。
+/// Apple HIG 无框超椭圆紧凑表单触发行（`>= 44×44pt`，可选 `28×28pt` 超椭圆彩底图标徽章 + 标题，右侧已选摘要 + 纤细 `15pt` `›`）。
 ///
-/// 【工程约束 / 防误报】
-/// 在 `>= 1.35x ~ 3.0x` 大字阶或极窄宽度下自动切换为上下两行堆叠布局，
-/// 确保 `BalancedCjkLabel` 可用宽度恒远大于 `2.5 × scaledFontSize`，彻底杜绝单字竖排与横向越界。
+/// - 彻底清洗旧版厚重 `1px` `#CBD5E1` 实线灰外框，采用温润无框内嵌表面与 iOS 按压高亮反馈；
+/// - 在 `>= 1.35x ~ 3.0x` 大字阶或极窄宽度下自动切换为上下两行堆叠布局，保障 `1.0x~3.0x` 零单字竖排与零溢出。
 class FbPickerSummaryRow extends StatelessWidget {
   const FbPickerSummaryRow({
     required this.label,
@@ -173,6 +174,7 @@ class FbPickerSummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     final bool expandedScale = scaler is HigTypographyScale
         ? scaler.isExpandedAccessibilityLayout
@@ -184,26 +186,31 @@ class FbPickerSummaryRow extends StatelessWidget {
         semanticAccent ?? (isHighlighted ? semantic.focusBlue : null);
 
     final Color bg = effectiveDisabled
-        ? surfaces.disabledContainer
+        ? (isDark
+            ? HigColorTokens.disabledZincDark
+            : HigColorTokens.insetSlateLight)
         : (effectiveAccent != null
             ? effectiveAccent.tintSurface
             : surfaces.insetSurface);
-    final Color borderColor = effectiveAccent != null
-        ? effectiveAccent.foreground
-        : surfaces.inputBorder;
     final Color labelColor =
-        effectiveDisabled ? surfaces.mutedInk : surfaces.secondaryInk;
+        effectiveDisabled ? surfaces.mutedInk : surfaces.primaryInk;
     final Color valueColor = lockedReadOnly
-        ? surfaces.primaryInk
+        ? surfaces.secondaryInk
         : (!enabled
             ? surfaces.mutedInk
             : (effectivePlaceholder
                 ? surfaces.placeholderInk
-                : (effectiveAccent?.foreground ?? surfaces.primaryInk)));
+                : (effectiveAccent?.foreground ?? surfaces.secondaryInk)));
 
-    final IconData trailingIcon = lockedReadOnly
-        ? Icons.lock_outline_rounded // lock_outline
-        : Icons.keyboard_arrow_down_rounded; // keyboard_arrow_down
+    final Widget trailingIndicator = lockedReadOnly
+        ? Icon(
+            Icons.lock_outline_rounded,
+            size: 16.0,
+            color: surfaces.mutedInk,
+          )
+        : HigCupertinoChevron(
+            color: effectiveDisabled ? surfaces.mutedInk : null,
+          );
 
     final Widget summaryBody = trailingSummaryWidget ??
         BalancedCjkLabel(
@@ -211,114 +218,103 @@ class FbPickerSummaryRow extends StatelessWidget {
           textAlign: expandedScale ? TextAlign.start : TextAlign.end,
           maxLines: expandedScale ? 3 : 2,
           style: TextStyle(
-            fontSize: 13.0,
+            fontSize: 13.5,
             fontWeight:
-                effectivePlaceholder ? FontWeight.w500 : FontWeight.w600,
+                effectivePlaceholder ? FontWeight.w400 : FontWeight.w500,
             height: 1.28,
             color: valueColor,
           ),
         );
 
-    return HigTouchTarget(
-      key: rowKey,
-      onTap: interactive ? onTap : null,
+    return HigCupertinoPressableRow(
+      rowKey: rowKey,
+            onTap: interactive ? onTap : null,
       semanticsLabel: semanticsLabel ?? '$label：$summaryText',
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12.0),
-          border: Border.all(color: borderColor),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              final bool stackVertically = expandedScale ||
-                  (constraints.maxWidth.isFinite &&
-                      constraints.maxWidth < 250.0);
-              if (stackVertically) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        if (leadingIcon != null) ...<Widget>[
-                          Icon(leadingIcon, size: 17.0, color: labelColor),
-                          const SizedBox(width: 6.0),
-                        ],
-                        Expanded(
-                          child: BalancedCjkLabel(
-                            label,
-                            style: TextStyle(
-                              fontSize: 12.0,
-                              fontWeight: FontWeight.w600,
-                              height: 1.25,
-                              color: labelColor,
-                            ),
+      restingColor: bg,
+      borderRadius: BorderRadius.circular(14.0),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13.0, vertical: 10.0),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final bool stackVertically = expandedScale ||
+                (constraints.maxWidth.isFinite &&
+                    constraints.maxWidth < 250.0);
+            if (stackVertically) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      if (leadingIcon != null) ...<Widget>[
+                        HigSquircleIconBadge(
+                          icon: leadingIcon!,
+                          customCard: effectiveAccent ?? semantic.focusBlue,
+                        ),
+                        const SizedBox(width: 10.0),
+                      ],
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          label,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            height: 1.25,
+                            color: labelColor,
                           ),
                         ),
-                        const SizedBox(width: 6.0),
-                        Icon(
-                          trailingIcon,
-                          size: 18.0,
-                          color: effectiveDisabled
-                              ? surfaces.mutedInk
-                              : surfaces.secondaryInk,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4.0),
-                    summaryBody,
-                  ],
-                );
-              }
-
-              return Row(
-                children: <Widget>[
-                  if (leadingIcon != null) ...<Widget>[
-                    Icon(leadingIcon, size: 17.0, color: labelColor),
-                    const SizedBox(width: 6.0),
-                  ],
-                  Flexible(
-                    flex: 4,
-                    child: BalancedCjkLabel(
-                      label,
-                      style: TextStyle(
-                        fontSize: 13.0,
-                        fontWeight: FontWeight.w600,
-                        height: 1.28,
-                        color: labelColor,
                       ),
-                    ),
+                      const SizedBox(width: 6.0),
+                      trailingIndicator,
+                    ],
                   ),
-                  const SizedBox(width: 10.0),
-                  Expanded(
-                    flex: 6,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: summaryBody,
-                    ),
-                  ),
-                  const SizedBox(width: 4.0),
-                  Icon(
-                    trailingIcon,
-                    size: 18.0,
-                    color: effectiveDisabled
-                        ? surfaces.mutedInk
-                        : surfaces.secondaryInk,
-                  ),
+                  const SizedBox(height: 4.0),
+                  summaryBody,
                 ],
               );
-            },
-          ),
+            }
+
+            return Row(
+              children: <Widget>[
+                if (leadingIcon != null) ...<Widget>[
+                  HigSquircleIconBadge(
+                    icon: leadingIcon!,
+                    customCard: effectiveAccent ?? semantic.focusBlue,
+                  ),
+                  const SizedBox(width: 10.0),
+                ],
+                Flexible(
+                  flex: 4,
+                  child: BalancedCjkLabel(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14.0,
+                      fontWeight: FontWeight.w500,
+                      height: 1.28,
+                      color: labelColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10.0),
+                Expanded(
+                  flex: 6,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: summaryBody,
+                  ),
+                ),
+                const SizedBox(width: 6.0),
+                trailingIndicator,
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// 紧凑快捷触发胶囊（`>= 44×44pt`，带图标、当前状态摘要与展开小箭头 `▾`，适用于记账台底部二级属性栏）。
+/// 紧凑快捷触发胶囊（`>= 44×44pt`，保留公开类型契约供二级页面兼容调用）。
 class FbQuickTriggerChip extends StatelessWidget {
   const FbQuickTriggerChip({
     required this.label,
@@ -347,65 +343,59 @@ class FbQuickTriggerChip extends StatelessWidget {
 
     final Color bg = active ? accent.tintSurface : surfaces.insetSurface;
     final Color fg = active ? accent.foreground : surfaces.primaryInk;
-    final Color border = active ? accent.foreground : surfaces.inputBorder;
 
-    return HigTouchTarget(
+    return HigCupertinoPressableRow(
       onTap: onTap,
       selected: active,
-      semanticsLabel: semanticsLabel ?? label,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12.0),
-          border: Border.all(color: border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              final double reservedWidth = (leadingIcon != null ? 20.0 : 0.0) +
-                  (showDropdownChevron ? 18.0 : 0.0);
-              final double maxTextW = constraints.maxWidth.isFinite
-                  ? math.max(0.0, constraints.maxWidth - reservedWidth)
-                  : double.infinity;
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (leadingIcon != null) ...<Widget>[
-                    Icon(leadingIcon, size: 15.0, color: fg),
-                    const SizedBox(width: 5.0),
-                  ],
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxTextW),
-                    child: BalancedCjkLabel(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                        height: 1.25,
-                        color: fg,
-                      ),
-                    ),
-                  ),
-                  if (showDropdownChevron) ...<Widget>[
-                    const SizedBox(width: 2.0),
-                    Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 15.0,
+            semanticsLabel: semanticsLabel ?? label,
+      restingColor: bg,
+      borderRadius: BorderRadius.circular(12.0),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 8.0),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double reservedWidth = (leadingIcon != null ? 20.0 : 0.0) +
+                (showDropdownChevron ? 18.0 : 0.0);
+            final double maxTextW = constraints.maxWidth.isFinite
+                ? math.max(0.0, constraints.maxWidth - reservedWidth)
+                : double.infinity;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (leadingIcon != null) ...<Widget>[
+                  Icon(leadingIcon, size: 15.0, color: fg),
+                  const SizedBox(width: 5.0),
+                ],
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxTextW),
+                  child: BalancedCjkLabel(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.0,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      height: 1.25,
                       color: fg,
                     ),
-                  ],
+                  ),
+                ),
+                if (showDropdownChevron) ...<Widget>[
+                  const SizedBox(width: 2.0),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 15.0,
+                    color: fg,
+                  ),
                 ],
-              );
-            },
-          ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// 局部自适应模态浮层容器辅助函数（严格遵守折痕隔离禁区与 58 色白名单，绝不侵入 `BusinessModalKind` 16/16 路由双射）。
+/// 局部自适应 Apple HIG 模态浮层容器辅助函数（画布采用 `#F2F2F7` / `#121214` 系统分组底，顶部 `26pt` 大圆角，严格遵守折痕隔离与 58 色白名单）。
 Future<R?> showFbAdaptivePickerOverlay<R>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -418,7 +408,24 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
     barrierDismissible: true,
     barrierLabel: '关闭选择面板',
     barrierColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.42),
-    transitionDuration: const Duration(milliseconds: 160),
+    // 保持 180ms 原生跟手抽屉动效（同时严守 <= 200ms 路由退场窗口契约，避免异步 I/O 门禁单步 200ms pump 残留退场帧）。
+    transitionDuration: const Duration(milliseconds: 180),
+    transitionBuilder: (
+      BuildContext ctx,
+      Animation<double> animation,
+      Animation<double> secondaryAnimation,
+      Widget child,
+    ) {
+      final Animation<double> curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: child,
+      );
+    },
     pageBuilder: (
       BuildContext dialogContext,
       Animation<double> animation,
@@ -427,8 +434,11 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
       final MediaQueryData mq = MediaQuery.of(dialogContext);
       final PostureMetrics posture = PostureMetrics.fromMediaQuery(mq);
       final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
-      final FortuneSurfacePalette surfaces = semantic.surfaces;
+      final bool isDark = semantic.brightness == Brightness.dark;
       final Size vp = posture.viewportSize;
+      final Color sheetCanvas = isDark
+          ? HigColorTokens.sheetNeutralDark
+          : HigColorTokens.groupedCanvasLight;
 
       late final Rect hostBounds;
       late final Alignment alignment;
@@ -444,7 +454,7 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
             maxWidth: math.min(400.0, math.max(240.0, rightWing.width - 20.0)),
             maxHeight: math.max(220.0, rightWing.height * clampedFactor),
           );
-          borderRadius = BorderRadius.circular(20.0);
+          borderRadius = BorderRadius.circular(24.0);
 
         case LayoutProfile.foldableTabletopHalfOpened:
           final Rect topHalf = posture.primaryPaneRect ?? (Offset.zero & vp);
@@ -454,7 +464,7 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
             maxWidth: math.min(460.0, math.max(240.0, topHalf.width - 20.0)),
             maxHeight: math.max(160.0, topHalf.height - 12.0),
           );
-          borderRadius = BorderRadius.circular(18.0);
+          borderRadius = BorderRadius.circular(22.0);
 
         case LayoutProfile.tabletDualPaneCompactRail:
         case LayoutProfile.tabletDualPaneExpandedTree:
@@ -468,7 +478,7 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
               math.max(240.0, vp.height * clampedFactor),
             ),
           );
-          borderRadius = BorderRadius.circular(20.0);
+          borderRadius = BorderRadius.circular(24.0);
 
         case LayoutProfile.phoneCompact:
           hostBounds = Offset.zero & vp;
@@ -483,7 +493,7 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
             maxHeight: math.min(vp.height * 0.92, targetHeight),
           );
           borderRadius = const BorderRadius.vertical(
-            top: Radius.circular(22.0),
+            top: Radius.circular(26.0),
           );
       }
 
@@ -509,9 +519,22 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
                       type: MaterialType.transparency,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: surfaces.sheetNeutral,
+                          color: sheetCanvas,
                           borderRadius: borderRadius,
-                          border: Border.all(color: surfaces.cardDivider),
+                          border: isDark
+                              ? Border.all(
+                                  color: HigColorTokens.borderSubtleDark,
+                                  width: HigCupertinoMetrics.hairlineThickness,
+                                )
+                              : null,
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: HigColorTokens.oledCanvasDark
+                                  .withValues(alpha: isDark ? 0.52 : 0.14),
+                              blurRadius: 28.0,
+                              offset: const Offset(0.0, -4.0),
+                            ),
+                          ],
                         ),
                         child: ClipRRect(
                           borderRadius: borderRadius,
@@ -530,7 +553,7 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
   );
 }
 
-/// 通用可搜索分组/列表底部选择面板（支持单选点选即回填、多选「清空」+「完成 (N)」、分组小标题与空结果提示）。
+/// 通用 Apple HIG 可搜索分组/列表底部选择面板（`UI-P5` 升级：磨砂毛玻璃顶栏 + 无框 `UISearchTextField` + 无框超椭圆白卡岛 + 零空心圆圈 `○`）。
 class FbSearchablePickerSheet<T> extends StatefulWidget {
   const FbSearchablePickerSheet({
     required this.title,
@@ -682,6 +705,16 @@ class _SinglePickOutcome<T> {
   final bool cleared;
 }
 
+class _OptionGroupSection<T> {
+  const _OptionGroupSection({
+    required this.groupLabel,
+    required this.items,
+  });
+
+  final String? groupLabel;
+  final List<FbPickerOption<T>> items;
+}
+
 class _FbSearchablePickerSheetState<T>
     extends State<FbSearchablePickerSheet<T>> {
   final TextEditingController _searchCtrl = TextEditingController();
@@ -699,6 +732,36 @@ class _FbSearchablePickerSheetState<T>
     super.dispose();
   }
 
+  List<_OptionGroupSection<T>> _groupOptions(List<FbPickerOption<T>> filtered) {
+    if (filtered.isEmpty) {
+      return const <_OptionGroupSection<Never>>[];
+    }
+    final List<_OptionGroupSection<T>> sections = <_OptionGroupSection<T>>[];
+    String? activeGroup;
+    List<FbPickerOption<T>> bucket = <FbPickerOption<T>>[];
+
+    for (final FbPickerOption<T> opt in filtered) {
+      final String? g =
+          (opt.groupLabel != null && opt.groupLabel!.trim().isNotEmpty)
+              ? opt.groupLabel!.trim()
+              : null;
+      if (bucket.isEmpty) {
+        activeGroup = g;
+        bucket.add(opt);
+      } else if (g == activeGroup) {
+        bucket.add(opt);
+      } else {
+        sections.add(_OptionGroupSection<T>(groupLabel: activeGroup, items: bucket));
+        activeGroup = g;
+        bucket = <FbPickerOption<T>>[opt];
+      }
+    }
+    if (bucket.isNotEmpty) {
+      sections.add(_OptionGroupSection<T>(groupLabel: activeGroup, items: bucket));
+    }
+    return sections;
+  }
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
@@ -709,128 +772,90 @@ class _FbSearchablePickerSheetState<T>
     final List<FbPickerOption<T>> filtered = widget.options
         .where((FbPickerOption<T> opt) => opt.matchesQuery(normalizedQuery))
         .toList(growable: false);
+    final List<_OptionGroupSection<T>> groupedSections = _groupOptions(filtered);
+    final bool showClearCard = !widget.multiSelect && widget.allowClearSingle;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // 顶部常驻标题与动作栏
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16.0, 12.0, 12.0, 8.0),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8.0,
-            runSpacing: 6.0,
+        // 磨砂毛玻璃漫射顶栏 + 36×5pt 胶囊抓手 + 30×30pt 浅灰实心圆形 ✕ + UISearchTextField 无框内嵌搜索条
+        HigVibrancySheetHeader(
+          padding: const EdgeInsets.fromLTRB(16.0, 4.0, 10.0, 12.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 120.0),
-                child: BalancedCjkLabel(
-                  widget.title,
-                  style: textStyles.cardTitle(color: surfaces.primaryInk),
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8.0,
+                runSpacing: 6.0,
                 children: <Widget>[
-                  if (widget.multiSelect) ...<Widget>[
-                    HigButton(
-                      key: const ValueKey<String>('fb_picker_multi_clear_btn'),
-                      label: '清空',
-                      variant: HigButtonVariant.secondary,
-                      onPressed: _workingMultiSelected.isEmpty
-                          ? null
-                          : () => setState(() => _workingMultiSelected.clear()),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 120.0),
+                    child: BalancedCjkLabel(
+                      widget.title,
+                      style: textStyles.cardTitle(color: surfaces.primaryInk),
                     ),
-                    const SizedBox(width: 8.0),
-                    HigButton(
-                      key: const ValueKey<String>('fb_picker_multi_done_btn'),
-                      label: '完成 (${_workingMultiSelected.length})',
-                      onPressed: () => Navigator.of(context).pop(
-                        Set<T>.from(_workingMultiSelected),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (widget.multiSelect) ...<Widget>[
+                        HigButton(
+                          key: const ValueKey<String>(
+                            'fb_picker_multi_clear_btn',
+                          ),
+                          label: '清空',
+                          variant: HigButtonVariant.secondary,
+                          onPressed: _workingMultiSelected.isEmpty
+                              ? null
+                              : () => setState(
+                                    () => _workingMultiSelected.clear(),
+                                  ),
+                        ),
+                        const SizedBox(width: 8.0),
+                        HigButton(
+                          key: const ValueKey<String>(
+                            'fb_picker_multi_done_btn',
+                          ),
+                          label: '完成 (${_workingMultiSelected.length})',
+                          onPressed: () => Navigator.of(context).pop(
+                            Set<T>.from(_workingMultiSelected),
+                          ),
+                        ),
+                        const SizedBox(width: 4.0),
+                      ],
+                      HigSheetCloseButton(
+                        buttonKey: const ValueKey<String>('fb_picker_close_btn'),
+                        semanticsLabel: '关闭选择面板',
+                        onPressed: () => Navigator.of(context).pop(),
                       ),
-                    ),
-                    const SizedBox(width: 6.0),
-                  ],
-                  HigTouchTarget(
-                    key: const ValueKey<String>('fb_picker_close_btn'),
-                    semanticsLabel: '关闭选择面板',
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Center(
-                      child: Icon(
-                        Icons.close_rounded,
-                        size: 22.0,
-                        color: surfaces.secondaryInk,
-                      ),
-                    ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-
-        // 即时搜索框（独立整行保证 >= 120pt 宽度与 hintMaxLines >= 2，对齐 G-M1-05）
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 10.0),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  key: const ValueKey<String>('fb_picker_search_textfield'),
-                  controller: _searchCtrl,
-                  onChanged: (_) => setState(() {}),
-                  style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-                  decoration: InputDecoration(
-                    hintText: widget.searchHintText,
-                    hintMaxLines: 2,
-                    isDense: true,
-                    filled: true,
-                    fillColor: surfaces.insetSurface,
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: 18.0,
-                      color: surfaces.mutedInk,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12.0,
-                      vertical: 11.0,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12.0),
-                      borderSide: BorderSide(color: surfaces.inputBorder),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12.0),
-                      borderSide: BorderSide(color: surfaces.inputBorder),
-                    ),
+              const SizedBox(height: 8.0),
+              Padding(
+                padding: const EdgeInsets.only(right: 6.0),
+                child: HigCupertinoSearchField(
+                  textFieldKey: const ValueKey<String>(
+                    'fb_picker_search_textfield',
                   ),
+                  clearButtonKey: const ValueKey<String>(
+                    'fb_picker_search_clear_btn',
+                  ),
+                  controller: _searchCtrl,
+                  hintText: widget.searchHintText,
+                  onChanged: (_) => setState(() {}),
                 ),
               ),
-              if (_searchCtrl.text.isNotEmpty) ...<Widget>[
-                const SizedBox(width: 8.0),
-                HigIconButton(
-                  key: const ValueKey<String>('fb_picker_search_clear_btn'),
-                  icon: Icons.close_rounded,
-                  semanticsLabel: '清空搜索词',
-                  onPressed: () {
-                    _searchCtrl.clear();
-                    setState(() {});
-                  },
-                ),
-              ],
             ],
           ),
         ),
 
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: surfaces.cardDivider)),
-          ),
-          child: const SizedBox(height: 1.0),
-        ),
-
-        // 选项列表主体
+        // 选项分组纯白卡片列表（置于 #F2F2F7 / #121214 系统分组浅灰画布之上）
         Flexible(
           child: filtered.isEmpty
               ? Center(
@@ -846,73 +871,77 @@ class _FbSearchablePickerSheetState<T>
               : ListView.builder(
                   key: const ValueKey<String>('fb_picker_options_listview'),
                   shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(12.0, 8.0, 12.0, 20.0),
-                  itemCount: filtered.length +
-                      (!widget.multiSelect && widget.allowClearSingle ? 1 : 0),
-                  itemBuilder: (BuildContext context, int rawIndex) {
-                    if (!widget.multiSelect &&
-                        widget.allowClearSingle &&
-                        rawIndex == 0) {
+                  padding: const EdgeInsets.fromLTRB(14.0, 12.0, 14.0, 24.0),
+                  itemCount: groupedSections.length + (showClearCard ? 1 : 0),
+                  itemBuilder: (BuildContext context, int sectionIdx) {
+                    if (showClearCard && sectionIdx == 0) {
                       final bool noneSelected =
                           widget.initialSelectedValue == null;
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 6.0),
-                        child: _buildClearOptionTile(
-                          context: context,
-                          semantic: semantic,
-                          surfaces: surfaces,
-                          selected: noneSelected,
+                        padding: const EdgeInsets.only(bottom: 12.0),
+                        child: HigGroupedSectionCard(
+                          child: _buildClearOptionTile(
+                            context: context,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                            selected: noneSelected,
+                          ),
                         ),
                       );
                     }
 
-                    final int index =
-                        (!widget.multiSelect && widget.allowClearSingle)
-                            ? rawIndex - 1
-                            : rawIndex;
-                    final FbPickerOption<T> item = filtered[index];
-                    final String? prevGroup =
-                        index > 0 ? filtered[index - 1].groupLabel : null;
-                    final bool showGroupHeader = item.groupLabel != null &&
-                        item.groupLabel!.trim().isNotEmpty &&
-                        item.groupLabel != prevGroup;
-
-                    final bool isSelected = widget.multiSelect
-                        ? _workingMultiSelected.contains(item.value)
-                        : widget.initialSelectedValue == item.value;
-
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        if (showGroupHeader)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              6.0,
-                              10.0,
-                              6.0,
-                              4.0,
-                            ),
-                            child: BalancedCjkLabel(
-                              item.groupLabel!,
-                              style: TextStyle(
-                                fontSize: 11.0,
-                                fontWeight: FontWeight.w700,
-                                color: surfaces.mutedInk,
+                    final _OptionGroupSection<T> section = groupedSections[
+                        showClearCard ? sectionIdx - 1 : sectionIdx];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12.0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          if (section.groupLabel != null)
+                            HigGroupedSectionHeader(
+                              section.groupLabel!,
+                              padding: const EdgeInsets.fromLTRB(
+                                10.0,
+                                2.0,
+                                10.0,
+                                6.0,
                               ),
                             ),
+                          HigGroupedSectionCard(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                for (int i = 0;
+                                    i < section.items.length;
+                                    i++) ...<Widget>[
+                                  if (i > 0)
+                                    HigInsetHairline(
+                                      indent:
+                                          section.items[i].leadingIcon != null
+                                              ? HigCupertinoMetrics
+                                                  .badgedRowHairlineIndent
+                                              : HigCupertinoMetrics
+                                                  .plainRowHairlineIndent,
+                                    ),
+                                  _buildOptionTile(
+                                    context: context,
+                                    semantic: semantic,
+                                    surfaces: surfaces,
+                                    item: section.items[i],
+                                    selected: widget.multiSelect
+                                        ? _workingMultiSelected
+                                            .contains(section.items[i].value)
+                                        : widget.initialSelectedValue ==
+                                            section.items[i].value,
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4.0),
-                          child: _buildOptionTile(
-                            context: context,
-                            semantic: semantic,
-                            surfaces: surfaces,
-                            item: item,
-                            selected: isSelected,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -927,49 +956,36 @@ class _FbSearchablePickerSheetState<T>
     required FortuneSurfacePalette surfaces,
     required bool selected,
   }) {
-    return HigTouchTarget(
-      key: const ValueKey<String>('fb_picker_clear_single_option'),
+    return HigCupertinoPressableRow(
+      rowKey: const ValueKey<String>('fb_picker_clear_single_option'),
       selected: selected,
       semanticsLabel: widget.clearSingleLabel,
       onTap: () => Navigator.of(context).pop(
         _SinglePickOutcome<T>(cleared: true),
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: selected
-              ? semantic.focusBlue.tintSurface
-              : surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(12.0),
-          border: Border.all(
-            color: selected
-                ? semantic.focusBlue.foreground
-                : surfaces.cardDivider,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: BalancedCjkLabel(
-                  widget.clearSingleLabel,
-                  style: TextStyle(
-                    fontSize: 14.0,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected
-                        ? semantic.focusBlue.foreground
-                        : surfaces.secondaryInk,
-                  ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: BalancedCjkLabel(
+                widget.clearSingleLabel,
+                style: TextStyle(
+                  fontSize: 14.0,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected
+                      ? semantic.focusBlue.foreground
+                      : surfaces.secondaryInk,
                 ),
               ),
-              if (selected)
-                Icon(
-                  Icons.check_circle_rounded,
-                  size: 18.0,
-                  color: semantic.focusBlue.foreground,
-                ),
-            ],
-          ),
+            ),
+            if (selected)
+              Icon(
+                Icons.check_rounded,
+                size: 20.0,
+                color: semantic.focusBlue.foreground,
+              ),
+          ],
         ),
       ),
     );
@@ -982,20 +998,16 @@ class _FbSearchablePickerSheetState<T>
     required FbPickerOption<T> item,
     required bool selected,
   }) {
-    final Color bg = !item.enabled
-        ? surfaces.disabledContainer
-        : (selected ? semantic.focusBlue.tintSurface : surfaces.cardPrimary);
     final Color fg = !item.enabled
         ? surfaces.disabledForeground
         : (selected ? semantic.focusBlue.foreground : surfaces.primaryInk);
-    final Color border = selected
-        ? semantic.focusBlue.foreground
-        : surfaces.cardDivider;
 
-    return HigTouchTarget(
-      key: item.optionKey,
+    return HigCupertinoPressableRow(
+      rowKey: item.optionKey,
       selected: selected,
       semanticsLabel: item.semanticsLabel ?? item.label,
+      restingColor:
+          !item.enabled ? surfaces.disabledContainer : HigColorTokens.transparent,
       onTap: !item.enabled
           ? null
           : () {
@@ -1013,112 +1025,134 @@ class _FbSearchablePickerSheetState<T>
                 );
               }
             },
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12.0),
-          border: Border.all(color: border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-          child: Row(
-            children: <Widget>[
-              if (item.leadingIcon != null) ...<Widget>[
-                Icon(item.leadingIcon, size: 18.0, color: fg),
-                const SizedBox(width: 8.0),
-              ],
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    BalancedCjkLabel(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 14.0,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w600,
-                        height: 1.28,
-                        color: fg,
-                      ),
-                    ),
-                    if (item.subtitleWidget != null) ...<Widget>[
-                      const SizedBox(height: 3.0),
-                      item.subtitleWidget!,
-                    ] else if (item.subtitle != null &&
-                        item.subtitle!.trim().isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 2.0),
-                      BalancedCjkLabel(
-                        item.subtitle!,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          height: 1.25,
-                          color: surfaces.mutedInk,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 11.0),
+        child: Row(
+          children: <Widget>[
+            if (item.leadingIcon != null) ...<Widget>[
+              HigSquircleIconBadge(
+                icon: item.leadingIcon!,
+                tone: selected
+                    ? HigBadgeTone.focusBlue
+                    : HigBadgeTone.neutralSlate,
               ),
-              if (item.trailingWidget != null) ...<Widget>[
-                const SizedBox(width: 8.0),
-                item.trailingWidget!,
-              ] else if (item.trailingBadgeText != null &&
-                  item.trailingBadgeText!.trim().isNotEmpty) ...<Widget>[
-                const SizedBox(width: 8.0),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: surfaces.insetSurface,
-                    borderRadius: BorderRadius.circular(8.0),
-                    border: Border.all(color: surfaces.cardDivider),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7.0,
-                      vertical: 3.0,
+              const SizedBox(width: 12.0),
+            ],
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  BalancedCjkLabel(
+                    item.label,
+                    style: TextStyle(
+                      fontSize: 14.0,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      height: 1.28,
+                      color: fg,
                     ),
-                    child: BalancedCjkLabel(
-                      item.trailingBadgeText!,
+                  ),
+                  if (item.subtitleWidget != null) ...<Widget>[
+                    const SizedBox(height: 3.0),
+                    item.subtitleWidget!,
+                  ] else if (item.subtitle != null &&
+                      item.subtitle!.trim().isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 2.0),
+                    BalancedCjkLabel(
+                      item.subtitle!,
                       style: TextStyle(
-                        fontSize: 11.0,
-                        fontWeight: FontWeight.w600,
-                        color: surfaces.secondaryInk,
+                        fontSize: 11.5,
+                        height: 1.25,
+                        color: surfaces.mutedInk,
                       ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (item.trailingWidget != null) ...<Widget>[
+              const SizedBox(width: 8.0),
+              item.trailingWidget!,
+            ] else if (item.trailingBadgeText != null &&
+                item.trailingBadgeText!.trim().isNotEmpty) ...<Widget>[
+              const SizedBox(width: 8.0),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: surfaces.insetSurface,
+                  borderRadius: BorderRadius.circular(7.0),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7.0,
+                    vertical: 2.5,
+                  ),
+                  child: BalancedCjkLabel(
+                    item.trailingBadgeText!,
+                    style: TextStyle(
+                      fontSize: 11.0,
+                      fontWeight: FontWeight.w600,
+                      color: surfaces.secondaryInk,
                     ),
                   ),
                 ),
-              ],
-              const SizedBox(width: 8.0),
-              Icon(
-                widget.multiSelect
-                    ? (selected
-                        ? Icons.check_box_rounded
-                        : Icons.check_box_outline_blank_rounded)
-                    : (selected
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded),
-                size: 18.0,
-                color: selected
-                    ? semantic.focusBlue.foreground
-                    : surfaces.mutedInk,
               ),
             ],
-          ),
+            const SizedBox(width: 8.0),
+            _buildCupertinoSelectionCheck(
+              selected: selected,
+              multiSelect: widget.multiSelect,
+              semantic: semantic,
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// 可搜索三级树单选/多选底部选择面板（`UI-P4` 真·三级分类双栏交互升级）：
-/// - 分类双栏模式（`useSplitRootRail = true`）：
-///   * 左栏（宽约 `108pt`）：浅灰沉静底色栏，选中项为纯白卡片面 + 左侧 `3pt` 品牌主色细竖条 + 加粗主色文字（零粗蓝框）；
-///   * 右栏：顶部首行提供低调清爽的 `选择「<一级名>」全部` 直选入口；下方所有二级分类默认处于收起态（仅当初始已选中某三级子项时自动展开对应二级节点定位）；
-///   * 二级无三级子项：整行点击即选中该二级分类并关闭；
-///   * 二级含三级子项：左中主体区域（旋转箭头 `▸ / ▾` + 二级名称 + 柔和子项数量微标）点击原地平滑展开/收起三级子分类；右侧独立 `>= 44×44pt` 单选圆圈热区点击直接选中该二级分类本身并关闭；展开的三级子分类带清晰缩进与纵向树导轨细线，点击即选并关闭；
-///   * `>= 2.0x ~ 3.0x` 极限大字号或超窄容器下，左栏自动转为顶部横向无框一级滑轨防挤压；
-/// - 折叠树模式（`useSplitRootRail = false`，如标签多选、所属上级选择）：清晰三级缩进折叠树 + 多选态顶部已选胶囊快删条；
-/// - 搜索态：即时拍平检索全量一/二/三级节点并清晰展示 `一级 / 二级 / 三级` 完整路径，点击即选。
+/// 统一的 Apple HIG 无空心圆圈选中指示器：
+/// - 单选态：未选中干净留白（零沉闷空心圆圈 `○`），选中态展示清脆利落的苹果蓝无框对勾 `✓`；
+/// - 多选态：未选中留白，选中态展示苹果蓝实心圆形对勾徽标 `✓`。
+Widget _buildCupertinoSelectionCheck({
+  required bool selected,
+  required bool multiSelect,
+  required FortuneSemanticTheme semantic,
+}) {
+  if (!selected) {
+    return const SizedBox(width: 20.0, height: 20.0);
+  }
+  if (multiSelect) {
+    return SizedBox(
+      width: 21.0,
+      height: 21.0,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: semantic.focusBlue.solidFill,
+          shape: BoxShape.circle,
+        ),
+        child: Center(
+          child: Icon(
+            Icons.check_rounded,
+            size: 14.5,
+            color: semantic.focusBlue.onSolidForeground,
+          ),
+        ),
+      ),
+    );
+  }
+  return Icon(
+    Icons.check_rounded,
+    size: 20.0,
+    color: semantic.focusBlue.foreground,
+  );
+}
+
+/// Apple HIG 真果味双栏三级分类面板与折叠树选择器（`UI-P5` 升级）：
+/// - 100% 保留 `UI-P4`「左一级导轨、右二级默认折叠、二级既可直接选中又可展开三级」的核心交互与组件 Key 契约；
+/// - 磨砂毛玻璃顶栏 + `36×5pt` 胶囊抓手 + `30×30pt` 实心圆底 `✕` + 无描边 `UISearchTextField` 内嵌胶囊搜索条；
+/// - 左栏（一级大类轨）：`#F2F2F7` / `#121214` 浅灰底上，选中项采用圆润无框纯白悬浮胶囊块（`#FFFFFF` / `#2C2C30` + 微浮影 + 品牌蓝加粗文字）；
+/// - 右栏：置于一张干净无外框的纯白超椭圆分组卡（`#FFFFFF` / `#1C1C1E`）内，行间以缩进 `0.5pt` 极细线分隔，彻底消灭满屏空心圆圈 `○`；
+/// - 含三级子项的二级分类行：左侧 `AnimatedRotation`（`200ms` `Curves.easeOutCubic`）纤细尖角 + 名称 + 数量微标，点击主体以 `AnimatedSize`（`220ms`）丝滑展开/收起三级子列表；右侧独立 `>= 48×48pt` 直选热区以轻量微勾标/苹果蓝实心对勾徽标呈现。
 class FbHierarchicalPickerSheet<T> extends StatefulWidget {
   const FbHierarchicalPickerSheet({
     required this.title,
@@ -1405,6 +1439,7 @@ class _FbHierarchicalPickerSheetState<T>
   }
 
   void _selectActiveRoot(int index) {
+    HapticFeedback.selectionClick();
     setState(() {
       _activeRootIndex = index;
       // 切换或点击左栏一级分类时，右侧所有二级分类默认处于收起态
@@ -1416,6 +1451,7 @@ class _FbHierarchicalPickerSheetState<T>
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
     const HigTextStyles textStyles = HigTextStyles();
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     final double scaleFactor = scaler is HigTypographyScale
@@ -1431,11 +1467,15 @@ class _FbHierarchicalPickerSheetState<T>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // 顶部干净标题栏 + 右上角无框 `×`
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16.0, 10.0, 8.0, 6.0),
-          child: (!widget.multiSelect)
-              ? Row(
+        // 磨砂毛玻璃漫射顶栏 + 36×5pt 胶囊抓手 + 30×30pt 浅灰实心圆形 ✕ + UISearchTextField 无框内嵌搜索条
+        HigVibrancySheetHeader(
+          padding: const EdgeInsets.fromLTRB(16.0, 4.0, 10.0, 12.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (!widget.multiSelect)
+                Row(
                   children: <Widget>[
                     Expanded(
                       child: BalancedCjkLabel(
@@ -1443,21 +1483,17 @@ class _FbHierarchicalPickerSheetState<T>
                         style: textStyles.cardTitle(color: surfaces.primaryInk),
                       ),
                     ),
-                    HigTouchTarget(
-                      key: const ValueKey<String>('fb_tree_picker_close_btn'),
-                      semanticsLabel: '关闭选择面板',
-                      onTap: () => Navigator.of(context).pop(),
-                      child: Center(
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 22.0,
-                          color: surfaces.secondaryInk,
-                        ),
+                    HigSheetCloseButton(
+                      buttonKey: const ValueKey<String>(
+                        'fb_tree_picker_close_btn',
                       ),
+                      semanticsLabel: '关闭选择面板',
+                      onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
                 )
-              : Wrap(
+              else
+                Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8.0,
@@ -1495,145 +1531,72 @@ class _FbHierarchicalPickerSheetState<T>
                           ),
                         ),
                         const SizedBox(width: 4.0),
-                        HigTouchTarget(
-                          key: const ValueKey<String>(
+                        HigSheetCloseButton(
+                          buttonKey: const ValueKey<String>(
                             'fb_tree_picker_close_btn',
                           ),
                           semanticsLabel: '关闭选择面板',
-                          onTap: () => Navigator.of(context).pop(),
-                          child: Center(
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: 22.0,
-                              color: surfaces.secondaryInk,
-                            ),
-                          ),
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
                       ],
                     ),
                   ],
                 ),
-        ),
-
-        // 即时搜索框（独立整行保证 >= 120pt 宽度与 hintMaxLines >= 2）
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 10.0),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  key: const ValueKey<String>(
+              const SizedBox(height: 8.0),
+              Padding(
+                padding: const EdgeInsets.only(right: 6.0),
+                child: HigCupertinoSearchField(
+                  textFieldKey: const ValueKey<String>(
                     'fb_tree_picker_search_textfield',
                   ),
-                  controller: _searchCtrl,
-                  onChanged: (_) => setState(() {}),
-                  style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-                  decoration: InputDecoration(
-                    hintText: widget.searchHintText,
-                    hintMaxLines: 2,
-                    isDense: true,
-                    filled: true,
-                    fillColor: surfaces.insetSurface,
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: 18.0,
-                      color: surfaces.mutedInk,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12.0,
-                      vertical: 10.0,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10.0),
-                      borderSide: BorderSide(color: surfaces.cardDivider),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10.0),
-                      borderSide: BorderSide(color: surfaces.cardDivider),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10.0),
-                      borderSide: BorderSide(
-                        color: semantic.focusBlue.foreground,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (_searchCtrl.text.isNotEmpty) ...<Widget>[
-                const SizedBox(width: 6.0),
-                HigTouchTarget(
-                  key: const ValueKey<String>(
+                  clearButtonKey: const ValueKey<String>(
                     'fb_tree_picker_search_clear_btn',
                   ),
-                  semanticsLabel: '清空搜索词',
-                  onTap: () {
-                    _searchCtrl.clear();
-                    setState(() {});
-                  },
-                  child: Center(
-                    child: Icon(
-                      Icons.cancel_rounded,
-                      size: 18.0,
-                      color: surfaces.mutedInk,
-                    ),
+                  controller: _searchCtrl,
+                  hintText: widget.searchHintText,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              if (widget.multiSelect && _workingMultiSelected.isNotEmpty) ...<
+                  Widget>[
+                const SizedBox(height: 8.0),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _workingMultiSelected.map((T val) {
+                      final String chipText = _labelByValue[val] ?? '$val';
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6.0),
+                        child: HigCupertinoPressableRow(
+                                                    semanticsLabel: '移除已选 $chipText',
+                          restingColor: semantic.focusBlue.tintSurface,
+                          borderRadius: BorderRadius.circular(999.0),
+                          onTap: () =>
+                              setState(() => _workingMultiSelected.remove(val)),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11.0,
+                              vertical: 6.0,
+                            ),
+                            child: Center(
+                              child: BalancedCjkLabel(
+                                '$chipText ×',
+                                style: TextStyle(
+                                  fontSize: 12.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: semantic.focusBlue.foreground,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(growable: false),
                   ),
                 ),
               ],
             ],
           ),
-        ),
-
-        // 多选态顶部已选摘要快删条
-        if (widget.multiSelect && _workingMultiSelected.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 8.0),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _workingMultiSelected.map((T val) {
-                  final String chipText = _labelByValue[val] ?? '$val';
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6.0),
-                    child: HigTouchTarget(
-                      semanticsLabel: '移除已选 $chipText',
-                      onTap: () =>
-                          setState(() => _workingMultiSelected.remove(val)),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: surfaces.insetSurface,
-                          borderRadius: BorderRadius.circular(10.0),
-                          border: Border.all(color: surfaces.cardDivider),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10.0,
-                            vertical: 6.0,
-                          ),
-                          child: Center(
-                            child: BalancedCjkLabel(
-                              '$chipText ×',
-                              style: TextStyle(
-                                fontSize: 12.0,
-                                fontWeight: FontWeight.w600,
-                                color: surfaces.primaryInk,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(growable: false),
-              ),
-            ),
-          ),
-
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: surfaces.cardDivider)),
-          ),
-          child: const SizedBox(height: 1.0),
         ),
 
         // 主体视图
@@ -1648,6 +1611,7 @@ class _FbHierarchicalPickerSheetState<T>
                   ? _buildSplitRootRailBody(
                       semantic: semantic,
                       surfaces: surfaces,
+                      isDark: isDark,
                       expandedScale: expandedScale,
                       extremeScale2x: extremeScale2x,
                     )
@@ -1697,32 +1661,30 @@ class _FbHierarchicalPickerSheetState<T>
       );
     }
 
-    return ColoredBox(
-      color: surfaces.cardPrimary,
-      child: ListView.separated(
-        key: const ValueKey<String>('fb_tree_picker_search_results_list'),
-        shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(vertical: 4.0),
-        itemCount: matches.length,
-        separatorBuilder: (BuildContext context, int index) => Padding(
-          padding: const EdgeInsets.only(left: 16.0),
-          child: ColoredBox(
-            color: surfaces.cardDivider,
-            child: const SizedBox(height: 1.0),
-          ),
+    return SingleChildScrollView(
+      key: const ValueKey<String>('fb_tree_picker_search_results_list'),
+      padding: const EdgeInsets.fromLTRB(14.0, 12.0, 14.0, 24.0),
+      child: HigGroupedSectionCard(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (int index = 0; index < matches.length; index++) ...<Widget>[
+              if (index > 0)
+                const HigInsetHairline(
+                  indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                ),
+              _buildCleanSearchRow(
+                semantic: semantic,
+                surfaces: surfaces,
+                node: matches[index].node,
+                fullPathTitle: matches[index].breadcrumb,
+                subtitle: matches[index].node.subtitle,
+                selected: _isValueSelected(matches[index].node.value),
+              ),
+            ],
+          ],
         ),
-        itemBuilder: (BuildContext context, int index) {
-          final _FlattenedTreeEntry<T> entry = matches[index];
-          final bool isSelected = _isValueSelected(entry.node.value);
-          return _buildCleanSearchRow(
-            semantic: semantic,
-            surfaces: surfaces,
-            node: entry.node,
-            fullPathTitle: entry.breadcrumb,
-            subtitle: entry.node.subtitle,
-            selected: isSelected,
-          );
-        },
       ),
     );
   }
@@ -1738,8 +1700,8 @@ class _FbHierarchicalPickerSheetState<T>
     final Color fg = !node.selectable
         ? surfaces.disabledForeground
         : (selected ? semantic.focusBlue.foreground : surfaces.primaryInk);
-    return HigTouchTarget(
-      key: node.nodeKey,
+    return HigCupertinoPressableRow(
+      rowKey: node.nodeKey,
       selected: selected,
       semanticsLabel: fullPathTitle,
       minHeight: 48.0,
@@ -1757,7 +1719,7 @@ class _FbHierarchicalPickerSheetState<T>
                     fullPathTitle,
                     style: TextStyle(
                       fontSize: 14.0,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                       height: 1.28,
                       color: fg,
                     ),
@@ -1777,18 +1739,10 @@ class _FbHierarchicalPickerSheetState<T>
               ),
             ),
             const SizedBox(width: 8.0),
-            Icon(
-              widget.multiSelect
-                  ? (selected
-                      ? Icons.check_box_rounded
-                      : Icons.check_box_outline_blank_rounded)
-                  : (selected
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded),
-              size: 19.0,
-              color: selected
-                  ? semantic.focusBlue.foreground
-                  : surfaces.mutedInk,
+            _buildCupertinoSelectionCheck(
+              selected: selected,
+              multiSelect: widget.multiSelect,
+              semantic: semantic,
             ),
           ],
         ),
@@ -1799,6 +1753,7 @@ class _FbHierarchicalPickerSheetState<T>
   Widget _buildSplitRootRailBody({
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
+    required bool isDark,
     required bool expandedScale,
     required bool extremeScale2x,
   }) {
@@ -1806,11 +1761,12 @@ class _FbHierarchicalPickerSheetState<T>
     final FbTreePickerNode<T> activeRoot = widget.roots[safeIndex];
     final bool isRootDirectSelected = _isValueSelected(activeRoot.value);
 
-    final List<Widget> rightRows = <Widget>[
-      // 右栏首行：低调清爽直接选当前一级大类入口（无拗口「（直接选此大类） N」）
-      if (activeRoot.selectable) ...<Widget>[
-        HigTouchTarget(
-          key: activeRoot.nodeKey ??
+    final List<Widget> cardRows = <Widget>[];
+
+    if (activeRoot.selectable) {
+      cardRows.add(
+        HigCupertinoPressableRow(
+          rowKey: activeRoot.nodeKey ??
               ValueKey<String>('fb_tree_l1_direct_${activeRoot.value}'),
           selected: isRootDirectSelected,
           minHeight: 48.0,
@@ -1819,7 +1775,7 @@ class _FbHierarchicalPickerSheetState<T>
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 14.0,
-              vertical: 11.0,
+              vertical: 11.5,
             ),
             child: Row(
               children: <Widget>[
@@ -1829,7 +1785,7 @@ class _FbHierarchicalPickerSheetState<T>
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: isRootDirectSelected
-                          ? FontWeight.w700
+                          ? FontWeight.w600
                           : FontWeight.w500,
                       color: isRootDirectSelected
                           ? semantic.focusBlue.foreground
@@ -1838,63 +1794,51 @@ class _FbHierarchicalPickerSheetState<T>
                   ),
                 ),
                 const SizedBox(width: 8.0),
-                Icon(
-                  widget.multiSelect
-                      ? (isRootDirectSelected
-                          ? Icons.check_box_rounded
-                          : Icons.check_box_outline_blank_rounded)
-                      : (isRootDirectSelected
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded),
-                  size: 19.0,
-                  color: isRootDirectSelected
-                      ? semantic.focusBlue.foreground
-                      : surfaces.mutedInk,
+                _buildCupertinoSelectionCheck(
+                  selected: isRootDirectSelected,
+                  multiSelect: widget.multiSelect,
+                  semantic: semantic,
                 ),
               ],
             ),
           ),
         ),
-        if (activeRoot.children.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(left: 14.0),
-            child: ColoredBox(
-              color: surfaces.cardDivider,
-              child: const SizedBox(height: 1.0, width: double.infinity),
-            ),
-          ),
-      ],
-    ];
+      );
+      if (activeRoot.children.isNotEmpty) {
+        cardRows.add(const HigInsetHairline(indent: 14.0));
+      }
+    }
 
     for (int i = 0; i < activeRoot.children.length; i++) {
       final FbTreePickerNode<T> l2 = activeRoot.children[i];
       final bool isL2Selected = _isValueSelected(l2.value);
       final bool hasL3 = l2.children.isNotEmpty;
       final bool isL2Expanded = _expandedSplitL2Nodes.contains(l2.value);
-      final bool hasSelectedL3 =
-          hasL3 && l2.children.any((FbTreePickerNode<T> c) => _isValueSelected(c.value));
+      final bool hasSelectedL3 = hasL3 &&
+          l2.children.any((FbTreePickerNode<T> c) => _isValueSelected(c.value));
 
       if (!hasL3) {
-        // 二级无三级子项：点击整行直接选中该二级分类并关闭
-        rightRows.add(
-          HigTouchTarget(
-            key: l2.nodeKey ?? ValueKey<String>('fb_tree_l2_row_${l2.value}'),
+        // 二级无三级子项：点击整行直接选中该二级分类，未选中右侧干净留白，选中展示清脆苹果蓝 ✓
+        cardRows.add(
+          HigCupertinoPressableRow(
+            rowKey:
+                l2.nodeKey ?? ValueKey<String>('fb_tree_l2_row_${l2.value}'),
             selected: isL2Selected,
             minHeight: 48.0,
             semanticsLabel: l2.label,
             onTap: l2.selectable ? () => _handleSelectValue(l2.value) : null,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14.0, 11.0, 14.0, 11.0),
+              padding: const EdgeInsets.fromLTRB(14.0, 11.5, 14.0, 11.5),
               child: Row(
                 children: <Widget>[
-                  const SizedBox(width: 20.0),
+                  const SizedBox(width: 19.0),
                   Expanded(
                     child: BalancedCjkLabel(
                       l2.label,
                       style: TextStyle(
                         fontSize: 14.0,
                         fontWeight:
-                            isL2Selected ? FontWeight.w700 : FontWeight.w500,
+                            isL2Selected ? FontWeight.w600 : FontWeight.w500,
                         color: isL2Selected
                             ? semantic.focusBlue.foreground
                             : surfaces.primaryInk,
@@ -1902,18 +1846,10 @@ class _FbHierarchicalPickerSheetState<T>
                     ),
                   ),
                   const SizedBox(width: 8.0),
-                  Icon(
-                    widget.multiSelect
-                        ? (isL2Selected
-                            ? Icons.check_box_rounded
-                            : Icons.check_box_outline_blank_rounded)
-                        : (isL2Selected
-                            ? Icons.check_circle_rounded
-                            : Icons.radio_button_unchecked_rounded),
-                    size: 19.0,
-                    color: isL2Selected
-                        ? semantic.focusBlue.foreground
-                        : surfaces.mutedInk,
+                  _buildCupertinoSelectionCheck(
+                    selected: isL2Selected,
+                    multiSelect: widget.multiSelect,
+                    semantic: semantic,
                   ),
                 ],
               ),
@@ -1921,175 +1857,208 @@ class _FbHierarchicalPickerSheetState<T>
           ),
         );
       } else {
-        // 二级含三级子项：左中主体原地展开/收起三级子项，右侧独立 >=44x44pt 单选区直接选中二级本身
-        rightRows.add(
-          Row(
+        // 二级含三级子项：左中主体 AnimatedRotation 箭头展开/收起三级，右侧独立 >=48x48pt 轻量直选热区（零空心圆圈 ○）
+        cardRows.add(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Expanded(
-                child: HigTouchTarget(
-                  key: ValueKey<String>('fb_tree_l2_toggle_${l2.value}'),
-                  minHeight: 48.0,
-                  semanticsLabel:
-                      '${isL2Expanded ? "收起" : "展开"}${l2.label}子分类（共${l2.children.length}项）',
-                  onTap: () {
-                    setState(() {
-                      if (isL2Expanded) {
-                        _expandedSplitL2Nodes.remove(l2.value);
-                      } else {
-                        _expandedSplitL2Nodes.add(l2.value);
-                      }
-                    });
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10.0, 11.0, 6.0, 11.0),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          isL2Expanded
-                              ? Icons.keyboard_arrow_down_rounded
-                              : Icons.chevron_right_rounded,
-                          size: 20.0,
-                          color: surfaces.secondaryInk,
-                        ),
-                        const SizedBox(width: 4.0),
-                        Flexible(
-                          child: BalancedCjkLabel(
-                            l2.label,
-                            style: TextStyle(
-                              fontSize: 14.0,
-                              fontWeight: (isL2Selected || hasSelectedL3)
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: HigCupertinoPressableRow(
+                      rowKey: ValueKey<String>('fb_tree_l2_toggle_${l2.value}'),
+                      minHeight: 48.0,
+                      semanticsLabel:
+                          '${isL2Expanded ? "收起" : "展开"}${l2.label}子分类（共${l2.children.length}项）',
+                      onTap: () {
+                        setState(() {
+                          if (isL2Expanded) {
+                            _expandedSplitL2Nodes.remove(l2.value);
+                          } else {
+                            _expandedSplitL2Nodes.add(l2.value);
+                          }
+                        });
+                      },
+                      child: Padding(
+                        padding:
+                            const EdgeInsets.fromLTRB(12.0, 11.5, 6.0, 11.5),
+                        child: Row(
+                          children: <Widget>[
+                            HigCupertinoChevron(
+                              expanded: isL2Expanded,
+                              size: 14.5,
                               color: (isL2Selected || hasSelectedL3)
                                   ? semantic.focusBlue.foreground
-                                  : surfaces.primaryInk,
+                                  : surfaces.secondaryInk,
                             ),
+                            const SizedBox(width: 6.0),
+                            Flexible(
+                              child: BalancedCjkLabel(
+                                l2.label,
+                                style: TextStyle(
+                                  fontSize: 14.0,
+                                  fontWeight: (isL2Selected || hasSelectedL3)
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: (isL2Selected || hasSelectedL3)
+                                      ? semantic.focusBlue.foreground
+                                      : surfaces.primaryInk,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6.0),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: surfaces.insetSurface,
+                                borderRadius: BorderRadius.circular(999.0),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6.5,
+                                  vertical: 1.5,
+                                ),
+                                child: Text(
+                                  '${l2.children.length}',
+                                  style: TextStyle(
+                                    fontSize: 11.0,
+                                    fontWeight: FontWeight.w600,
+                                    color: surfaces.mutedInk,
+                                    fontFeatures:
+                                        HigTextStyles.tabularFigureFeatures,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  HigCupertinoPressableRow(
+                    rowKey: l2.nodeKey ??
+                        ValueKey<String>('fb_tree_l2_select_${l2.value}'),
+                    minWidth: 48.0,
+                    minHeight: 48.0,
+                    selected: isL2Selected,
+                    semanticsLabel: '直接选择二级分类 ${l2.label}',
+                    onTap: l2.selectable
+                        ? () => _handleSelectValue(l2.value)
+                        : null,
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        width: 24.0,
+                        height: 24.0,
+                        decoration: ShapeDecoration(
+                          color: isL2Selected
+                              ? semantic.focusBlue.solidFill
+                              : (isDark
+                                  ? HigColorTokens.insetSecondaryDark
+                                  : HigColorTokens.insetSlateLight),
+                          shape: ContinuousRectangleBorder(
+                            borderRadius: BorderRadius.circular(14.0),
                           ),
                         ),
-                        const SizedBox(width: 6.0),
-                        DecoratedBox(
+                        child: Center(
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 14.5,
+                            color: isL2Selected
+                                ? semantic.focusBlue.onSolidForeground
+                                : (isDark
+                                    ? HigColorTokens.mutedSlateLight
+                                    : HigColorTokens.inputSlateLight),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              // 三级子分类列表区：220ms Curves.easeOutCubic 平滑手风琴展开/收起，兼容 pumpAndSettle 零卡死
+              ClipRect(
+                child: AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: !isL2Expanded
+                      ? const SizedBox.shrink()
+                      : DecoratedBox(
                           decoration: BoxDecoration(
-                            color: surfaces.insetSurface,
-                            borderRadius: BorderRadius.circular(6.0),
+                            color: isDark
+                                ? HigColorTokens.insetSecondaryDark
+                                    .withValues(alpha: 0.55)
+                                : HigColorTokens.subtleRowLight,
+                            border: Border(
+                              top: BorderSide(
+                                color: isDark
+                                    ? HigColorTokens.insetSecondaryDark
+                                    : HigColorTokens.cardDividerLight,
+                                width: HigCupertinoMetrics.hairlineThickness,
+                              ),
+                            ),
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6.0,
-                              vertical: 2.0,
+                            padding: EdgeInsets.only(
+                              left: expandedScale ? 14.0 : 22.0,
                             ),
-                            child: Text(
-                              '${l2.children.length}',
-                              style: TextStyle(
-                                fontSize: 11.0,
-                                fontWeight: FontWeight.w600,
-                                color: surfaces.mutedInk,
-                                fontFeatures:
-                                    HigTextStyles.tabularFigureFeatures,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  left: BorderSide(
+                                    color: isDark
+                                        ? HigColorTokens.mutedSlateLight
+                                        : HigColorTokens.cardDividerLight,
+                                  ),
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  for (int j = 0;
+                                      j < l2.children.length;
+                                      j++) ...<Widget>[
+                                    if (j > 0)
+                                      const HigInsetHairline(indent: 14.0),
+                                    _buildSplitL3Row(
+                                      l3: l2.children[j],
+                                      semantic: semantic,
+                                      surfaces: surfaces,
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              HigTouchTarget(
-                key: l2.nodeKey ??
-                    ValueKey<String>('fb_tree_l2_select_${l2.value}'),
-                minWidth: 48.0,
-                minHeight: 48.0,
-                selected: isL2Selected,
-                semanticsLabel: '直接选择二级分类 ${l2.label}',
-                onTap:
-                    l2.selectable ? () => _handleSelectValue(l2.value) : null,
-                child: Center(
-                  child: Icon(
-                    widget.multiSelect
-                        ? (isL2Selected
-                            ? Icons.check_box_rounded
-                            : Icons.check_box_outline_blank_rounded)
-                        : (isL2Selected
-                            ? Icons.check_circle_rounded
-                            : Icons.radio_button_unchecked_rounded),
-                    size: 19.0,
-                    color: isL2Selected
-                        ? semantic.focusBlue.foreground
-                        : surfaces.mutedInk,
-                  ),
                 ),
               ),
             ],
           ),
         );
-
-        if (isL2Expanded) {
-          rightRows.add(
-            Padding(
-              padding: EdgeInsets.only(
-                left: expandedScale ? 14.0 : 22.0,
-                bottom: 4.0,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(
-                      color: surfaces.cardDivider,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    for (int j = 0; j < l2.children.length; j++) ...<Widget>[
-                      if (j > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 14.0),
-                          child: ColoredBox(
-                            color: surfaces.cardDivider,
-                            child: const SizedBox(
-                              height: 1.0,
-                              width: double.infinity,
-                            ),
-                          ),
-                        ),
-                      _buildSplitL3Row(
-                        l3: l2.children[j],
-                        semantic: semantic,
-                        surfaces: surfaces,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
       }
 
       if (i < activeRoot.children.length - 1) {
-        rightRows.add(
-          Padding(
-            padding: const EdgeInsets.only(left: 14.0),
-            child: ColoredBox(
-              color: surfaces.cardDivider,
-              child: const SizedBox(height: 1.0, width: double.infinity),
-            ),
-          ),
-        );
+        cardRows.add(const HigInsetHairline(indent: 14.0));
       }
     }
 
-    final Widget rightList = ColoredBox(
-      color: surfaces.cardPrimary,
-      child: ListView(
-        key: const ValueKey<String>('fb_tree_picker_split_right_list'),
-        shrinkWrap: true,
-        padding: const EdgeInsets.only(top: 2.0, bottom: 20.0),
-        children: rightRows,
-      ),
+    final Widget rightList = ListView(
+      key: const ValueKey<String>('fb_tree_picker_split_right_list'),
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(6.0, 10.0, 12.0, 24.0),
+      children: <Widget>[
+        HigGroupedSectionCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: cardRows,
+          ),
+        ),
+      ],
     );
 
     return LayoutBuilder(
@@ -2102,31 +2071,27 @@ class _FbHierarchicalPickerSheetState<T>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: surfaces.insetSurface,
-                  border: Border(
-                    bottom: BorderSide(color: surfaces.cardDivider),
-                  ),
+              SingleChildScrollView(
+                key: const ValueKey<String>(
+                  'fb_tree_picker_top_horizontal_rail',
                 ),
-                child: SingleChildScrollView(
-                  key: const ValueKey<String>(
-                    'fb_tree_picker_top_horizontal_rail',
-                  ),
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                  child: Row(
-                    children: <Widget>[
-                      for (int i = 0; i < widget.roots.length; i++)
-                        _buildTopHorizontalL1Tab(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12.0, 8.0, 12.0, 4.0),
+                child: Row(
+                  children: <Widget>[
+                    for (int i = 0; i < widget.roots.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6.0),
+                        child: _buildTopHorizontalL1Tab(
                           root: widget.roots[i],
                           active: i == safeIndex,
+                          isDark: isDark,
                           onTap: () => _selectActiveRoot(i),
                           semantic: semantic,
                           surfaces: surfaces,
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
               Flexible(child: rightList),
@@ -2137,76 +2102,74 @@ class _FbHierarchicalPickerSheetState<T>
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            // 左栏（一级分类轨）：浅灰分组画布 #F2F2F7 上悬浮圆润无框纯白胶囊块
             SizedBox(
-              width: 108.0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: surfaces.insetSurface,
-                  border: Border(
-                    right: BorderSide(color: surfaces.cardDivider),
-                  ),
-                ),
-                child: ListView.builder(
-                  key: const ValueKey<String>('fb_tree_picker_left_root_rail'),
-                  padding: const EdgeInsets.symmetric(vertical: 6.0),
-                  itemCount: widget.roots.length,
-                  itemBuilder: (BuildContext context, int i) {
-                    final FbTreePickerNode<T> root = widget.roots[i];
-                    final bool active = i == safeIndex;
-                    return HigTouchTarget(
+              width: 112.0,
+              child: ListView.builder(
+                key: const ValueKey<String>('fb_tree_picker_left_root_rail'),
+                padding: const EdgeInsets.fromLTRB(8.0, 10.0, 6.0, 20.0),
+                itemCount: widget.roots.length,
+                itemBuilder: (BuildContext context, int i) {
+                  final FbTreePickerNode<T> root = widget.roots[i];
+                  final bool active = i == safeIndex;
+                  final Color activePillBg = isDark
+                      ? HigColorTokens.keypadKeyDark
+                      : HigColorTokens.cardPrimaryLight;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4.0),
+                    child: HigTouchTarget(
                       key: ValueKey<String>('fb_tree_l1_rail_${root.value}'),
                       selected: active,
-                      minHeight: 48.0,
+                      minHeight: 46.0,
                       semanticsLabel: root.label,
                       onTap: () => _selectActiveRoot(i),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: active
-                              ? surfaces.cardPrimary
-                              : HigColorTokens.transparent,
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Container(
-                              width: 3.0,
-                              height: 20.0,
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? semantic.focusBlue.solidFill
-                                    : HigColorTokens.transparent,
-                                borderRadius: const BorderRadius.horizontal(
-                                  right: Radius.circular(3.0),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 9.0),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(
-                                  right: 8.0,
-                                  top: 10.0,
-                                  bottom: 10.0,
-                                ),
-                                child: BalancedCjkLabel(
-                                  root.label,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: active
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: active
-                                        ? semantic.focusBlue.foreground
-                                        : surfaces.secondaryInk,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        decoration: ShapeDecoration(
+                          color:
+                              active ? activePillBg : HigColorTokens.transparent,
+                          shape: ContinuousRectangleBorder(
+                            borderRadius: BorderRadius.circular(20.0),
+                          ),
+                          shadows: active
+                              ? <BoxShadow>[
+                                  BoxShadow(
+                                    color: HigColorTokens.primaryInkSlate
+                                        .withValues(
+                                      alpha: isDark ? 0.30 : 0.06,
+                                    ),
+                                    blurRadius: 8.0,
+                                    offset: const Offset(0.0, 2.0),
                                   ),
-                                ),
+                                ]
+                              : null,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10.0,
+                            vertical: 10.0,
+                          ),
+                          child: Center(
+                            child: BalancedCjkLabel(
+                              root.label,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight:
+                                    active ? FontWeight.w600 : FontWeight.w500,
+                                color: active
+                                    ? semantic.focusBlue.foreground
+                                    : surfaces.secondaryInk,
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
               ),
             ),
             Expanded(child: rightList),
@@ -2219,35 +2182,45 @@ class _FbHierarchicalPickerSheetState<T>
   Widget _buildTopHorizontalL1Tab({
     required FbTreePickerNode<T> root,
     required bool active,
+    required bool isDark,
     required VoidCallback onTap,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
+    final Color activeBg = isDark
+        ? HigColorTokens.keypadKeyDark
+        : HigColorTokens.cardPrimaryLight;
+
     return HigTouchTarget(
       key: ValueKey<String>('fb_tree_l1_rail_${root.value}'),
       selected: active,
-      minHeight: 46.0,
       semanticsLabel: root.label,
       onTap: onTap,
-      child: DecoratedBox(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: active
-                  ? semantic.focusBlue.solidFill
-                  : HigColorTokens.transparent,
-              width: 2.5,
-            ),
-          ),
+          color: active ? activeBg : HigColorTokens.transparent,
+          borderRadius: BorderRadius.circular(999.0),
+          boxShadow: active && !isDark
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color:
+                        HigColorTokens.primaryInkSlate.withValues(alpha: 0.06),
+                    blurRadius: 6.0,
+                    offset: const Offset(0.0, 1.5),
+                  ),
+                ]
+              : null,
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
           child: Center(
             child: BalancedCjkLabel(
               root.label,
               style: TextStyle(
                 fontSize: 13.5,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                 color: active
                     ? semantic.focusBlue.foreground
                     : surfaces.secondaryInk,
@@ -2265,13 +2238,14 @@ class _FbHierarchicalPickerSheetState<T>
     required FortuneSurfacePalette surfaces,
   }) {
     final bool isSelected = _isValueSelected(l3.value);
-    return HigTouchTarget(
-      key: l3.nodeKey ?? ValueKey<String>('fb_tree_l3_row_${l3.value}'),
+    return HigCupertinoPressableRow(
+      rowKey: l3.nodeKey ?? ValueKey<String>('fb_tree_l3_row_${l3.value}'),
       selected: isSelected,
+      minHeight: 46.0,
       semanticsLabel: l3.label,
       onTap: l3.selectable ? () => _handleSelectValue(l3.value) : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14.0, 10.0, 14.0, 10.0),
+        padding: const EdgeInsets.fromLTRB(14.0, 10.5, 14.0, 10.5),
         child: Row(
           children: <Widget>[
             Expanded(
@@ -2279,7 +2253,7 @@ class _FbHierarchicalPickerSheetState<T>
                 l3.label,
                 style: TextStyle(
                   fontSize: 13.5,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   color: isSelected
                       ? semantic.focusBlue.foreground
                       : surfaces.primaryInk,
@@ -2287,18 +2261,10 @@ class _FbHierarchicalPickerSheetState<T>
               ),
             ),
             const SizedBox(width: 8.0),
-            Icon(
-              widget.multiSelect
-                  ? (isSelected
-                      ? Icons.check_box_rounded
-                      : Icons.check_box_outline_blank_rounded)
-                  : (isSelected
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded),
-              size: 18.0,
-              color: isSelected
-                  ? semantic.focusBlue.foreground
-                  : surfaces.mutedInk,
+            _buildCupertinoSelectionCheck(
+              selected: isSelected,
+              multiSelect: widget.multiSelect,
+              semantic: semantic,
             ),
           ],
         ),
@@ -2311,71 +2277,60 @@ class _FbHierarchicalPickerSheetState<T>
     required FortuneSurfacePalette surfaces,
     required bool expandedScale,
   }) {
-    final List<Widget> rows = <Widget>[];
+    final List<Widget> cardRows = <Widget>[];
+
+    void appendCardRow(Widget row, {double hairlineIndent = 16.0}) {
+      if (cardRows.isNotEmpty) {
+        cardRows.add(HigInsetHairline(indent: hairlineIndent));
+      }
+      cardRows.add(row);
+    }
 
     if (!widget.multiSelect && widget.rootSentinelOption != null) {
       final FbPickerOption<T> sentinel = widget.rootSentinelOption!;
       final bool isSentinelSelected =
           widget.initialSelectedValue == sentinel.value;
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8.0),
-          child: HigTouchTarget(
-            key: sentinel.optionKey ??
-                const ValueKey<String>('fb_tree_picker_root_sentinel_option'),
-            selected: isSentinelSelected,
-            semanticsLabel: sentinel.label,
-            onTap: () => _handleSelectValue(sentinel.value),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: isSentinelSelected
-                    ? semantic.focusBlue.tintSurface
-                    : surfaces.cardPrimary,
-                borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(
-                  color: isSentinelSelected
-                      ? semantic.focusBlue.foreground
-                      : surfaces.cardDivider,
+      appendCardRow(
+        HigCupertinoPressableRow(
+          rowKey: sentinel.optionKey ??
+              const ValueKey<String>('fb_tree_picker_root_sentinel_option'),
+          selected: isSentinelSelected,
+          minHeight: 48.0,
+          semanticsLabel: sentinel.label,
+          onTap: () => _handleSelectValue(sentinel.value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 11.5,
+            ),
+            child: Row(
+              children: <Widget>[
+                HigSquircleIconBadge(
+                  icon: Icons.account_tree_outlined,
+                  tone: isSentinelSelected
+                      ? HigBadgeTone.focusBlue
+                      : HigBadgeTone.neutralSlate,
                 ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12.0,
-                  vertical: 10.0,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.account_tree_outlined,
-                      size: 18.0,
+                const SizedBox(width: 12.0),
+                Expanded(
+                  child: BalancedCjkLabel(
+                    sentinel.label,
+                    style: TextStyle(
+                      fontSize: 14.0,
+                      fontWeight:
+                          isSentinelSelected ? FontWeight.w600 : FontWeight.w500,
                       color: isSentinelSelected
                           ? semantic.focusBlue.foreground
-                          : surfaces.secondaryInk,
+                          : surfaces.primaryInk,
                     ),
-                    const SizedBox(width: 8.0),
-                    Expanded(
-                      child: BalancedCjkLabel(
-                        sentinel.label,
-                        style: TextStyle(
-                          fontSize: 14.0,
-                          fontWeight: isSentinelSelected
-                              ? FontWeight.w700
-                              : FontWeight.w600,
-                          color: isSentinelSelected
-                              ? semantic.focusBlue.foreground
-                              : surfaces.primaryInk,
-                        ),
-                      ),
-                    ),
-                    if (isSentinelSelected)
-                      Icon(
-                        Icons.check_circle_rounded,
-                        size: 18.0,
-                        color: semantic.focusBlue.foreground,
-                      ),
-                  ],
+                  ),
                 ),
-              ),
+                _buildCupertinoSelectionCheck(
+                  selected: isSentinelSelected,
+                  multiSelect: false,
+                  semantic: semantic,
+                ),
+              ],
             ),
           ),
         ),
@@ -2387,15 +2342,16 @@ class _FbHierarchicalPickerSheetState<T>
       final bool isExpanded = _expandedNodes.contains(node.value);
       final bool isSelected = _isValueSelected(node.value);
       final double indent =
-          depth * (expandedScale ? 10.0 : 18.0).clamp(0.0, 36.0);
+          depth * (expandedScale ? 12.0 : 18.0).clamp(0.0, 36.0);
 
-      rows.add(
+      appendCardRow(
         Padding(
-          padding: EdgeInsets.only(left: indent, bottom: 5.0),
+          padding: EdgeInsets.only(left: indent),
           child: Row(
             children: <Widget>[
-              if (hasChildren) ...<Widget>[
-                HigTouchTarget(
+              if (hasChildren)
+                HigCupertinoPressableRow(
+                  minHeight: 48.0,
                   semanticsLabel:
                       isExpanded ? '收起 ${node.label}' : '展开 ${node.label}',
                   onTap: () {
@@ -2408,28 +2364,14 @@ class _FbHierarchicalPickerSheetState<T>
                     });
                   },
                   child: Center(
-                    child: Icon(
-                      isExpanded
-                          ? Icons.keyboard_arrow_down_rounded
-                          : Icons.chevron_right_rounded,
-                      size: 20.0,
-                      color: surfaces.secondaryInk,
+                    child: HigCupertinoChevron(
+                      expanded: isExpanded,
+                      size: 14.5,
                     ),
                   ),
-                ),
-                const SizedBox(width: 4.0),
-              ] else if (depth > 0) ...<Widget>[
-                SizedBox(
-                  width: 14.0,
-                  child: Center(
-                    child: Container(
-                      width: 6.0,
-                      height: 1.5,
-                      color: surfaces.cardDivider,
-                    ),
-                  ),
-                ),
-              ],
+                )
+              else
+                const SizedBox(width: 16.0),
               Expanded(
                 child: _buildTreeSelectableTile(
                   semantic: semantic,
@@ -2443,6 +2385,7 @@ class _FbHierarchicalPickerSheetState<T>
             ],
           ),
         ),
+        hairlineIndent: 16.0 + indent,
       );
 
       if (hasChildren && isExpanded) {
@@ -2456,7 +2399,7 @@ class _FbHierarchicalPickerSheetState<T>
       appendVisibleNodes(root, 0);
     }
 
-    if (rows.isEmpty) {
+    if (cardRows.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
@@ -2472,8 +2415,16 @@ class _FbHierarchicalPickerSheetState<T>
     return ListView(
       key: const ValueKey<String>('fb_tree_picker_collapsible_list'),
       shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(12.0, 8.0, 12.0, 20.0),
-      children: rows,
+      padding: const EdgeInsets.fromLTRB(14.0, 12.0, 14.0, 24.0),
+      children: <Widget>[
+        HigGroupedSectionCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: cardRows,
+          ),
+        ),
+      ],
     );
   }
 
@@ -2485,91 +2436,83 @@ class _FbHierarchicalPickerSheetState<T>
     required String? subtitle,
     required bool selected,
   }) {
-    final Color bg = !node.selectable
-        ? surfaces.disabledContainer
-        : (selected ? semantic.focusBlue.tintSurface : surfaces.cardPrimary);
     final Color fg = !node.selectable
         ? surfaces.disabledForeground
         : (selected ? semantic.focusBlue.foreground : surfaces.primaryInk);
-    final Color border = selected
-        ? semantic.focusBlue.foreground
-        : surfaces.cardDivider;
 
-    return HigTouchTarget(
-      key: node.nodeKey,
+    return HigCupertinoPressableRow(
+      rowKey: node.nodeKey,
       selected: selected,
+      minHeight: 48.0,
       semanticsLabel: displayTitle,
       onTap: node.selectable ? () => _handleSelectValue(node.value) : null,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12.0),
-          border: Border.all(color: border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-          child: Row(
-            children: <Widget>[
-              if (node.leadingIcon != null) ...<Widget>[
-                Icon(node.leadingIcon, size: 17.0, color: fg),
-                const SizedBox(width: 8.0),
-              ],
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4.0, 10.5, 16.0, 10.5),
+        child: Row(
+          children: <Widget>[
+            if (node.leadingIcon != null) ...<Widget>[
+              Icon(node.leadingIcon, size: 17.0, color: fg),
+              const SizedBox(width: 8.0),
+            ],
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  BalancedCjkLabel(
+                    displayTitle,
+                    style: TextStyle(
+                      fontSize: 14.0,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      height: 1.28,
+                      color: fg,
+                    ),
+                  ),
+                  if (subtitle != null && subtitle.trim().isNotEmpty) ...<
+                      Widget>[
+                    const SizedBox(height: 2.0),
                     BalancedCjkLabel(
-                      displayTitle,
+                      subtitle,
                       style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w600,
-                        height: 1.28,
-                        color: fg,
+                        fontSize: 11.0,
+                        color: surfaces.mutedInk,
                       ),
                     ),
-                    if (subtitle != null && subtitle.trim().isNotEmpty) ...<
-                        Widget>[
-                      const SizedBox(height: 2.0),
-                      BalancedCjkLabel(
-                        subtitle,
-                        style: TextStyle(
-                          fontSize: 11.0,
-                          color: surfaces.mutedInk,
-                        ),
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
-              if (node.children.isNotEmpty) ...<Widget>[
-                const SizedBox(width: 6.0),
-                BalancedCjkLabel(
-                  '${node.children.length}',
-                  style: TextStyle(
-                    fontSize: 11.0,
-                    fontWeight: FontWeight.w600,
-                    color: surfaces.mutedInk,
+            ),
+            if (node.children.isNotEmpty) ...<Widget>[
+              const SizedBox(width: 6.0),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: surfaces.insetSurface,
+                  borderRadius: BorderRadius.circular(999.0),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6.5,
+                    vertical: 1.5,
+                  ),
+                  child: Text(
+                    '${node.children.length}',
+                    style: TextStyle(
+                      fontSize: 11.0,
+                      fontWeight: FontWeight.w600,
+                      color: surfaces.mutedInk,
+                      fontFeatures: HigTextStyles.tabularFigureFeatures,
+                    ),
                   ),
                 ),
-              ],
-              const SizedBox(width: 8.0),
-              Icon(
-                widget.multiSelect
-                    ? (selected
-                        ? Icons.check_box_rounded
-                        : Icons.check_box_outline_blank_rounded)
-                    : (selected
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded),
-                size: 18.0,
-                color: selected
-                    ? semantic.focusBlue.foreground
-                    : surfaces.mutedInk,
               ),
             ],
-          ),
+            const SizedBox(width: 8.0),
+            _buildCupertinoSelectionCheck(
+              selected: selected,
+              multiSelect: widget.multiSelect,
+              semantic: semantic,
+            ),
+          ],
         ),
       ),
     );

@@ -5,7 +5,7 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 
 /// View 6.4 全局偏好设置、隐私安全中心、四档 58 色觉语义切换与 7 卡/9 卡双看板重置工作台
-/// （严格对齐《卷 B-02 §6.3 View 6.4》与门禁 `G-M5-04 / G-M5-05`）。
+/// （`UI-P5` Apple Settings 无框超椭圆分组白卡岛 + `28×28` 彩底图标徽章 + `56pt` 缩进 `0.5pt` 细线 + 原生 `CupertinoSwitch` 升级）。
 ///
 /// 【工程约束 / 防误报】
 /// 1. 严守五层单向依赖铁律：`lib/features/settings_diagnostics/` 不含任何跨 `L2` 横向 `import`；
@@ -87,6 +87,10 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     const HigTextStyles textStyles = HigTextStyles();
     final AppLockController? lockCtrl = _resolveAppLockController(context);
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
 
     return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
       builder: (BuildContext context, ActiveScopeState scopeState) {
@@ -103,11 +107,14 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                       prefs.statusBannerMessage!.trim().isNotEmpty) ...<Widget>[
                     DecoratedBox(
                       key: const ValueKey<String>('global_prefs_status_banner'),
-                      decoration: BoxDecoration(
+                      decoration: ShapeDecoration(
                         color: semantic.systemSuccessTeal.tintSurface,
-                        borderRadius: BorderRadius.circular(12.0),
-                        border: Border.all(
-                          color: semantic.systemSuccessTeal.foreground,
+                        shape: ContinuousRectangleBorder(
+                          borderRadius: BorderRadius.circular(20.0),
+                          side: BorderSide(
+                            color: semantic.systemSuccessTeal.foreground
+                                .withValues(alpha: 0.45),
+                          ),
                         ),
                       ),
                       child: Padding(
@@ -137,6 +144,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     semantic: semantic,
                     surfaces: surfaces,
                     textStyles: textStyles,
+                    expandedScale: expandedScale,
                   ),
                   const SizedBox(height: 14.0),
                   _buildThemeLocaleAndFinanceColorCard(
@@ -152,6 +160,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     semantic: semantic,
                     surfaces: surfaces,
                     textStyles: textStyles,
+                    expandedScale: expandedScale,
                   ),
                   const SizedBox(height: 14.0),
                   _buildDualCardLayoutResetCard(
@@ -176,6 +185,106 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
     );
   }
 
+  Widget _buildCupertinoPreferenceSwitchRow({
+    required Key rowKey,
+    required IconData icon,
+    required HigBadgeTone tone,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required VoidCallback onToggle,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+    Color? activeTrackColor,
+  }) {
+    final Widget cupertinoSwitch = HigCupertinoSwitch(
+      value: value,
+      activeTrackColor: activeTrackColor ?? semantic.focusBlue.solidFill,
+      onChanged: (_) => onToggle(),
+    );
+
+    return HigCupertinoPressableRow(
+      rowKey: rowKey,
+      minHeight: 52.0,
+      selected: value,
+      semanticsLabel: '$title：${value ? "已开启" : "已关闭"}',
+      onTap: onToggle,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16.0, 8.0, 12.0, 8.0),
+        child: expandedScale
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      HigSquircleIconBadge(icon: icon, tone: tone),
+                      const SizedBox(width: 12.0),
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          title,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3.0),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 40.0),
+                    child: BalancedCjkLabel(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: surfaces.mutedInk,
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: cupertinoSwitch,
+                  ),
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  HigSquircleIconBadge(icon: icon, tone: tone),
+                  const SizedBox(width: 12.0),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        BalancedCjkLabel(
+                          title,
+                          style: TextStyle(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w500,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                        const SizedBox(height: 2.0),
+                        BalancedCjkLabel(
+                          subtitle,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: surfaces.mutedInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8.0),
+                  cupertinoSwitch,
+                ],
+              ),
+      ),
+    );
+  }
+
   Widget _buildIdentityShortcutCard({
     required ActiveScopeState scopeState,
     required FortuneSemanticTheme semantic,
@@ -195,13 +304,8 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
         ? '好'
         : displayNickname.characters.first.toUpperCase();
 
-    return DecoratedBox(
+    return HigGroupedSectionCard(
       key: const ValueKey<String>('prefs_identity_shortcut_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -219,7 +323,6 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                   decoration: BoxDecoration(
                     color: semantic.focusBlue.tintSurface,
                     shape: BoxShape.circle,
-                    border: Border.all(color: semantic.focusBlue.foreground),
                   ),
                   child: Text(
                     avatarInitial,
@@ -293,87 +396,91 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
     required HigTextStyles textStyles,
+    required bool expandedScale,
   }) {
-    return DecoratedBox(
+    return HigGroupedSectionCard(
       key: const ValueKey<String>('prefs_billing_month_start_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            BalancedCjkLabel(
-              '账期起始日与复制记账偏好',
-              style: textStyles.cardTitle(color: surfaces.primaryInk),
-            ),
-            const SizedBox(height: 6.0),
-            Text(
-              '切换后总览与统计报表同步按新账期统计',
-              style: TextStyle(fontSize: 12.5, color: surfaces.secondaryInk),
-            ),
-            const SizedBox(height: 10.0),
-            FbPickerSummaryRow(
-              key: const ValueKey<String>('month_start_day_picker_trigger'),
-              leadingIcon: Icons.calendar_month_outlined,
-              label: '每月账期起始日',
-              summaryText: '每月 ${prefs.monthStartDay} 日',
-              onTap: () => _openMonthStartDayPickerSheet(
-                context: context,
-                currentDay: prefs.monthStartDay,
-                surfaces: surfaces,
-                semantic: semantic,
-              ),
-            ),
-            if (prefs.requiresShortMonthAnchorNotice) ...<Widget>[
-              const SizedBox(height: 10.0),
-              DecoratedBox(
-                key: const ValueKey<String>(
-                  'month_start_day_short_month_notice',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 12.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                BalancedCjkLabel(
+                  '账期起始日与复制记账偏好',
+                  style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
-                decoration: BoxDecoration(
-                  color: semantic.pendingAmber.tintSurface,
-                  borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: semantic.pendingAmber.foreground),
+                const SizedBox(height: 4.0),
+                Text(
+                  '切换后总览与统计报表同步按新账期统计',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: surfaces.secondaryInk,
+                  ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Text(
-                    prefs.shortMonthAnchorNoticeZh,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: semantic.pendingAmber.foreground,
+                const SizedBox(height: 10.0),
+                FbPickerSummaryRow(
+                  key: const ValueKey<String>('month_start_day_picker_trigger'),
+                  leadingIcon: Icons.calendar_month_rounded,
+                  label: '每月账期起始日',
+                  summaryText: '每月 ${prefs.monthStartDay} 日',
+                  onTap: () => _openMonthStartDayPickerSheet(
+                    context: context,
+                    currentDay: prefs.monthStartDay,
+                    surfaces: surfaces,
+                    semantic: semantic,
+                  ),
+                ),
+                if (prefs.requiresShortMonthAnchorNotice) ...<Widget>[
+                  const SizedBox(height: 10.0),
+                  DecoratedBox(
+                    key: const ValueKey<String>(
+                      'month_start_day_short_month_notice',
+                    ),
+                    decoration: ShapeDecoration(
+                      color: semantic.pendingAmber.tintSurface,
+                      shape: ContinuousRectangleBorder(
+                        borderRadius: BorderRadius.circular(18.0),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12.0),
+                      child: Text(
+                        prefs.shortMonthAnchorNoticeZh,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: semantic.pendingAmber.foreground,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 14.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'pref_toggle_copy_uses_current_time',
-                  ),
-                  label: prefs.copyUsesCurrentTime
-                      ? '复制流水时间：采用当前时间 (已开启)'
-                      : '复制流水时间：保留原历史交易时间',
-                  selected: prefs.copyUsesCurrentTime,
-                  onTap: () => widget.cubit.setCopyUsesCurrentTime(
-                    !prefs.copyUsesCurrentTime,
-                  ),
-                ),
+                ],
               ],
             ),
-          ],
-        ),
+          ),
+          const HigInsetHairline(),
+          _buildCupertinoPreferenceSwitchRow(
+            rowKey: const ValueKey<String>(
+              'pref_toggle_copy_uses_current_time',
+            ),
+            icon: Icons.schedule_send_rounded,
+            tone: HigBadgeTone.orderIndigo,
+            title: '复制流水时采用当前时间',
+            subtitle: prefs.copyUsesCurrentTime
+                ? '已开启：复制同款默认填入此刻时间'
+                : '已关闭：复制同款保留原历史交易时间',
+            value: prefs.copyUsesCurrentTime,
+            onToggle: () => widget.cubit.setCopyUsesCurrentTime(
+              !prefs.copyUsesCurrentTime,
+            ),
+            semantic: semantic,
+            surfaces: surfaces,
+            expandedScale: expandedScale,
+          ),
+        ],
       ),
     );
   }
@@ -396,13 +503,12 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
           }
           rowsOfSix.add(row);
         }
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 20.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Row(
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            HigVibrancySheetHeader(
+              child: Row(
                 children: <Widget>[
                   Expanded(
                     child: BalancedCjkLabel(
@@ -414,48 +520,53 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                       ),
                     ),
                   ),
-                  HigIconButton(
-                    key: const ValueKey<String>('month_start_day_sheet_close'),
-                    icon: Icons.close_rounded,
+                  HigSheetCloseButton(
+                    buttonKey:
+                        const ValueKey<String>('month_start_day_sheet_close'),
                     semanticsLabel: '关闭账期起始日选择',
                     onPressed: () => Navigator.of(sheetContext).pop(),
                   ),
                 ],
               ),
-              const SizedBox(height: 8.0),
-              Flexible(
-                child: SingleChildScrollView(
-                  key: const ValueKey<String>('month_start_day_31_grid'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      for (final List<int> row in rowsOfSix)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8.0),
-                          child: Wrap(
-                            spacing: 8.0,
-                            runSpacing: 8.0,
-                            children: <Widget>[
-                              for (final int day in row)
-                                HigActionChip(
-                                  key: ValueKey<String>(
-                                    'month_start_day_chip_$day',
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                key: const ValueKey<String>('month_start_day_31_grid'),
+                padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 24.0),
+                child: HigGroupedSectionCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (final List<int> row in rowsOfSix)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8.0),
+                            child: Wrap(
+                              spacing: 8.0,
+                              runSpacing: 8.0,
+                              children: <Widget>[
+                                for (final int day in row)
+                                  HigActionChip(
+                                    key: ValueKey<String>(
+                                      'month_start_day_chip_$day',
+                                    ),
+                                    label: '$day日',
+                                    selected: currentDay == day,
+                                    semanticCard: semantic.focusBlue,
+                                    onTap: () =>
+                                        Navigator.of(sheetContext).pop(day),
                                   ),
-                                  label: '$day日',
-                                  selected: currentDay == day,
-                                  semanticCard: semantic.focusBlue,
-                                  onTap: () =>
-                                      Navigator.of(sheetContext).pop(day),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
@@ -470,13 +581,8 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
     required FortuneSurfacePalette surfaces,
     required HigTextStyles textStyles,
   }) {
-    return DecoratedBox(
+    return HigGroupedSectionCard(
       key: const ValueKey<String>('prefs_theme_locale_color_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -627,10 +733,11 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
   }) {
     return DecoratedBox(
       key: ValueKey<String>(keyName),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: card.tintSurface,
-        borderRadius: BorderRadius.circular(10.0),
-        border: Border.all(color: card.foreground),
+        shape: ContinuousRectangleBorder(
+          borderRadius: BorderRadius.circular(18.0),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
@@ -652,80 +759,119 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
     required HigTextStyles textStyles,
+    required bool expandedScale,
   }) {
-    return DecoratedBox(
+    return HigGroupedSectionCard(
       key: const ValueKey<String>('prefs_privacy_and_applock_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            BalancedCjkLabel(
-              '金额隐私、屏幕保护与本机应用锁',
-              style: textStyles.cardTitle(color: surfaces.primaryInk),
-            ),
-            const SizedBox(height: 6.0),
-            Text(
-              '应用锁密码仅保存在当前设备，修改登录密码或切换账号不会影响本机解锁设置。',
-              style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
-            ),
-            const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 8.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'pref_toggle_default_hide_amounts',
-                  ),
-                  label: prefs.defaultHideAmounts
-                      ? '启动时默认隐藏金额（已开启）'
-                      : '启动时默认显示金额',
-                  selected: prefs.defaultHideAmounts,
-                  onTap: () => widget.cubit.setDefaultHideAmounts(
-                    !prefs.defaultHideAmounts,
+                BalancedCjkLabel(
+                  '金额隐私、屏幕保护与本机应用锁',
+                  style: textStyles.cardTitle(color: surfaces.primaryInk),
+                ),
+                const SizedBox(height: 4.0),
+                Text(
+                  '应用锁密码仅保存在当前设备，修改登录密码或切换账号不会影响本机解锁设置。',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    color: surfaces.secondaryInk,
                   ),
                 ),
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'pref_toggle_allow_screen_capture',
-                  ),
-                  label: prefs.allowScreenCapture
-                      ? '允许截屏与录屏（已开启）'
-                      : '限制截屏与后台预览（保护中）',
-                  selected: !prefs.allowScreenCapture,
-                  semanticCard: prefs.allowScreenCapture
-                      ? semantic.pendingAmber
-                      : semantic.systemSuccessTeal,
-                  onTap: () => widget.cubit.setAllowScreenCapture(
-                    !prefs.allowScreenCapture,
-                  ),
-                ),
-                if (widget.onOpenIncludePolicyModal != null)
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'pref_open_include_policy_modal_btn',
-                    ),
-                    label: '查看统计口径说明',
-                    onTap: widget.onOpenIncludePolicyModal,
-                  ),
               ],
             ),
-            if (lockCtrl != null) ...<Widget>[
-              const SizedBox(height: 14.0),
-              BlocBuilder<AppLockController, AppLockViewState>(
+          ),
+          const HigInsetHairline(),
+          _buildCupertinoPreferenceSwitchRow(
+            rowKey: const ValueKey<String>(
+              'pref_toggle_default_hide_amounts',
+            ),
+            icon: Icons.visibility_off_rounded,
+            tone: HigBadgeTone.focusBlue,
+            title: '启动时默认隐藏金额',
+            subtitle: prefs.defaultHideAmounts
+                ? '已开启：冷启动自动开启防窥星号遮蔽'
+                : '已关闭：启动时默认显示真实金额',
+            value: prefs.defaultHideAmounts,
+            onToggle: () => widget.cubit.setDefaultHideAmounts(
+              !prefs.defaultHideAmounts,
+            ),
+            semantic: semantic,
+            surfaces: surfaces,
+            expandedScale: expandedScale,
+          ),
+          const HigInsetHairline(),
+          _buildCupertinoPreferenceSwitchRow(
+            rowKey: const ValueKey<String>(
+              'pref_toggle_allow_screen_capture',
+            ),
+            icon: Icons.screenshot_monitor_rounded,
+            tone: HigBadgeTone.successTeal,
+            title: '允许截屏与录屏',
+            subtitle: prefs.allowScreenCapture
+                ? '已开启：允许系统截屏与多任务预览'
+                : '已关闭：限制截屏并启用后台高斯模糊保护',
+            value: prefs.allowScreenCapture,
+            activeTrackColor: semantic.pendingAmber.solidFill,
+            onToggle: () => widget.cubit.setAllowScreenCapture(
+              !prefs.allowScreenCapture,
+            ),
+            semantic: semantic,
+            surfaces: surfaces,
+            expandedScale: expandedScale,
+          ),
+          if (widget.onOpenIncludePolicyModal != null) ...<Widget>[
+            const HigInsetHairline(),
+            HigCupertinoPressableRow(
+              rowKey: const ValueKey<String>(
+                'pref_open_include_policy_modal_btn',
+              ),
+              minHeight: 49.0,
+              semanticsLabel: '查看统计口径说明',
+              onTap: widget.onOpenIncludePolicyModal,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16.0, 10.0, 14.0, 10.0),
+                child: Row(
+                  children: <Widget>[
+                    const HigSquircleIconBadge(
+                      icon: Icons.rule_rounded,
+                      tone: HigBadgeTone.orderIndigo,
+                    ),
+                    const SizedBox(width: 12.0),
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        '查看统计口径说明',
+                        style: TextStyle(
+                          fontSize: 14.0,
+                          fontWeight: FontWeight.w500,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                    ),
+                    const HigCupertinoChevron(),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (lockCtrl != null) ...<Widget>[
+            const HigInsetHairline(),
+            Padding(
+              padding: const EdgeInsets.all(14.0),
+              child: BlocBuilder<AppLockController, AppLockViewState>(
                 bloc: lockCtrl,
                 builder: (BuildContext context, AppLockViewState lockState) {
                   return DecoratedBox(
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: surfaces.insetSurface,
-                      borderRadius: BorderRadius.circular(12.0),
-                      border: Border.all(color: surfaces.cardDivider),
+                      shape: ContinuousRectangleBorder(
+                        borderRadius: BorderRadius.circular(20.0),
+                      ),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(12.0),
@@ -795,7 +941,8 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                                       ? '生物识别辅助解锁：已启用'
                                       : '生物识别辅助解锁：已关闭',
                                   selected: lockState.biometricEnabled,
-                                  onTap: () => lockCtrl.setBiometricUnlockEnabled(
+                                  onTap: () =>
+                                      lockCtrl.setBiometricUnlockEnabled(
                                     !lockState.biometricEnabled,
                                   ),
                                 ),
@@ -920,9 +1067,9 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                   );
                 },
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -952,12 +1099,16 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
             horizontal: 12.0,
             vertical: 12.0,
           ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12.0),
+            borderSide: BorderSide.none,
+          ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10.0),
-            borderSide: BorderSide(color: surfaces.cardDivider),
+            borderRadius: BorderRadius.circular(12.0),
+            borderSide: BorderSide.none,
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10.0),
+            borderRadius: BorderRadius.circular(12.0),
             borderSide: BorderSide(color: surfaces.primaryInk),
           ),
         ),
@@ -971,13 +1122,8 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
     required FortuneSurfacePalette surfaces,
     required HigTextStyles textStyles,
   }) {
-    return DecoratedBox(
+    return HigGroupedSectionCard(
       key: const ValueKey<String>('prefs_dual_layout_reset_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -1023,13 +1169,8 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
     required FortuneSurfacePalette surfaces,
     required HigTextStyles textStyles,
   }) {
-    return DecoratedBox(
+    return HigGroupedSectionCard(
       key: const ValueKey<String>('prefs_ohos_diagnostics_credits_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -1063,10 +1204,11 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
             const SizedBox(height: 14.0),
             DecoratedBox(
               key: const ValueKey<String>('open_source_credits_card'),
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: surfaces.insetSurface,
-                borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(color: surfaces.cardDivider),
+                shape: ContinuousRectangleBorder(
+                  borderRadius: BorderRadius.circular(20.0),
+                ),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(12.0),

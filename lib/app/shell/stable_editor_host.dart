@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,18 +12,16 @@ import 'package:fortuneboot/features/currencies/currencies.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
 
-/// 根级唯一常驻极速记账编辑宿主（`StableEditorHost` · 对齐《卷 C-01 §5 UML 图 4 / §8.1 图 8A》、门禁 `G-M1-02`、`G-M3-02` 与 `UI-P4`）。
+/// 根级唯一常驻极速记账编辑宿主（`StableEditorHost` · `UI-P5` Apple HIG / Cupertino 光学质感与物理动效全面升级）。
 ///
 /// 【工程约束 / 防误报】
 /// 1. 从根容器 `DecoratedBox(key: ValueKey('stable_editor_host_surface'))` 到唯一金额主舞台输入框
-///    `TextField(key: ValueKey('stable_editor_amount_textfield'))` 的祖先层级恒定不变，且内联于第一组核心白卡第 4 行的备注输入框
-///    `TextField(key: ValueKey('stable_editor_note_textfield'))` 由宿主级唯一 `GlobalKey` 锚定，
-///    确保在全部 6 组布局 Profile、`1.0x ~ 3.0x` 全字阶、分栏模式切换与数字键盘展开/收起交互态下
-///    `EditableTextState` 重建次数恒为 `0`（`G-M1-02`）；
-/// 2. 控制器同步采用 `controllerSyncNonce` 单向脉冲机制，中文 IME 未上屏 `composing` 组合期与算式中段选区 `0` 丢失；
-/// 3. 顶栏采用极简无框 `×` + 静默 12pt 账本副标题 + 无框 `暂存` + 纯粹对称三态分段 `[支出 | 收入 | 转账]`
-///    （领域层 `BillType.profit(5)` / `loss(6)` 完整保留，编辑历史理财收益时展示只读标题）；
-/// 4. 全屏唯一大字号金额主舞台 + 一体化 4 列动态算式键盘（含运算符时右下角显示 `=`，纯数字/求值后显示 `完成入账`）。
+///    `TextField(key: ValueKey('stable_editor_amount_textfield'))` 的祖先层级在全部 6 组布局 Profile 下恒定不变，
+///    且内联于第一组核心白卡第 4 行的备注输入框 `TextField(key: ValueKey('stable_editor_note_textfield'))` 由宿主级唯一 `GlobalKey` 锚定，
+///    确保在全姿态、`1.0x ~ 3.0x` 全字阶、分栏模式切换与数字键盘展开/收起交互态下 `EditableTextState` 重建次数恒为 `0`；
+/// 2. 抽屉/工作台画布统一采用 Apple 系统分组浅灰底（亮色 `#F2F2F7`，暗色 `#000000` / `#121214`），使无框 `#FFFFFF`/`#1C1C1E` 超椭圆白卡自然浮起；
+/// 3. 顶栏采用 `BackdropFilter(sigma=24)` + `92%` `#F9F9FB`/`#141416` 毛玻璃漫射层 + `36×5pt` 胶囊抓手 + 右上角 `30×30pt` 实心灰圆 `✕`（`44×44pt` 热区）；
+/// 4. 雕塑感 Hero 金额主舞台（`39pt` `FontWeight.w700` `letterSpacing: -1.0` 等宽对齐 + 方向语义微标 + 静态受控焦点竖标，零无限 `repeat()` 动画卡死风险）。
 class StableEditorHost extends StatefulWidget {
   const StableEditorHost({
     required this.controllers,
@@ -329,10 +328,43 @@ class StableEditorHostState extends State<StableEditorHost> {
     widget.onCollapseRequested?.call();
   }
 
+  SemanticColorCard _resolveDirectionAccentCard(
+    FortuneSemanticTheme semantic,
+    QuickAddState s,
+  ) {
+    if (s.billType == 3) {
+      return semantic.transferPurple;
+    }
+    if (s.billType == 2 || s.billType == 5) {
+      return semantic.positiveInflow;
+    }
+    if (s.billType == 1) {
+      return semantic.negativeOutflow;
+    }
+    if (s.capability.categoryTreeDomain == CategoryTreeDomain.income) {
+      return semantic.positiveInflow;
+    }
+    if (s.isOrderV2Mode) {
+      return semantic.orderIndigo;
+    }
+    return semantic.negativeOutflow;
+  }
+
+  String _resolveDirectionBadgeCaption(QuickAddState s) {
+    return switch (s.billType) {
+      1 => '支出',
+      2 => '收入',
+      3 => '转账',
+      5 => '收益',
+      _ => s.orderAction?.labelZh ?? s.capability.labelZh,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
     final QuickAddCubit cubit = quickAddCubit;
 
     final TextScaler scaler = MediaQuery.textScalerOf(context);
@@ -341,6 +373,25 @@ class StableEditorHostState extends State<StableEditorHost> {
         : (scaler.scale(10.0) / 10.0) >= 1.35;
     final double bottomSystemKeyboardInset =
         MediaQuery.viewInsetsOf(context).bottom;
+
+    // Apple System Grouped 分组画布底色：亮色 #F2F2F7，暗色驻留栏 #000000 / 抽屉 #121214
+    final Color studioCanvasBg = isDark
+        ? (widget.posture.isEditorAlwaysResident
+            ? HigColorTokens.oledCanvasDark
+            : HigColorTokens.sheetNeutralDark)
+        : HigColorTokens.groupedCanvasLight;
+
+    final BorderRadius hostRadius = widget.posture.isEditorAlwaysResident
+        ? BorderRadius.zero
+        : const BorderRadius.vertical(top: Radius.circular(26.0));
+
+    final Color headerGlassFill = (isDark
+            ? HigColorTokens.elevatedBarDark
+            : HigColorTokens.sheetNeutralLight)
+        .withValues(alpha: 0.92);
+    final Color headerBottomLine = isDark
+        ? HigColorTokens.borderSubtleDark
+        : HigColorTokens.cardDividerLight;
 
     return BlocListener<QuickAddCubit, QuickAddState>(
       bloc: cubit,
@@ -352,286 +403,406 @@ class StableEditorHostState extends State<StableEditorHost> {
       child: DecoratedBox(
         key: const ValueKey<String>('stable_editor_host_surface'),
         decoration: BoxDecoration(
-          color: surfaces.sheetNeutral,
-          borderRadius: widget.posture.isEditorAlwaysResident
-              ? BorderRadius.zero
-              : const BorderRadius.vertical(top: Radius.circular(20.0)),
-          border: Border.all(color: surfaces.cardDivider),
+          color: studioCanvasBg,
+          borderRadius: hostRadius,
+          border: widget.posture.isEditorAlwaysResident
+              ? Border(
+                  left: BorderSide(
+                    color: isDark
+                        ? HigColorTokens.borderSubtleDark
+                        : HigColorTokens.cardDividerLight,
+                    width: HigCupertinoMetrics.hairlineThickness,
+                  ),
+                )
+              : (isDark
+                  ? Border.all(
+                      color: HigColorTokens.borderSubtleDark,
+                      width: HigCupertinoMetrics.hairlineThickness,
+                    )
+                  : null),
+          boxShadow: widget.posture.isEditorAlwaysResident
+              ? null
+              : <BoxShadow>[
+                  BoxShadow(
+                    color: HigColorTokens.oledCanvasDark
+                        .withValues(alpha: isDark ? 0.50 : 0.14),
+                    blurRadius: 28.0,
+                    offset: const Offset(0.0, -4.0),
+                  ),
+                ],
         ),
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints box) {
-            return BlocBuilder<QuickAddCubit, QuickAddState>(
-              bloc: cubit,
-              buildWhen: (QuickAddState p, QuickAddState c) =>
-                  p.mainExpression != c.mainExpression ||
-                  p.keypadFocusSlot != c.keypadFocusSlot ||
-                  p.discountEnabled != c.discountEnabled ||
-                  p.discountExpression != c.discountExpression ||
-                  p.feeEnabled != c.feeEnabled ||
-                  p.feeExpression != c.feeExpression ||
-                  p.selectedAccountId != c.selectedAccountId ||
-                  p.bookBaseCurrency != c.bookBaseCurrency ||
-                  p.billType != c.billType,
-              builder: (BuildContext context, QuickAddState snap) {
-                final QuickAddEquationSummary eq = snap.liveEquationSummary;
-                final bool hasMainFormula =
-                    HigNumericKeypad.hasPendingOperator(snap.mainExpression);
-                final bool isEditingNonMainSlot =
-                    snap.keypadFocusSlot != QuickAddKeypadFocusSlot.mainAmount;
-                final bool hasNonZeroExtras =
-                    !eq.discountTotal.isZero || !eq.feeTotal.isZero;
-                final bool isHalfFold = widget.posture.layoutProfile ==
-                    LayoutProfile.foldableTabletopHalfOpened;
-                final bool supportsExtras = !snap.isOrderV2Mode &&
-                    snap.capability.extrasPolicy !=
-                        ExtrasSupportPolicy.forbidden;
-                final bool hasFxBox = eq.isCrossCurrencyAccount;
+        // 【零断焦铁律】无条件保留 ClipRRect 节点，确保全 6 组布局 Profile 下树深度完全一致！
+        child: ClipRRect(
+          borderRadius: hostRadius,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints box) {
+              return BlocBuilder<QuickAddCubit, QuickAddState>(
+                bloc: cubit,
+                buildWhen: (QuickAddState p, QuickAddState c) =>
+                    p.mainExpression != c.mainExpression ||
+                    p.keypadFocusSlot != c.keypadFocusSlot ||
+                    p.discountEnabled != c.discountEnabled ||
+                    p.discountExpression != c.discountExpression ||
+                    p.feeEnabled != c.feeEnabled ||
+                    p.feeExpression != c.feeExpression ||
+                    p.selectedAccountId != c.selectedAccountId ||
+                    p.bookBaseCurrency != c.bookBaseCurrency ||
+                    p.billType != c.billType,
+                builder: (BuildContext context, QuickAddState snap) {
+                  final QuickAddEquationSummary eq = snap.liveEquationSummary;
+                  final bool hasMainFormula =
+                      HigNumericKeypad.hasPendingOperator(snap.mainExpression);
+                  final bool isEditingNonMainSlot = snap.keypadFocusSlot !=
+                      QuickAddKeypadFocusSlot.mainAmount;
+                  final bool hasNonZeroExtras =
+                      !eq.discountTotal.isZero || !eq.feeTotal.isZero;
+                  final bool isHalfFold = widget.posture.layoutProfile ==
+                      LayoutProfile.foldableTabletopHalfOpened;
+                  final bool supportsExtras = !snap.isOrderV2Mode &&
+                      snap.capability.extrasPolicy !=
+                          ExtrasSupportPolicy.forbidden;
+                  final bool hasFxBox = eq.isCrossCurrencyAccount;
 
-                final double estimatedPinnedTopHeight = 196.0 +
-                    (hasMainFormula ? 28.0 : 0.0) +
-                    (isEditingNonMainSlot ? 24.0 : 0.0) +
-                    (hasNonZeroExtras ? 26.0 : 0.0) +
-                    ((isHalfFold && supportsExtras) ? 52.0 : 0.0) +
-                    (hasFxBox ? 60.0 : 0.0);
+                  final double estimatedPinnedTopHeight = 208.0 +
+                      (hasMainFormula ? 30.0 : 0.0) +
+                      (isEditingNonMainSlot ? 24.0 : 0.0) +
+                      (hasNonZeroExtras ? 26.0 : 0.0) +
+                      ((isHalfFold && supportsExtras) ? 52.0 : 0.0) +
+                      (hasFxBox ? 60.0 : 0.0);
 
-                final double estimatedBottomHeight = _isKeypadExpanded
-                    ? 272.0
-                    : (bottomSystemKeyboardInset > 100.0 ? 8.0 : 66.0);
+                  final double estimatedBottomHeight = _isKeypadExpanded
+                      ? 282.0
+                      : (bottomSystemKeyboardInset > 100.0 ? 8.0 : 68.0);
 
-                final bool usePinnedTopAndBottom = !expandedScale &&
-                    box.maxHeight.isFinite &&
-                    box.maxHeight >=
-                        (estimatedPinnedTopHeight +
-                            estimatedBottomHeight +
-                            120.0);
+                  final bool usePinnedTopAndBottom = !expandedScale &&
+                      box.maxHeight.isFinite &&
+                      box.maxHeight >=
+                          (estimatedPinnedTopHeight +
+                              estimatedBottomHeight +
+                              120.0);
 
-                final double middleFormMaxHeight = usePinnedTopAndBottom
-                    ? math.max(
-                        108.0,
-                        box.maxHeight -
-                            40.0 -
-                            estimatedPinnedTopHeight -
-                            estimatedBottomHeight,
-                      )
-                    : double.infinity;
+                  final double middleFormMaxHeight = usePinnedTopAndBottom
+                      ? math.max(
+                          108.0,
+                          box.maxHeight -
+                              24.0 -
+                              estimatedPinnedTopHeight -
+                              estimatedBottomHeight,
+                        )
+                      : double.infinity;
 
-                return SingleChildScrollView(
-                  key: const ValueKey<String>('stable_editor_outer_scroll'),
-                  controller: widget.controllers.wholePaneScrollCtrl,
-                  physics: usePinnedTopAndBottom
-                      ? const NeverScrollableScrollPhysics()
-                      : const ClampingScrollPhysics(),
-                  padding: const EdgeInsets.all(12.0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      // ── 顶部常驻锁定区（极简无框顶栏 + 纯粹三态模式滑轨 + 唯一大字号金额主舞台） ──
-                      Column(
-                        key: const ValueKey<String>(
-                          'stable_editor_pinned_top_zone',
-                        ),
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          if (!widget.posture.isEditorAlwaysResident)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4.0),
-                              child: Center(
-                                child: Container(
-                                  width: 36.0,
-                                  height: 4.0,
+                  return SingleChildScrollView(
+                    key: const ValueKey<String>('stable_editor_outer_scroll'),
+                    controller: widget.controllers.wholePaneScrollCtrl,
+                    physics: usePinnedTopAndBottom
+                        ? const NeverScrollableScrollPhysics()
+                        : const ClampingScrollPhysics(),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        // ── 顶部常驻锁定区（磨砂毛玻璃漫射顶栏 + 物理阻尼分段栏 + 雕塑感 Hero 金额舞台） ──
+                        Column(
+                          key: const ValueKey<String>(
+                            'stable_editor_pinned_top_zone',
+                          ),
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            ClipRect(
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(
+                                  sigmaX: 24.0,
+                                  sigmaY: 24.0,
+                                ),
+                                child: DecoratedBox(
+                                  key: const ValueKey<String>(
+                                    'quick_add_vibrancy_sheet_header',
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: surfaces.inputBorder,
-                                    borderRadius: BorderRadius.circular(999.0),
+                                    color: headerGlassFill,
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: headerBottomLine,
+                                        width:
+                                            HigCupertinoMetrics.hairlineThickness,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      12.0,
+                                      widget.posture.isEditorAlwaysResident
+                                          ? 8.0
+                                          : 6.0,
+                                      12.0,
+                                      10.0,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: <Widget>[
+                                        if (!widget
+                                            .posture.isEditorAlwaysResident)
+                                          const Padding(
+                                            padding: EdgeInsets.only(
+                                              top: 2.0,
+                                              bottom: 4.0,
+                                            ),
+                                            child: HigSheetGrabber(),
+                                          ),
+                                        _buildHeaderBar(
+                                          cubit: cubit,
+                                          semantic: semantic,
+                                          surfaces: surfaces,
+                                        ),
+                                        const SizedBox(height: 6.0),
+                                        BlocBuilder<QuickAddCubit,
+                                            QuickAddState>(
+                                          bloc: cubit,
+                                          buildWhen: (
+                                            QuickAddState p,
+                                            QuickAddState c,
+                                          ) =>
+                                              p.billType != c.billType ||
+                                              p.sessionMode != c.sessionMode ||
+                                              p.orderContext !=
+                                                  c.orderContext ||
+                                              p.orderAction != c.orderAction,
+                                          builder: (
+                                            BuildContext context,
+                                            QuickAddState s,
+                                          ) {
+                                            return _buildPublicBillTypeTabs(
+                                              cubit: cubit,
+                                              state: s,
+                                              surfaces: surfaces,
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          _buildHeaderBar(
-                            cubit: cubit,
-                            surfaces: surfaces,
-                          ),
-                          const SizedBox(height: 6.0),
-                          BlocBuilder<QuickAddCubit, QuickAddState>(
-                            bloc: cubit,
-                            buildWhen: (QuickAddState p, QuickAddState c) =>
-                                p.billType != c.billType ||
-                                p.sessionMode != c.sessionMode ||
-                                p.orderContext != c.orderContext ||
-                                p.orderAction != c.orderAction,
-                            builder: (BuildContext context, QuickAddState s) {
-                              return _buildPublicBillTypeTabs(
+                            const SizedBox(height: 10.0),
+                            // 【零断焦铁律】算式输入框恒定锚定于唯一金额主舞台内此节点路径！
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12.0),
+                              child: _buildHeroAmountStageAndFxSection(
                                 cubit: cubit,
-                                state: s,
+                                semantic: semantic,
                                 surfaces: surfaces,
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 8.0),
-                          // 【零断焦铁律】算式输入框恒定锚定于唯一金额主舞台内此节点路径！
-                          _buildHeroAmountStageAndFxSection(
-                            cubit: cubit,
-                            semantic: semantic,
-                            surfaces: surfaces,
-                            expandedScale: expandedScale,
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 8.0),
-
-                      // ── 中部独立滚动分组白卡表单区（仅用户真实手指纵向拖拽时自动收起数字键盘） ──
-                      ConstrainedBox(
-                        constraints:
-                            BoxConstraints(maxHeight: middleFormMaxHeight),
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: (ScrollNotification notification) {
-                            if (_isKeypadExpanded &&
-                                notification.metrics.axis == Axis.vertical &&
-                                notification is ScrollUpdateNotification &&
-                                notification.dragDetails != null &&
-                                (notification.scrollDelta ?? 0.0) > 2.0) {
-                              collapseKeypad();
-                            }
-                            return false;
-                          },
-                          child: SingleChildScrollView(
-                            key: const ValueKey<String>(
-                              'stable_editor_form_scroll',
-                            ),
-                            controller: widget.controllers.formScrollCtrl,
-                            physics: usePinnedTopAndBottom
-                                ? const ClampingScrollPhysics()
-                                : const NeverScrollableScrollPhysics(),
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: (usePinnedTopAndBottom &&
-                                        middleFormMaxHeight.isFinite)
-                                    ? middleFormMaxHeight + 16.0
-                                    : 0.0,
+                                isDark: isDark,
+                                expandedScale: expandedScale,
                               ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: <Widget>[
-                                  BlocBuilder<QuickAddCubit, QuickAddState>(
-                                    bloc: cubit,
-                                    builder: (
-                                      BuildContext context,
-                                      QuickAddState s,
-                                    ) {
-                                      final bool hasSessionBanner =
-                                          s.isCopyMode ||
-                                              s.isEditMode ||
-                                              s.isOrderV2Mode;
-                                      return Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: <Widget>[
-                                          QuickAddDraftAndRecoveryPanel(
-                                            state: s,
-                                            cubit: cubit,
-                                          ),
-                                          if (hasSessionBanner)
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: 8.0,
-                                              ),
-                                              child: QuickAddSessionModeBanner(
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 10.0),
+
+                        // ── 中部独立滚动分组白卡表单区（仅用户真实手指纵向拖拽时自动收起数字键盘） ──
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                          child: ConstrainedBox(
+                            constraints:
+                                BoxConstraints(maxHeight: middleFormMaxHeight),
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification:
+                                  (ScrollNotification notification) {
+                                if (_isKeypadExpanded &&
+                                    notification.metrics.axis ==
+                                        Axis.vertical &&
+                                    notification is ScrollUpdateNotification &&
+                                    notification.dragDetails != null &&
+                                    (notification.scrollDelta ?? 0.0) > 2.0) {
+                                  collapseKeypad();
+                                }
+                                return false;
+                              },
+                              child: SingleChildScrollView(
+                                key: const ValueKey<String>(
+                                  'stable_editor_form_scroll',
+                                ),
+                                controller: widget.controllers.formScrollCtrl,
+                                physics: usePinnedTopAndBottom
+                                    ? const ClampingScrollPhysics()
+                                    : const NeverScrollableScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: (usePinnedTopAndBottom &&
+                                            middleFormMaxHeight.isFinite)
+                                        ? middleFormMaxHeight + 16.0
+                                        : 0.0,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: <Widget>[
+                                      BlocBuilder<QuickAddCubit, QuickAddState>(
+                                        bloc: cubit,
+                                        builder: (
+                                          BuildContext context,
+                                          QuickAddState s,
+                                        ) {
+                                          final bool hasSessionBanner =
+                                              s.isCopyMode ||
+                                                  s.isEditMode ||
+                                                  s.isOrderV2Mode;
+                                          return Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: <Widget>[
+                                              QuickAddDraftAndRecoveryPanel(
                                                 state: s,
                                                 cubit: cubit,
-                                                onDiscardCopyFallback: widget
-                                                    .onDiscardCopyRequested,
                                               ),
-                                            ),
-                                        ],
-                                      );
-                                    },
-                                  ),
-                                  BlocBuilder<QuickAddCubit, QuickAddState>(
-                                    bloc: cubit,
-                                    builder: (
-                                      BuildContext context,
-                                      QuickAddState s,
-                                    ) {
-                                      return QuickAddStructuredFormSections(
-                                        state: s,
-                                        cubit: cubit,
-                                        inlineNoteField: _buildInlineNoteField(
-                                          cubit: cubit,
-                                          surfaces: surfaces,
-                                        ),
-                                        onDiscardCopyFallback:
-                                            widget.onDiscardCopyRequested,
-                                        onNonAmountControlInteract:
-                                            collapseKeypad,
-                                        onAmountSlotInteract: () {
-                                          if (widget.controllers.noteFocusNode
-                                              .hasFocus) {
-                                            widget.controllers.noteFocusNode
-                                                .unfocus();
-                                          }
-                                          if (!_isKeypadExpanded) {
-                                            setState(
-                                              () => _isKeypadExpanded = true,
-                                            );
-                                          }
+                                              if (hasSessionBanner)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                    bottom: 10.0,
+                                                  ),
+                                                  child:
+                                                      QuickAddSessionModeBanner(
+                                                    state: s,
+                                                    cubit: cubit,
+                                                    onDiscardCopyFallback: widget
+                                                        .onDiscardCopyRequested,
+                                                  ),
+                                                ),
+                                            ],
+                                          );
                                         },
-                                      );
-                                    },
+                                      ),
+                                      BlocBuilder<QuickAddCubit, QuickAddState>(
+                                        bloc: cubit,
+                                        builder: (
+                                          BuildContext context,
+                                          QuickAddState s,
+                                        ) {
+                                          return QuickAddStructuredFormSections(
+                                            state: s,
+                                            cubit: cubit,
+                                            inlineNoteField:
+                                                _buildInlineNoteField(
+                                              cubit: cubit,
+                                              surfaces: surfaces,
+                                            ),
+                                            onDiscardCopyFallback:
+                                                widget.onDiscardCopyRequested,
+                                            onNonAmountControlInteract:
+                                                collapseKeypad,
+                                            onAmountSlotInteract: () {
+                                              if (widget.controllers
+                                                  .noteFocusNode.hasFocus) {
+                                                widget.controllers.noteFocusNode
+                                                    .unfocus();
+                                              }
+                                              if (!_isKeypadExpanded) {
+                                                setState(
+                                                  () =>
+                                                      _isKeypadExpanded = true,
+                                                );
+                                              }
+                                            },
+                                          );
+                                        },
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
 
-                      const SizedBox(height: 8.0),
+                        const SizedBox(height: 10.0),
 
-                      // ── 底部一体化 4 列算式数字键盘 vs 56pt 紧凑常驻双按钮底栏 ──
-                      BlocBuilder<QuickAddCubit, QuickAddState>(
-                        bloc: cubit,
-                        builder: (BuildContext context, QuickAddState s) {
-                          final (String rawExpr, String evalPreview) =
-                              s.activeKeypadEchoPair;
-                          final String commitBtnLabel = s.isEditMode
-                              ? '保存修改'
-                              : (s.isSubmitting ? '提交中' : '完成入账');
+                        // ── 底部悬浮立体键帽数字键盘 vs 56pt 无框超椭圆双按钮底栏（220ms 丝滑阻尼过渡，零死锁） ──
+                        Padding(
+                          padding:
+                              const EdgeInsets.fromLTRB(10.0, 0.0, 10.0, 10.0),
+                          child: BlocBuilder<QuickAddCubit, QuickAddState>(
+                            bloc: cubit,
+                            builder: (BuildContext context, QuickAddState s) {
+                              final (String rawExpr, String evalPreview) =
+                                  s.activeKeypadEchoPair;
+                              final String commitBtnLabel = s.isEditMode
+                                  ? '保存修改'
+                                  : (s.isSubmitting ? '提交中' : '完成入账');
 
-                          if (_isKeypadExpanded) {
-                            return HigNumericKeypad(
-                              expressionPreview: rawExpr,
-                              evaluatedPreview: evalPreview,
-                              commitLabel: commitBtnLabel,
-                              commitEnabled: !s.isCommitHardDisabled,
-                              onKeyTap: _handleKeypadKey,
-                              onEvaluateTap: _handleEvaluateEquals,
-                              onCommitTap: _handleCommit,
-                              onCollapseTap: collapseKeypad,
-                            );
-                          }
+                              Widget bottomChild;
+                              if (_isKeypadExpanded) {
+                                bottomChild = HigNumericKeypad(
+                                  key: const ValueKey<String>(
+                                    'quick_add_expanded_keypad_dock',
+                                  ),
+                                  expressionPreview: rawExpr,
+                                  evaluatedPreview: evalPreview,
+                                  commitLabel: commitBtnLabel,
+                                  commitEnabled: !s.isCommitHardDisabled,
+                                  onKeyTap: _handleKeypadKey,
+                                  onEvaluateTap: _handleEvaluateEquals,
+                                  onCommitTap: _handleCommit,
+                                  onCollapseTap: collapseKeypad,
+                                );
+                              } else if (bottomSystemKeyboardInset > 100.0) {
+                                bottomChild = const SizedBox.shrink(
+                                  key: ValueKey<String>(
+                                    'quick_add_ime_hidden_dock',
+                                  ),
+                                );
+                              } else {
+                                bottomChild = _buildCollapsedStickyActionBar(
+                                  state: s,
+                                  commitBtnLabel: commitBtnLabel,
+                                  expandedScale: expandedScale,
+                                );
+                              }
 
-                          if (bottomSystemKeyboardInset > 100.0) {
-                            return const SizedBox.shrink();
-                          }
-
-                          return _buildCollapsedStickyActionBar(
-                            state: s,
-                            commitBtnLabel: commitBtnLabel,
-                            surfaces: surfaces,
-                            expandedScale: expandedScale,
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
+                              // 仅对入场节点施加 220ms 物理阻尼高度与微淡入过渡，退场节点单帧立即卸载：
+                              // 既消除 0ms 生硬跳变，又确保下滑收起键盘首帧不存在双套热区叠加或旧键盘残留。
+                              return ClipRect(
+                                child: AnimatedSize(
+                                  duration: const Duration(milliseconds: 220),
+                                  curve: Curves.easeOutQuart,
+                                  alignment: Alignment.topCenter,
+                                  child: TweenAnimationBuilder<double>(
+                                    key: bottomChild.key,
+                                    tween: Tween<double>(begin: 0.92, end: 1.0),
+                                    duration: const Duration(milliseconds: 200),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (
+                                      BuildContext context,
+                                      double progress,
+                                      Widget? child,
+                                    ) {
+                                      return Opacity(
+                                        opacity: progress.clamp(0.0, 1.0),
+                                        child: child,
+                                      );
+                                    },
+                                    child: bottomChild,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -640,7 +811,6 @@ class StableEditorHostState extends State<StableEditorHost> {
   Widget _buildCollapsedStickyActionBar({
     required QuickAddState state,
     required String commitBtnLabel,
-    required FortuneSurfacePalette surfaces,
     required bool expandedScale,
   }) {
     final bool canCommit = !state.isCommitHardDisabled;
@@ -649,14 +819,10 @@ class StableEditorHostState extends State<StableEditorHost> {
     return ConstrainedBox(
       key: const ValueKey<String>('quick_add_collapsed_sticky_action_bar'),
       constraints: const BoxConstraints(minHeight: 56.0),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(14.0),
-          border: Border.all(color: surfaces.cardDivider),
-        ),
+      child: HigGroupedSectionCard(
+        squircleRadius: 24.0,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
           child: (!showRecordAnother || expandedScale)
               ? Column(
                   mainAxisSize: MainAxisSize.min,
@@ -721,9 +887,10 @@ class StableEditorHostState extends State<StableEditorHost> {
     );
   }
 
-  /// 极简去框化顶栏：左侧无框轻图标 `×`（`>= 44×44pt`）、中部安静 12pt 账本副标题、右侧无框轻量 `暂存` 文字按钮（`>= 44×44pt`）。
+  /// Apple Sheet 顶栏：左侧轻量果味 `暂存` 文字动作（`>= 44×44pt`）、居中静默账本名、右上角标志性 `30×30pt` 实心灰圆 `✕` 按钮（`44×44pt` 热区）。
   Widget _buildHeaderBar({
     required QuickAddCubit cubit,
+    required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
     final bool hasEncryptedStore = cubit.encryptedDraftAndPendingStore != null;
@@ -739,38 +906,6 @@ class StableEditorHostState extends State<StableEditorHost> {
 
         return Row(
           children: <Widget>[
-            if (widget.showCollapseButton)
-              HigTouchTarget(
-                key: const ValueKey<String>('stable_editor_collapse_btn'),
-                semanticsLabel: '收起记账台',
-                onTap: _handleCollapseTap,
-                child: Center(
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 22.0,
-                    color: surfaces.secondaryInk,
-                  ),
-                ),
-              )
-            else if (canStashDraft)
-              const SizedBox(
-                width: HigTouchTargets.minInteractiveDimension,
-                height: HigTouchTargets.minInteractiveDimension,
-              ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6.0),
-                child: BalancedCjkLabel(
-                  widget.activeBookTitle,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12.0,
-                    fontWeight: FontWeight.w500,
-                    color: surfaces.mutedInk,
-                  ),
-                ),
-              ),
-            ),
             if (canStashDraft)
               HigTouchTarget(
                 key: const ValueKey<String>('quick_add_stash_draft_btn'),
@@ -784,7 +919,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                       style: TextStyle(
                         fontSize: 14.0,
                         fontWeight: FontWeight.w600,
-                        color: surfaces.secondaryInk,
+                        color: semantic.focusBlue.foreground,
                       ),
                     ),
                   ),
@@ -795,13 +930,38 @@ class StableEditorHostState extends State<StableEditorHost> {
                 width: HigTouchTargets.minInteractiveDimension,
                 height: HigTouchTargets.minInteractiveDimension,
               ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                child: BalancedCjkLabel(
+                  widget.activeBookTitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: surfaces.secondaryInk,
+                  ),
+                ),
+              ),
+            ),
+            if (widget.showCollapseButton)
+              HigSheetCloseButton(
+                buttonKey: const ValueKey<String>('stable_editor_collapse_btn'),
+                semanticsLabel: '收起记账台',
+                onPressed: _handleCollapseTap,
+              )
+            else if (canStashDraft)
+              const SizedBox(
+                width: HigTouchTargets.minInteractiveDimension,
+                height: HigTouchTargets.minInteractiveDimension,
+              ),
           ],
         );
       },
     );
   }
 
-  /// 纯粹对称三态模式滑轨 `[支出 | 收入 | 转账]`（移除新建顶栏未启用的「收益」Tab；编辑/复制历史 `type=5` 等类型时展示只读标题）。
+  /// 纯粹对称三态物理滑动分段栏 `[支出 | 收入 | 转账]`（编辑/复制历史 `type=5` 等类型时展示只读标题）。
   Widget _buildPublicBillTypeTabs({
     required QuickAddCubit cubit,
     required QuickAddState state,
@@ -840,7 +1000,7 @@ class StableEditorHostState extends State<StableEditorHost> {
       key: const ValueKey<String>('editor_bill_type_readonly_title'),
       decoration: BoxDecoration(
         color: surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(10.0),
+        borderRadius: BorderRadius.circular(10.5),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
@@ -858,11 +1018,12 @@ class StableEditorHostState extends State<StableEditorHost> {
     );
   }
 
-  /// 全屏唯一大字号金额主舞台（Hero Amount Stage）+ 按需渐进净额摘要与外币折算。
+  /// 雕塑感 Hero 金额主舞台（SF Pro Display `39pt` `w700` `-1.0` 紧凑字距 + 等宽数字 + 方向语义微标 + 受控无死锁焦点光标条）。
   Widget _buildHeroAmountStageAndFxSection({
     required QuickAddCubit cubit,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
+    required bool isDark,
     required bool expandedScale,
   }) {
     return BlocBuilder<QuickAddCubit, QuickAddState>(
@@ -886,6 +1047,10 @@ class StableEditorHostState extends State<StableEditorHost> {
             final String currencySymbol = resolveQuickAddCurrencySymbol(
               s.liveEquationSummary.accountCurrency,
             );
+            final SemanticColorCard directionCard =
+                _resolveDirectionAccentCard(semantic, s);
+            final String directionCaption = _resolveDirectionBadgeCaption(s);
+
             final bool hasMainFormula =
                 HigNumericKeypad.hasPendingOperator(s.mainExpression);
             final String mainEvaluatedText = _heroEvaluator
@@ -907,7 +1072,11 @@ class StableEditorHostState extends State<StableEditorHost> {
             final (String activeSlotExpr, String activeSlotEval) =
                 s.activeKeypadEchoPair;
 
-            final double heroFontSize = expandedScale ? 22.0 : 34.0;
+            final bool showMainAmountCursorBar = _isKeypadExpanded &&
+                !isEditingNonMainSlot &&
+                !hidden;
+
+            final double heroFontSize = expandedScale ? 23.0 : 39.0;
             final TextStyle activeAmountInputStyle = hasMainFormula
                 ? TextStyle(
                     fontSize: 13.5,
@@ -918,7 +1087,8 @@ class StableEditorHostState extends State<StableEditorHost> {
                 : TextStyle(
                     fontSize: heroFontSize,
                     fontWeight: FontWeight.w700,
-                    height: 1.15,
+                    letterSpacing: -1.0,
+                    height: 1.12,
                     color: surfaces.primaryInk,
                     fontFeatures: HigTextStyles.tabularFigureFeatures,
                   );
@@ -934,15 +1104,34 @@ class StableEditorHostState extends State<StableEditorHost> {
                   ),
                   child: DecoratedBox(
                     key: const ValueKey<String>('quick_add_hero_amount_stage'),
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: surfaces.cardPrimary,
-                      borderRadius: BorderRadius.circular(16.0),
-                      border: Border.all(color: surfaces.cardDivider),
+                      shape: ContinuousRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          HigCupertinoMetrics.groupedSectionSquircleRadius,
+                        ),
+                        side: isDark
+                            ? const BorderSide(
+                                color: HigColorTokens.borderSubtleDark,
+                                width: HigCupertinoMetrics.hairlineThickness,
+                              )
+                            : BorderSide.none,
+                      ),
+                      shadows: isDark
+                          ? null
+                          : <BoxShadow>[
+                              BoxShadow(
+                                color: HigColorTokens.primaryInkSlate
+                                    .withValues(alpha: 0.045),
+                                blurRadius: 14.0,
+                                offset: const Offset(0.0, 2.5),
+                              ),
+                            ],
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16.0,
-                        vertical: 10.0,
+                        vertical: 12.0,
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -989,17 +1178,51 @@ class StableEditorHostState extends State<StableEditorHost> {
                             children: <Widget>[
                               ConstrainedBox(
                                 constraints:
-                                    const BoxConstraints(maxWidth: 56.0),
+                                    const BoxConstraints(maxWidth: 64.0),
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    currencySymbol,
-                                    style: TextStyle(
-                                      fontSize: expandedScale ? 18.0 : 22.0,
-                                      fontWeight: FontWeight.w600,
-                                      color: surfaces.secondaryInk,
-                                    ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Container(
+                                        width: 4.0,
+                                        height: expandedScale ? 18.0 : 22.0,
+                                        decoration: BoxDecoration(
+                                          color: directionCard.foreground,
+                                          borderRadius:
+                                              BorderRadius.circular(999.0),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 7.0),
+                                      Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          if (!expandedScale)
+                                            Text(
+                                              directionCaption,
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w600,
+                                                height: 1.1,
+                                                color: directionCard.foreground,
+                                              ),
+                                            ),
+                                          Text(
+                                            currencySymbol,
+                                            style: TextStyle(
+                                              fontSize:
+                                                  expandedScale ? 18.0 : 22.0,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.15,
+                                              color: directionCard.foreground,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -1048,7 +1271,8 @@ class StableEditorHostState extends State<StableEditorHost> {
                                             hintStyle: TextStyle(
                                               fontSize: heroFontSize,
                                               fontWeight: FontWeight.w700,
-                                              height: 1.15,
+                                              letterSpacing: -1.0,
+                                              height: 1.12,
                                               color: surfaces.placeholderInk,
                                               fontFeatures: HigTextStyles
                                                   .tabularFigureFeatures,
@@ -1060,7 +1284,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                                             contentPadding:
                                                 EdgeInsets.symmetric(
                                               vertical:
-                                                  hasMainFormula ? 2.0 : 6.0,
+                                                  hasMainFormula ? 2.0 : 4.0,
                                             ),
                                           ),
                                         ),
@@ -1084,7 +1308,8 @@ class StableEditorHostState extends State<StableEditorHost> {
                                           style: TextStyle(
                                             fontSize: heroFontSize,
                                             fontWeight: FontWeight.w700,
-                                            height: 1.15,
+                                            letterSpacing: -1.0,
+                                            height: 1.12,
                                             color: surfaces.primaryInk,
                                             fontFeatures: HigTextStyles
                                                 .tabularFigureFeatures,
@@ -1092,6 +1317,27 @@ class StableEditorHostState extends State<StableEditorHost> {
                                         ),
                                       ),
                                   ],
+                                ),
+                              ),
+                              const SizedBox(width: 4.0),
+                              // 受控静态焦点竖标（有限 180ms 过渡，严禁无限 repeat() 导致 pumpAndSettle 卡死）
+                              AnimatedOpacity(
+                                opacity: showMainAmountCursorBar ? 1.0 : 0.0,
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOut,
+                                child: SizedBox(
+                                  key: const ValueKey<String>(
+                                    'quick_add_hero_active_cursor_bar',
+                                  ),
+                                  width: 2.5,
+                                  height: expandedScale ? 22.0 : 34.0,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: semantic.focusBlue.solidFill,
+                                      borderRadius:
+                                          BorderRadius.circular(999.0),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],

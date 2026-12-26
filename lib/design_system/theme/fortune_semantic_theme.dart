@@ -657,7 +657,7 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
   }
 }
 
-/// 构建 100% 收敛于 58 色注册白名单的 Flutter `ThemeData`（彻底屏蔽 Material 默认派生野生紫色）。
+/// 构建 100% 收敛于 58 色注册白名单的 Flutter `ThemeData`（彻底屏蔽 Material 默认派生野生紫色与生硬水波纹）。
 ThemeData buildFortuneThemeData({
   required Brightness brightness,
   FinanceColorMode financeColorMode = FinanceColorMode.modeA,
@@ -715,6 +715,7 @@ ThemeData buildFortuneThemeData({
     dividerColor: s.cardDivider,
     disabledColor: s.disabledContainer,
     hintColor: s.placeholderInk,
+    splashFactory: NoSplash.splashFactory,
     splashColor: HigColorTokens.transparent,
     highlightColor: HigColorTokens.transparent,
     hoverColor: semantic.focusBlue.tintSurface,

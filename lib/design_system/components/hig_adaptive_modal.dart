@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:fortuneboot/design_system/components/hig_touch_targets.dart';
+import 'package:fortuneboot/design_system/components/hig_cupertino_grouped.dart';
 import 'package:fortuneboot/design_system/layout/posture_metrics.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
@@ -16,13 +16,12 @@ enum HigTabletDualModalStyle {
   centeredDialog360,
 }
 
-/// 折痕安全五姿态自适应浮层容器（对齐《卷 A-02 §2.1》与《卷 B-02 §6.4》）。
+/// 折痕安全五姿态自适应 Apple HIG 毛玻璃浮层容器（`UI-P5` Cupertino 光学质感升级）。
 ///
-/// 【UI-P3 关键加固】
-/// 1. 弹窗卡片根容器显式包裹 `Material(color: surfaces.sheetNeutral, ...)`，确保未登录引导态等任何宿主下
-///    全部 16 类业务弹窗均具备合法 `Material` 祖先，彻底根治 `TextField` 红屏与黄双下划线；
-/// 2. 顶部「标题 + `>= 44×44pt` `[×]` 关闭按钮」固定在 `Column` 顶栏，仅中间内容区包裹在
-///    `Flexible(child: SingleChildScrollView(...))` 内，确保长表单滚到底部时关闭钮永远常驻可见。
+/// - 弹窗/抽屉主体采用 Apple 系统分组浅灰画布（亮色 `#F2F2F7`，暗色 `#121214`），使内部无框 `#FFFFFF`/`#1C1C1E` 白卡自然悬浮；
+/// - 根容器显式包裹 `Material`，保障未登录引导态等任何宿主下全部 16 类业务弹窗均具备合法 `Material` 祖先；
+/// - 固定磨砂毛玻璃顶栏（`BackdropFilter sigma=24` + `92%` `#F9F9FB`/`#141416`）配备 `36×5pt` 胶囊拖拽抓手
+///   与右上角苹果原生标志性的 `30×30pt` 浅灰实心圆形 `✕` 按钮（外扩透明热区 `44×44pt`）。
 class HigAdaptiveModal extends StatelessWidget {
   const HigAdaptiveModal({
     required this.posture,
@@ -47,14 +46,19 @@ class HigAdaptiveModal extends StatelessWidget {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
     final Size viewport = posture.viewportSize;
     final Color scrimColor =
         HigColorTokens.oledCanvasDark.withValues(alpha: 0.42);
+    final Color modalCanvasColor = isDark
+        ? HigColorTokens.sheetNeutralDark
+        : HigColorTokens.groupedCanvasLight;
 
     late final Rect hostBounds;
     late final Alignment alignment;
     late final BoxConstraints modalConstraints;
     late final BorderRadius borderRadius;
+    bool isBottomSheet = false;
 
     switch (posture.layoutProfile) {
       case LayoutProfile.foldableDualScreen:
@@ -68,7 +72,7 @@ class HigAdaptiveModal extends StatelessWidget {
           maxWidth: w,
           maxHeight: math.max(200.0, rightWing.height - 32.0),
         );
-        borderRadius = BorderRadius.circular(18.0);
+        borderRadius = BorderRadius.circular(24.0);
 
       case LayoutProfile.foldableTabletopHalfOpened:
         final Rect topHalf =
@@ -84,7 +88,7 @@ class HigAdaptiveModal extends StatelessWidget {
           maxWidth: w,
           maxHeight: maxH,
         );
-        borderRadius = BorderRadius.circular(18.0);
+        borderRadius = BorderRadius.circular(22.0);
 
       case LayoutProfile.tabletDualPaneCompactRail:
       case LayoutProfile.tabletDualPaneExpandedTree:
@@ -103,7 +107,7 @@ class HigAdaptiveModal extends StatelessWidget {
             height: viewport.height,
           );
           borderRadius = const BorderRadius.horizontal(
-            left: Radius.circular(18.0),
+            left: Radius.circular(24.0),
           );
         } else {
           alignment = Alignment.center;
@@ -111,7 +115,7 @@ class HigAdaptiveModal extends StatelessWidget {
             maxWidth: math.min(wideDialogMaxWidth, viewport.width - 32.0),
             maxHeight: math.max(200.0, viewport.height - 48.0),
           );
-          borderRadius = BorderRadius.circular(18.0);
+          borderRadius = BorderRadius.circular(24.0);
         }
 
       case LayoutProfile.tabletThreeColumnWorkspace:
@@ -129,7 +133,7 @@ class HigAdaptiveModal extends StatelessWidget {
             maxWidth: math.min(wideDialogMaxWidth, viewport.width - 48.0),
             maxHeight: math.max(200.0, viewport.height - 48.0),
           );
-          borderRadius = BorderRadius.circular(18.0);
+          borderRadius = BorderRadius.circular(24.0);
         }
 
       case LayoutProfile.phoneCompact:
@@ -142,14 +146,15 @@ class HigAdaptiveModal extends StatelessWidget {
           );
           borderRadius = BorderRadius.zero;
         } else {
+          isBottomSheet = true;
           alignment = Alignment.bottomCenter;
           modalConstraints = BoxConstraints(
             minWidth: viewport.width,
             maxWidth: viewport.width,
-            maxHeight: viewport.height * 0.86,
+            maxHeight: viewport.height * 0.88,
           );
           borderRadius = const BorderRadius.vertical(
-            top: Radius.circular(20.0),
+            top: Radius.circular(26.0),
           );
         }
     }
@@ -159,7 +164,7 @@ class HigAdaptiveModal extends StatelessWidget {
     final double scaleFactor = scaler is HigTypographyScale
         ? scaler.scaleFactor
         : (scaler.scale(10.0) / 10.0);
-    // 在极端半折小高 + >=2.0x 大字号组合下允许整体滚动兜底防顶栏撑满；常规与手机/平板态一律固定顶栏！
+    // 在极端半折小高 + >=2.0x 大字号组合下允许整体滚动兜底防顶栏撑满；常规与手机/平板态一律固定毛玻璃顶栏！
     final bool ultraTightHalfFold =
         posture.layoutProfile == LayoutProfile.foldableTabletopHalfOpened &&
             scaleFactor >= 2.0;
@@ -175,16 +180,25 @@ class HigAdaptiveModal extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 8.0),
-        HigIconButton(
-          key: const ValueKey<String>(
+        const SizedBox(width: 6.0),
+        HigSheetCloseButton(
+          buttonKey: const ValueKey<String>(
             'hig_adaptive_modal_close_btn',
           ),
-          icon: Icons.close_rounded,
           semanticsLabel: '关闭弹窗',
           onPressed: onClose,
         ),
       ],
+    );
+
+    final ShapeBorder modalShape = RoundedRectangleBorder(
+      borderRadius: borderRadius,
+      side: isDark
+          ? const BorderSide(
+              color: HigColorTokens.borderSubtleDark,
+              width: HigCupertinoMetrics.hairlineThickness,
+            )
+          : BorderSide.none,
     );
 
     return Positioned.fromRect(
@@ -204,63 +218,68 @@ class HigAdaptiveModal extends StatelessWidget {
             child: ConstrainedBox(
               key: const ValueKey<String>('hig_adaptive_modal_card'),
               constraints: modalConstraints,
-              child: Material(
-                color: surfaces.sheetNeutral,
-                shape: RoundedRectangleBorder(
-                  borderRadius: borderRadius,
-                  side: BorderSide(color: surfaces.cardDivider),
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  shape: modalShape,
+                  shadows: fullScreenLightbox
+                      ? null
+                      : <BoxShadow>[
+                          BoxShadow(
+                            color: HigColorTokens.oledCanvasDark
+                                .withValues(alpha: isDark ? 0.50 : 0.14),
+                            blurRadius: 28.0,
+                            offset: const Offset(0.0, 8.0),
+                          ),
+                        ],
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: ultraTightHalfFold
-                    ? SingleChildScrollView(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Column(
+                child: Material(
+                  color: modalCanvasColor,
+                  shape: modalShape,
+                  clipBehavior: Clip.antiAlias,
+                  child: ultraTightHalfFold
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.all(16.0),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              headerRow,
+                              const SizedBox(height: 12.0),
+                              child,
+                            ],
+                          ),
+                        )
+                      : Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            headerRow,
-                            const SizedBox(height: 12.0),
-                            child,
+                            HigVibrancySheetHeader(
+                              showGrabber: isBottomSheet && !fullScreenLightbox,
+                              padding: EdgeInsets.fromLTRB(
+                                18.0,
+                                isBottomSheet ? 4.0 : 10.0,
+                                10.0,
+                                8.0,
+                              ),
+                              child: headerRow,
+                            ),
+                            Flexible(
+                              child: SingleChildScrollView(
+                                key: const ValueKey<String>(
+                                  'hig_adaptive_modal_body_scroll',
+                                ),
+                                padding: const EdgeInsets.fromLTRB(
+                                  16.0,
+                                  14.0,
+                                  16.0,
+                                  20.0,
+                                ),
+                                child: child,
+                              ),
+                            ),
                           ],
                         ),
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              16.0,
-                              14.0,
-                              16.0,
-                              10.0,
-                            ),
-                            child: headerRow,
-                          ),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: Border(
-                                bottom: BorderSide(color: surfaces.cardDivider),
-                              ),
-                            ),
-                            child: const SizedBox(height: 0.0, width: double.infinity),
-                          ),
-                          Flexible(
-                            child: SingleChildScrollView(
-                              key: const ValueKey<String>(
-                                'hig_adaptive_modal_body_scroll',
-                              ),
-                              padding: const EdgeInsets.fromLTRB(
-                                16.0,
-                                12.0,
-                                16.0,
-                                16.0,
-                              ),
-                              child: child,
-                            ),
-                          ),
-                        ],
-                      ),
+                ),
               ),
             ),
           ),
