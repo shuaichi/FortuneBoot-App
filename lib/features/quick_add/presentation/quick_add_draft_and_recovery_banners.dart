@@ -434,9 +434,6 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
     required AmountPrivacyMasker masker,
     required QuickAddOverwriteArbitrationRequest arbitration,
   }) {
-    final String slotTitle = arbitration.slotKey.slot == DraftSlotKind.edit
-        ? '编辑草稿槽'
-        : '新建草稿槽';
     final String diffText = arbitration.buildBidirectionalDiffLine(masker);
 
     return DecoratedBox(
@@ -457,7 +454,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           children: <Widget>[
             // 标题：#991B1B / #FEF2F2 = 7.60:1（亮），#FCA5A5 / #281114 = 9.37:1（暗）
             BalancedCjkLabel(
-              '同槽草稿覆盖仲裁（$slotTitle已有待办草稿）',
+              '发现已有未完成的草稿（是否替换？）',
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -558,66 +555,63 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
     required AmountPrivacyMasker masker,
     required bool hasAnyStoredDrafts,
   }) {
-    return DecoratedBox(
-      key: const ValueKey<String>('quick_add_dual_slot_draft_box_anchor'),
-      decoration: BoxDecoration(
-        // 不透明 #FFFFFF / #1C1C1E 主卡片底板
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(12.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(10.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 6.0,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                BalancedCjkLabel(
-                  state.isVisitorDraftFrozen
-                      ? '只读冻结草稿保护（访客角色已冻结草稿变更）'
-                      : '加密双槽草稿箱（新建槽 / 编辑槽隔离）',
-                  key: state.isVisitorDraftFrozen
-                      ? const ValueKey<String>(
-                          'quick_add_visitor_frozen_draft_banner',
-                        )
-                      : const ValueKey<String>('quick_add_draft_box_title'),
-                  style: TextStyle(
-                    fontSize: 12.0,
-                    fontWeight: FontWeight.w700,
-                    color: state.isVisitorDraftFrozen
-                        ? semantic.pendingAmber.foreground
-                        : surfaces.primaryInk,
-                  ),
+    // 【P1-11】无待恢复草稿且非访客冻结提示态时 0px 完全隐形（保留宽屏锚点坐标满足 G-M3-03，手动「暂存」已收拢至顶栏）
+    if (!hasAnyStoredDrafts && !state.isVisitorDraftFrozen) {
+      return const SizedBox(
+        key: ValueKey<String>('quick_add_dual_slot_draft_box_anchor'),
+        width: double.infinity,
+        height: 0.0,
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8.0),
+      child: DecoratedBox(
+        key: const ValueKey<String>('quick_add_dual_slot_draft_box_anchor'),
+        decoration: BoxDecoration(
+          // 不透明 #FFFFFF / #1C1C1E 主卡片底板
+          color: surfaces.cardPrimary,
+          borderRadius: BorderRadius.circular(12.0),
+          border: Border.all(color: surfaces.cardDivider),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(10.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              BalancedCjkLabel(
+                state.isVisitorDraftFrozen
+                    ? '有未完成的记账草稿（当前访客只读可预览）'
+                    : '有未完成的记账草稿',
+                key: state.isVisitorDraftFrozen
+                    ? const ValueKey<String>(
+                        'quick_add_visitor_frozen_draft_banner',
+                      )
+                    : const ValueKey<String>('quick_add_draft_box_title'),
+                style: TextStyle(
+                  fontSize: 12.0,
+                  fontWeight: FontWeight.w700,
+                  color: state.isVisitorDraftFrozen
+                      ? semantic.pendingAmber.foreground
+                      : surfaces.primaryInk,
                 ),
-                if (!state.isVisitorDraftFrozen && !state.isCopyMode)
-                  HigActionChip(
-                    key: const ValueKey<String>('quick_add_stash_draft_btn'),
-                    label: state.isEditMode ? '暂存至编辑草稿槽' : '暂存至新建草稿槽',
-                    semanticCard: semantic.focusBlue,
-                    onTap: () => cubit.stashOrArbitrateCurrentDraft(),
+              ),
+              if (hasAnyStoredDrafts) ...<Widget>[
+                const SizedBox(height: 8.0),
+                for (final EncryptedDraftRecord rec in state.allUserDrafts) ...<
+                  Widget
+                >[
+                  _buildStoredDraftRow(
+                    record: rec,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    masker: masker,
                   ),
-              ],
-            ),
-            if (hasAnyStoredDrafts) ...<Widget>[
-              const SizedBox(height: 8.0),
-              for (final EncryptedDraftRecord rec in state.allUserDrafts) ...<
-                Widget
-              >[
-                _buildStoredDraftRow(
-                  record: rec,
-                  semantic: semantic,
-                  surfaces: surfaces,
-                  masker: masker,
-                ),
-                const SizedBox(height: 6.0),
+                  const SizedBox(height: 4.0),
+                ],
               ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -634,10 +628,13 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
     final bool isSameBook = record.slotKey.bookId == state.bookId &&
         record.slotKey.groupId == state.groupId;
     final String slotBadge =
-        record.slotKey.slot == DraftSlotKind.edit ? '编辑槽' : '新建槽';
+        record.slotKey.slot == DraftSlotKind.edit ? '修改草稿' : '新建草稿';
+    final String otherBookLabel = record.bookName.trim().isNotEmpty
+        ? record.bookName.trim()
+        : '其他账本';
     final String scopeLabel = isSameBook
         ? '当前账本 · $slotBadge'
-        : '跨账本 #${record.slotKey.bookId}${record.bookName.isNotEmpty ? " (${record.bookName})" : ""} · $slotBadge';
+        : '$otherBookLabel · $slotBadge';
     final String sym = QuickAddEquationSummary.currencySymbolForIso(
       snap.effectiveCurrencyCode,
     );

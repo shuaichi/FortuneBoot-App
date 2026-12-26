@@ -87,6 +87,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
       if (!ctrl.state.hasLockedOnlineSession) {
         ctrl.hydrateSessionAnchorFromVaultIfNeeded(forceReloadFromVault: true);
       }
+
     });
   }
 
@@ -510,6 +511,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
             style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
             decoration: InputDecoration(
               labelText: '当前账号登录密码',
+              hintMaxLines: 2,
               filled: true,
               fillColor: surfaces.insetSurface,
               border: OutlineInputBorder(
@@ -529,6 +531,8 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
                 labelText: '图形验证码',
+                hintText: '输入下方图形验证码',
+                hintMaxLines: 2,
                 filled: true,
                 fillColor: surfaces.insetSurface,
                 border: OutlineInputBorder(
@@ -536,6 +540,39 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
                   borderSide: BorderSide(color: surfaces.inputBorder),
                 ),
               ),
+            ),
+            const SizedBox(height: 8.0),
+            Wrap(
+              spacing: 10.0,
+              runSpacing: 8.0,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                FbCaptchaImageBox(
+                  key: const ValueKey<String>(
+                    'applock_recovery_captcha_preview_box',
+                  ),
+                  rawImagePayload: state.captchaImageBase64,
+                  isEmptyState: state.captchaImageBase64.trim().isEmpty,
+                  emptyLabel: state.isBusy ? '加载验证码…' : '点击获取验证码',
+                  onTapRefresh: state.isBusy
+                      ? null
+                      : () => controller.prepareOnlineRecoveryConfig(
+                            forceRefreshCaptcha: true,
+                          ),
+                ),
+                HigButton(
+                  key: const ValueKey<String>(
+                    'applock_recovery_captcha_refresh_btn',
+                  ),
+                  label: '换一张',
+                  variant: HigButtonVariant.secondary,
+                  onPressed: state.isBusy
+                      ? null
+                      : () => controller.prepareOnlineRecoveryConfig(
+                            forceRefreshCaptcha: true,
+                          ),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 14.0),

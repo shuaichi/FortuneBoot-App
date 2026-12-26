@@ -473,6 +473,7 @@ class AppLockController extends Cubit<AppLockViewState> {
         clearNotice: true,
       ),
     );
+    await prepareOnlineRecoveryConfig();
   }
 
   /// 冷启动水合应用锁配置与 `CorruptedLockRecoveryRequired` 硬隔离门禁（首帧挂载前完成）。

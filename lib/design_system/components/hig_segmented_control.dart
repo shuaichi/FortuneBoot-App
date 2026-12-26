@@ -5,31 +5,30 @@ import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
 
-/// 单个 iOS 滑动分段控件条目定义（100% 遵循 58 色白名单与 `>= 44×44pt` 触控热区）。
+/// 分段控件单项定义。
 @immutable
 class HigSegmentItem<T> {
   const HigSegmentItem({
     required this.value,
     required this.label,
-    this.itemKey,
     this.leadingIcon,
     this.enabled = true,
     this.semanticsLabel,
+    this.itemKey,
   });
 
   final T value;
   final String label;
-  final Key? itemKey;
   final IconData? leadingIcon;
   final bool enabled;
   final String? semanticsLabel;
+  final Key? itemKey;
 }
 
-/// Apple HIG 统一圆角凹槽分段滑轨控件（复刻卷 A `rounded-[12px]` 底轨 + `rounded-[9px]` 选中滑块）。
-///
-/// - 亮色底轨：`#E2E8F0`（`HigColorTokens.cardDividerLight`），选中滑块：`#FFFFFF`（`HigColorTokens.cardPrimaryLight`）配微阴影；
-/// - 暗色底轨：`#1C1C1E`（`HigColorTokens.cardPrimaryDark`），选中滑块：`#2C2C2E`（`HigColorTokens.insetSecondaryDark`）配细描边；
-/// - 大字号（`>= 2.0x`）或极窄容器下自动平滑切换为纵向等宽分段，消除截断、溢出与末行孤字。
+/// 仿 iOS / macOS `UISegmentedControl` 高密度分段切换器（对齐《卷 A-02 §2.3》与 `UI-P3` 单行高密度规范）：
+/// - 常态字号（`scaleFactor < 1.75`）下：4 项（如平板右栏记账模式）与 5 项（如手机端字典管理 Tab）严格保持单行水平排布（高度 `<= 52pt`）；
+///   宽度充裕时水平等分排布，超窄容器下自动切换为单行横向可滚动滑轨，彻底杜绝 `1.0x` 下竖叠成 4~5 层“汉堡高塔”；
+/// - `>= 1.75x ~ 3.0x` 大字号无障碍缩放（或显式开启 `forceVerticalAtExpanded135x` 且 `>= 1.35x`）下自动切换为纵向等宽堆叠，保障 0 溢出。
 class HigSegmentedControl<T> extends StatelessWidget {
   const HigSegmentedControl({
     required this.items,
@@ -56,7 +55,7 @@ class HigSegmentedControl<T> extends StatelessWidget {
         : (scaler.scale(10.0) / 10.0);
     final bool stackForScale = forceVerticalAtExpanded135x
         ? scaleFactor >= HigTypographyScale.expandedLayoutThreshold
-        : scaleFactor >= HigTypographyScale.largeScaleAnchor;
+        : scaleFactor >= 1.75;
 
     final Color trackBg = isDark
         ? HigColorTokens.cardPrimaryDark
@@ -67,12 +66,74 @@ class HigSegmentedControl<T> extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        // 常态 1.0x 手机单栏可用宽度约 328~358pt：每项保证 >= 76pt 即可水平等分排布；
-        // >= 2.0x 大字号或极窄分栏（单段不足 76pt * scaleFactor）时自动切换为纵向等宽分段。
-        final double minPerSegmentWidth = 76.0 * scaleFactor;
-        final bool tooNarrowForRow = constraints.maxWidth.isFinite &&
-            constraints.maxWidth < (items.length * minPerSegmentWidth + 12.0);
-        final bool useVerticalLayout = stackForScale || tooNarrowForRow;
+        final double availW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth - 8.0 - (items.length - 1) * 4.0
+            : 9999.0;
+        final double perSlotW = availW / items.length;
+        // 仅在大字号（>=1.75x）时纵向堆叠；常态字号若单槽 >= 46pt 直接等分单行，若 < 46pt 采用单行横向滚动滑轨
+        final bool useVerticalLayout = stackForScale;
+        final bool useHorizontalScrollRail =
+            !useVerticalLayout && perSlotW < 46.0;
+        final bool compactPadding = perSlotW < 72.0;
+
+        Widget content;
+        if (useVerticalLayout) {
+          content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (int i = 0; i < items.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: 4.0),
+                _buildSegmentThumb(
+                  item: items[i],
+                  isSelected: items[i].value == selectedValue,
+                  isDark: isDark,
+                  surfaces: surfaces,
+                  compactPadding: false,
+                ),
+              ],
+            ],
+          );
+        } else if (useHorizontalScrollRail) {
+          content = SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                for (int i = 0; i < items.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: 4.0),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 56.0),
+                    child: _buildSegmentThumb(
+                      item: items[i],
+                      isSelected: items[i].value == selectedValue,
+                      isDark: isDark,
+                      surfaces: surfaces,
+                      compactPadding: true,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        } else {
+          content = Row(
+            children: <Widget>[
+              for (int i = 0; i < items.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: 4.0),
+                Expanded(
+                  child: _buildSegmentThumb(
+                    item: items[i],
+                    isSelected: items[i].value == selectedValue,
+                    isDark: isDark,
+                    surfaces: surfaces,
+                    compactPadding: compactPadding,
+                  ),
+                ),
+              ],
+            ],
+          );
+        }
 
         return DecoratedBox(
           decoration: BoxDecoration(
@@ -82,37 +143,7 @@ class HigSegmentedControl<T> extends StatelessWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.all(4.0),
-            child: useVerticalLayout
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      for (int i = 0; i < items.length; i++) ...<Widget>[
-                        if (i > 0) const SizedBox(height: 4.0),
-                        _buildSegmentThumb(
-                          item: items[i],
-                          isSelected: items[i].value == selectedValue,
-                          isDark: isDark,
-                          surfaces: surfaces,
-                        ),
-                      ],
-                    ],
-                  )
-                : Row(
-                    children: <Widget>[
-                      for (int i = 0; i < items.length; i++) ...<Widget>[
-                        if (i > 0) const SizedBox(width: 4.0),
-                        Expanded(
-                          child: _buildSegmentThumb(
-                            item: items[i],
-                            isSelected: items[i].value == selectedValue,
-                            isDark: isDark,
-                            surfaces: surfaces,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+            child: content,
           ),
         );
       },
@@ -124,6 +155,7 @@ class HigSegmentedControl<T> extends StatelessWidget {
     required bool isSelected,
     required bool isDark,
     required FortuneSurfacePalette surfaces,
+    required bool compactPadding,
   }) {
     final Color thumbBg = !isSelected
         ? HigColorTokens.transparent
@@ -161,14 +193,18 @@ class HigSegmentedControl<T> extends StatelessWidget {
               : null,
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 8.0),
+          padding: EdgeInsets.symmetric(
+            horizontal: compactPadding ? 3.0 : 6.0,
+            vertical: 8.0,
+          ),
           child: Center(
             child: item.leadingIcon == null
                 ? BalancedCjkLabel(
                     item.label,
                     textAlign: TextAlign.center,
+                    maxLines: compactPadding ? 1 : null,
                     style: TextStyle(
-                      fontSize: 12.0,
+                      fontSize: compactPadding ? 11.5 : 12.0,
                       fontWeight:
                           isSelected ? FontWeight.w700 : FontWeight.w600,
                       height: 1.25,
@@ -180,13 +216,13 @@ class HigSegmentedControl<T> extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
                       Icon(item.leadingIcon, size: 15.0, color: fg),
-                      const SizedBox(width: 5.0),
+                      const SizedBox(width: 4.0),
                       Flexible(
                         child: BalancedCjkLabel(
                           item.label,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 12.0,
+                            fontSize: compactPadding ? 11.5 : 12.0,
                             fontWeight:
                                 isSelected ? FontWeight.w700 : FontWeight.w600,
                             height: 1.25,

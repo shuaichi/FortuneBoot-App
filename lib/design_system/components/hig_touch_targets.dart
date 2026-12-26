@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
@@ -732,7 +732,7 @@ class _HigThumbFabState extends State<HigThumbFab> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
                     Icon(
-                      const IconData(0xe3ae, fontFamily: 'MaterialIcons'),
+                      Icons.lock_outline_rounded,
                       size: 16.0,
                       color: readonlyFg,
                     ),
@@ -787,7 +787,7 @@ class _HigThumbFabState extends State<HigThumbFab> {
             ),
             child: const Center(
               child: Icon(
-                IconData(0xe047, fontFamily: 'MaterialIcons'),
+                Icons.add_rounded,
                 size: 26.0,
                 color: HigColorTokens.cardPrimaryLight,
               ),

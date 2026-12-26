@@ -1,13 +1,109 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:bloc/bloc.dart';
 import 'package:dio/dio.dart';
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/contracts/request_scope_snapshot.dart';
 import 'package:fortuneboot/core/contracts/session_scope_reader.dart';
+import 'package:fortuneboot/core/storage/legacy_storage_keys.dart';
+import 'package:fortuneboot/core/storage/legacy_storage_migrator.dart';
 import 'package:fortuneboot/domain_shared/auth/auth_models.dart';
 import 'package:fortuneboot/domain_shared/auth/user_profile_lifecycle_contracts.dart';
 import 'package:fortuneboot/domain_shared/rbac/orthogonal_rbac_authorizer.dart';
 import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
 import 'package:meta/meta.dart';
+
+/// 按 `(serverId, userId)` 隔离持久化的活跃分组与账本上下文快照（`P0-4`）。
+@immutable
+class PersistedActiveScopeRecord extends Equatable {
+  const PersistedActiveScopeRecord({
+    required this.groupId,
+    required this.groupRole,
+    this.bookId,
+    this.baseCurrency = 'CNY',
+    this.groupName = '',
+    this.bookName = '',
+  });
+
+  factory PersistedActiveScopeRecord.fromJson(Map<String, Object?> json) {
+    final Object? rawGroupId = json['groupId'];
+    final int groupId = switch (rawGroupId) {
+      final int v => v,
+      final num v => v.toInt(),
+      final String s => int.tryParse(s.trim()) ?? 0,
+      _ => 0,
+    };
+    final Object? rawBookId = json['bookId'];
+    final int? bookId = switch (rawBookId) {
+      final int v => v > 0 ? v : null,
+      final num v => v.toInt() > 0 ? v.toInt() : null,
+      final String s => (int.tryParse(s.trim()) ?? 0) > 0
+          ? int.tryParse(s.trim())
+          : null,
+      _ => null,
+    };
+    final GroupRole groupRole =
+        GroupRole.tryParseWire(json['groupRole']) ?? GroupRole.owner;
+    final String currency =
+        json['baseCurrency']?.toString().trim().toUpperCase() ?? '';
+    return PersistedActiveScopeRecord(
+      groupId: groupId,
+      groupRole: groupRole,
+      bookId: bookId,
+      baseCurrency: currency.isEmpty ? 'CNY' : currency,
+      groupName: json['groupName']?.toString().trim() ?? '',
+      bookName: json['bookName']?.toString().trim() ?? '',
+    );
+  }
+
+  static PersistedActiveScopeRecord? tryParseJsonString(String? rawJson) {
+    if (rawJson == null || rawJson.trim().isEmpty) {
+      return null;
+    }
+    try {
+      final Object? decoded = jsonDecode(rawJson);
+      if (decoded is! Map) {
+        return null;
+      }
+      final PersistedActiveScopeRecord rec =
+          PersistedActiveScopeRecord.fromJson(
+        decoded.map(
+          (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
+        ),
+      );
+      return rec.groupId > 0 ? rec : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  final int groupId;
+  final GroupRole groupRole;
+  final int? bookId;
+  final String baseCurrency;
+  final String groupName;
+  final String bookName;
+
+  String toJsonString() => jsonEncode(<String, Object?>{
+        'groupId': groupId,
+        'groupRole': groupRole.numericCode,
+        'bookId': bookId,
+        'baseCurrency': baseCurrency,
+        'groupName': groupName,
+        'bookName': bookName,
+      });
+
+  @override
+  List<Object?> get props => <Object?>[
+        groupId,
+        groupRole,
+        bookId,
+        baseCurrency,
+        groupName,
+        bookName,
+      ];
+}
 
 /// 活跃会话与账本作用域不可变聚合状态（对齐《卷 C-01 §4.2 & 图 4/图 5/图 6》）。
 @immutable
@@ -18,6 +114,8 @@ class ActiveScopeState extends Equatable {
     required this.roleKey,
     required this.permissions,
     this.username = '',
+    this.activeGroupName = '',
+    this.activeBookName = '',
     this.currentUser,
     this.lastSessionExpiredReason,
   });
@@ -34,6 +132,8 @@ class ActiveScopeState extends Equatable {
   final String roleKey;
   final Set<String> permissions;
   final String username;
+  final String activeGroupName;
+  final String activeBookName;
   final CurrentLoginUserDto? currentUser;
   final String? lastSessionExpiredReason;
 
@@ -68,6 +168,8 @@ class ActiveScopeState extends Equatable {
     String? roleKey,
     Set<String>? permissions,
     String? username,
+    String? activeGroupName,
+    String? activeBookName,
     CurrentLoginUserDto? currentUser,
     bool clearCurrentUser = false,
     String? lastSessionExpiredReason,
@@ -79,6 +181,8 @@ class ActiveScopeState extends Equatable {
       roleKey: roleKey ?? this.roleKey,
       permissions: permissions ?? this.permissions,
       username: username ?? this.username,
+      activeGroupName: activeGroupName ?? this.activeGroupName,
+      activeBookName: activeBookName ?? this.activeBookName,
       currentUser: clearCurrentUser ? null : (currentUser ?? this.currentUser),
       lastSessionExpiredReason: clearExpiredReason
           ? null
@@ -93,6 +197,8 @@ class ActiveScopeState extends Equatable {
         roleKey,
         permissions,
         username,
+        activeGroupName,
+        activeBookName,
         currentUser,
         lastSessionExpiredReason,
       ];
@@ -105,10 +211,14 @@ class ActiveScopeState extends Equatable {
 /// - `scopeRevision` 在切换分组或切换账本时单调自增并立即取消上一账本在途 `CancelToken`，根绝切账本分页串数。
 class ActiveScopeCubit extends Cubit<ActiveScopeState>
     implements SessionScopeReader {
-  ActiveScopeCubit({ActiveScopeState? initialState})
-      : _activeScopeCancelToken = CancelToken(),
+  ActiveScopeCubit({
+    ActiveScopeState? initialState,
+    LegacyPreferencesDriver? preferencesDriver,
+  })  : _preferencesDriver = preferencesDriver,
+        _activeScopeCancelToken = CancelToken(),
         super(initialState ?? ActiveScopeState.initial);
 
+  final LegacyPreferencesDriver? _preferencesDriver;
   CancelToken _activeScopeCancelToken;
   String? _lastRotatedJwtPreview;
 
@@ -118,6 +228,62 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
   String? get lastRotatedJwtPreview => _lastRotatedJwtPreview;
 
   OrthogonalRbacAuthorizer get authorizer => state.authorizer;
+
+  static Future<PersistedActiveScopeRecord?> readPersistedScope(
+    LegacyPreferencesDriver? prefs, {
+    required String serverId,
+    required int userId,
+  }) async {
+    if (prefs == null || serverId.trim().isEmpty || userId <= 0) {
+      return null;
+    }
+    final String key = LegacyStorageKeys.activeBookScopeKey(
+      serverId: serverId,
+      userId: userId,
+    );
+    final String? raw = await prefs.readString(key);
+    return PersistedActiveScopeRecord.tryParseJsonString(raw);
+  }
+
+  Future<PersistedActiveScopeRecord?> readPersistedScopeForAccount({
+    required String serverId,
+    required int userId,
+  }) =>
+      readPersistedScope(
+        _preferencesDriver,
+        serverId: serverId,
+        userId: userId,
+      );
+
+  void _persistCurrentScopeIfEligible(ActiveScopeState target) {
+    final LegacyPreferencesDriver? prefs = _preferencesDriver;
+    final RequestScopeSnapshot snap = target.snapshot;
+    final int? uid = snap.userId;
+    final int? gid = snap.groupId;
+    final GroupRole? role = target.groupRole;
+    if (prefs == null ||
+        !snap.hasAuthenticatedSession ||
+        uid == null ||
+        uid <= 0 ||
+        gid == null ||
+        gid <= 0 ||
+        role == null) {
+      return;
+    }
+    final PersistedActiveScopeRecord rec = PersistedActiveScopeRecord(
+      groupId: gid,
+      groupRole: role,
+      bookId: snap.bookId,
+      baseCurrency: snap.baseCurrency,
+      groupName: target.activeGroupName,
+      bookName: target.activeBookName,
+    );
+    final String key = LegacyStorageKeys.activeBookScopeKey(
+      serverId: snap.serverId,
+      userId: uid,
+    );
+    unawaited(prefs.writeString(key, rec.toJsonString()));
+  }
 
   @override
   RequestScopeSnapshot get currentScopeSnapshot => state.snapshot;
@@ -155,6 +321,8 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
     GroupRole? groupRole,
     int? bookId,
     String baseCurrency = 'CNY',
+    String activeGroupName = '',
+    String activeBookName = '',
   }) {
     _rotateCancelToken('session_established');
     final int nextEpoch = state.snapshot.sessionEpoch + 1;
@@ -165,26 +333,28 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
           roleKey: roleKey,
           permissions: permissions,
         );
-    emit(
-      ActiveScopeState(
-        snapshot: RequestScopeSnapshot(
-          serverId: serverId,
-          apiPrefix: apiPrefix,
-          serverTimezone: serverTimezone,
-          userId: resolvedUser.userInfo.userId,
-          sessionEpoch: nextEpoch,
-          scopeRevision: nextRevision,
-          groupId: groupId,
-          bookId: bookId,
-          baseCurrency: baseCurrency,
-        ),
-        groupRole: groupRole,
-        roleKey: resolvedUser.roleKey,
-        permissions: resolvedUser.permissions,
-        username: resolvedUser.userInfo.username,
-        currentUser: resolvedUser,
+    final ActiveScopeState nextState = ActiveScopeState(
+      snapshot: RequestScopeSnapshot(
+        serverId: serverId,
+        apiPrefix: apiPrefix,
+        serverTimezone: serverTimezone,
+        userId: resolvedUser.userInfo.userId,
+        sessionEpoch: nextEpoch,
+        scopeRevision: nextRevision,
+        groupId: groupId,
+        bookId: bookId,
+        baseCurrency: baseCurrency,
       ),
+      groupRole: groupRole,
+      roleKey: resolvedUser.roleKey,
+      permissions: resolvedUser.permissions,
+      username: resolvedUser.userInfo.username,
+      activeGroupName: activeGroupName.trim(),
+      activeBookName: activeBookName.trim(),
+      currentUser: resolvedUser,
     );
+    emit(nextState);
+    _persistCurrentScopeIfEligible(nextState);
   }
 
   /// 同步刷新当前会话的 `CurrentLoginUserDto`（如 `/getLoginUserInfo` 核验后水合完整权限点），保持 `sessionEpoch` 不变。
@@ -279,28 +449,64 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
     );
   }
 
+  /// 仅刷新当前活跃分组/账本的展示名称（不递增 `scopeRevision`、不中断在途请求），并落盘更新持久化快照。
+  void syncActiveScopeDisplayNames({
+    String? groupName,
+    String? bookName,
+  }) {
+    if (!state.snapshot.hasAuthenticatedSession) {
+      return;
+    }
+    final String nextGroupName =
+        groupName != null ? groupName.trim() : state.activeGroupName;
+    final String nextBookName =
+        bookName != null ? bookName.trim() : state.activeBookName;
+    if (nextGroupName == state.activeGroupName &&
+        nextBookName == state.activeBookName) {
+      return;
+    }
+    final ActiveScopeState nextState = state.copyWith(
+      activeGroupName: nextGroupName,
+      activeBookName: nextBookName,
+    );
+    emit(nextState);
+    _persistCurrentScopeIfEligible(nextState);
+  }
+
   /// 切换当前活跃分组与账本：保持 `sessionEpoch` 不变，原子递增 `scopeRevision + 1` 并取消旧作用域在途请求。
   void switchActiveBookScope({
     required int groupId,
     required GroupRole groupRole,
     int? bookId,
     required String baseCurrency,
+    String? groupName,
+    String? bookName,
   }) {
     _rotateCancelToken('book_scope_switched');
     final int nextRevision = state.snapshot.scopeRevision + 1;
-    emit(
-      state.copyWith(
-        snapshot: state.snapshot.copyWith(
-          scopeRevision: nextRevision,
-          groupId: groupId,
-          bookId: bookId,
-          clearBookId: bookId == null,
-          baseCurrency: baseCurrency,
-        ),
-        groupRole: groupRole,
-        clearExpiredReason: true,
+    final bool sameGroup = state.snapshot.groupId == groupId;
+    final bool sameBook = state.snapshot.bookId == bookId;
+    final String resolvedGroupName = groupName != null
+        ? groupName.trim()
+        : (sameGroup ? state.activeGroupName : '');
+    final String resolvedBookName = bookName != null
+        ? bookName.trim()
+        : (sameBook ? state.activeBookName : '');
+    final ActiveScopeState nextState = state.copyWith(
+      snapshot: state.snapshot.copyWith(
+        scopeRevision: nextRevision,
+        groupId: groupId,
+        bookId: bookId,
+        clearBookId: bookId == null,
+        baseCurrency: baseCurrency,
       ),
+      groupRole: groupRole,
+      activeGroupName: resolvedGroupName,
+      activeBookName: resolvedBookName,
+      clearExpiredReason: true,
     );
+    emit(nextState);
+    _persistCurrentScopeIfEligible(nextState);
   }
 
   /// 主动登出、改密失效或换证重钉扎时立即递增 `sessionEpoch` 并清空活跃作用域。

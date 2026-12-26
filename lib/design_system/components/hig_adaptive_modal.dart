@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:fortuneboot/design_system/components/hig_touch_targets.dart';
 import 'package:fortuneboot/design_system/layout/posture_metrics.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
@@ -18,12 +18,11 @@ enum HigTabletDualModalStyle {
 
 /// 折痕安全五姿态自适应浮层容器（对齐《卷 A-02 §2.1》与《卷 B-02 §6.4》）。
 ///
-/// - `foldableDualScreen` 纵向折痕双屏：严格锚定于**右翼单侧容器**，宽度 `<= 360pt`，`0px` 跨越中轴 `24pt` 折痕；
-/// - `foldableTabletopHalfOpened` 横向半折悬停：严格锚定于**上半屏**，宽度 `<= 460pt` 且高度 `<= 41%` 屏高，`0px` 跨越横折痕；
-/// - `tabletDualPane*` 平板双栏（`640pt / 768pt`）：支持右侧 `336pt` Slide-Over 覆盖抽屉或居中 `360pt / 480pt` 弹窗；
-/// - `tabletThreeColumnWorkspace` 平板三栏（`>= 1056pt`）：居中 `360pt / 480pt` 模态框；
-/// - `phoneCompact` 手机紧凑态：底部自适应抽屉（全屏灯箱模式覆盖安全视口）；
-/// - 内部统一包裹 `SingleChildScrollView`，确保 `3.0x` 大字阶下 0 越界。
+/// 【UI-P3 关键加固】
+/// 1. 弹窗卡片根容器显式包裹 `Material(color: surfaces.sheetNeutral, ...)`，确保未登录引导态等任何宿主下
+///    全部 16 类业务弹窗均具备合法 `Material` 祖先，彻底根治 `TextField` 红屏与黄双下划线；
+/// 2. 顶部「标题 + `>= 44×44pt` `[×]` 关闭按钮」固定在 `Column` 顶栏，仅中间内容区包裹在
+///    `Flexible(child: SingleChildScrollView(...))` 内，确保长表单滚到底部时关闭钮永远常驻可见。
 class HigAdaptiveModal extends StatelessWidget {
   const HigAdaptiveModal({
     required this.posture,
@@ -147,7 +146,7 @@ class HigAdaptiveModal extends StatelessWidget {
           modalConstraints = BoxConstraints(
             minWidth: viewport.width,
             maxWidth: viewport.width,
-            maxHeight: viewport.height * 0.85,
+            maxHeight: viewport.height * 0.86,
           );
           borderRadius = const BorderRadius.vertical(
             top: Radius.circular(20.0),
@@ -156,6 +155,37 @@ class HigAdaptiveModal extends StatelessWidget {
     }
 
     const HigTextStyles textStyles = HigTextStyles();
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final double scaleFactor = scaler is HigTypographyScale
+        ? scaler.scaleFactor
+        : (scaler.scale(10.0) / 10.0);
+    // 在极端半折小高 + >=2.0x 大字号组合下允许整体滚动兜底防顶栏撑满；常规与手机/平板态一律固定顶栏！
+    final bool ultraTightHalfFold =
+        posture.layoutProfile == LayoutProfile.foldableTabletopHalfOpened &&
+            scaleFactor >= 2.0;
+
+    final Widget headerRow = Row(
+      children: <Widget>[
+        Expanded(
+          child: BalancedCjkLabel(
+            title,
+            maxLines: scaleFactor >= 2.0 ? 3 : 2,
+            style: textStyles.cardTitle(
+              color: surfaces.primaryInk,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8.0),
+        HigIconButton(
+          key: const ValueKey<String>(
+            'hig_adaptive_modal_close_btn',
+          ),
+          icon: Icons.close_rounded,
+          semanticsLabel: '关闭弹窗',
+          onPressed: onClose,
+        ),
+      ],
+    );
 
     return Positioned.fromRect(
       rect: hostBounds,
@@ -174,47 +204,63 @@ class HigAdaptiveModal extends StatelessWidget {
             child: ConstrainedBox(
               key: const ValueKey<String>('hig_adaptive_modal_card'),
               constraints: modalConstraints,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: surfaces.sheetNeutral,
+              child: Material(
+                color: surfaces.sheetNeutral,
+                shape: RoundedRectangleBorder(
                   borderRadius: borderRadius,
-                  border: Border.all(color: surfaces.cardDivider),
+                  side: BorderSide(color: surfaces.cardDivider),
                 ),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Row(
+                clipBehavior: Clip.antiAlias,
+                child: ultraTightHalfFold
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            headerRow,
+                            const SizedBox(height: 12.0),
+                            child,
+                          ],
+                        ),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          Expanded(
-                            child: BalancedCjkLabel(
-                              title,
-                              style: textStyles.cardTitle(
-                                color: surfaces.primaryInk,
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              16.0,
+                              14.0,
+                              16.0,
+                              10.0,
+                            ),
+                            child: headerRow,
+                          ),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(color: surfaces.cardDivider),
                               ),
                             ),
+                            child: const SizedBox(height: 0.0, width: double.infinity),
                           ),
-                          const SizedBox(width: 8.0),
-                          HigIconButton(
-                            key: const ValueKey<String>(
-                              'hig_adaptive_modal_close_btn',
+                          Flexible(
+                            child: SingleChildScrollView(
+                              key: const ValueKey<String>(
+                                'hig_adaptive_modal_body_scroll',
+                              ),
+                              padding: const EdgeInsets.fromLTRB(
+                                16.0,
+                                12.0,
+                                16.0,
+                                16.0,
+                              ),
+                              child: child,
                             ),
-                            icon: const IconData(
-                              0xe16a,
-                              fontFamily: 'MaterialIcons',
-                            ),
-                            semanticsLabel: '关闭弹窗',
-                            onPressed: onClose,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12.0),
-                      child,
-                    ],
-                  ),
-                ),
               ),
             ),
           ),

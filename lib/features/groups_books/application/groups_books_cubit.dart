@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/core.dart';
@@ -184,15 +186,62 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
     this.accountsLookupPort,
     this.preferencesDriver,
     this.modalHostCubit,
+    this.autoHydrateOnSession = false,
   })  : _apiService = apiService,
         _activeScopeCubit = activeScopeCubit,
-        super(const GroupsBooksGovernanceState());
+        super(const GroupsBooksGovernanceState()) {
+    if (autoHydrateOnSession) {
+      _lastHydratedSessionEpoch =
+          _activeScopeCubit.currentScopeSnapshot.hasAuthenticatedSession
+              ? _activeScopeCubit.currentScopeSnapshot.sessionEpoch
+              : -1;
+      _scopeSessionSub = _activeScopeCubit.stream.listen(_onScopeSessionChanged);
+      if (_activeScopeCubit.currentScopeSnapshot.hasAuthenticatedSession) {
+        unawaited(initialize());
+      }
+    }
+  }
 
   final GroupsBooksApiService _apiService;
   final ActiveScopeCubit _activeScopeCubit;
   final GroupEnabledAccountsLookupPort? accountsLookupPort;
   final LegacyPreferencesDriver? preferencesDriver;
   final BusinessModalHostCubit? modalHostCubit;
+  final bool autoHydrateOnSession;
+  StreamSubscription<ActiveScopeState>? _scopeSessionSub;
+  int _lastHydratedSessionEpoch = -1;
+  int _lastBroadcastedSessionEpoch = -1;
+
+  void _onScopeSessionChanged(ActiveScopeState nextScope) {
+    if (!nextScope.snapshot.hasAuthenticatedSession) {
+      _lastHydratedSessionEpoch = -1;
+      _lastBroadcastedSessionEpoch = -1;
+      if (!isClosed) {
+        emit(const GroupsBooksGovernanceState());
+      }
+      return;
+    }
+    final int epoch = nextScope.snapshot.sessionEpoch;
+    if (epoch != _lastHydratedSessionEpoch) {
+      _lastHydratedSessionEpoch = epoch;
+      unawaited(reloadAll());
+    }
+  }
+
+  /// 系统返回键拦截：若当前正处于页内账本编辑态，先退出页内编辑回到账本列表。
+  bool handleSystemBack() {
+    if (state.editingBook != null) {
+      cancelEditingBook();
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  Future<void> close() async {
+    await _scopeSessionSub?.cancel();
+    await super.close();
+  }
 
   OrthogonalRbacAuthorizer get authorizer => _activeScopeCubit.authorizer;
 
@@ -306,8 +355,8 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
       final int? scopeGroupId =
           _activeScopeCubit.currentScopeSnapshot.groupId;
       final int? targetGroupId = preferSelectGroupId ??
-          state.selectedGroupId ??
           scopeGroupId ??
+          state.selectedGroupId ??
           defaultGroupId ??
           (mergedGroups.isNotEmpty ? mergedGroups.first.groupId : null);
 
@@ -388,6 +437,8 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
       groupRole: effectiveRole,
       bookId: book.bookId,
       baseCurrency: book.defaultCurrency,
+      groupName: group?.groupName,
+      bookName: book.bookName,
     );
     emit(
       state.copyWith(
@@ -436,12 +487,35 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
           ? state.enabledBooksInGroup.first
           : null;
 
-      _activeScopeCubit.switchActiveBookScope(
-        groupId: group.groupId,
-        groupRole: role,
-        bookId: resolvedBook?.bookId ?? group.defaultBookId,
-        baseCurrency: resolvedBook?.defaultCurrency ?? group.defaultCurrency,
-      );
+      final int? targetBookId = resolvedBook?.bookId ?? group.defaultBookId;
+      final String targetCurrency =
+          resolvedBook?.defaultCurrency ?? group.defaultCurrency;
+      final String targetBookName =
+          resolvedBook?.bookName ?? group.defaultBookName;
+      final RequestScopeSnapshot currSnap =
+          _activeScopeCubit.currentScopeSnapshot;
+      final bool needsInitialSessionBroadcast =
+          _lastBroadcastedSessionEpoch != currSnap.sessionEpoch;
+      _lastBroadcastedSessionEpoch = currSnap.sessionEpoch;
+      if (!needsInitialSessionBroadcast &&
+          currSnap.groupId == group.groupId &&
+          currSnap.bookId == targetBookId &&
+          currSnap.baseCurrency == targetCurrency &&
+          _activeScopeCubit.state.groupRole == role) {
+        _activeScopeCubit.syncActiveScopeDisplayNames(
+          groupName: group.groupName,
+          bookName: targetBookName,
+        );
+      } else {
+        _activeScopeCubit.switchActiveBookScope(
+          groupId: group.groupId,
+          groupRole: role,
+          bookId: targetBookId,
+          baseCurrency: targetCurrency,
+          groupName: group.groupName,
+          bookName: targetBookName,
+        );
+      }
     }
   }
 

@@ -30,6 +30,15 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
   void initState() {
     super.initState();
     _searchCtrl = TextEditingController(text: widget.cubit.state.searchKeyword);
+    if (widget.cubit.state.allRates.isEmpty && !widget.cubit.state.isLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.cubit.state.allRates.isEmpty &&
+            !widget.cubit.state.isLoading) {
+          widget.cubit.loadRates();
+        }
+      });
+    }
   }
 
   @override
@@ -54,9 +63,13 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
           builder: (BuildContext context, CurrenciesCenterState fxState) {
             final List<FortuneCurrencyVo> visibleRates = fxState.filteredRates;
 
+            final double textScale =
+                MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+            final double bottomSafePad =
+                32.0 + (textScale > 1.0 ? (textScale - 1.0) * 36.0 : 0.0);
             return SingleChildScrollView(
               key: const ValueKey<String>('view_5_3_currencies_center_scroll'),
-              padding: const EdgeInsets.all(16.0),
+              padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, bottomSafePad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -116,7 +129,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                                   vertical: 8.0,
                                 ),
                                 child: Text(
-                                  '已锁止：手动刷新全局汇率需系统管理员 (*:*:*) 通配权限（分组管理员亦无跨系统刷新权限）',
+                                  '参考汇率每日自动更新；手动实时同步仅限服务器管理员',
                                   style: TextStyle(
                                     fontSize: 12.0,
                                     fontWeight: FontWeight.w600,

@@ -202,11 +202,8 @@ class FbPickerSummaryRow extends StatelessWidget {
                 : (effectiveAccent?.foreground ?? surfaces.primaryInk)));
 
     final IconData trailingIcon = lockedReadOnly
-        ? const IconData(0xe3ae, fontFamily: 'MaterialIcons') // lock_outline
-        : const IconData(
-            0xe313,
-            fontFamily: 'MaterialIcons',
-          ); // keyboard_arrow_down
+        ? Icons.lock_outline_rounded // lock_outline
+        : Icons.keyboard_arrow_down_rounded; // keyboard_arrow_down
 
     final Widget summaryBody = trailingSummaryWidget ??
         BalancedCjkLabel(
@@ -393,7 +390,7 @@ class FbQuickTriggerChip extends StatelessWidget {
                   if (showDropdownChevron) ...<Widget>[
                     const SizedBox(width: 2.0),
                     Icon(
-                      const IconData(0xe313, fontFamily: 'MaterialIcons'),
+                      Icons.keyboard_arrow_down_rounded,
                       size: 15.0,
                       color: fg,
                     ),
@@ -757,7 +754,7 @@ class _FbSearchablePickerSheetState<T>
                   ],
                   HigIconButton(
                     key: const ValueKey<String>('fb_picker_close_btn'),
-                    icon: const IconData(0xe16a, fontFamily: 'MaterialIcons'),
+                    icon: Icons.close_rounded,
                     semanticsLabel: '关闭选择面板',
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -785,7 +782,7 @@ class _FbSearchablePickerSheetState<T>
                     filled: true,
                     fillColor: surfaces.insetSurface,
                     prefixIcon: Icon(
-                      const IconData(0xe567, fontFamily: 'MaterialIcons'),
+                      Icons.search_rounded,
                       size: 18.0,
                       color: surfaces.mutedInk,
                     ),
@@ -808,7 +805,7 @@ class _FbSearchablePickerSheetState<T>
                 const SizedBox(width: 8.0),
                 HigIconButton(
                   key: const ValueKey<String>('fb_picker_search_clear_btn'),
-                  icon: const IconData(0xe16a, fontFamily: 'MaterialIcons'),
+                  icon: Icons.close_rounded,
                   semanticsLabel: '清空搜索词',
                   onPressed: () {
                     _searchCtrl.clear();
@@ -961,7 +958,7 @@ class _FbSearchablePickerSheetState<T>
               ),
               if (selected)
                 Icon(
-                  const IconData(0xe156, fontFamily: 'MaterialIcons'),
+                  Icons.check_circle_rounded,
                   size: 18.0,
                   color: semantic.focusBlue.foreground,
                 ),
@@ -1089,11 +1086,11 @@ class _FbSearchablePickerSheetState<T>
               Icon(
                 widget.multiSelect
                     ? (selected
-                        ? const IconData(0xe159, fontFamily: 'MaterialIcons')
-                        : const IconData(0xe158, fontFamily: 'MaterialIcons'))
+                        ? Icons.check_box_rounded
+                        : Icons.check_box_outline_blank_rounded)
                     : (selected
-                        ? const IconData(0xe156, fontFamily: 'MaterialIcons')
-                        : const IconData(0xe15c, fontFamily: 'MaterialIcons')),
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded),
                 size: 18.0,
                 color: selected
                     ? semantic.focusBlue.foreground
@@ -1446,7 +1443,7 @@ class _FbHierarchicalPickerSheetState<T>
                   ],
                   HigIconButton(
                     key: const ValueKey<String>('fb_tree_picker_close_btn'),
-                    icon: const IconData(0xe16a, fontFamily: 'MaterialIcons'),
+                    icon: Icons.close_rounded,
                     semanticsLabel: '关闭选择面板',
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -1476,7 +1473,7 @@ class _FbHierarchicalPickerSheetState<T>
                     filled: true,
                     fillColor: surfaces.insetSurface,
                     prefixIcon: Icon(
-                      const IconData(0xe567, fontFamily: 'MaterialIcons'),
+                      Icons.search_rounded,
                       size: 18.0,
                       color: surfaces.mutedInk,
                     ),
@@ -1501,7 +1498,7 @@ class _FbHierarchicalPickerSheetState<T>
                   key: const ValueKey<String>(
                     'fb_tree_picker_search_clear_btn',
                   ),
-                  icon: const IconData(0xe16a, fontFamily: 'MaterialIcons'),
+                  icon: Icons.close_rounded,
                   semanticsLabel: '清空搜索词',
                   onPressed: () {
                     _searchCtrl.clear();
@@ -1848,7 +1845,7 @@ class _FbHierarchicalPickerSheetState<T>
                 child: Row(
                   children: <Widget>[
                     Icon(
-                      const IconData(0xe2a4, fontFamily: 'MaterialIcons'),
+                      Icons.account_tree_outlined,
                       size: 18.0,
                       color: isSentinelSelected
                           ? semantic.focusBlue.foreground
@@ -1871,7 +1868,7 @@ class _FbHierarchicalPickerSheetState<T>
                     ),
                     if (isSentinelSelected)
                       Icon(
-                        const IconData(0xe156, fontFamily: 'MaterialIcons'),
+                        Icons.check_circle_rounded,
                         size: 18.0,
                         color: semantic.focusBlue.foreground,
                       ),
@@ -1901,8 +1898,8 @@ class _FbHierarchicalPickerSheetState<T>
               if (hasChildren) ...<Widget>[
                 HigIconButton(
                   icon: isExpanded
-                      ? const IconData(0xe313, fontFamily: 'MaterialIcons')
-                      : const IconData(0xe315, fontFamily: 'MaterialIcons'),
+                      ? Icons.keyboard_arrow_down_rounded
+                      : Icons.chevron_right_rounded,
                   semanticsLabel:
                       isExpanded ? '收起 ${node.label}' : '展开 ${node.label}',
                   onPressed: () {
@@ -2056,11 +2053,11 @@ class _FbHierarchicalPickerSheetState<T>
               Icon(
                 widget.multiSelect
                     ? (selected
-                        ? const IconData(0xe159, fontFamily: 'MaterialIcons')
-                        : const IconData(0xe158, fontFamily: 'MaterialIcons'))
+                        ? Icons.check_box_rounded
+                        : Icons.check_box_outline_blank_rounded)
                     : (selected
-                        ? const IconData(0xe156, fontFamily: 'MaterialIcons')
-                        : const IconData(0xe15c, fontFamily: 'MaterialIcons')),
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded),
                 size: 18.0,
                 color: selected
                     ? semantic.focusBlue.foreground

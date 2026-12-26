@@ -40,6 +40,9 @@ Future<SelectOptionDto?> _showSearchableCurrencyTemplatePicker({
             rawCode: opt.currencyCode,
             rawLabel: opt.label,
           ),
+          optionKey: ValueKey<String>(
+            'currency_picker_option_${FbCurrencyDisplayHelper.extractCleanIsoCode(opt.currencyCode)}',
+          ),
         ),
       )
       .toList(growable: false);
@@ -268,11 +271,6 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final List<SelectOptionDto> quickCurrencies =
-        FbCurrencyDisplayHelper.pickTopQuickOptions<SelectOptionDto>(
-      allOptions: _currencies,
-      wireCodeOf: (SelectOptionDto opt) => opt.currencyCode,
-    );
 
     return Column(
       key: const ValueKey<String>('modal_group_create_root'),
@@ -327,31 +325,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
                   }
                 },
         ),
-        if (quickCurrencies.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 8.0),
-          Wrap(
-            key: const ValueKey<String>('group_create_currency_wrap'),
-            spacing: 6.0,
-            runSpacing: 6.0,
-            children: quickCurrencies.map((SelectOptionDto opt) {
-              final String code = opt.currencyCode;
-              return HigActionChip(
-                key: ValueKey<String>('group_create_currency_chip_$code'),
-                label: FbCurrencyDisplayHelper.formatQuickChipLabel(
-                  rawCode: code,
-                  rawLabel: opt.label,
-                ),
-                selected: _selectedCurrencyCode == code,
-                onTap: _isSubmitting
-                    ? null
-                    : () => setState(() {
-                          _userManuallyPickedCurrency = true;
-                          _selectedCurrencyCode = code;
-                        }),
-              );
-            }).toList(growable: false),
-          ),
-        ],
+
         if (_templates.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12.0),
           FbPickerSummaryRow(
@@ -1228,11 +1202,6 @@ class _BookCreateModalState extends State<BookCreateModal> {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final List<SelectOptionDto> quickCurrencies =
-        FbCurrencyDisplayHelper.pickTopQuickOptions<SelectOptionDto>(
-      allOptions: _currencies,
-      wireCodeOf: (SelectOptionDto opt) => opt.currencyCode,
-    );
 
     return Column(
       key: const ValueKey<String>('modal_book_create_root'),
@@ -1303,31 +1272,7 @@ class _BookCreateModalState extends State<BookCreateModal> {
                   }
                 },
         ),
-        if (quickCurrencies.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 8.0),
-          Wrap(
-            key: const ValueKey<String>('book_create_currency_wrap'),
-            spacing: 6.0,
-            runSpacing: 6.0,
-            children: quickCurrencies.map((SelectOptionDto opt) {
-              final String code = opt.currencyCode;
-              return HigActionChip(
-                key: ValueKey<String>('book_create_currency_chip_$code'),
-                label: FbCurrencyDisplayHelper.formatQuickChipLabel(
-                  rawCode: code,
-                  rawLabel: opt.label,
-                ),
-                selected: _selectedCurrencyCode == code,
-                onTap: (_isSubmitting || !_isActorAllowed)
-                    ? null
-                    : () => setState(() {
-                          _userManuallyPickedCurrency = true;
-                          _selectedCurrencyCode = code;
-                        }),
-              );
-            }).toList(growable: false),
-          ),
-        ],
+
         if (_templates.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12.0),
           FbPickerSummaryRow(

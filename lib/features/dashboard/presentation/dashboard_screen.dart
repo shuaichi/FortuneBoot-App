@@ -110,9 +110,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final String prefix = _currencyPrefixFor(state.baseCurrency);
           final bool showPendingStrip = _hasVisiblePendingOrWarning(state);
 
+          final double scaleFactor = scaler.scale(10.0) / 10.0;
+          final double bottomDockSafePad =
+              118.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 58.0 : 0.0);
           return SingleChildScrollView(
             key: const ValueKey<String>('main_dashboard_stage_scroll'),
-            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 112.0),
+            padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[

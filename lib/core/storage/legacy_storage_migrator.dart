@@ -942,10 +942,15 @@ class LegacyStorageMigrator {
             : 'books';
 
     // 写入会话金库槽位：若旧节点为明文 http://，严禁放入活跃 HTTPS 会话槽！
+    // 【工程约束 / 防误报】flutter_secure_storage_linux (libsecret) 读取空字符串 "" 会返回 null，
+    // 因此当 normalizedUserInfo 为空串时必须走 vaultDeletes 删除清理，严禁向金库写入 "" 并断言 == ""！
     final Map<String, String> vaultEntries = <String, String>{
-      LegacyStorageKeys.v3CachedUserInfo: normalizedUserInfo,
+      if (normalizedUserInfo.isNotEmpty)
+        LegacyStorageKeys.v3CachedUserInfo: normalizedUserInfo,
     };
-    final List<String> vaultDeletes = <String>[];
+    final List<String> vaultDeletes = <String>[
+      if (normalizedUserInfo.isEmpty) LegacyStorageKeys.v3CachedUserInfo,
+    ];
 
     if (extractedJwt != null && rawDomain.isNotEmpty) {
       if (currentIsPlainHttp) {
@@ -1004,6 +1009,7 @@ class LegacyStorageMigrator {
     }
 
     final String digest = _computeSha256Hex(<String, String>{
+      LegacyStorageKeys.v3CachedUserInfo: normalizedUserInfo,
       ...vaultEntries,
       LegacyStorageKeys.v3CurrentServerEndpoint: currentEndpointJson,
       LegacyStorageKeys.v3ServerUrlHistory: historyJson,
@@ -1088,22 +1094,33 @@ class LegacyStorageMigrator {
     required Map<String, String> entries,
     List<String> keysToDelete = const <String>[],
   }) async {
-    for (final String delKey in keysToDelete) {
+    final List<String> effectiveDeletes = <String>[...keysToDelete];
+    final Map<String, String> nonEmptyEntries = <String, String>{};
+    for (final MapEntry<String, String> entry in entries.entries) {
+      if (entry.value.isEmpty) {
+        effectiveDeletes.add(entry.key);
+      } else {
+        nonEmptyEntries[entry.key] = entry.value;
+      }
+    }
+    for (final String delKey in effectiveDeletes) {
       await _vault.delete(namespace: namespace, key: delKey);
     }
-    for (final MapEntry<String, String> entry in entries.entries) {
+    for (final MapEntry<String, String> entry in nonEmptyEntries.entries) {
       await _vault.write(
         namespace: namespace,
         key: entry.key,
         value: entry.value,
       );
     }
-    for (final String delKey in keysToDelete) {
-      if (await _vault.read(namespace: namespace, key: delKey) != null) {
+    for (final String delKey in effectiveDeletes) {
+      final String? deletedRead =
+          await _vault.read(namespace: namespace, key: delKey);
+      if (deletedRead != null && deletedRead.isNotEmpty) {
         throw StateError('SecureVault 删除键回读非空: ${namespace.name}::$delKey');
       }
     }
-    for (final MapEntry<String, String> entry in entries.entries) {
+    for (final MapEntry<String, String> entry in nonEmptyEntries.entries) {
       final String? readback = await _vault.read(
         namespace: namespace,
         key: entry.key,

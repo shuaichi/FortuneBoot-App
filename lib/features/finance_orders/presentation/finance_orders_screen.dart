@@ -306,9 +306,13 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required bool isSideBySide,
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final double textScale =
+        MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+    final double bottomDockSafePad =
+        118.0 + (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
     return ListView(
       key: const ValueKey<String>('finance_orders_master_list'),
-      padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 108.0),
+      padding: EdgeInsets.fromLTRB(16.0, 14.0, 16.0, bottomDockSafePad),
       children: <Widget>[
         _buildTopHeaderActions(context, state: state, semantic: semantic),
         const SizedBox(height: 12.0),
@@ -959,11 +963,11 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       return _buildCrimsonSecondaryConfirmPanel(
         context,
         semantic: semantic,
-        title: '确认删除空单据「${state.selectedOrderDetail!.title}」？',
+        title: '确认删除单据「${state.selectedOrderDetail!.title}」？',
         description:
-            '仅尚未关联任何记账明细的空单据支持删除。删除后将从单据列表中移除并保留变更记录。',
+            '仅尚未添加任何记账明细的单据支持直接删除。删除后将从列表中移除。',
         confirmKey: 'finance_order_confirm_remove_submit_btn',
-        confirmLabel: '确认删除空单据',
+        confirmLabel: '确认删除',
         onConfirm: () async {
           final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
           final bool ok = await cubit.transitionSelectedOrder(
@@ -1179,11 +1183,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                         ? semantic.dangerCrimson.tintSurface
                         : semantic.neutralGraphite.tintSurface,
                   ),
-                  _buildPillBadge(
-                    label: '第 ${detail.version} 版',
-                    fg: semantic.editingSlate.foreground,
-                    bg: semantic.editingSlate.tintSurface,
-                  ),
                   if (isOverdueServerTz)
                     _buildPillBadge(
                       keyName: 'finance_order_detail_overdue_badge',
@@ -1277,7 +1276,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   if (detail.effectiveCanDelete && state.canWriteOrders)
                     HigButton(
                       key: const ValueKey<String>('finance_order_remove_btn'),
-                      label: '删除空单据',
+                      label: '删除单据',
                       variant: HigButtonVariant.danger,
                       onPressed: () => setState(() {
                         _subPanelMode =

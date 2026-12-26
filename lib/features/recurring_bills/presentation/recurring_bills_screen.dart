@@ -28,32 +28,8 @@ class RecurringBillsScreen extends StatefulWidget {
 }
 
 class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
-  static const List<int> _presetHours = <int>[
-    0,
-    6,
-    8,
-    9,
-    10,
-    12,
-    14,
-    16,
-    18,
-    20,
-    21,
-    22,
-  ];
-  static const List<int> _presetMinutes = <int>[0, 10, 15, 20, 30, 45];
-  static const List<int> _presetMonthDays = <int>[
-    1,
-    5,
-    10,
-    15,
-    20,
-    25,
-    28,
-    30,
-    31,
-  ];
+  static const List<int> _quickHours = <int>[0, 6, 8, 9, 10, 12, 18, 20, 22];
+  static const List<int> _quickMinutes = <int>[0, 10, 15, 20, 30, 45];
 
   late final TextEditingController _searchCtrl;
   late final TextEditingController _ruleNameCtrl;
@@ -453,9 +429,12 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   );
                 }
 
+                final double scaleFactor = scaler.scale(10.0) / 10.0;
+                final double bottomSafePad =
+                    36.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 36.0 : 0.0);
                 return SingleChildScrollView(
                   key: const ValueKey<String>('recurring_bills_single_scroll'),
-                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 28.0),
+                  padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, bottomSafePad),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -546,6 +525,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
         else
           for (final FortuneRecurringBillRuleVo rule in state.rules) ...<Widget>[
             _buildRuleItemCard(
+              context: context,
               rule: rule,
               state: state,
               semantic: semantic,
@@ -588,7 +568,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '周期重复自动记账',
+                  '周期自动记账',
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 Wrap(
@@ -597,7 +577,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   children: <Widget>[
                     HigButton(
                       key: const ValueKey<String>('recurring_refresh_btn'),
-                      label: '刷新规则',
+                      label: '刷新',
                       variant: HigButtonVariant.secondary,
                       onPressed: state.isLoading
                           ? null
@@ -606,8 +586,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     HigButton(
                       key: const ValueKey<String>('recurring_open_create_btn'),
                       label: isVisitor
-                          ? '访客只读不可新建'
-                          : (quotaFull ? '已达100条配额上限' : '新建重复规则'),
+                          ? '访客只读'
+                          : (quotaFull ? '已达规则上限' : '新建规则'),
                       onPressed: (isVisitor || quotaFull)
                           ? null
                           : widget.cubit.openCreateRuleWizard,
@@ -618,20 +598,19 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             ),
             const SizedBox(height: 8.0),
             Wrap(
-              spacing: 10.0,
+              spacing: 8.0,
               runSpacing: 6.0,
               children: <Widget>[
                 _buildSmallSemanticBadge(
                   keyName: 'recurring_quota_badge',
-                  label:
-                      '当前账本配额：${state.totalRulesCount} / $kMaxRecurringRulesPerBook 条',
+                  label: '共 ${state.totalRulesCount} 条自动记账',
                   card: quotaFull
                       ? semantic.pendingAmber
                       : semantic.systemSuccessTeal,
                 ),
                 _buildSmallSemanticBadge(
                   keyName: 'recurring_timezone_badge',
-                  label: '调度时区：$serverTz',
+                  label: '时区 $serverTz',
                   card: semantic.focusBlue,
                 ),
               ],
@@ -703,6 +682,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   }
 
   Widget _buildRuleItemCard({
+    required BuildContext context,
     required FortuneRecurringBillRuleVo rule,
     required RecurringBillsState state,
     required FortuneSemanticTheme semantic,
@@ -730,139 +710,135 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14.0),
+        padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 6.0,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                BalancedCjkLabel(
-                  rule.ruleName,
-                  style: textStyles.cardTitle(color: surfaces.primaryInk),
-                ),
-                Wrap(
-                  spacing: 6.0,
-                  runSpacing: 6.0,
+            Builder(
+              builder: (BuildContext context) {
+                final TextScaler scaler = MediaQuery.textScalerOf(context);
+                final bool isExpandedScale = scaler is HigTypographyScale
+                    ? scaler.isExpandedAccessibilityLayout
+                    : (scaler.scale(10.0) / 10.0) >= 1.35;
+
+                final Widget infoCol = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    _buildSmallSemanticBadge(
-                      label: rule.enable ? '启用中' : '已停用',
-                      card: rule.enable
-                          ? semantic.systemSuccessTeal
-                          : semantic.neutralGraphite,
+                    Wrap(
+                      spacing: 6.0,
+                      runSpacing: 4.0,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        BalancedCjkLabel(
+                          rule.ruleName,
+                          style: textStyles.cardTitle(color: surfaces.primaryInk),
+                        ),
+                        _buildSmallSemanticBadge(
+                          label: rule.enable ? '启用中' : '已停用',
+                          card: rule.enable
+                              ? semantic.systemSuccessTeal
+                              : semantic.neutralGraphite,
+                        ),
+                        _buildSmallSemanticBadge(
+                          label: tpl.billTypeLabelZh,
+                          card: tpl.isTransfer
+                              ? semantic.transferPurple
+                              : semantic.focusBlue,
+                        ),
+                        if (rule.isComplexReadOnlyCron)
+                          _buildSmallSemanticBadge(
+                            label: '自定义周期',
+                            card: semantic.pendingAmber,
+                          ),
+                      ],
                     ),
-                    _buildSmallSemanticBadge(
-                      label: '模板：${tpl.billTypeLabelZh}',
-                      card: tpl.isTransfer
-                          ? semantic.transferPurple
-                          : semantic.focusBlue,
-                    ),
-                    if (rule.isComplexReadOnlyCron)
-                      _buildSmallSemanticBadge(
-                        label: '高级自定义周期',
-                        card: semantic.pendingAmber,
-                      ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 8.0),
-            Wrap(
-              spacing: 14.0,
-              runSpacing: 6.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Text(
-                  '模板标题：${tpl.title.isEmpty ? "未命名" : tpl.title}',
-                  style: TextStyle(
-                    fontSize: 12.0,
-                    fontWeight: FontWeight.w600,
-                    color: surfaces.secondaryInk,
-                  ),
-                ),
-                Wrap(
-                  spacing: 6.0,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
+                    const SizedBox(height: 4.0),
                     Text(
-                      '模板金额:',
+                      '${tpl.title.isEmpty ? "未命名账单" : tpl.title} · '
+                      '${parsedCron != null ? parsedCron.summaryZh : "高级自定义周期"}'
+                      '${rule.nextExecutionTime != null ? " · 下次 ${rule.nextExecutionTime}" : ""}',
+                      maxLines: isExpandedScale ? 3 : 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.0,
-                        fontWeight: FontWeight.w600,
-                        color: surfaces.mutedInk,
-                      ),
-                    ),
-                    SensitiveAmountText(
-                      key: ValueKey<String>(
-                        'recurring_card_amount_${rule.ruleId}',
-                      ),
-                      money: tpl.amount,
-                      currencyPrefix: currencyPrefix,
-                      tone: amountTone,
-                      style: const TextStyle(
-                        fontSize: 14.0,
-                        fontWeight: FontWeight.w700,
+                        color: surfaces.secondaryInk,
                       ),
                     ),
                   ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 6.0),
-            Text(
-              '执行周期：${parsedCron != null ? parsedCron.summaryZh : "高级自定义周期"}'
-              '${rule.nextExecutionTime != null ? " · 下次预计：${rule.nextExecutionTime}" : ""}',
-              style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-            ),
-            const SizedBox(height: 12.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigButton(
-                  key: ValueKey<String>(
-                    'recurring_card_toggle_enable_btn_${rule.ruleId}',
-                  ),
-                  label: rule.enable ? '停用规则' : '启用规则',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: isVisitor
-                      ? null
-                      : () => widget.cubit.toggleRuleEnabled(rule),
-                ),
-                HigButton(
-                  key: ValueKey<String>(
-                    'recurring_card_edit_btn_${rule.ruleId}',
-                  ),
-                  label: rule.isComplexReadOnlyCron ? '查看只读详情' : '编辑规则',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: (isVisitor && !rule.isComplexReadOnlyCron)
-                      ? null
-                      : () => widget.cubit.openEditRuleWizard(rule),
-                ),
-                HigButton(
-                  key: ValueKey<String>(
-                    'recurring_card_logs_btn_${rule.ruleId}',
-                  ),
-                  label: '执行日志',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: () => widget.cubit.openLogsForRule(rule),
-                ),
-                if (!isPendingDelete)
-                  HigButton(
+                );
+
+                final Widget amtText = FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: SensitiveAmountText(
                     key: ValueKey<String>(
-                      'recurring_card_delete_btn_${rule.ruleId}',
+                      'recurring_card_amount_${rule.ruleId}',
                     ),
-                    label: '删除规则',
-                    variant: HigButtonVariant.danger,
-                    onPressed: isVisitor
-                        ? null
-                        : () =>
-                            widget.cubit.requestDeleteRuleConfirm(rule.ruleId),
+                    money: tpl.amount,
+                    currencyPrefix: currencyPrefix,
+                    tone: amountTone,
+                    style: const TextStyle(
+                      fontSize: 15.0,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-              ],
+                );
+
+                final Widget moreBtn = HigTouchTarget(
+                  key: ValueKey<String>(
+                    'recurring_card_more_btn_${rule.ruleId}',
+                  ),
+                  semanticsLabel: '更多规则操作 ${rule.ruleName}',
+                  onTap: () => _showRecurringRuleActionSheet(
+                    context: context,
+                    rule: rule,
+                    state: state,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    isVisitor: isVisitor,
+                  ),
+                  child: SizedBox(
+                    width: 36.0,
+                    height: 36.0,
+                    child: Icon(
+                      Icons.more_horiz_rounded,
+                      size: 20.0,
+                      color: surfaces.secondaryInk,
+                    ),
+                  ),
+                );
+
+                if (!isExpandedScale) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(child: infoCol),
+                      const SizedBox(width: 8.0),
+                      amtText,
+                      const SizedBox(width: 4.0),
+                      moreBtn,
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Expanded(child: infoCol),
+                        moreBtn,
+                      ],
+                    ),
+                    const SizedBox(height: 6.0),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: amtText,
+                    ),
+                  ],
+                );
+              },
             ),
             if (isPendingDelete) ...<Widget>[
               const SizedBox(height: 10.0),
@@ -1232,6 +1208,368 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   /// 【工程约束 / 防误报】
   /// 为同时满足 `G-M5-02`（编辑器内常驻交互按钮 `>= 24` 个且热区 `>= 44×44pt`）与 `UI-P2`（任意单个 `Wrap` 内胶囊数 `<= 12` 禁止药丸墙），
   /// 小时微调 `[小时-1, 小时+1]` 放置于小时标题行（2 个），下方仅展示 12 个常用整点快捷项（12 个 `<= 12`）。
+  Future<void> _showRecurringRuleActionSheet({
+    required BuildContext context,
+    required FortuneRecurringBillRuleVo rule,
+    required RecurringBillsState state,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool isVisitor,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: surfaces.sheetNeutral,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22.0)),
+      ),
+      builder: (BuildContext sheetContext) {
+        return Material(
+          color: surfaces.sheetNeutral,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22.0)),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 18.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    rule.ruleName,
+                    style: TextStyle(
+                      fontSize: 16.0,
+                      fontWeight: FontWeight.w700,
+                      color: surfaces.primaryInk,
+                    ),
+                  ),
+                  const SizedBox(height: 12.0),
+                  Wrap(
+                    spacing: 8.0,
+                    runSpacing: 8.0,
+                    children: <Widget>[
+                      HigButton(
+                        key: ValueKey<String>(
+                          'recurring_card_toggle_enable_btn_${rule.ruleId}',
+                        ),
+                        label: rule.enable ? '停用规则' : '启用规则',
+                        variant: HigButtonVariant.secondary,
+                        onPressed: isVisitor
+                            ? null
+                            : () {
+                                Navigator.of(sheetContext).pop();
+                                widget.cubit.toggleRuleEnabled(rule);
+                              },
+                      ),
+                      HigButton(
+                        key: ValueKey<String>(
+                          'recurring_card_edit_btn_${rule.ruleId}',
+                        ),
+                        label: rule.isComplexReadOnlyCron ? '查看只读详情' : '编辑规则',
+                        variant: HigButtonVariant.secondary,
+                        onPressed: (isVisitor && !rule.isComplexReadOnlyCron)
+                            ? null
+                            : () {
+                                Navigator.of(sheetContext).pop();
+                                widget.cubit.openEditRuleWizard(rule);
+                              },
+                      ),
+                      HigButton(
+                        key: ValueKey<String>(
+                          'recurring_card_logs_btn_${rule.ruleId}',
+                        ),
+                        label: '执行记录',
+                        variant: HigButtonVariant.secondary,
+                        onPressed: () {
+                          Navigator.of(sheetContext).pop();
+                          widget.cubit.openLogsForRule(rule);
+                        },
+                      ),
+                      HigButton(
+                        key: ValueKey<String>(
+                          'recurring_card_delete_btn_${rule.ruleId}',
+                        ),
+                        label: '删除规则',
+                        variant: HigButtonVariant.danger,
+                        onPressed: isVisitor
+                            ? null
+                            : () {
+                                Navigator.of(sheetContext).pop();
+                                widget.cubit
+                                    .requestDeleteRuleConfirm(rule.ruleId);
+                              },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openMonthlyDayPickerSheet({
+    required BuildContext context,
+    required int currentDay,
+  }) async {
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      for (int d = 1; d <= 31; d++)
+        FbPickerOption<int>(
+          value: d,
+          label: '每月 $d 日',
+          subtitle: d >= 29 ? '小月若无该日期将顺延至下个有效月份' : null,
+          searchKeywords: <String>['$d', '$d日'],
+          optionKey: ValueKey<String>('recurring_monthly_day_$d'),
+        ),
+    ];
+    final FbPickerOption<int>? picked =
+        await FbSearchablePickerSheet.showSingle<int>(
+      context: context,
+      title: '选择每月执行日期',
+      options: options,
+      initialSelectedValue: currentDay,
+      searchHintText: '输入日期数字（1~31）...',
+    );
+    if (picked != null && mounted) {
+      widget.cubit.setVisualMonthlyMode(
+        isLastDayOfMonth: false,
+        dayOfMonth: picked.value,
+      );
+    }
+  }
+
+  Future<void> _openYearlyMonthPickerSheet({
+    required BuildContext context,
+    required int currentMonth,
+  }) async {
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      for (int m = 1; m <= 12; m++)
+        FbPickerOption<int>(
+          value: m,
+          label: '$m 月',
+          searchKeywords: <String>['$m', '$m月'],
+          optionKey: ValueKey<String>('recurring_yearly_month_btn_$m'),
+        ),
+    ];
+    final FbPickerOption<int>? picked =
+        await FbSearchablePickerSheet.showSingle<int>(
+      context: context,
+      title: '选择每年执行月份',
+      options: options,
+      initialSelectedValue: currentMonth,
+      searchHintText: '输入月份（1~12）...',
+    );
+    if (picked != null && mounted) {
+      widget.cubit.setVisualYearlyMonthAndDay(month: picked.value);
+    }
+  }
+
+  Future<void> _openYearlyDayPickerSheet({
+    required BuildContext context,
+    required int month,
+    required int currentDay,
+  }) async {
+    final int maxDom = VisualCronSpec.maxValidDayForMonth(month);
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      for (int d = 1; d <= maxDom; d++)
+        FbPickerOption<int>(
+          value: d,
+          label: '$month 月 $d 日',
+          searchKeywords: <String>['$d', '$d日'],
+          optionKey: ValueKey<String>('recurring_yearly_day_$d'),
+        ),
+    ];
+    final FbPickerOption<int>? picked =
+        await FbSearchablePickerSheet.showSingle<int>(
+      context: context,
+      title: '选择 $month 月执行日期',
+      options: options,
+      initialSelectedValue: currentDay.clamp(1, maxDom),
+      searchHintText: '输入日期（1~$maxDom）...',
+    );
+    if (picked != null && mounted) {
+      widget.cubit.setVisualYearlyMonthAndDay(dayOfMonth: picked.value);
+    }
+  }
+
+  Future<void> _openCronTimePickerSheet({
+    required BuildContext context,
+    required int initialHour,
+    required int initialMinute,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) async {
+    int tempHour = initialHour.clamp(0, 23);
+    int tempMinute = initialMinute.clamp(0, 59);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: surfaces.sheetNeutral,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22.0)),
+      ),
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setSheetState) {
+            final String hh = tempHour.toString().padLeft(2, '0');
+            final String mm = tempMinute.toString().padLeft(2, '0');
+            return Material(
+              color: surfaces.sheetNeutral,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(22.0)),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 16.0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              '选择执行时间 · $hh:$mm',
+                              style: TextStyle(
+                                fontSize: 16.0,
+                                fontWeight: FontWeight.w700,
+                                color: surfaces.primaryInk,
+                              ),
+                            ),
+                          ),
+                          HigButton(
+                            key: const ValueKey<String>(
+                              'recurring_time_sheet_confirm_btn',
+                            ),
+                            label: '确定',
+                            onPressed: () {
+                              widget.cubit
+                                ..setVisualHour(tempHour)
+                                ..setVisualMinute(tempMinute);
+                              Navigator.of(sheetContext).pop();
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12.0),
+                      Text(
+                        '常用整点',
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.w600,
+                          color: surfaces.secondaryInk,
+                        ),
+                      ),
+                      const SizedBox(height: 6.0),
+                      Wrap(
+                        spacing: 8.0,
+                        runSpacing: 8.0,
+                        children: <Widget>[
+                          for (final int h in _quickHours)
+                            HigActionChip(
+                              key: ValueKey<String>('recurring_hour_preset_$h'),
+                              label: '${h.toString().padLeft(2, "0")}:00',
+                              selected: tempHour == h && tempMinute == 0,
+                              onTap: () => setSheetState(() {
+                                tempHour = h;
+                                tempMinute = 0;
+                              }),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10.0),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Wrap(
+                              spacing: 6.0,
+                              runSpacing: 6.0,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                HigActionChip(
+                                  key: const ValueKey<String>(
+                                    'recurring_hour_prev_btn',
+                                  ),
+                                  label: '时 -1',
+                                  onTap: () => setSheetState(() {
+                                    tempHour = (tempHour + 23) % 24;
+                                  }),
+                                ),
+                                Text(
+                                  '$hh 时',
+                                  style: TextStyle(
+                                    fontSize: 13.0,
+                                    fontWeight: FontWeight.w700,
+                                    color: surfaces.primaryInk,
+                                  ),
+                                ),
+                                HigActionChip(
+                                  key: const ValueKey<String>(
+                                    'recurring_hour_next_btn',
+                                  ),
+                                  label: '时 +1',
+                                  onTap: () => setSheetState(() {
+                                    tempHour = (tempHour + 1) % 24;
+                                  }),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10.0),
+                      Text(
+                        '分钟（$mm 分）',
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.w600,
+                          color: surfaces.secondaryInk,
+                        ),
+                      ),
+                      const SizedBox(height: 6.0),
+                      Wrap(
+                        spacing: 8.0,
+                        runSpacing: 8.0,
+                        children: <Widget>[
+                          for (final int mn in _quickMinutes)
+                            HigActionChip(
+                              key: ValueKey<String>('recurring_min_preset_$mn'),
+                              label: '${mn.toString().padLeft(2, "0")} 分',
+                              selected: tempMinute == mn,
+                              onTap: () => setSheetState(() {
+                                tempMinute = mn;
+                              }),
+                            ),
+                          HigActionChip(
+                            key: const ValueKey<String>(
+                              'recurring_min_prev_btn',
+                            ),
+                            label: '分 -1',
+                            onTap: () => setSheetState(() {
+                              tempMinute = (tempMinute + 59) % 60;
+                            }),
+                          ),
+                          HigActionChip(
+                            key: const ValueKey<String>(
+                              'recurring_min_next_btn',
+                            ),
+                            label: '分 +1',
+                            onTap: () => setSheetState(() {
+                              tempMinute = (tempMinute + 1) % 60;
+                            }),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildVisualFourFreqCronEditor({
     required RecurringRuleFormDraft form,
     required List<String> previewFires,
@@ -1243,7 +1581,6 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     final VisualCronSpec spec = form.visualSpec;
     final String hhText = spec.hour.toString().padLeft(2, '0');
     final String mmText = spec.minute.toString().padLeft(2, '0');
-    final int maxYearlyDom = VisualCronSpec.maxValidDayForMonth(spec.month);
 
     return DecoratedBox(
       key: const ValueKey<String>('recurring_visual_cron_editor_box'),
@@ -1264,24 +1601,24 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '自动执行周期（每天 / 每周 / 每月 / 每年）',
+                  '自动记账周期',
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,
                     color: surfaces.primaryInk,
                   ),
                 ),
-                HigButton(
+                HigActionChip(
                   key: const ValueKey<String>('recurring_online_check_cron_btn'),
                   label: '核对执行时间',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: widget.cubit.verifyCronExpressionOnline,
+                  semanticCard: semantic.focusBlue,
+                  onTap: widget.cubit.verifyCronExpressionOnline,
                 ),
               ],
             ),
             const SizedBox(height: 6.0),
             Text(
-              '执行计划预览：${spec.summaryZh}',
+              '执行计划：${spec.summaryZh}',
               key: const ValueKey<String>('recurring_generated_cron_text'),
               style: TextStyle(
                 fontSize: 12.0,
@@ -1303,39 +1640,33 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
               ),
             ],
-
             const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
+            HigSegmentedControl<VisualCronFrequency>(
+              selectedValue: spec.frequency,
+              onChanged: (VisualCronFrequency freq) {
+                if (!isVisitor) {
+                  widget.cubit.selectVisualFrequency(freq);
+                }
+              },
+              items: <HigSegmentItem<VisualCronFrequency>>[
                 for (final VisualCronFrequency freq
                     in VisualCronFrequency.values)
-                  HigActionChip(
-                    key: ValueKey<String>('recurring_freq_btn_${freq.wireKey}'),
+                  HigSegmentItem<VisualCronFrequency>(
+                    value: freq,
                     label: freq.labelZh,
-                    selected: spec.frequency == freq,
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.selectVisualFrequency(freq),
+                    enabled: !isVisitor,
+                    itemKey: ValueKey<String>(
+                      'recurring_freq_btn_${freq.wireKey}',
+                    ),
                   ),
               ],
             ),
 
             if (spec.frequency == VisualCronFrequency.weekly) ...<Widget>[
               const SizedBox(height: 10.0),
-              Text(
-                '选择执行星期（可多选，至少保留 1 天）',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
-                ),
-              ),
-              const SizedBox(height: 6.0),
               Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
+                spacing: 6.0,
+                runSpacing: 6.0,
                 children: <Widget>[
                   for (final QuartzWeekday wk in QuartzWeekday.values)
                     HigActionChip(
@@ -1354,242 +1685,102 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
 
             if (spec.frequency == VisualCronFrequency.monthly) ...<Widget>[
               const SizedBox(height: 10.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>(
+              HigSegmentedControl<bool>(
+                selectedValue: spec.isLastDayOfMonth,
+                onChanged: (bool isLastDay) {
+                  if (!isVisitor) {
+                    widget.cubit.setVisualMonthlyMode(
+                      isLastDayOfMonth: isLastDay,
+                    );
+                  }
+                },
+                items: <HigSegmentItem<bool>>[
+                  HigSegmentItem<bool>(
+                    value: false,
+                    label: '指定日期',
+                    enabled: !isVisitor,
+                    itemKey: const ValueKey<String>(
                       'recurring_monthly_specific_day_btn',
                     ),
-                    label: '指定具体日期 (${spec.dayOfMonth} 日)',
-                    selected: !spec.isLastDayOfMonth,
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.setVisualMonthlyMode(
-                              isLastDayOfMonth: false,
-                            ),
                   ),
-                  HigActionChip(
-                    key: const ValueKey<String>(
+                  HigSegmentItem<bool>(
+                    value: true,
+                    label: '月末最后一天',
+                    enabled: !isVisitor,
+                    itemKey: const ValueKey<String>(
                       'recurring_monthly_last_day_L_btn',
                     ),
-                    label: '月末最后一天',
-                    selected: spec.isLastDayOfMonth,
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.setVisualMonthlyMode(
-                              isLastDayOfMonth: true,
-                            ),
                   ),
                 ],
               ),
               if (!spec.isLastDayOfMonth) ...<Widget>[
                 const SizedBox(height: 8.0),
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: <Widget>[
-                    HigActionChip(
-                      key: const ValueKey<String>('recurring_monthly_day_prev'),
-                      label: '日期-1',
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit.setVisualMonthlyMode(
-                                dayOfMonth: spec.dayOfMonth <= 1
-                                    ? 31
-                                    : spec.dayOfMonth - 1,
-                              ),
-                    ),
-                    HigActionChip(
-                      key: const ValueKey<String>('recurring_monthly_day_next'),
-                      label: '日期+1',
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit.setVisualMonthlyMode(
-                                dayOfMonth: spec.dayOfMonth >= 31
-                                    ? 1
-                                    : spec.dayOfMonth + 1,
-                              ),
-                    ),
-                    for (final int dom in _presetMonthDays)
-                      HigActionChip(
-                        key: ValueKey<String>('recurring_monthly_day_$dom'),
-                        label: '$dom日',
-                        selected: spec.dayOfMonth == dom,
-                        onTap: isVisitor
-                            ? null
-                            : () => widget.cubit.setVisualMonthlyMode(
-                                  dayOfMonth: dom,
-                                ),
-                      ),
-                  ],
+                FbPickerSummaryRow(
+                  rowKey: const ValueKey<String>(
+                    'recurring_monthly_day_picker_row',
+                  ),
+                  leadingIcon: Icons.calendar_today_outlined,
+                  label: '每月执行日',
+                  summaryText: '每月 ${spec.dayOfMonth} 日',
+                  isHighlighted: true,
+                  enabled: !isVisitor,
+                  onTap: () => _openMonthlyDayPickerSheet(
+                    context: context,
+                    currentDay: spec.dayOfMonth,
+                  ),
                 ),
               ],
             ],
 
             if (spec.frequency == VisualCronFrequency.yearly) ...<Widget>[
               const SizedBox(height: 10.0),
-              Text(
-                '选择每年执行月份与日期（当前 ${spec.month} 月上限 $maxYearlyDom 日）',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
+              FbPickerSummaryRow(
+                rowKey: const ValueKey<String>(
+                  'recurring_yearly_month_picker_row',
+                ),
+                leadingIcon: Icons.date_range_outlined,
+                label: '每年月份',
+                summaryText: '${spec.month} 月',
+                isHighlighted: true,
+                enabled: !isVisitor,
+                onTap: () => _openYearlyMonthPickerSheet(
+                  context: context,
+                  currentMonth: spec.month,
                 ),
               ),
-              const SizedBox(height: 6.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  for (int m = 1; m <= 12; m++)
-                    HigActionChip(
-                      key: ValueKey<String>('recurring_yearly_month_btn_$m'),
-                      label: '$m月',
-                      selected: spec.month == m,
-                      onTap: isVisitor
-                          ? null
-                          : () =>
-                              widget.cubit.setVisualYearlyMonthAndDay(month: m),
-                    ),
-                ],
-              ),
               const SizedBox(height: 8.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>('recurring_yearly_day_prev'),
-                    label: '日期-1',
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.setVisualYearlyMonthAndDay(
-                              dayOfMonth: spec.dayOfMonth <= 1
-                                  ? maxYearlyDom
-                                  : spec.dayOfMonth - 1,
-                            ),
-                  ),
-                  HigActionChip(
-                    key: const ValueKey<String>('recurring_yearly_day_next'),
-                    label: '日期+1',
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.setVisualYearlyMonthAndDay(
-                              dayOfMonth: spec.dayOfMonth >= maxYearlyDom
-                                  ? 1
-                                  : spec.dayOfMonth + 1,
-                            ),
-                  ),
-                  for (final int dom in _presetMonthDays)
-                    if (dom <= maxYearlyDom)
-                      HigActionChip(
-                        key: ValueKey<String>('recurring_yearly_day_$dom'),
-                        label: '$dom日',
-                        selected: spec.dayOfMonth == dom,
-                        onTap: isVisitor
-                            ? null
-                            : () => widget.cubit.setVisualYearlyMonthAndDay(
-                                  dayOfMonth: dom,
-                                ),
-                      ),
-                ],
+              FbPickerSummaryRow(
+                rowKey: const ValueKey<String>(
+                  'recurring_yearly_day_picker_row',
+                ),
+                leadingIcon: Icons.event_outlined,
+                label: '执行日期',
+                summaryText: '${spec.month} 月 ${spec.dayOfMonth} 日',
+                isHighlighted: true,
+                enabled: !isVisitor,
+                onTap: () => _openYearlyDayPickerSheet(
+                  context: context,
+                  month: spec.month,
+                  currentDay: spec.dayOfMonth,
+                ),
               ),
             ],
 
             const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 6.0,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Text(
-                  '执行小时 ($hhText 时)',
-                  style: TextStyle(
-                    fontSize: 12.0,
-                    fontWeight: FontWeight.w600,
-                    color: surfaces.secondaryInk,
-                  ),
-                ),
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 6.0,
-                  children: <Widget>[
-                    HigActionChip(
-                      key: const ValueKey<String>('recurring_hour_prev_btn'),
-                      label: '小时-1',
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit.setVisualHour(spec.hour - 1),
-                    ),
-                    HigActionChip(
-                      key: const ValueKey<String>('recurring_hour_next_btn'),
-                      label: '小时+1',
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit.setVisualHour(spec.hour + 1),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                for (final int h in _presetHours)
-                  HigActionChip(
-                    key: ValueKey<String>('recurring_hour_preset_$h'),
-                    label: '${h.toString().padLeft(2, "0")}时',
-                    selected: spec.hour == h,
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.setVisualHour(h),
-                  ),
-              ],
-            ),
-
-            const SizedBox(height: 10.0),
-            Text(
-              '执行分钟 ($mmText 分)',
-              style: TextStyle(
-                fontSize: 12.0,
-                fontWeight: FontWeight.w600,
-                color: surfaces.secondaryInk,
+            FbPickerSummaryRow(
+              rowKey: const ValueKey<String>('recurring_time_picker_row'),
+              leadingIcon: Icons.schedule_rounded,
+              label: '执行时间',
+              summaryText: '$hhText:$mmText',
+              isHighlighted: true,
+              enabled: !isVisitor,
+              onTap: () => _openCronTimePickerSheet(
+                context: context,
+                initialHour: spec.hour,
+                initialMinute: spec.minute,
+                semantic: semantic,
+                surfaces: surfaces,
               ),
-            ),
-            const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('recurring_min_prev_btn'),
-                  label: '分钟-1',
-                  onTap: isVisitor
-                      ? null
-                      : () => widget.cubit.setVisualMinute(spec.minute - 1),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('recurring_min_next_btn'),
-                  label: '分钟+1',
-                  onTap: isVisitor
-                      ? null
-                      : () => widget.cubit.setVisualMinute(spec.minute + 1),
-                ),
-                for (final int mn in _presetMinutes)
-                  HigActionChip(
-                    key: ValueKey<String>('recurring_min_preset_$mn'),
-                    label: '${mn.toString().padLeft(2, "0")}分',
-                    selected: spec.minute == mn,
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.setVisualMinute(mn),
-                  ),
-              ],
             ),
 
             if (previewFires.isNotEmpty) ...<Widget>[

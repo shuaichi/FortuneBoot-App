@@ -56,6 +56,44 @@ class _DiagnosticsAuditCenterViewState
         TextEditingController(text: s.operationQuery.requestModule);
   }
 
+  static String _friendlyRoleLabel({
+    required String roleKey,
+    required bool isSuperAdmin,
+  }) {
+    if (isSuperAdmin) {
+      return '系统管理员';
+    }
+    final String clean = roleKey.trim();
+    return switch (clean) {
+      '' || 'common' || 'COMMON' || '普通角色' => '普通成员',
+      'admin' || 'ADMIN' => '系统管理员',
+      _ => clean,
+    };
+  }
+
+  static String _friendlyTimestamp(String raw) {
+    final String clean = raw.trim();
+    if (clean.isEmpty) {
+      return '';
+    }
+    final RegExp isoRegex = RegExp(
+      r'^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)',
+    );
+    final RegExpMatch? m = isoRegex.firstMatch(clean);
+    if (m != null) {
+      return '${m.group(1)} ${m.group(2)}';
+    }
+    return clean;
+  }
+
+  static String _friendlyRingEntryLine(DiagnosticLogEntry entry) {
+    final String raw = entry.formatLine(maskFinancialAmounts: true);
+    return raw.replaceFirstMapped(
+      RegExp(r'^\[(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?Z?\]'),
+      (Match m) => '[${m.group(1)} ${m.group(2)}]',
+    );
+  }
+
   @override
   void dispose() {
     _loginUserFilterCtrl.dispose();
@@ -107,7 +145,7 @@ class _DiagnosticsAuditCenterViewState
                           const SizedBox(height: 6.0),
                           Text(
                             '当前账号：${scopeState.username.isEmpty ? "已登录用户" : scopeState.username} '
-                            '（角色：${authorizer.isBuiltInSuperAdmin ? "系统管理员" : (scopeState.roleKey.isEmpty ? "普通成员" : scopeState.roleKey)}）',
+                            '· ${_friendlyRoleLabel(roleKey: scopeState.roleKey, isSuperAdmin: authorizer.isBuiltInSuperAdmin)}',
                             style: TextStyle(
                               fontSize: 12.0,
                               color: surfaces.secondaryInk,
@@ -367,7 +405,7 @@ class _DiagnosticsAuditCenterViewState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          '#${row.logId} · ${row.username} · [${row.statusStr.isEmpty ? (row.isSuccess ? "成功" : "失败") : row.statusStr}]',
+                          '${row.username} · ${row.statusStr.isEmpty ? (row.isSuccess ? "登录成功" : "登录失败") : row.statusStr}',
                           style: TextStyle(
                             fontSize: 13.0,
                             fontWeight: FontWeight.w700,
@@ -387,7 +425,7 @@ class _DiagnosticsAuditCenterViewState
                         if (row.msg.isNotEmpty || row.loginTime.isNotEmpty) ...<Widget>[
                           const SizedBox(height: 2.0),
                           Text(
-                            '${row.loginTime} · ${row.msg}',
+                            '${_friendlyTimestamp(row.loginTime)}${row.msg.isNotEmpty ? " · ${row.msg}" : ""}',
                             style: TextStyle(
                               fontSize: 11.0,
                               color: surfaces.mutedInk,
@@ -521,7 +559,7 @@ class _DiagnosticsAuditCenterViewState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          '#${row.operationId} · ${row.displayTitle} · [${row.statusStr.isEmpty ? (row.isSuccess ? "成功" : "失败") : row.statusStr}]',
+                          '${row.displayTitle} · ${row.statusStr.isEmpty ? (row.isSuccess ? "执行成功" : "执行失败") : row.statusStr}',
                           style: TextStyle(
                             fontSize: 13.0,
                             fontWeight: FontWeight.w700,
@@ -540,7 +578,7 @@ class _DiagnosticsAuditCenterViewState
                         ),
                         const SizedBox(height: 2.0),
                         Text(
-                          '${row.username} (${row.operatorIp}) · ${row.operationTime}',
+                          '${row.username} (${row.operatorIp}) · ${_friendlyTimestamp(row.operationTime)}',
                           style: TextStyle(
                             fontSize: 11.0,
                             color: surfaces.mutedInk,
@@ -662,7 +700,7 @@ class _DiagnosticsAuditCenterViewState
                 child: Padding(
                   padding: const EdgeInsets.all(10.0),
                   child: Text(
-                    entry.formatLine(maskFinancialAmounts: true),
+                    _friendlyRingEntryLine(entry),
                     softWrap: true,
                     style: TextStyle(
                       fontSize: 12.0,

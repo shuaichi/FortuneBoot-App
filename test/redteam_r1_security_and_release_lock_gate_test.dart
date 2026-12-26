@@ -656,6 +656,7 @@ void main() {
         });
 
         final AppBootstrapCoordinator coordinator = AppBootstrapCoordinator(
+          autoHydrateScopeOnSession: false,
           ports: _createPorts(
             vault: vault,
             prefs: prefs,
@@ -879,6 +880,7 @@ void main() {
 
         // 1. 以未登录空会话冷启动
         final AppBootstrapCoordinator coordinator = AppBootstrapCoordinator(
+          autoHydrateScopeOnSession: false,
           ports: _createPorts(
             vault: vault,
             prefs: prefs,
@@ -1116,6 +1118,7 @@ void main() {
         });
 
         final AppBootstrapCoordinator coordinator = AppBootstrapCoordinator(
+          autoHydrateScopeOnSession: false,
           ports: _createPorts(
             vault: vault,
             prefs: prefs,

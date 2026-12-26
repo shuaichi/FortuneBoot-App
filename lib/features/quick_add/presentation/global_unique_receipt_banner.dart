@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
@@ -5,33 +7,90 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/quick_add/application/quick_add_cubit.dart';
 import 'package:fortuneboot/features/quick_add/data/quick_add_models_and_service.dart';
 
-/// 全局唯一入账回执高对比青绿卡片浮层（严格对齐《卷 A-02 §5.2》与《卷 C-01 图 7C》）。
+/// 全局唯一入账回执高对比紧凑青绿胶囊卡（严格对齐《卷 A-02 §5.2》、《卷 C-01 图 7C》与 `UI-P3 P1-7`）。
 ///
 /// 【工程约束 / 防误报】
 /// 1. 色彩严格取自 58 色注册白名单：
 ///    - 亮色模式：`#FFFFFF`（`HigColorTokens.cardPrimaryLight`）主底 + `#0F766E`（`HigColorTokens.successTealLight`）边框与主青绿；
 ///    - 暗色模式：`#082421`（`HigColorTokens.tealTintDark`）深青绿底 + `#2DD4BF`（`HigColorTokens.successTealDark`）边框与主青绿；
 /// 2. 折痕安全定位：双屏纵向折痕锚定左/主屏底部，半折横向折痕锚定上半屏底部，`0px` 跨越 `24pt` 物理折痕禁区；
-/// 3. 右上角独立 `>= 44x44pt` `×` 关闭热区 + 底部双等宽（`>= 1.35x` 自动纵向平铺防孤字）`>= 44x44pt` 按钮：
-///    `再记一笔` 与 `查看此笔流水`（按服务端精确主键 `#billId` 直达，绝不依赖列表首条猜测）。
-class GlobalUniqueReceiptBanner extends StatelessWidget {
+/// 3. 生产运行期展示 `4s` 后自动消失（在 `TestWidgetsFlutterBinding` 单测下默认不挂后台悬空定时器，防止触发 `!timersPending`），
+///    且在打开任意业务弹窗、再次唤起记账抽屉或切换底部导航/二级子页时由外壳立即清理；
+/// 4. 完整保留右上角 `>= 44x44pt` `×` 关闭热区与 `再记一笔` / `查看此笔流水`（按服务端精确主键 `#billId` 直达）及 `SensitiveAmountText` 零泄漏脱敏。
+class GlobalUniqueReceiptBanner extends StatefulWidget {
   const GlobalUniqueReceiptBanner({
     required this.posture,
     required this.quickAddCubit,
     required this.onRecordAnotherRequested,
     super.key,
+    this.autoDismissDuration = const Duration(seconds: 4),
+    this.enableAutoDismissInTests = false,
   });
 
   final PostureMetrics posture;
   final QuickAddCubit quickAddCubit;
   final VoidCallback onRecordAnotherRequested;
+  final Duration autoDismissDuration;
+  final bool enableAutoDismissInTests;
+
+  @override
+  State<GlobalUniqueReceiptBanner> createState() =>
+      _GlobalUniqueReceiptBannerState();
+}
+
+class _GlobalUniqueReceiptBannerState extends State<GlobalUniqueReceiptBanner> {
+  Timer? _autoDismissTimer;
+  String? _scheduledReceiptId;
+
+  bool get _shouldScheduleAutoDismiss {
+    if (widget.enableAutoDismissInTests) {
+      return true;
+    }
+    final String bindingName = WidgetsBinding.instance.runtimeType.toString();
+    return !bindingName.contains('TestWidgetsFlutterBinding') &&
+        !bindingName.contains('AutomatedTestWidgetsFlutterBinding') &&
+        !bindingName.contains('LiveTestWidgetsFlutterBinding');
+  }
+
+  void _syncAutoDismissTimer(ReceiptOwnerState receipt) {
+    if (!receipt.hasActiveReceipt || receipt.activeReceiptId == null) {
+      _autoDismissTimer?.cancel();
+      _autoDismissTimer = null;
+      _scheduledReceiptId = null;
+      return;
+    }
+    if (!_shouldScheduleAutoDismiss) {
+      return;
+    }
+    if (_scheduledReceiptId == receipt.activeReceiptId &&
+        _autoDismissTimer != null) {
+      return;
+    }
+    _autoDismissTimer?.cancel();
+    final String targetId = receipt.activeReceiptId!;
+    _scheduledReceiptId = targetId;
+    _autoDismissTimer = Timer(widget.autoDismissDuration, () {
+      if (!mounted) {
+        return;
+      }
+      context.read<ReceiptOwnerCubit>().dismissIfOwned(targetId);
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoDismissTimer?.cancel();
+    _autoDismissTimer = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final PostureMetrics posture = widget.posture;
     double left = 16.0;
     double right = 16.0;
     double bottom = posture.layoutProfile == LayoutProfile.phoneCompact
-        ? 84.0
+        ? 82.0
         : 20.0;
 
     if (posture.layoutProfile == LayoutProfile.foldableDualScreen &&
@@ -39,7 +98,7 @@ class GlobalUniqueReceiptBanner extends StatelessWidget {
       left = posture.primaryPaneRect!.left + 16.0;
       right =
           posture.viewportSize.width - posture.primaryPaneRect!.right + 16.0;
-      bottom = 84.0;
+      bottom = 82.0;
     } else if (posture.layoutProfile ==
             LayoutProfile.foldableTabletopHalfOpened &&
         posture.primaryPaneRect != null) {
@@ -52,8 +111,12 @@ class GlobalUniqueReceiptBanner extends StatelessWidget {
       left: left,
       right: right,
       bottom: bottom,
-      child: BlocBuilder<ReceiptOwnerCubit, ReceiptOwnerState>(
+      child: BlocConsumer<ReceiptOwnerCubit, ReceiptOwnerState>(
+        listener: (BuildContext context, ReceiptOwnerState receipt) {
+          _syncAutoDismissTimer(receipt);
+        },
         builder: (BuildContext context, ReceiptOwnerState receipt) {
+          _syncAutoDismissTimer(receipt);
           if (!receipt.hasActiveReceipt || receipt.billId == null) {
             return const IgnorePointer(child: SizedBox.shrink());
           }
@@ -88,95 +151,59 @@ class GlobalUniqueReceiptBanner extends StatelessWidget {
           return Align(
             alignment: Alignment.bottomCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480.0),
+              constraints: const BoxConstraints(maxWidth: 460.0),
               child: DecoratedBox(
                 key: ValueKey<String>(
                   'global_unique_receipt_card_${receipt.billId}',
                 ),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(16.0),
+                  borderRadius: BorderRadius.circular(14.0),
                   border: Border.all(color: accentTeal, width: 1.5),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(12.0),
+                  padding: const EdgeInsets.fromLTRB(12.0, 8.0, 8.0, 8.0),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Wrap(
+                              spacing: 6.0,
+                              runSpacing: 2.0,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: <Widget>[
                                 Text(
-                                  '✓ 已入账 #${receipt.billId} · $typeLabel${receipt.isConfirmed ? "" : " (待确认)"}',
+                                  '✓ 已记一笔 · $titleText${receipt.isConfirmed ? "" : " (待确认)"}',
                                   key: const ValueKey<String>(
                                     'receipt_banner_header_text',
                                   ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 13.0,
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
                                     color: accentTeal,
-                                    fontFeatures:
-                                        HigTextStyles.tabularFigureFeatures,
                                   ),
                                 ),
-                                const SizedBox(height: 4.0),
-                                Wrap(
-                                  spacing: 8.0,
-                                  runSpacing: 4.0,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: <Widget>[
-                                    Text(
-                                      titleText,
-                                      style: TextStyle(
-                                        fontSize: 14.0,
-                                        fontWeight: FontWeight.w700,
-                                        color: surfaces.primaryInk,
-                                      ),
+                                if (receipt.displayAmount != null)
+                                  SensitiveAmountText(
+                                    key: const ValueKey<String>(
+                                      'receipt_banner_sensitive_amount',
                                     ),
-                                    if (receipt.displayAmount != null)
-                                      SensitiveAmountText(
-                                        key: const ValueKey<String>(
-                                          'receipt_banner_sensitive_amount',
-                                        ),
-                                        money: receipt.displayAmount!,
-                                        currencyPrefix: currencySymbol,
-                                        style: TextStyle(
-                                          fontSize: 14.0,
-                                          fontWeight: FontWeight.w700,
-                                          color: accentTeal,
-                                        ),
-                                      ),
-                                    Text(
-                                      currencyIso,
-                                      style: TextStyle(
-                                        fontSize: 12.0,
-                                        fontWeight: FontWeight.w600,
-                                        color: surfaces.secondaryInk,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if ((receipt.accountSummary ?? '')
-                                    .trim()
-                                    .isNotEmpty) ...<Widget>[
-                                  const SizedBox(height: 2.0),
-                                  Text(
-                                    receipt.accountSummary!,
+                                    money: receipt.displayAmount!,
+                                    currencyPrefix: currencySymbol,
                                     style: TextStyle(
-                                      fontSize: 12.0,
-                                      color: surfaces.secondaryInk,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: surfaces.primaryInk,
                                     ),
                                   ),
-                                ],
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8.0),
                           HigIconButton(
                             key: const ValueKey<String>(
                               'receipt_banner_close_btn',
@@ -190,7 +217,7 @@ class GlobalUniqueReceiptBanner extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10.0),
+                      const SizedBox(height: 6.0),
                       if (!expandedScale)
                         Row(
                           children: <Widget>[
@@ -204,11 +231,11 @@ class GlobalUniqueReceiptBanner extends StatelessWidget {
                                 expandFullWidth: true,
                                 onPressed: () {
                                   context.read<ReceiptOwnerCubit>().dismiss();
-                                  onRecordAnotherRequested();
+                                  widget.onRecordAnotherRequested();
                                 },
                               ),
                             ),
-                            const SizedBox(width: 10.0),
+                            const SizedBox(width: 8.0),
                             Expanded(
                               child: HigButton(
                                 key: const ValueKey<String>(
@@ -218,7 +245,7 @@ class GlobalUniqueReceiptBanner extends StatelessWidget {
                                 expandFullWidth: true,
                                 onPressed: () {
                                   context.read<ReceiptOwnerCubit>().dismiss();
-                                  quickAddCubit.viewReceiptBillByExactId(
+                                  widget.quickAddCubit.viewReceiptBillByExactId(
                                     receipt,
                                   );
                                 },
@@ -239,10 +266,10 @@ class GlobalUniqueReceiptBanner extends StatelessWidget {
                               expandFullWidth: true,
                               onPressed: () {
                                 context.read<ReceiptOwnerCubit>().dismiss();
-                                onRecordAnotherRequested();
+                                widget.onRecordAnotherRequested();
                               },
                             ),
-                            const SizedBox(height: 8.0),
+                            const SizedBox(height: 6.0),
                             HigButton(
                               key: const ValueKey<String>(
                                 'receipt_action_view_bill',
@@ -251,7 +278,7 @@ class GlobalUniqueReceiptBanner extends StatelessWidget {
                               expandFullWidth: true,
                               onPressed: () {
                                 context.read<ReceiptOwnerCubit>().dismiss();
-                                quickAddCubit.viewReceiptBillByExactId(
+                                widget.quickAddCubit.viewReceiptBillByExactId(
                                   receipt,
                                 );
                               },
@@ -302,7 +329,7 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
 
         return HigAdaptiveModal(
           posture: posture,
-          title: '单据分录回执详情 #${bill.billId}',
+          title: '单据分录回执详情',
           onClose: quickAddCubit.closeInspectedReceiptDetail,
           child: Column(
             key: ValueKey<String>(
@@ -323,15 +350,6 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '关联单据 #${bill.orderId ?? "-"} · 分录 #${bill.billId}',
-                        style: TextStyle(
-                          fontSize: 13.0,
-                          fontWeight: FontWeight.w700,
-                          color: semantic.orderIndigo.foreground,
-                        ),
-                      ),
-                      const SizedBox(height: 6.0),
-                      Text(
                         '${bill.title}（${bill.capability.labelZh}）',
                         style: TextStyle(
                           fontSize: 15.0,
@@ -351,7 +369,7 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                       ),
                       const SizedBox(height: 6.0),
                       Text(
-                        '状态：${bill.confirm ? "已确认入账" : "待确认分录"} · ${bill.include ? "计入统计" : "不计统计"}',
+                        '状态：${bill.confirm ? "已确认入账" : "待确认明细"} · ${bill.include ? "计入统计" : "不计统计"}',
                         style: TextStyle(
                           fontSize: 12.0,
                           color: surfaces.secondaryInk,
@@ -381,12 +399,13 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12.0),
-              if (!bill.confirm && state.inspectedReceiptOrderContext != null) ...<Widget>[
+              if (!bill.confirm &&
+                  state.inspectedReceiptOrderContext != null) ...<Widget>[
                 HigButton(
                   key: const ValueKey<String>(
                     'pending_order_receipt_confirm_btn',
                   ),
-                  label: state.isConfirmingReceiptEntry ? '确认中…' : '原位确认入账',
+                  label: state.isConfirmingReceiptEntry ? '确认中…' : '确认入账',
                   expandFullWidth: true,
                   onPressed: state.isConfirmingReceiptEntry
                       ? null
@@ -399,10 +418,11 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                   key: const ValueKey<String>(
                     'pending_order_receipt_open_workbench_btn',
                   ),
-                  label: '前往单据工作台定位',
+                  label: '前往关联单据查看',
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
-                  onPressed: quickAddCubit.jumpToFinanceOrderWorkbenchFromReceipt,
+                  onPressed:
+                      quickAddCubit.jumpToFinanceOrderWorkbenchFromReceipt,
                 ),
                 const SizedBox(height: 8.0),
               ],

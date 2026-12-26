@@ -410,6 +410,9 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                                       currencyPrefix: effIso,
                                       style: const TextStyle(fontSize: 11.5),
                                     ),
+                                    optionKey: ValueKey<String>(
+                                      'balance_adjust_account_option_${acc.accountId}',
+                                    ),
                                     semanticsLabel: masker.formatSemanticsLabel(
                                       visibleLabel:
                                           '${acc.accountName}，余额 $balanceShown',
@@ -424,28 +427,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                             }
                           },
                   ),
-                  if (_filteredCandidates.length <= 6) ...<Widget>[
-                    const SizedBox(height: 8.0),
-                    Wrap(
-                      key: const ValueKey<String>('balance_adjust_account_wrap'),
-                      spacing: 8.0,
-                      runSpacing: 8.0,
-                      children: _filteredCandidates
-                          .map((EnabledAccountOptionDto acc) {
-                        return HigActionChip(
-                          key: ValueKey<String>(
-                            'balance_adjust_account_chip_${acc.accountId}',
-                          ),
-                          label:
-                              '${acc.accountName} (${FbCurrencyDisplayHelper.extractCleanIsoCode(acc.currencyCode)})',
-                          selected: _adjustGuard.accountId == acc.accountId,
-                          onTap: _isSubmitting
-                              ? null
-                              : () => _handleSwitchTargetAccount(acc),
-                        );
-                      }).toList(growable: false),
-                    ),
-                  ],
+
                 ],
                 const SizedBox(height: 12.0),
                 DecoratedBox(

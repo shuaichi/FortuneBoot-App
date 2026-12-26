@@ -258,20 +258,21 @@ class RecurringBillTemplateDto extends Equatable {
     Object? rawWire, {
     int fallbackBookId = 0,
   }) {
-    Map<String, Object?>? decodedMap;
-    if (rawWire is String) {
-      final String trimmed = rawWire.trim();
-      if (trimmed.isNotEmpty) {
-        try {
-          final Object? parsed = jsonDecode(trimmed);
-          decodedMap = _asRecMap(parsed);
-        } on FormatException {
-          decodedMap = null;
-        }
+    Object? cursor = rawWire;
+    for (int depth = 0; depth < 2 && cursor is String; depth++) {
+      final String trimmed = cursor.trim();
+      if (trimmed.isEmpty) {
+        cursor = null;
+        break;
       }
-    } else {
-      decodedMap = _asRecMap(rawWire);
+      try {
+        cursor = jsonDecode(trimmed);
+      } on FormatException {
+        cursor = null;
+        break;
+      }
     }
+    final Map<String, Object?>? decodedMap = _asRecMap(cursor);
 
     if (decodedMap == null) {
       return RecurringBillTemplateDto(
@@ -294,12 +295,24 @@ class RecurringBillTemplateDto extends Equatable {
     }
 
     DecimalMoney? explicitAmount = _parseRecMoney(decodedMap['amount']);
-    if (explicitAmount == null && pairs.isNotEmpty) {
+    if ((explicitAmount == null || explicitAmount.isZero) &&
+        parsedType != 3 &&
+        pairs.isNotEmpty) {
       Decimal sum = Decimal.zero;
       for (final RecurringCategoryPairItem p in pairs) {
         sum += p.amount.value;
       }
-      explicitAmount = DecimalMoney(sum);
+      final DecimalMoney pairSum = DecimalMoney(sum);
+      if (!pairSum.isZero) {
+        explicitAmount = pairSum;
+      }
+    }
+    final DecimalMoney? parsedConverted =
+        _parseRecMoney(decodedMap['convertedAmount']);
+    if ((explicitAmount == null || explicitAmount.isZero) &&
+        parsedConverted != null &&
+        !parsedConverted.isZero) {
+      explicitAmount = parsedConverted;
     }
 
     final List<RecurringExtraItem> parsedExtras = <RecurringExtraItem>[];

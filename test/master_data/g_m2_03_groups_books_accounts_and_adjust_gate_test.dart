@@ -569,9 +569,13 @@ void main() {
 
           // 选择 USD (value=33, label="USD") 并填入分组名
           await tester.tap(
-            find.byKey(const ValueKey<String>('group_create_currency_chip_USD')),
+            find.byKey(const ValueKey<String>('group_create_currency_picker_row')),
           );
-          await tester.pump();
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey<String>('currency_picker_option_USD')),
+          );
+          await tester.pumpAndSettle();
           await tester.enterText(
             find.byKey(const ValueKey<String>('group_create_name_field')),
             '自建美元资产组',
@@ -585,7 +589,12 @@ void main() {
             await tester.tap(
               find.byKey(const ValueKey<String>('group_create_submit_btn')),
             );
-            await Future<void>.delayed(const Duration(milliseconds: 120));
+            for (int i = 0; i < 25; i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 40));
+              if (harness.activeScopeCubit.currentScopeSnapshot.groupId == 25) {
+                break;
+              }
+            }
             return true;
           });
           await tester.pumpAndSettle();
@@ -1580,10 +1589,16 @@ void main() {
           // 断言 ③ 切换目标 accountId：目标余额框再次立即重置为 "" 且提交按钮禁用！
           await tester.tap(
             find.byKey(
-              const ValueKey<String>('balance_adjust_account_chip_303'),
+              const ValueKey<String>('balance_adjust_account_picker_row'),
             ),
           );
-          await tester.pump();
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(
+              const ValueKey<String>('balance_adjust_account_option_303'),
+            ),
+          );
+          await tester.pumpAndSettle();
           expect(
             tester.widget<EditableText>(targetFieldFinder()).controller.text,
             equals(''),

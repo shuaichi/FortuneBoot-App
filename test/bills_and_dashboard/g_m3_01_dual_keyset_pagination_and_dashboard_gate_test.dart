@@ -1807,6 +1807,10 @@ void main() {
             isTrue,
           );
 
+          await tester.tap(
+            find.byKey(const ValueKey<String>('bill_action_more_708')),
+          );
+          await tester.pumpAndSettle();
           await _tapAndWaitSocket(
             tester,
             find.byKey(const ValueKey<String>('bill_action_include_708')),
@@ -1876,6 +1880,12 @@ void main() {
 
           // 二次确认软删 #710 -> 先展开确认按钮（零发包），再点「确认删除」触发 DELETE /fortune/bill/201/710/remove
           harness.recordedCalls.clear();
+          await tester.tap(
+            find.byKey(
+              const ValueKey<String>('bill_action_more_710'),
+            ),
+          );
+          await tester.pumpAndSettle();
           await tester.tap(
             find.byKey(
               const ValueKey<String>('bill_action_delete_request_710'),

@@ -533,7 +533,7 @@ class HigIpad214Sidebar extends StatelessWidget {
         : (scaler.scale(10.0) / 10.0) >= 1.35;
 
     final Widget brandLabel = BalancedCjkLabel(
-      '好记 · iPadOS',
+      '好记',
       style: TextStyle(
         fontSize: 12.5,
         fontWeight: FontWeight.w700,

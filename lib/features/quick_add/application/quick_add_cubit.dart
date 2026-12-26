@@ -4568,16 +4568,21 @@ class QuickAddCubit extends Cubit<QuickAddState> {
               : 'quick_add_create',
         );
 
-        final String sym = QuickAddEquationSummary.currencySymbolForIso(
-          outcome.currencyCode,
-        );
-        final String actionVerb = record.actionType == PendingActionType.modify
-            ? '已保存修改'
-            : '入账成功';
-        toastController?.show(
-          '$actionVerb #${outcome.billId} · ${outcome.title} $sym${outcome.displayAmount.abs().toWireFixed2()} ${outcome.currencyCode}',
-          severity: MaskedToastSeverity.success,
-        );
+        if (receiptOwnerCubit == null) {
+          final String sym = QuickAddEquationSummary.currencySymbolForIso(
+            outcome.currencyCode,
+          );
+          final String actionVerb = record.actionType == PendingActionType.modify
+              ? '已保存修改'
+              : '入账成功';
+          toastController?.show(
+            '$actionVerb #${outcome.billId} · ${outcome.title} $sym${outcome.displayAmount.abs().toWireFixed2()} ${outcome.currencyCode}',
+            severity: MaskedToastSeverity.success,
+          );
+        } else {
+          // GlobalUniqueReceiptBanner 已承载唯一入账回执反馈，显式消隐残余 Toast 避免顶底双通知遮挡
+          toastController?.dismiss();
+        }
 
         final int nextCreateBillType =
             BillTypeCapability.of(outcome.billType).allowPublicCreate

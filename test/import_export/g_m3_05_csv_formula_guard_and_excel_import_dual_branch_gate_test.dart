@@ -1035,8 +1035,19 @@ void main() {
             find.byKey(
               const ValueKey<String>('bills_export_dual_currency_csv_btn'),
             ),
-            wait: const Duration(milliseconds: 360),
+            wait: const Duration(milliseconds: 200),
           );
+          if (harness.exportPort.exportedRequests.isEmpty) {
+            await tester.runAsync(() async {
+              for (int i = 0; i < 30; i++) {
+                if (harness.exportPort.exportedRequests.isNotEmpty) {
+                  break;
+                }
+                await Future<void>.delayed(const Duration(milliseconds: 40));
+              }
+            });
+            await tester.pumpAndSettle();
+          }
 
           expect(harness.exportPort.exportedRequests, hasLength(1));
           final DocumentExportRequest exported =

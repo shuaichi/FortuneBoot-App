@@ -12,7 +12,7 @@ import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
-/// 根级唯一常驻极速记账编辑宿主（`StableEditorHost` · 对齐《卷 C-01 §5 UML 图 4 / §8.1 图 8A》、门禁 `G-M1-02`、`G-M3-02` 与 `UI-P2`）。
+/// 根级唯一常驻极速记账编辑宿主（`StableEditorHost` · 对齐《卷 C-01 §5 UML 图 4 / §8.1 图 8A》、门禁 `G-M1-02`、`G-M3-02`、`UI-P2` 与 `UI-P3`）。
 ///
 /// 【工程约束 / 防误报】
 /// 1. 整个组件树内部从根容器 `DecoratedBox(key: ValueKey('stable_editor_host_surface'))`
@@ -23,10 +23,10 @@ import 'package:fortuneboot/l10n/app_localizations.dart';
 /// 2. 控制器同步采用 `controllerSyncNonce` 单向脉冲机制：用户键盘输入算式或中文备注处于 IME 未上屏 `composing` 组合期时，
 ///    仅向 `QuickAddCubit` 同步字符串快照而绝不反向重写 `TextEditingValue`，确保光标选区与 `composing` `0` 丢失；
 /// 3. 智能数字键盘退让状态机（`_isKeypadExpanded`）：
-///    - 初次打开或主动点击顶部金额/算式栏及附加费算式槽时展开数字键盘（并自动释放文本焦点，杜绝双键盘叠罗汉）；
+///    - 初次打开、编辑唤起或点击「再记一笔」时恢复展开数字键盘；主动点击顶部金额/算式栏及附加费算式槽时展开数字键盘（并自动释放文本焦点，杜绝双键盘叠罗汉）；
+///    - 点击「完成入账 / 保存修改」成功后，非驻留抽屉（手机/双栏 Slide-Over）自动收起，三栏常驻工作台重置键盘就绪下一笔；
 ///    - 点击中部表单任意非金额控件、聚焦备注等文本框、用户在纵向轴真实拖拽滚动中部表单（`Axis.vertical && dragDetails != null`）
 ///      或点击「收起键盘 ▾」时立即收起数字键盘，并在底部露出 `56pt` 紧凑常驻提交栏（「再记一笔」+「完成入账 / 保存修改」，按钮高度均 `>= 48pt`）；
-///    - 横向滑动模式条/快捷胶囊或布局尺寸变化引发的程序化滚动通知绝不误触发数字键盘收折或闪烁；
 ///    - 「收起键盘 ▾」把手严格独立于 `HigNumericKeypad` 外部渲染，确保 `HigNumericKeypad` 内部恒保持精确 16 枚 `HigTouchTarget`（`G-M1-02`）。
 class StableEditorHost extends StatefulWidget {
   const StableEditorHost({
@@ -34,7 +34,7 @@ class StableEditorHost extends StatefulWidget {
     required this.posture,
     super.key,
     this.quickAddCubit,
-    this.activeBookTitle = '育儿专项账本',
+    this.activeBookTitle = '默认账本',
     this.isCopyMode = false,
     this.isExpandedSheet = false,
     this.showCollapseButton = false,
@@ -65,7 +65,7 @@ class StableEditorHostState extends State<StableEditorHost> {
   bool _isApplyingProgrammaticSync = false;
   bool _isKeypadExpanded = true;
 
-  /// 当前底部数字键盘是否处于展开态（供 `UI-P2` 门禁与外壳读取）。
+  /// 当前底部数字键盘是否处于展开态（供 `UI-P2` / `UI-P3` 门禁与外壳读取）。
   bool get isKeypadExpanded => _isKeypadExpanded;
 
   QuickAddCubit get quickAddCubit =>
@@ -163,6 +163,19 @@ class StableEditorHostState extends State<StableEditorHost> {
     }
     if (widget.controllers.noteFocusNode.hasFocus && _isKeypadExpanded) {
       setState(() => _isKeypadExpanded = false);
+    }
+  }
+
+  /// 当从关闭态重新唤起记账抽屉（新建或编辑）时，释放上一轮残留备注焦点并恢复默认展开数字键盘待输金额。
+  void resetKeypadExpandedForSession() {
+    if (!mounted) {
+      return;
+    }
+    if (widget.controllers.noteFocusNode.hasFocus) {
+      widget.controllers.noteFocusNode.unfocus();
+    }
+    if (!_isKeypadExpanded) {
+      setState(() => _isKeypadExpanded = true);
     }
   }
 
@@ -266,20 +279,45 @@ class StableEditorHostState extends State<StableEditorHost> {
     quickAddCubit.handleEvaluateEquals(hideAmounts: hidden);
   }
 
-  void _handleCommit() {
-    quickAddCubit.submit(
-      unauthenticatedDemoFallback: widget.onCommitSubmitted,
-    );
-  }
-
-  Future<void> _handleRecordAnother() async {
+  /// 【P1-7】点击「完成入账 / 保存修改」：成功后非驻留态抽屉自动收起，三栏常驻工作台重置键盘准备下一笔。
+  Future<void> _handleCommit() async {
+    final bool hasAuthenticatedSession =
+        QuickAddLiveEquationAndFxPanel.activeScopeCubitHasSession(context);
     final QuickAddCommitOutcome? outcome = await quickAddCubit.submit(
       unauthenticatedDemoFallback: widget.onCommitSubmitted,
     );
     if (!mounted) {
       return;
     }
-    if (outcome != null || quickAddCubit.state.inlineValidationError == null) {
+    final bool demoSucceeded = !hasAuthenticatedSession &&
+        widget.onCommitSubmitted != null &&
+        quickAddCubit.state.inlineValidationError == null;
+    if (outcome != null || demoSucceeded) {
+      if (widget.controllers.noteFocusNode.hasFocus) {
+        widget.controllers.noteFocusNode.unfocus();
+      }
+      if (!widget.posture.isEditorAlwaysResident) {
+        widget.onCollapseRequested?.call();
+      } else if (!_isKeypadExpanded) {
+        setState(() => _isKeypadExpanded = true);
+      }
+    }
+  }
+
+  /// 【P1-7】点击「再记一笔」：提交当前流水后保持记账抽屉打开，清空金额/备注并自动重新展开数字键盘。
+  Future<void> _handleRecordAnother() async {
+    final bool hasAuthenticatedSession =
+        QuickAddLiveEquationAndFxPanel.activeScopeCubitHasSession(context);
+    final QuickAddCommitOutcome? outcome = await quickAddCubit.submit(
+      unauthenticatedDemoFallback: widget.onCommitSubmitted,
+    );
+    if (!mounted) {
+      return;
+    }
+    final bool demoSucceeded = !hasAuthenticatedSession &&
+        widget.onCommitSubmitted != null &&
+        quickAddCubit.state.inlineValidationError == null;
+    if (outcome != null || demoSucceeded) {
       if (widget.controllers.noteFocusNode.hasFocus) {
         widget.controllers.noteFocusNode.unfocus();
       }
@@ -327,9 +365,6 @@ class StableEditorHostState extends State<StableEditorHost> {
         ),
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints box) {
-            // 在 1.0x 标准字阶且抽屉可用高度 >= 540pt（含手机竖屏 90% 高屏、折叠双屏右翼、平板 Slide-Over 与三栏右工作台）下，
-            // 锁定顶部标题/模式滑轨/实时金额栏常驻不随中部表单滚出视口，底部锚定数字键盘或 56pt 提交栏；
-            // 在 932×430 矮横屏、半折下半屏或 >=1.35x~3.0x 大字阶下自动平滑退化为整舱纵滚，且保持完全一致的 Widget 树深度（0 重建）。
             final bool usePinnedTopAndBottom = !expandedScale &&
                 box.maxHeight.isFinite &&
                 box.maxHeight >= 540.0;
@@ -371,7 +406,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  // ── 顶部常驻锁定区（拖拽指示条 + 标题/关闭 + 四模式滑轨 + 实时金额与等式栏） ──
+                  // ── 顶部常驻锁定区（拖拽指示条 + 标题/暂存/关闭 + 四模式滑轨 + 实时金额与等式栏） ──
                   Column(
                     key: const ValueKey<String>('stable_editor_pinned_top_zone'),
                     mainAxisSize: MainAxisSize.min,
@@ -430,8 +465,6 @@ class StableEditorHostState extends State<StableEditorHost> {
                     constraints: BoxConstraints(maxHeight: middleFormMaxHeight),
                     child: NotificationListener<ScrollNotification>(
                       onNotification: (ScrollNotification notification) {
-                        // 【工程约束 / 防误报】严格限定仅当用户真实手指在纵向轴拖拽滚动表单时才自动收起数字键盘；
-                        // 横向滑动胶囊/滑轨或因键盘收折引发布局高度变化产生的程序化滚动通知绝不误触发收折或闪烁。
                         if (_isKeypadExpanded &&
                             notification.metrics.axis == Axis.vertical &&
                             notification is ScrollUpdateNotification &&
@@ -703,25 +736,52 @@ class StableEditorHostState extends State<StableEditorHost> {
     required FortuneSurfacePalette surfaces,
     required HigTextStyles textStyles,
   }) {
-    return Wrap(
-      spacing: 8.0,
-      runSpacing: 8.0,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      alignment: WrapAlignment.spaceBetween,
-      children: <Widget>[
-        BalancedCjkLabel(
-          '${l10n.quickAddTodayWorkbench} · ${widget.activeBookTitle}',
-          style: textStyles.cardTitle(color: surfaces.primaryInk),
-        ),
-        if (widget.showCollapseButton)
-          HigIconButton(
-            key: const ValueKey<String>('stable_editor_collapse_btn'),
-            icon: Icons.close,
-            semanticsLabel: '收起记账台',
-            minDimension: HigTouchTargets.minBlindControlDimension,
-            onPressed: _handleCollapseTap,
-          ),
-      ],
+    final bool hasEncryptedStore = cubit.encryptedDraftAndPendingStore != null;
+
+    return BlocBuilder<QuickAddCubit, QuickAddState>(
+      bloc: cubit,
+      buildWhen: (QuickAddState p, QuickAddState c) =>
+          p.isVisitorDraftFrozen != c.isVisitorDraftFrozen ||
+          p.sessionMode != c.sessionMode,
+      builder: (BuildContext context, QuickAddState s) {
+        final bool canStashDraft =
+            hasEncryptedStore && !s.isVisitorDraftFrozen && !s.isCopyMode;
+
+        return Wrap(
+          spacing: 8.0,
+          runSpacing: 6.0,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          children: <Widget>[
+            BalancedCjkLabel(
+              '${l10n.quickAddTodayWorkbench} · ${widget.activeBookTitle}',
+              style: textStyles.cardTitle(color: surfaces.primaryInk),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (canStashDraft)
+                  HigActionChip(
+                    key: const ValueKey<String>('quick_add_stash_draft_btn'),
+                    label: '暂存',
+                    semanticCard: semantic.focusBlue,
+                    onTap: () => cubit.stashOrArbitrateCurrentDraft(),
+                  ),
+                if (canStashDraft && widget.showCollapseButton)
+                  const SizedBox(width: 6.0),
+                if (widget.showCollapseButton)
+                  HigIconButton(
+                    key: const ValueKey<String>('stable_editor_collapse_btn'),
+                    icon: Icons.close,
+                    semanticsLabel: '收起记账台',
+                    minDimension: HigTouchTargets.minBlindControlDimension,
+                    onPressed: _handleCollapseTap,
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -730,7 +790,6 @@ class StableEditorHostState extends State<StableEditorHost> {
     required QuickAddState state,
     required FortuneSemanticTheme semantic,
   }) {
-    // 公开新建严格开放 4 类：1 支出 / 2 收入 / 3 转账 / 5 收益（理财收益 PROFIT=5 独立一级入口）
     const List<(int, String)> tabs = <(int, String)>[
       (1, '支出'),
       (2, '收入'),

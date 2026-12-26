@@ -204,6 +204,7 @@ class AppBootstrapCoordinator {
     DnsLookupFn? dnsLookup,
     this.scheduleOhosCompensationTimers = false,
     this.allowDebugLoopbackHttp = false,
+    this.autoHydrateScopeOnSession = true,
   })  : _logger = logger ?? SanitizedRingLogger(),
         _monotonic = monotonicSource ?? StopwatchMonotonicSource(),
         _dnsLookup = dnsLookup;
@@ -218,6 +219,10 @@ class AppBootstrapCoordinator {
 
   /// 是否允许本机回环明文 HTTP 联调（默认 `false` 保全 G-M1-04 / M1 零退化；`main.dart` 绑定非生产编译期常量，Release/Profile 恒为 `false`）。
   final bool allowDebugLoopbackHttp;
+
+  /// 是否在冷启动恢复已认证会话或会话切换时自动拉取远端分组/账本真实作用域（生产与真水合测试保持 `true`；
+  /// 离线 `FakeAsync` 引导单测无真实 Socket 排空循环，可显式关闭以避免后台连接定时器触发 `timersPending`）。
+  final bool autoHydrateScopeOnSession;
 
   final AsyncMutex _bootMutex = AsyncMutex();
   final AsyncMutex _resumeFlushMutex = AsyncMutex();
@@ -350,7 +355,9 @@ class AppBootstrapCoordinator {
       );
 
       // ── Step 4: 水合会话与节点 URL（明文 http:// 零字节阻断引导 vs https:// 信道装配与吊销重放） ──
-      final ActiveScopeCubit activeScopeCubit = ActiveScopeCubit();
+      final ActiveScopeCubit activeScopeCubit = ActiveScopeCubit(
+        preferencesDriver: ports.legacyPreferencesDriver,
+      );
       final ReceiptOwnerCubit receiptOwnerCubit = ReceiptOwnerCubit();
       final BusinessModalHostCubit modalHostCubit = BusinessModalHostCubit();
 
@@ -437,14 +444,28 @@ class AppBootstrapCoordinator {
 
           if (activeSessionVault.currentRecord.hasActiveJwt) {
             final ActiveSessionRecord rec = activeSessionVault.currentRecord;
+            final int resolvedColdUserId =
+                rec.userId ?? userSummary.userId ?? 0;
+            final PersistedActiveScopeRecord? persistedScope =
+                await ActiveScopeCubit.readPersistedScope(
+              ports.legacyPreferencesDriver,
+              serverId: rec.serverId,
+              userId: resolvedColdUserId,
+            );
             activeScopeCubit.establishAuthenticatedSession(
               serverId: rec.serverId,
-              userId: rec.userId ?? userSummary.userId ?? 0,
+              userId: resolvedColdUserId,
               username: userSummary.username ?? '',
               apiPrefix: rec.apiPrefix,
               serverTimezone: rec.serverTimezone,
               roleKey: userSummary.roleKey,
               permissions: userSummary.permissions,
+              groupId: persistedScope?.groupId,
+              groupRole: persistedScope?.groupRole,
+              bookId: persistedScope?.bookId,
+              baseCurrency: persistedScope?.baseCurrency ?? 'CNY',
+              activeGroupName: persistedScope?.groupName ?? '',
+              activeBookName: persistedScope?.bookName ?? '',
             );
           }
         } on EndpointSecurityException catch (e) {
@@ -534,6 +555,7 @@ class AppBootstrapCoordinator {
         accountsLookupPort: accountsApiService,
         preferencesDriver: ports.legacyPreferencesDriver,
         modalHostCubit: modalHostCubit,
+        autoHydrateOnSession: autoHydrateScopeOnSession,
       );
       final AccountsCubit accountsCubit = AccountsCubit(
         apiService: accountsApiService,

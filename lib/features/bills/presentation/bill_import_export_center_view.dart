@@ -152,7 +152,8 @@ class _BillImportExportCenterViewState
     required FortuneSurfacePalette surfaces,
     required HigTextStyles textStyles,
   }) {
-    final String bookLabel = '当前账本 (#${scopeState.snapshot.bookId ?? "-"})';
+    final String cleanBookName = scopeState.activeBookName.trim();
+    final String bookLabel = cleanBookName.isNotEmpty ? cleanBookName : '当前账本';
 
     return DecoratedBox(
       key: const ValueKey<String>('view_5_2_header_card'),
@@ -194,8 +195,8 @@ class _BillImportExportCenterViewState
             ),
             const SizedBox(height: 8.0),
             Text(
-              '目标账本：$bookLabel · 本位币：${scopeState.snapshot.baseCurrency}。 '
-              '三类角色均可导出双币种对账 CSV、标准模板与可回导 Excel 子集；批量导入仅对所有者与协作者开放。',
+              '当前账本：$bookLabel · 本位币：${FbCurrencyDisplayHelper.extractCleanIsoCode(scopeState.snapshot.baseCurrency)}。 '
+              '支持导出对账 CSV 与 Excel 账单；批量导入面向管理员与协作者开放。',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
           ],
@@ -223,7 +224,7 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '分段导出日期范围与 100% 全量双币种对账 CSV',
+              '按日期导出对账 CSV',
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
@@ -327,7 +328,7 @@ class _BillImportExportCenterViewState
             ),
             const SizedBox(height: 6.0),
             Text(
-              '从服务端实时生成绑定当前账本启用账户、分类、标签与成员约束的标准工作簿《账单导入模板.xlsx》（三类分组角色均可下载）。',
+              '生成包含当前账本账户、分类、标签与成员选项的标准表格《账单导入模板.xlsx》，填写后可直接批量导入。',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -390,7 +391,7 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '② 导出可回导 Excel 子集（5,000 / 10,000 双阈值预检）',
+              '② 导出可重新导入的 Excel 账单',
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 8.0),

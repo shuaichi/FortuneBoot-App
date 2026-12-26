@@ -40,6 +40,7 @@ enum LegacyColorRole {
 
 /// 旧客户端（`App@23bd123` · `1.6.1+2026101816`）全量 53 项持久化键名与 v3 目标键权威字典。
 abstract final class LegacyStorageKeys {
+  const LegacyStorageKeys._();
   // ── 域 1：会话与节点配置（SharedPreferences · 7 键） ──
   static const String legacyUserToken = 'userToken';
   static const String legacyUserInfo = 'userInfo';
@@ -213,6 +214,8 @@ abstract final class LegacyStorageKeys {
   static const String v3ColorMode = 'fortune.v3.preferences.colorMode';
 
   static const String v3BooksLastTab = 'fortune.v3.books.last_tab';
+  static const String v3ActiveBookScopePrefix =
+      'fortune.v3.scope.active_book::';
   static const String v3StagedHttpsSession =
       'fortune.v3.session.staged_https_session';
   static const String v3PendingHttpsUpgradeSession =
@@ -221,6 +224,13 @@ abstract final class LegacyStorageKeys {
   static const String v3CurrentServerEndpoint =
       'fortune.v3.server.current_endpoint';
   static const String v3ServerUrlHistory = 'fortune.v3.server.url_history';
+
+  /// 按 `(serverId, userId)` 隔离的当前活跃分组与账本上下文持久化键。
+  static String activeBookScopeKey({
+    required String serverId,
+    required int userId,
+  }) =>
+      '$v3ActiveBookScopePrefix${serverId.trim().toLowerCase()}::$userId';
 
   /// 总览默认 7 卡全集（损坏 JSON 回退全显序列）。
   static const List<String> defaultDashboard7CardIds = <String>[

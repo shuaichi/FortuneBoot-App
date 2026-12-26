@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -130,6 +129,18 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     super.dispose();
   }
 
+  bool _isRedundantConnectedNotice(AuthOnboardingState state) {
+    final String? notice = state.statusNotice;
+    if (notice == null || notice.isEmpty) {
+      return false;
+    }
+    if (state.viewStep != AuthOnboardingViewStep.login ||
+        state.stage1Report == null) {
+      return false;
+    }
+    return notice.startsWith('服务器连接成功');
+  }
+
   @override
   Widget build(BuildContext context) {
     final AuthOnboardingCubit cubit = _resolveCubit(context);
@@ -160,6 +171,10 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         }
       },
       builder: (BuildContext context, AuthOnboardingState state) {
+        final bool showTopStatusBanner = state.statusNotice != null &&
+            state.statusNotice!.isNotEmpty &&
+            !_isRedundantConnectedNotice(state);
+
         return Scaffold(
           key: const ValueKey<String>('auth_onboarding_screen_root'),
           backgroundColor: surfaces.groupedCanvas,
@@ -188,8 +203,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                             surfaces: surfaces,
                             textStyles: textStyles,
                           ),
-                          if (state.statusNotice != null &&
-                              state.statusNotice!.isNotEmpty) ...<Widget>[
+                          if (showTopStatusBanner) ...<Widget>[
                             const SizedBox(height: 12.0),
                             DecoratedBox(
                               key: const ValueKey<String>('auth_status_banner'),
@@ -284,7 +298,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     };
     final String stepSubtitle = switch (state.viewStep) {
       AuthOnboardingViewStep.serverConnection =>
-        '支持自托管私有 HTTPS 服务器连接与 TLS 证书 SHA-256 指纹安全核对',
+        '支持自托管私有 HTTPS 服务器连接与 TLS 证书指纹核对',
       AuthOnboardingViewStep.login => '密码全程加密传输，保护个人与家庭账本隐私',
       AuthOnboardingViewStep.register => '创建账号后将自动为您准备好默认分组与账本',
     };
@@ -335,7 +349,9 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               value: AuthOnboardingViewStep.register,
               itemKey: const ValueKey<String>('auth_tab_register_chip'),
               label: '3. 注册账号',
-              enabled: state.stage1Report != null,
+              enabled: state.stage1Report != null &&
+                  !(state.stage1Report?.config.isRegistrationExplicitlyClosed ??
+                      false),
             ),
           ],
         ),
@@ -446,7 +462,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         const SizedBox(height: 8.0),
         HigButton(
           key: const ValueKey<String>('auth_open_handshake_modal_btn'),
-          label: '连接与 TLS 证书诊断',
+          label: '连接与证书信息',
           variant: HigButtonVariant.secondary,
           expandFullWidth: true,
           onPressed: cubit.openHandshakeDetailModal,
@@ -496,19 +512,35 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
       children: <Widget>[
         if (report != null)
           DecoratedBox(
+            key: const ValueKey<String>('auth_connected_server_capsule'),
             decoration: BoxDecoration(
               color: semantic.systemSuccessTeal.tintSurface,
               borderRadius: BorderRadius.circular(12.0),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(10.0),
-              child: Text(
-                '当前服务器：${report.resolvedOrigin.baseUri} · 版本 v${report.apiVersion} · 时区 ${report.config.serverTimezone}',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: semantic.systemSuccessTeal.foreground,
-                ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12.0,
+                vertical: 9.0,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 16.0,
+                    color: semantic.systemSuccessTeal.foreground,
+                  ),
+                  const SizedBox(width: 8.0),
+                  Expanded(
+                    child: Text(
+                      '已连接 ${report.resolvedOrigin.baseUri}（v${report.apiVersion}）',
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        fontWeight: FontWeight.w600,
+                        color: semantic.systemSuccessTeal.foreground,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -581,8 +613,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                   )
               : null,
         ),
-        const SizedBox(height: 10.0),
-        if (report?.config.isRegistrationExplicitlyClosed ?? false)
+        if (report?.config.isRegistrationExplicitlyClosed ?? false) ...<Widget>[
+          const SizedBox(height: 10.0),
           DecoratedBox(
             key: const ValueKey<String>('login_register_closed_notice'),
             decoration: BoxDecoration(
@@ -592,7 +624,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                '当前服务器未开放自助注册，请联系管理员开通账号',
+                '当前服务器未开放公开注册，请联系管理员开通账号',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12.0,
@@ -601,15 +633,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
               ),
             ),
-          )
-        else
-          HigButton(
-            key: const ValueKey<String>('auth_goto_register_btn'),
-            label: '自助注册新账号',
-            variant: HigButtonVariant.secondary,
-            expandFullWidth: true,
-            onPressed: cubit.navigateToRegister,
           ),
+        ],
       ],
     );
   }
@@ -649,7 +674,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '当前服务器未开放自助注册',
+                  '当前服务器未开放公开注册',
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -869,6 +894,12 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
   }) {
     final bool isSubmitting =
         state.registrationPhase == RegistrationFsmPhase.submitting;
+    // 【P2-12】当服务端仅开放唯一 1 个注册角色时，已自动在 Cubit 默认选中，直接隐藏冗余单选栏；>= 2 个角色时正常展示。
+    final bool showRoleSelector = state.allowRegisterRoles.length != 1;
+    final int? effectiveRoleId = state.selectedRegisterRoleId ??
+        (state.allowRegisterRoles.isNotEmpty
+            ? state.allowRegisterRoles.first.roleId
+            : null);
 
     return Column(
       key: const ValueKey<String>('view_1_3_register_form'),
@@ -884,8 +915,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           onChanged: _scheduleUsernameRepeatCheck,
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '用户名（必填 · 自动实时查重）',
-            hintText: '输入唯一登录用户名',
+            labelText: '用户名（必填）',
+            hintText: '输入登录用户名',
             hintMaxLines: 2,
             filled: true,
             fillColor: surfaces.insetSurface,
@@ -930,84 +961,88 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 10.0),
-        Text(
-          '账号角色',
-          style: TextStyle(
-            fontSize: 12.0,
-            fontWeight: FontWeight.w600,
-            color: surfaces.mutedInk,
+        if (showRoleSelector) ...<Widget>[
+          const SizedBox(height: 10.0),
+          Text(
+            '账号类型',
+            style: TextStyle(
+              fontSize: 12.0,
+              fontWeight: FontWeight.w600,
+              color: surfaces.mutedInk,
+            ),
           ),
-        ),
-        const SizedBox(height: 6.0),
-        if (state.allowRegisterRoles.length <= 6)
-          Wrap(
-            key: const ValueKey<String>('reg_role_selector_wrap'),
-            spacing: 8.0,
-            runSpacing: 8.0,
-            children: state.allowRegisterRoles.isEmpty
-                ? <Widget>[
-                    Text(
-                      '暂无可选角色或正在加载角色选项',
-                      style:
-                          TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-                    ),
-                  ]
-                : state.allowRegisterRoles
-                    .map(
-                      (RoleDto r) => HigActionChip(
-                        key: ValueKey<String>('reg_role_chip_${r.roleId}'),
-                        label: r.roleName.isEmpty ? '默认角色' : r.roleName,
-                        selected: state.selectedRegisterRoleId == r.roleId,
-                        onTap: isSubmitting
-                            ? null
-                            : () => cubit.selectRegisterRole(r.roleId),
+          const SizedBox(height: 6.0),
+          if (state.allowRegisterRoles.length <= 6)
+            Wrap(
+              key: const ValueKey<String>('reg_role_selector_wrap'),
+              spacing: 8.0,
+              runSpacing: 8.0,
+              children: state.allowRegisterRoles.isEmpty
+                  ? <Widget>[
+                      Text(
+                        '正在加载账号类型…',
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          color: surfaces.mutedInk,
+                        ),
                       ),
-                    )
-                    .toList(growable: false),
-          )
-        else
-          FbPickerSummaryRow(
-            key: const ValueKey<String>('reg_role_picker_row'),
-            leadingIcon: Icons.badge_outlined,
-            label: '选择角色',
-            summaryText: () {
-              for (final RoleDto r in state.allowRegisterRoles) {
-                if (r.roleId == state.selectedRegisterRoleId) {
-                  return r.roleName.isEmpty ? '已选角色' : r.roleName;
+                    ]
+                  : state.allowRegisterRoles
+                      .map(
+                        (RoleDto r) => HigActionChip(
+                          key: ValueKey<String>('reg_role_chip_${r.roleId}'),
+                          label: _friendlyRoleDisplayName(r.roleName),
+                          selected: effectiveRoleId == r.roleId,
+                          onTap: isSubmitting
+                              ? null
+                              : () => cubit.selectRegisterRole(r.roleId),
+                        ),
+                      )
+                      .toList(growable: false),
+            )
+          else
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('reg_role_picker_row'),
+              leadingIcon: Icons.badge_outlined,
+              label: '账号类型',
+              summaryText: () {
+                for (final RoleDto r in state.allowRegisterRoles) {
+                  if (r.roleId == effectiveRoleId) {
+                    return _friendlyRoleDisplayName(r.roleName);
+                  }
                 }
-              }
-              return '请选择账号角色';
-            }(),
-            isPlaceholder: state.selectedRegisterRoleId == null,
-            enabled: !isSubmitting,
-            onTap: isSubmitting
-                ? null
-                : () async {
-                    final Set<int>? picked =
-                        await FbSearchablePickerSheet.show<int>(
-                      context: context,
-                      title: '选择账号角色',
-                      searchHint: '搜索角色名称',
-                      options: <FbPickerOption<int>>[
-                        for (final RoleDto r in state.allowRegisterRoles)
-                          FbPickerOption<int>(
-                            value: r.roleId,
-                            label: r.roleName.isEmpty ? '默认角色' : r.roleName,
-                            searchKeywords: <String>[r.roleName],
-                            optionKey:
-                                ValueKey<String>('reg_role_chip_${r.roleId}'),
-                          ),
-                      ],
-                      initialSelected: state.selectedRegisterRoleId == null
-                          ? const <int>{}
-                          : <int>{state.selectedRegisterRoleId!},
-                    );
-                    if (picked != null && picked.isNotEmpty) {
-                      cubit.selectRegisterRole(picked.first);
-                    }
-                  },
-          ),
+                return '请选择账号类型';
+              }(),
+              isPlaceholder: effectiveRoleId == null,
+              enabled: !isSubmitting,
+              onTap: isSubmitting
+                  ? null
+                  : () async {
+                      final Set<int>? picked =
+                          await FbSearchablePickerSheet.show<int>(
+                        context: context,
+                        title: '选择账号类型',
+                        searchHint: '搜索类型名称',
+                        options: <FbPickerOption<int>>[
+                          for (final RoleDto r in state.allowRegisterRoles)
+                            FbPickerOption<int>(
+                              value: r.roleId,
+                              label: _friendlyRoleDisplayName(r.roleName),
+                              searchKeywords: <String>[r.roleName],
+                              optionKey:
+                                  ValueKey<String>('reg_role_chip_${r.roleId}'),
+                            ),
+                        ],
+                        initialSelected: effectiveRoleId == null
+                            ? const <int>{}
+                            : <int>{effectiveRoleId},
+                      );
+                      if (picked != null && picked.isNotEmpty) {
+                        cubit.selectRegisterRole(picked.first);
+                      }
+                    },
+            ),
+        ],
         const SizedBox(height: 10.0),
         TextField(
           key: const ValueKey<String>('reg_password_field'),
@@ -1106,7 +1141,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               setState(() => _selectedSex = val);
             }
           },
-          items: <(int, String)>[(0, '未指定'), (1, '男'), (2, '女')]
+          items: <(int, String)>[(0, '保密'), (1, '男'), (2, '女')]
               .map(
                 ((int, String) item) => HigSegmentItem<int>(
                   value: item.$1,
@@ -1132,7 +1167,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('reg_submit_btn'),
-          label: isSubmitting ? '正在提交注册' : '提交注册',
+          label: isSubmitting ? '正在提交注册…' : '创建账号',
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: (isSubmitting || state.isUsernameRepeated)
@@ -1140,7 +1175,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               : () => cubit.submitSelfRegistration(
                     username: _regUserCtrl.text,
                     nickname: _regNickCtrl.text,
-                    roleId: state.selectedRegisterRoleId,
+                    roleId: effectiveRoleId,
                     plainPassword: _regPwdCtrl.text,
                     confirmPassword: _regConfirmPwdCtrl.text,
                     phoneNumber: _regPhoneCtrl.text,
@@ -1153,6 +1188,14 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     );
   }
 
+  static String _friendlyRoleDisplayName(String raw) {
+    final String clean = raw.trim();
+    if (clean.isEmpty || clean == '普通角色' || clean.toLowerCase() == 'common') {
+      return '标准成员';
+    }
+    return clean;
+  }
+
   Widget _buildConditionalCaptchaSection({
     required Key fieldKey,
     required Key refreshBtnKey,
@@ -1162,9 +1205,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
-    final Uint8List? decodedBytes = state.captcha?.tryDecodeImageBytes();
-    final bool canRenderRaster =
-        CaptchaDto.isSupportedRasterImageBytes(decodedBytes);
+    final bool canRefresh =
+        !state.isCaptchaInCooldown && !state.isLoadingCaptcha;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1194,48 +1236,21 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           runSpacing: 8.0,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
-            DecoratedBox(
+            FbCaptchaImageBox(
               key: const ValueKey<String>('auth_captcha_preview_box'),
-              decoration: BoxDecoration(
-                color: surfaces.insetSurface,
-                borderRadius: BorderRadius.circular(10.0),
-                border: Border.all(color: surfaces.cardDivider),
-              ),
-              child: SizedBox(
-                width: 132.0,
-                height: 44.0,
-                child: canRenderRaster
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(9.0),
-                        child: Image.memory(
-                          decodedBytes!,
-                          fit: BoxFit.contain,
-                        ),
-                      )
-                    : Center(
-                        child: Text(
-                          state.captcha == null ? '待拉取验证码' : '验证码已加载',
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.0,
-                            fontWeight: FontWeight.w600,
-                            color: surfaces.secondaryInk,
-                          ),
-                        ),
-                      ),
-              ),
+              rawImagePayload: state.captcha?.captchaCodeImg ?? '',
+              isEmptyState:
+                  (state.captcha?.captchaCodeImg ?? '').trim().isEmpty,
+              emptyLabel: state.isLoadingCaptcha ? '加载验证码…' : '点击获取验证码',
+              onTapRefresh: canRefresh ? cubit.refreshCaptcha : null,
             ),
             HigButton(
               key: refreshBtnKey,
               label: state.isCaptchaInCooldown
                   ? '冷却 ${state.captchaCooldownSeconds}s'
-                  : (state.isLoadingCaptcha ? '刷新中' : '刷新验证码'),
+                  : (state.isLoadingCaptcha ? '刷新中…' : '换一张'),
               variant: HigButtonVariant.secondary,
-              onPressed: (state.isCaptchaInCooldown || state.isLoadingCaptcha)
-                  ? null
-                  : cubit.refreshCaptcha,
+              onPressed: canRefresh ? cubit.refreshCaptcha : null,
             ),
           ],
         ),

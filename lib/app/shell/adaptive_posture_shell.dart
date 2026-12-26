@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:decimal/decimal.dart';
@@ -515,11 +516,19 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     super.dispose();
   }
 
+  void _dismissActiveReceiptBanner() {
+    if (!mounted) {
+      return;
+    }
+    _tryReadReceiptOwner(context)?.dismiss();
+  }
+
   void openEditorSheet() {
+    _dismissActiveReceiptBanner();
     final State<StatefulWidget>? hostState =
         controllers.stableEditorHostKey.currentState;
     if (hostState is StableEditorHostState) {
-      hostState.expandKeypadIfNoTextFocus();
+      hostState.resetKeypadExpandedForSession();
     }
     setState(() {
       _isQuickActionMenuOpen = false;
@@ -537,6 +546,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   void openAdaptiveModal() {
+    _dismissActiveReceiptBanner();
     setState(() {
       _isQuickActionMenuOpen = false;
       _isBookSwitcherOpen = false;
@@ -552,6 +562,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   void openBookSwitcherSheet() {
+    _dismissActiveReceiptBanner();
     setState(() {
       _isQuickActionMenuOpen = false;
       _isSettingsHubOpen = false;
@@ -567,6 +578,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   void openSettingsHubSheet() {
+    _dismissActiveReceiptBanner();
     setState(() {
       _isQuickActionMenuOpen = false;
       _isBookSwitcherOpen = false;
@@ -582,6 +594,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   void toggleQuickActionMenu() {
+    _dismissActiveReceiptBanner();
     setState(() {
       _isQuickActionMenuOpen = !_isQuickActionMenuOpen;
     });
@@ -600,6 +613,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   void openBillImportExportCenter(BuildContext context) {
+    _dismissActiveReceiptBanner();
     final BillsStreamCubit billsCubit = _resolveBillsStreamCubit(context);
     final BillImportExportCubit ieCubit = _resolveBillImportExportCubit(context);
     ieCubit.syncExportFilter(billsCubit.state.filter);
@@ -611,14 +625,18 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   void showSecondarySubView(ShellSecondarySubView target) {
+    _dismissActiveReceiptBanner();
+    final ShellSecondarySubView next =
+        _activeSubView == target ? ShellSecondarySubView.none : target;
     setState(() {
       _isSettingsHubOpen = false;
       _isBookSwitcherOpen = false;
       _isQuickActionMenuOpen = false;
-      _activeSubView = _activeSubView == target
-          ? ShellSecondarySubView.none
-          : target;
+      _activeSubView = next;
     });
+    if (next == ShellSecondarySubView.currenciesCenter && mounted) {
+      unawaited(_resolveCurrenciesCubit(context).loadRates());
+    }
   }
 
   void openBusinessModal(
@@ -626,6 +644,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     BusinessModalKind kind, {
     Object? payload,
   }) {
+    _dismissActiveReceiptBanner();
     setState(() {
       _isSettingsHubOpen = false;
       _isBookSwitcherOpen = false;
@@ -636,12 +655,129 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   void _selectNav(int index) {
+    _dismissActiveReceiptBanner();
     setState(() {
       _selectedNavIndex = index;
       _activeSubView = ShellSecondarySubView.none;
       _isQuickActionMenuOpen = false;
     });
     widget.onNavigateIndex?.call(index);
+  }
+
+  /// 【P0-3】自适应外壳确定性 LIFO 系统返回键与边缘滑动返回拦截：
+  /// 单据分录回执详情 -> 16 类业务弹窗 -> 外壳面板 -> 快捷记账气泡 -> 非驻留记账抽屉（排除三栏右常驻面板）-> 子页内部编辑/详情 -> 二级子页退回主舞台。
+  bool handleSystemBack() {
+    if (!mounted) {
+      return false;
+    }
+    final QuickAddCubit qa = _resolveQuickAddCubit(context);
+    if (qa.state.inspectedReceiptDetailBill != null) {
+      qa.closeInspectedReceiptDetail();
+      return true;
+    }
+    final BusinessModalHostCubit? modalHost = _tryReadModalHost(context);
+    if (modalHost != null && modalHost.state.isOpen) {
+      modalHost.closeModal();
+      return true;
+    }
+    if (_isAdaptiveDialogOpen) {
+      closeAdaptiveModal();
+      return true;
+    }
+    if (_isBookSwitcherOpen) {
+      closeBookSwitcherSheet();
+      return true;
+    }
+    if (_isSettingsHubOpen) {
+      closeSettingsHubSheet();
+      return true;
+    }
+    if (_isQuickActionMenuOpen) {
+      closeQuickActionMenu();
+      return true;
+    }
+    final PostureMetrics posture =
+        PostureMetrics.fromMediaQuery(MediaQuery.of(context));
+    if (!posture.isEditorAlwaysResident && _isModalEditorOpen) {
+      closeEditorSheet();
+      return true;
+    }
+
+    if (_activeSubView == ShellSecondarySubView.none && _selectedNavIndex == 1) {
+      final BillsStreamCubit bc = _resolveBillsStreamCubit(context);
+      if (bc.state.isFilterPanelExpanded) {
+        bc.toggleFilterPanelExpanded();
+        return true;
+      }
+    }
+
+    // 二级子页或资产三段页签内部的表单/详情回退
+    if (_activeSubView == ShellSecondarySubView.groupsBooksGovernance &&
+        _resolveGroupsBooksCubit(context).handleSystemBack()) {
+      return true;
+    }
+    final bool onAccounts =
+        _activeSubView == ShellSecondarySubView.accountsCenter ||
+            (_activeSubView == ShellSecondarySubView.none &&
+                _selectedNavIndex == 2 &&
+                _assetsTabSegmentIndex == 0);
+    if (onAccounts) {
+      final AccountsCubit acc = _resolveAccountsCubit(context);
+      if (acc.state.editorMode != AccountEditorMode.hidden) {
+        acc.closeAccountForm();
+        return true;
+      }
+      if (acc.state.isRecycleBinOpen) {
+        acc.toggleRecycleBinSection();
+        return true;
+      }
+    }
+    final bool onOrders =
+        _activeSubView == ShellSecondarySubView.financeOrdersCenter ||
+            (_activeSubView == ShellSecondarySubView.none &&
+                _selectedNavIndex == 2 &&
+                _assetsTabSegmentIndex == 1);
+    if (onOrders) {
+      final FinanceOrdersCubit foc = _resolveFinanceOrdersCubit(context);
+      if (foc.state.isReconciliationWorkbenchOpen) {
+        foc.closeReconciliationWorkbench();
+        return true;
+      }
+      if (posture.viewportSize.width < 840.0 &&
+          foc.state.selectedOrderId != null) {
+        foc.clearSelectedOrder();
+        return true;
+      }
+    }
+    final bool onGoods =
+        _activeSubView == ShellSecondarySubView.goodsKeeperCenter ||
+            (_activeSubView == ShellSecondarySubView.none &&
+                _selectedNavIndex == 2 &&
+                _assetsTabSegmentIndex == 2);
+    if (onGoods) {
+      final GoodsKeeperCubit gkc = _resolveGoodsKeeperCubit(context);
+      if (gkc.state.form.isOpen) {
+        gkc.closeForm();
+        return true;
+      }
+    }
+    if (_activeSubView == ShellSecondarySubView.recurringBillsCenter) {
+      final RecurringBillsCubit rbc = _resolveRecurringBillsCubit(context);
+      if (rbc.state.form.isOpen) {
+        rbc.closeWizard();
+        return true;
+      }
+      if (rbc.state.selectedLogRuleId != null) {
+        rbc.closeLogsPanel();
+        return true;
+      }
+    }
+
+    if (_activeSubView != ShellSecondarySubView.none) {
+      setState(() => _activeSubView = ShellSecondarySubView.none);
+      return true;
+    }
+    return false;
   }
 
   void _handleQuickAddOrbPrimaryTap({
@@ -703,12 +839,29 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
   }
 
-  String _resolveActiveGroupName(GroupsBooksGovernanceState groupsState) {
+  String _resolveActiveGroupName(
+    ActiveScopeState scopeState,
+    GroupsBooksGovernanceState groupsState,
+    AppLocalizations l10n,
+  ) {
+    final int? targetGroupId = scopeState.snapshot.groupId;
+    if (targetGroupId != null && targetGroupId > 0) {
+      for (final FortuneGroupDetailVo g in groupsState.groups) {
+        if (g.groupId == targetGroupId && g.groupName.trim().isNotEmpty) {
+          return g.groupName.trim();
+        }
+      }
+    }
     final FortuneGroupDetailVo? grp = groupsState.selectedGroup;
     if (grp != null && grp.groupName.trim().isNotEmpty) {
       return grp.groupName.trim();
     }
-    return '家庭核心组';
+    if (scopeState.activeGroupName.trim().isNotEmpty) {
+      return scopeState.activeGroupName.trim();
+    }
+    return scopeState.snapshot.hasAuthenticatedSession
+        ? l10n.loadingGroupPlaceholder
+        : l10n.defaultGroupPlaceholder;
   }
 
   String _resolveActiveBookName(
@@ -729,6 +882,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         }
       }
     }
+    if (scopeState.activeBookName.trim().isNotEmpty) {
+      return scopeState.activeBookName.trim();
+    }
     final FortuneGroupDetailVo? grp = groupsState.selectedGroup;
     if (grp != null && grp.defaultBookName.trim().isNotEmpty) {
       return grp.defaultBookName.trim();
@@ -737,7 +893,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         groupsState.activeBooks.first.bookName.trim().isNotEmpty) {
       return groupsState.activeBooks.first.bookName.trim();
     }
-    return l10n.parentingDedicatedBook;
+    return scopeState.snapshot.hasAuthenticatedSession
+        ? l10n.loadingBookPlaceholder
+        : l10n.parentingDedicatedBook;
   }
 
   String _resolveAvatarInitial(ActiveScopeState scopeState) {
@@ -837,7 +995,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     final bool hasAnyShellSheetOpen =
         _isAdaptiveDialogOpen || _isBookSwitcherOpen || _isSettingsHubOpen;
 
-    return BlocListener<BillStreamCoordinationCubit,
+    final BusinessModalHostCubit? activeModalHost = _tryReadModalHost(context);
+    final Widget shellScaffold = BlocListener<BillStreamCoordinationCubit,
           BillStreamCoordinationState>(
         bloc: activeCoordCubit,
         listenWhen: (
@@ -993,7 +1152,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                           activeGroupId: scopeState.snapshot.groupId ??
                               gbState.selectedGroupId,
                           activeBookId: scopeState.snapshot.bookId,
-                          fallbackGroupName: _resolveActiveGroupName(gbState),
+                          fallbackGroupName: _resolveActiveGroupName(scopeState, gbState, l10n),
                           fallbackBookName: _resolveActiveBookName(
                             scopeState,
                             gbState,
@@ -1090,6 +1249,18 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           ),
         ),
     );
+    if (activeModalHost == null) {
+      return shellScaffold;
+    }
+    return BlocListener<BusinessModalHostCubit, BusinessModalHostState>(
+      bloc: activeModalHost,
+      listenWhen: (BusinessModalHostState prev, BusinessModalHostState curr) =>
+          curr.isOpen && prev.activeRequest != curr.activeRequest,
+      listener: (BuildContext context, BusinessModalHostState _) {
+        _dismissActiveReceiptBanner();
+      },
+      child: shellScaffold,
+    );
   }
 
   Rect _computeEditorSlotRect({
@@ -1140,6 +1311,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     final GroupsBooksCubit gbResolved = _resolveGroupsBooksCubit(context);
     final DashboardCubit dashResolved = _resolveDashboardCubit(context);
     final FinanceOrdersCubit ordersResolved = _resolveFinanceOrdersCubit(context);
+    final BillsStreamCubit billsResolved = _resolveBillsStreamCubit(context);
 
     return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
       builder: (BuildContext context, ActiveScopeState scopeState) {
@@ -1161,6 +1333,12 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                         BuildContext context,
                         FinanceOrdersState ordState,
                       ) {
+                        return BlocBuilder<BillsStreamCubit, BillsStreamState>(
+                          bloc: billsResolved,
+                          builder: (
+                            BuildContext context,
+                            BillsStreamState billsState,
+                          ) {
 
     final bool isVisitor = scopeState.groupRole == GroupRole.visitor;
     final int unconfirmedCount = dashState.normalUnconfirmedCount;
@@ -1176,6 +1354,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       l10n.navInsights,
     ];
     final double dockBottomOffset = math.max(12.0, mq.padding.bottom + 8.0);
+    final bool showBottomFloatingDock =
+        _activeSubView == ShellSecondarySubView.none &&
+            !(_selectedNavIndex == 1 && billsState.isFilterPanelExpanded);
 
     switch (posture.layoutProfile) {
       case LayoutProfile.phoneCompact:
@@ -1193,7 +1374,31 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             ),
             // 【UI-P2 重构 1】底部四栏悬浮主导航胶囊与 52pt 记账球仅在四大一级主舞台根视图渲染；
             // 一旦进入任何带返回动作的二级子页（_activeSubView != none），立即自动收起以防遮挡底部列表与按钮。
-            if (_activeSubView == ShellSecondarySubView.none)
+            if (showBottomFloatingDock)
+              Positioned(
+                left: 0.0,
+                right: 0.0,
+                bottom: 0.0,
+                height: dockBottomOffset + 74.0,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey<String>('shell_bottom_dock_backdrop_shield'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const <double>[0.0, 0.42, 1.0],
+                        colors: <Color>[
+                          surfaces.groupedCanvas.withValues(alpha: 0.0),
+                          surfaces.groupedCanvas.withValues(alpha: 0.92),
+                          surfaces.groupedCanvas,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (showBottomFloatingDock)
               Positioned(
                 left: 16.0,
                 right: 16.0,
@@ -1287,7 +1492,30 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     l10n: l10n,
                   ),
                 ),
-                if (_activeSubView == ShellSecondarySubView.none)
+                if (showBottomFloatingDock)
+                  Positioned(
+                    left: 0.0,
+                    right: 0.0,
+                    bottom: 0.0,
+                    height: dockBottomOffset + 74.0,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const <double>[0.0, 0.42, 1.0],
+                            colors: <Color>[
+                              surfaces.groupedCanvas.withValues(alpha: 0.0),
+                              surfaces.groupedCanvas.withValues(alpha: 0.92),
+                              surfaces.groupedCanvas,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (showBottomFloatingDock)
                   Positioned(
                     left: 12.0,
                     right: 12.0,
@@ -1366,7 +1594,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 activeGroupId:
                     scopeState.snapshot.groupId ?? groupsState.selectedGroupId,
                 activeBookId: scopeState.snapshot.bookId,
-                fallbackGroupName: _resolveActiveGroupName(groupsState),
+                fallbackGroupName: _resolveActiveGroupName(scopeState, groupsState, l10n),
                 fallbackBookName: _resolveActiveBookName(
                   scopeState,
                   groupsState,
@@ -1424,7 +1652,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 activeGroupId:
                     scopeState.snapshot.groupId ?? groupsState.selectedGroupId,
                 activeBookId: scopeState.snapshot.bookId,
-                fallbackGroupName: _resolveActiveGroupName(groupsState),
+                fallbackGroupName: _resolveActiveGroupName(scopeState, groupsState, l10n),
                 fallbackBookName: _resolveActiveBookName(
                   scopeState,
                   groupsState,
@@ -1466,6 +1694,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           ],
         );
     }
+                          },
+                        );
                       },
                     );
                   },
@@ -1512,7 +1742,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                   ) {
                     return HigPageHeader(
                       largeTitle: largeTitle,
-                      groupName: _resolveActiveGroupName(gbState),
+                      groupName: _resolveActiveGroupName(scopeState, gbState, l10n),
                       bookName: _resolveActiveBookName(
                         scopeState,
                         gbState,
@@ -1670,9 +1900,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                                   'assets_tab_segmented_control',
                                 ),
                                 selectedValue: _assetsTabSegmentIndex,
-                                onChanged: (int next) => setState(
-                                  () => _assetsTabSegmentIndex = next,
-                                ),
+                                onChanged: (int next) {
+                                  _dismissActiveReceiptBanner();
+                                  setState(() => _assetsTabSegmentIndex = next);
+                                },
                                 items: <HigSegmentItem<int>>[
                                   HigSegmentItem<int>(
                                     value: 0,

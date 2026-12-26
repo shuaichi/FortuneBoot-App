@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/app/modals/business_modal_dispatcher.dart';
 import 'package:fortuneboot/app/shell/adaptive_posture_shell.dart';
 import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/accounts.dart';
@@ -126,7 +127,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
         _diagnosticsLogsCubit = diagnosticsLogsCubit,
         _defaultPasswordChangePayload = defaultPasswordChangePayload,
         _currentPath = initialPath,
-        navigatorKey = GlobalKey<NavigatorState>();
+        navigatorKey = GlobalKey<NavigatorState>(),
+        shellKey = GlobalKey<AdaptivePostureShellState>();
 
   EditorControllerRegistry _editorRegistry;
   MaskedToastController _toastController;
@@ -160,10 +162,84 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   @override
   final GlobalKey<NavigatorState> navigatorKey;
 
+  final GlobalKey<AdaptivePostureShellState> shellKey;
+
   FortuneRoutePath _currentPath;
 
   @override
   FortuneRoutePath get currentConfiguration => _currentPath;
+
+  /// 【P0-3】确定性 LIFO 系统返回键与边缘返回手势优先级链：
+  /// 0. 应用锁屏激活期：仅允许自愿忘记密码态退回本地解锁，严禁穿透锁屏篡改底层舞台；
+  /// 1. 顶层 `Navigator` `PopupRoute`（如可搜索选择器浮层 `FbSearchablePickerSheet`、流水 13 维筛选抽屉、行级操作菜单）；
+  /// 2. `BusinessModalHostCubit` 活跃业务弹窗（16 类 `BusinessModalKind`）；
+  /// 3. 已认证 `AdaptivePostureShell`（单据回执详情 -> 外壳面板/快捷菜单 -> 非驻留态 `StableEditorHost` 记账抽屉 -> 二级子页内部表单/详情 -> `ShellSecondarySubView` 返回一级主舞台）；
+  /// 4. 未登录 `AuthOnboardingScreen` 非首步返回上一步（`register -> login -> serverConnection`）。
+  @override
+  Future<bool> popRoute() async {
+    final NavigatorState? nav = navigatorKey.currentState;
+    final BuildContext? navCtx = navigatorKey.currentContext;
+
+    AppLockController? lockCtrl;
+    BusinessModalHostCubit? modalHost;
+    ActiveScopeCubit? scopeCubit;
+    if (navCtx != null) {
+      try {
+        lockCtrl = navCtx.read<AppLockController>();
+      } on Object {
+        lockCtrl = null;
+      }
+      try {
+        modalHost = navCtx.read<BusinessModalHostCubit>();
+      } on Object {
+        modalHost = null;
+      }
+      try {
+        scopeCubit = navCtx.read<ActiveScopeCubit>();
+      } on Object {
+        scopeCubit = null;
+      }
+    }
+
+    if (lockCtrl != null && lockCtrl.state.isLocked) {
+      if (!lockCtrl.state.corruptedRecoveryRequired &&
+          lockCtrl.state.userRequestedForgotRecovery &&
+          lockCtrl.state.overlayMode == AppLockOverlayMode.onlineRecovery) {
+        lockCtrl.cancelVoluntaryForgotRecovery();
+      }
+      return true;
+    }
+
+    // 1. 优先弹出最顶层 PopupRoute（选择器浮层 / 菜单 / 筛选抽屉），绝不误关底层抽屉或弹窗
+    if (nav != null && nav.canPop()) {
+      final bool poppedPopup = await nav.maybePop();
+      if (poppedPopup) {
+        return true;
+      }
+    }
+
+    // 2. 活跃 16 类业务模态弹窗
+    if (modalHost != null && modalHost.state.isOpen) {
+      modalHost.closeModal();
+      return true;
+    }
+
+    // 3. 已挂载的自适应外壳 LIFO（抽屉 -> 面板 -> 子页内表单/详情 -> 二级子页返回主舞台）
+    final AdaptivePostureShellState? shell = shellKey.currentState;
+    if (shell != null && shell.mounted) {
+      return shell.handleSystemBack();
+    }
+
+    // 4. 未登录态引导步骤回退
+    final bool isUnauthenticatedOnboarding = _routeUnauthenticatedToOnboarding &&
+        !(scopeCubit?.state.snapshot.hasAuthenticatedSession ?? false) &&
+        _authOnboardingCubit != null;
+    if (isUnauthenticatedOnboarding) {
+      return _authOnboardingCubit!.handleSystemBack();
+    }
+
+    return false;
+  }
 
   void updateHostBindings({
     required EditorControllerRegistry editorRegistry,
@@ -276,24 +352,30 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
               if (showAuthOnboarding) {
                 final PostureMetrics posture =
                     PostureMetrics.fromMediaQuery(MediaQuery.of(context));
-                return Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    AuthOnboardingScreen(cubit: _authOnboardingCubit),
-                    BusinessModalDispatcher(
-                      posture: posture,
-                      defaultPasswordChangePayload:
-                          _defaultPasswordChangePayload,
-                    ),
-                    MaskedToastOverlay(
-                      controller: _toastController,
-                      posture: posture,
-                    ),
-                  ],
+                // 【P0-1】为未登录态顶层 Stack 显式提供透明 Material 宿主上下文，
+                // 彻底根绝 TOFU #1 handshake_detail 等覆盖弹窗缺少 Material 祖先引发的红屏崩溃与黄色双下划线。
+                return Material(
+                  type: MaterialType.transparency,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      AuthOnboardingScreen(cubit: _authOnboardingCubit),
+                      BusinessModalDispatcher(
+                        posture: posture,
+                        defaultPasswordChangePayload:
+                            _defaultPasswordChangePayload,
+                      ),
+                      MaskedToastOverlay(
+                        controller: _toastController,
+                        posture: posture,
+                      ),
+                    ],
+                  ),
                 );
               }
 
               return AdaptivePostureShell(
+                key: shellKey,
                 editorRegistry: _editorRegistry,
                 toastController: _toastController,
                 userProfileCubit: _userProfileCubit,

@@ -662,6 +662,26 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     );
   }
 
+  /// 系统物理返回键 / 边缘滑动返回 LIFO 处理（`register -> login -> serverConnection`）。
+  bool handleSystemBack() {
+    switch (state.viewStep) {
+      case AuthOnboardingViewStep.register:
+        if (state.registrationPhase.isPolling) {
+          unawaited(cancelPollingAndReturnToLogin());
+        } else if (state.stage1Report != null) {
+          unawaited(navigateToLogin());
+        } else {
+          navigateToServerConnection();
+        }
+        return true;
+      case AuthOnboardingViewStep.login:
+        navigateToServerConnection();
+        return true;
+      case AuthOnboardingViewStep.serverConnection:
+        return false;
+    }
+  }
+
   /// 切换至 View 1.1 节点选择页。
   void navigateToServerConnection() {
     _cancelActivePolling();
@@ -878,10 +898,16 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         userId: loginToken.currentUser.userInfo.userId,
       );
 
-      // 登录成功后探测默认组并水合 ActiveScopeCubit（非阻塞容错）
+      // 登录成功后优先按持久化的活跃分组/账本探测并水合 ActiveScopeCubit（失效时回退服务端默认组/账本）
       try {
+        final RequestScopeSnapshot establishedSnap =
+            _activeScopeCubit.currentScopeSnapshot;
         final DefaultGroupBootstrapSnapshot? bootstrap =
-        await _apiService.probeDefaultGroupOnce(origin);
+            await _apiService.probeDefaultGroupOnce(
+          origin,
+          preferredGroupId: establishedSnap.groupId,
+          preferredBookId: establishedSnap.bookId,
+        );
         if (bootstrap != null) {
           _hydrateActiveBookScope(bootstrap);
           if (!isClosed) {
@@ -1319,6 +1345,8 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       groupRole: bootstrap.effectiveGroupRole,
       bookId: bootstrap.effectiveBookId,
       baseCurrency: bootstrap.effectiveBaseCurrency,
+      groupName: bootstrap.effectiveGroupName,
+      bookName: bootstrap.effectiveBookName,
     );
   }
 

@@ -190,9 +190,13 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   );
                 }
 
+                final double scaleFactor = scaler.scale(10.0) / 10.0;
+                final double bottomDockSafePad =
+                    118.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 56.0 : 0.0);
                 return SingleChildScrollView(
                   key: const ValueKey<String>('goods_keeper_single_scroll'),
-                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 112.0),
+                  padding:
+                      EdgeInsets.fromLTRB(16.0, 16.0, 16.0, bottomDockSafePad),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -274,6 +278,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
         else ...<Widget>[
           for (final FortuneGoodsKeeperVo item in state.items) ...<Widget>[
             _buildGoodsItemCard(
+              context: context,
               item: item,
               state: state,
               semantic: semantic,
@@ -703,7 +708,106 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
     widget.cubit.updateFormFields(categoryId: picked.first);
   }
 
+  Future<void> _showGoodsItemActionSheet({
+    required BuildContext context,
+    required FortuneGoodsKeeperVo item,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool isVisitor,
+    required String currencyPrefix,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: surfaces.sheetNeutral,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22.0)),
+      ),
+      builder: (BuildContext sheetContext) {
+        return Material(
+          color: surfaces.sheetNeutral,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22.0)),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 18.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    item.goodsName,
+                    style: TextStyle(
+                      fontSize: 16.0,
+                      fontWeight: FontWeight.w700,
+                      color: surfaces.primaryInk,
+                    ),
+                  ),
+                  if (item.remark.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 4.0),
+                    Text(
+                      item.remark,
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        color: surfaces.secondaryInk,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14.0),
+                  Wrap(
+                    spacing: 8.0,
+                    runSpacing: 8.0,
+                    children: <Widget>[
+                      if (item.hasFile)
+                        HigButton(
+                          key: ValueKey<String>(
+                            'goods_card_lightbox_btn_${item.goodsKeeperId}',
+                          ),
+                          label: '查看照片票据',
+                          variant: HigButtonVariant.secondary,
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            widget.cubit.openGoodsLightboxForCard(item);
+                          },
+                        ),
+                      HigButton(
+                        key: ValueKey<String>(
+                          'goods_card_edit_btn_${item.goodsKeeperId}',
+                        ),
+                        label: isVisitor ? '查看详情' : '编辑归物',
+                        variant: HigButtonVariant.secondary,
+                        onPressed: isVisitor
+                            ? null
+                            : () {
+                                Navigator.of(sheetContext).pop();
+                                widget.cubit.openEditForm(item);
+                              },
+                      ),
+                      HigButton(
+                        key: ValueKey<String>(
+                          'goods_card_delete_btn_${item.goodsKeeperId}',
+                        ),
+                        label: '删除归物',
+                        variant: HigButtonVariant.danger,
+                        onPressed: isVisitor
+                            ? null
+                            : () {
+                                Navigator.of(sheetContext).pop();
+                                widget.cubit
+                                    .requestDeleteConfirm(item.goodsKeeperId);
+                              },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildGoodsItemCard({
+    required BuildContext context,
     required FortuneGoodsKeeperVo item,
     required GoodsKeeperState state,
     required FortuneSemanticTheme semantic,
@@ -728,164 +832,231 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       GoodsKeeperStatusEnum.sold => semantic.orderIndigo,
     };
 
+    void openSheet() {
+      _showGoodsItemActionSheet(
+        context: context,
+        item: item,
+        semantic: semantic,
+        surfaces: surfaces,
+        isVisitor: isVisitor,
+        currencyPrefix: currencyPrefix,
+      );
+    }
+
     return DecoratedBox(
       key: ValueKey<String>('goods_item_card_${item.goodsKeeperId}'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
+        borderRadius: BorderRadius.circular(16.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 6.0,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                BalancedCjkLabel(
-                  item.goodsName,
-                  style: textStyles.cardTitle(color: surfaces.primaryInk),
-                ),
-                Wrap(
-                  spacing: 6.0,
-                  runSpacing: 6.0,
-                  children: <Widget>[
-                    _buildBadgeChip(
-                      label: item.status.labelZh,
-                      card: statusCard,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: openSheet,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 11.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Builder(
+                builder: (BuildContext context) {
+                  final TextScaler scaler = MediaQuery.textScalerOf(context);
+                  final bool isExpandedScale = scaler is HigTypographyScale
+                      ? scaler.isExpandedAccessibilityLayout
+                      : (scaler.scale(10.0) / 10.0) >= 1.35;
+
+                  final Widget titleAndBadges = Wrap(
+                    spacing: 6.0,
+                    runSpacing: 4.0,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      BalancedCjkLabel(
+                        item.goodsName,
+                        style: textStyles.cardTitle(color: surfaces.primaryInk),
+                      ),
+                      _buildBadgeChip(
+                        label: item.status.labelZh,
+                        card: statusCard,
+                      ),
+                      if (item.categoryName.isNotEmpty)
+                        _buildBadgeChip(
+                          label: item.categoryName,
+                          card: semantic.focusBlue,
+                        ),
+                      if (hasWarranty)
+                        _buildBadgeChip(
+                          label: warrantyExpired ? '已过保' : '在保',
+                          card: warrantyExpired
+                              ? semantic.pendingAmber
+                              : semantic.systemSuccessTeal,
+                        ),
+                    ],
+                  );
+
+                  final Widget avgCostWidget = FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: _buildInlineMoneyRow(
+                      label: item.useByTimes ? '次均' : '日均',
+                      money: item.dailyAverageCost,
+                      currencyPrefix: currencyPrefix,
+                      surfaces: surfaces,
+                      tone: AmountSemanticTone.orderIndigo,
+                      moneyKey: 'goods_card_avg_cost_${item.goodsKeeperId}',
                     ),
-                    if (item.categoryName.isNotEmpty)
-                      _buildBadgeChip(
-                        label: item.categoryName,
-                        card: semantic.focusBlue,
+                  );
+
+                  final Widget moreBtn = HigTouchTarget(
+                    key: ValueKey<String>(
+                      'goods_card_more_btn_${item.goodsKeeperId}',
+                    ),
+                    semanticsLabel: '更多归物操作 ${item.goodsName}',
+                    onTap: openSheet,
+                    child: SizedBox(
+                      width: 34.0,
+                      height: 34.0,
+                      child: Icon(
+                        Icons.more_horiz_rounded,
+                        size: 19.0,
+                        color: surfaces.mutedInk,
                       ),
-                    if (item.tagName.isNotEmpty)
-                      _buildBadgeChip(
-                        label: '#${item.tagName}',
-                        card: semantic.orderIndigo,
+                    ),
+                  );
+
+                  final Widget costAndMetaColumn = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Wrap(
+                        spacing: 12.0,
+                        runSpacing: 4.0,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          if (isExpandedScale) avgCostWidget,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: _buildInlineMoneyRow(
+                              label: '购入',
+                              money: item.price,
+                              currencyPrefix: currencyPrefix,
+                              surfaces: surfaces,
+                              moneyKey: 'goods_card_price_${item.goodsKeeperId}',
+                            ),
+                          ),
+                          if (item.status == GoodsKeeperStatusEnum.sold &&
+                              item.soldPrice != null) ...<Widget>[
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: _buildInlineMoneyRow(
+                                label: '回血',
+                                money: item.soldPrice!,
+                                currencyPrefix: currencyPrefix,
+                                surfaces: surfaces,
+                                tone: AmountSemanticTone.positiveInflow,
+                                moneyKey:
+                                    'goods_card_sold_price_${item.goodsKeeperId}',
+                              ),
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: _buildInlineMoneyRow(
+                                label: '净成本',
+                                money: item.netCost,
+                                currencyPrefix: currencyPrefix,
+                                surfaces: surfaces,
+                                moneyKey:
+                                    'goods_card_net_cost_${item.goodsKeeperId}',
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    if (hasWarranty)
-                      _buildBadgeChip(
-                        label: warrantyExpired
-                            ? '已过保 (${item.warrantyDate})'
-                            : '在保中 (${item.warrantyDate})',
-                        card: warrantyExpired
-                            ? semantic.pendingAmber
-                            : semantic.systemSuccessTeal,
+                      const SizedBox(height: 2.0),
+                      Text(
+                        '${item.purchaseDate}'
+                        ' · ${item.useByTimes ? "累计 ${item.usageNum} 次" : "持有 ${item.holdingTime} 天"}'
+                        '${item.retiredDate != null ? " · ${item.retiredDate}" : ""}',
+                        key: ValueKey<String>(
+                          'goods_card_meta_${item.goodsKeeperId}',
+                        ),
+                        maxLines: isExpandedScale ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: surfaces.secondaryInk,
+                        ),
                       ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 16.0,
-              runSpacing: 8.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                _buildInlineMoneyRow(
-                  label: '购入价',
-                  money: item.price,
-                  currencyPrefix: currencyPrefix,
-                  surfaces: surfaces,
-                  moneyKey: 'goods_card_price_${item.goodsKeeperId}',
-                ),
-                _buildInlineMoneyRow(
-                  label: item.useByTimes ? '次均折旧' : '日均折旧',
-                  money: item.dailyAverageCost,
-                  currencyPrefix: currencyPrefix,
-                  surfaces: surfaces,
-                  tone: AmountSemanticTone.orderIndigo,
-                  moneyKey: 'goods_card_avg_cost_${item.goodsKeeperId}',
-                ),
-                if (item.status == GoodsKeeperStatusEnum.sold &&
-                    item.soldPrice != null) ...<Widget>[
-                  _buildInlineMoneyRow(
-                    label: '出售回血',
-                    money: item.soldPrice!,
-                    currencyPrefix: currencyPrefix,
-                    surfaces: surfaces,
-                    tone: AmountSemanticTone.positiveInflow,
-                    moneyKey: 'goods_card_sold_price_${item.goodsKeeperId}',
-                  ),
-                  _buildInlineMoneyRow(
-                    label: '回血净成本',
-                    money: item.netCost,
-                    currencyPrefix: currencyPrefix,
-                    surfaces: surfaces,
-                    moneyKey: 'goods_card_net_cost_${item.goodsKeeperId}',
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 8.0),
-            Text(
-              '购入日期：${item.purchaseDate}'
-              ' · ${item.useByTimes ? "按次摊销（累计 ${item.usageNum} 次）" : "按日摊销（持有 ${item.holdingTime} 天）"}'
-              '${item.retiredDate != null ? " · 退役/出售日：${item.retiredDate}" : ""}',
-              key: ValueKey<String>('goods_card_meta_${item.goodsKeeperId}'),
-              style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
-            ),
-            if (item.remark.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 4.0),
-              Text(
-                '备注：${item.remark}',
-                style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
+                    ],
+                  );
+
+                  final Widget? incrementBtn = item.isActiveUseByTimes
+                      ? HigButton(
+                          key: ValueKey<String>(
+                            'goods_card_increment_btn_${item.goodsKeeperId}',
+                          ),
+                          label: '+1 次',
+                          onPressed: canTriggerAtomicIncrement
+                              ? () =>
+                                  widget.cubit.incrementUsage(item.goodsKeeperId)
+                              : null,
+                        )
+                      : null;
+
+                  if (!isExpandedScale) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(child: titleAndBadges),
+                            const SizedBox(width: 8.0),
+                            avgCostWidget,
+                            const SizedBox(width: 2.0),
+                            moreBtn,
+                          ],
+                        ),
+                        const SizedBox(height: 6.0),
+                        Row(
+                          children: <Widget>[
+                            Expanded(child: costAndMetaColumn),
+                            if (incrementBtn != null) ...<Widget>[
+                              const SizedBox(width: 8.0),
+                              incrementBtn,
+                            ],
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(child: titleAndBadges),
+                          const SizedBox(width: 4.0),
+                          moreBtn,
+                        ],
+                      ),
+                      const SizedBox(height: 6.0),
+                      costAndMetaColumn,
+                      if (incrementBtn != null) ...<Widget>[
+                        const SizedBox(height: 8.0),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: incrementBtn,
+                        ),
+                      ],
+                    ],
+                  );
+                },
               ),
-            ],
-            const SizedBox(height: 12.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                if (item.isActiveUseByTimes)
-                  HigButton(
-                    key: ValueKey<String>(
-                      'goods_card_increment_btn_${item.goodsKeeperId}',
-                    ),
-                    label: '+1 次使用',
-                    onPressed: canTriggerAtomicIncrement
-                        ? () => widget.cubit.incrementUsage(item.goodsKeeperId)
-                        : null,
-                  ),
-                if (item.hasFile)
-                  HigButton(
-                    key: ValueKey<String>(
-                      'goods_card_lightbox_btn_${item.goodsKeeperId}',
-                    ),
-                    label: '查看照片票据',
-                    variant: HigButtonVariant.secondary,
-                    onPressed: () =>
-                        widget.cubit.openGoodsLightboxForCard(item),
-                  ),
-                HigButton(
-                  key: ValueKey<String>(
-                    'goods_card_edit_btn_${item.goodsKeeperId}',
-                  ),
-                  label: isVisitor ? '查看详情' : '编辑',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: isVisitor
-                      ? null
-                      : () => widget.cubit.openEditForm(item),
-                ),
-                if (!isPendingDelete)
-                  HigButton(
-                    key: ValueKey<String>(
-                      'goods_card_delete_btn_${item.goodsKeeperId}',
-                    ),
-                    label: '删除',
-                    variant: HigButtonVariant.danger,
-                    onPressed: isVisitor
-                        ? null
-                        : () =>
-                            widget.cubit.requestDeleteConfirm(item.goodsKeeperId),
-                  ),
-              ],
-            ),
             if (item.isActiveUseByTimes && !state.atomicIncrementSupported) ...<
                 Widget>[
               const SizedBox(height: 10.0),
@@ -966,8 +1137,9 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   ),
                 ),
               ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

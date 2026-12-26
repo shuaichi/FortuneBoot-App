@@ -3,6 +3,7 @@ library;
 
 export 'components/fb_currency_display_helper.dart';
 export 'components/fb_searchable_pickers.dart';
+export 'components/fb_svg_captcha_picture.dart';
 export 'components/hig_adaptive_modal.dart';
 export 'components/hig_app_lock_primitives.dart';
 export 'components/hig_decoupled_skeleton.dart';

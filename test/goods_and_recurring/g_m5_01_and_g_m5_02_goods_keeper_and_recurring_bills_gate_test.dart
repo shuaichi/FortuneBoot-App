@@ -2293,30 +2293,31 @@ void main() {
         );
         await tester.pump();
 
-        // 1. 校验四频可视化编辑器内 24+ 个频率/日期/时分交互按钮热区均 >= 44.0 × 44.0 pt
+        // 1. 校验一屏式四频可视化编辑器内频率分段、日期/时间触发行与在线核对按钮热区均 >= 44.0 × 44.0 pt
         final Finder cronBox = find.byKey(
           const ValueKey<String>('recurring_visual_cron_editor_box'),
         );
         expect(cronBox, findsOneWidget);
+        bool isCronInteractiveTarget(Widget w) =>
+            w is HigActionChip ||
+            w is HigButton ||
+            w is FbPickerSummaryRow ||
+            w is HigTouchTarget;
         final Iterable<Widget> chipAndBtnWidgets = tester.widgetList(
           find.descendant(
             of: cronBox,
-            matching: find.byWidgetPredicate(
-              (Widget w) => w is HigActionChip || w is HigButton,
-            ),
+            matching: find.byWidgetPredicate(isCronInteractiveTarget),
           ),
         );
         expect(
           chipAndBtnWidgets.length,
-          greaterThanOrEqualTo(24),
-          reason: '四频可视化 Cron 编辑器须暴露 24+ 个直观触控按钮',
+          greaterThanOrEqualTo(8),
+          reason: '一屏式四频 Cron 编辑器须暴露频率分段、日期/时间触发行与在线核对等完备触控控件',
         );
         for (final Element el in find
             .descendant(
               of: cronBox,
-              matching: find.byWidgetPredicate(
-                (Widget w) => w is HigActionChip || w is HigButton,
-              ),
+              matching: find.byWidgetPredicate(isCronInteractiveTarget),
             )
             .evaluate()) {
           final RenderBox box = el.renderObject! as RenderBox;

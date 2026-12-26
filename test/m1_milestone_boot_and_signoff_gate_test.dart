@@ -435,6 +435,7 @@ void main() {
               _InMemoryScreenProtectionPort();
 
           final AppBootstrapCoordinator coordinator = AppBootstrapCoordinator(
+            autoHydrateScopeOnSession: false,
             ports: _createTestPortRegistry(
               vault: vault,
               prefsDriver: prefs,
@@ -579,6 +580,7 @@ void main() {
               InMemoryOhosWidgetNativeDriver();
 
           final AppBootstrapCoordinator coordinator = AppBootstrapCoordinator(
+            autoHydrateScopeOnSession: false,
             ports: _createTestPortRegistry(
               vault: vault,
               prefsDriver: prefs,
@@ -802,6 +804,7 @@ void main() {
             final _SpyBiometricPort spyBio = _SpyBiometricPort();
 
             final AppBootstrapCoordinator coordinator = AppBootstrapCoordinator(
+              autoHydrateScopeOnSession: false,
               ports: _createTestPortRegistry(
                 vault: vault,
                 prefsDriver: prefs,
@@ -972,6 +975,7 @@ void main() {
               InMemoryLegacyVerifierDriver(rawStoredVerifier: valid6PinVerifier);
 
           final AppBootstrapCoordinator coordinator = AppBootstrapCoordinator(
+            autoHydrateScopeOnSession: false,
             ports: _createTestPortRegistry(
               vault: vault,
               prefsDriver: prefs,
@@ -1131,6 +1135,7 @@ void main() {
 
             final AppBootstrapCoordinator httpCoordinator =
                 AppBootstrapCoordinator(
+              autoHydrateScopeOnSession: false,
               ports: _createTestPortRegistry(
                 vault: httpVault,
                 prefsDriver: InMemoryLegacyPreferencesDriver(
@@ -1227,6 +1232,7 @@ void main() {
                 SanitizedRingLogger(capacity: 8);
             final AppBootstrapCoordinator httpsCoordinator =
                 AppBootstrapCoordinator(
+              autoHydrateScopeOnSession: false,
               ports: _createTestPortRegistry(
                 vault: httpsVault,
                 prefsDriver: InMemoryLegacyPreferencesDriver(
@@ -1352,6 +1358,7 @@ void main() {
 
           final InMemorySecureVault vault = InMemorySecureVault();
           final AppBootstrapCoordinator coordinator = AppBootstrapCoordinator(
+            autoHydrateScopeOnSession: false,
             ports: _createTestPortRegistry(
               vault: vault,
               prefsDriver: InMemoryLegacyPreferencesDriver(

@@ -31,8 +31,15 @@ class AppLocalizations {
   String get privateNodeConnection =>
       _isEn ? 'Private Node Connection' : '私有节点连接';
 
-  String get parentingDedicatedBook =>
-      _isEn ? 'Parenting Dedicated Ledger' : '育儿专项账本';
+  String get defaultGroupPlaceholder => _isEn ? 'Default Group' : '默认分组';
+
+  String get loadingGroupPlaceholder =>
+      _isEn ? 'Loading Group' : '正在加载分组';
+
+  String get parentingDedicatedBook => _isEn ? 'Default Ledger' : '默认账本';
+
+  String get loadingBookPlaceholder =>
+      _isEn ? 'Loading Ledger' : '正在加载账本';
 
   String get discardCopyAndCreateNew =>
       _isEn ? 'Discard Copy & New' : '放弃复制并新建';
@@ -46,7 +53,7 @@ class AppLocalizations {
   String get navInsights => _isEn ? 'Insights' : '洞察';
 
   String get quickAddTodayWorkbench =>
-      _isEn ? 'Today Quick-Add Workbench' : '今日速记台';
+      _isEn ? 'Quick Record' : '记一笔';
 
   String get authenticatedHttpsBadge =>
       _isEn ? 'Secure Connection Ready' : '安全连接已就绪';

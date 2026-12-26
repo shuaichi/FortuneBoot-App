@@ -427,6 +427,7 @@ class FortuneGroupSummaryDto extends Equatable {
     required this.groupName,
     this.defaultCurrency = 'CNY',
     this.defaultBookId,
+    this.defaultBookName = '',
     this.enable = true,
     this.roleType,
   });
@@ -439,6 +440,7 @@ class FortuneGroupSummaryDto extends Equatable {
       groupName: json['groupName']?.toString().trim() ?? '',
       defaultCurrency: rawCurr.isEmpty ? 'CNY' : rawCurr,
       defaultBookId: _parseInt(json['defaultBookId']),
+      defaultBookName: json['defaultBookName']?.toString().trim() ?? '',
       enable: json['enable'] != false,
       roleType: GroupRole.tryParseWire(json['roleType']),
     );
@@ -448,6 +450,7 @@ class FortuneGroupSummaryDto extends Equatable {
   final String groupName;
   final String defaultCurrency;
   final int? defaultBookId;
+  final String defaultBookName;
   final bool enable;
   final GroupRole? roleType;
 
@@ -457,6 +460,7 @@ class FortuneGroupSummaryDto extends Equatable {
         groupName,
         defaultCurrency,
         defaultBookId,
+        defaultBookName,
         enable,
         roleType,
       ];

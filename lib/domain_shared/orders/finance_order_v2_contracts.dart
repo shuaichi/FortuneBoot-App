@@ -53,7 +53,7 @@ enum FinanceOrderLifecycleStatus {
 
 /// 单据 V2 结算进度枚举（严格对齐 `FinanceOrderSettlementStateEnum.java`）。
 enum FinanceOrderSettlementState {
-  empty('EMPTY', '空单据'),
+  empty('EMPTY', '待添加明细'),
   unsettled('UNSETTLED', '未结算'),
   partial('PARTIAL', '部分结算'),
   settled('SETTLED', '已结清'),

@@ -79,9 +79,12 @@ class StatsInsightsScreen extends StatelessWidget {
             );
           }
 
+          final double scaleFactor = scaler.scale(10.0) / 10.0;
+          final double bottomDockSafePad =
+              118.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 58.0 : 0.0);
           return ListView(
             key: const ValueKey<String>('stats_insights_scroll_root'),
-            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 108.0),
+            padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
             children: <Widget>[
               if (topHeaderSlot != null) ...<Widget>[
                 topHeaderSlot!,

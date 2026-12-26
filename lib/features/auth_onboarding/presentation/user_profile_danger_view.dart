@@ -136,13 +136,16 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
             final String displayNickname = profile?.nickname.isNotEmpty == true
                 ? profile!.nickname
                 : (sessionUser?.nickname ?? '');
-            final String displayRoleName = profile?.roleName.isNotEmpty == true
+            final String rawRoleLabel = profile?.roleName.isNotEmpty == true
                 ? profile!.roleName
                 : (sessionUser?.roleName.isNotEmpty == true
                     ? sessionUser!.roleName
-                    : (scopeState.roleKey.isEmpty
-                        ? '普通用户'
-                        : scopeState.roleKey));
+                    : scopeState.roleKey);
+            final String displayRoleName = switch (rawRoleLabel.trim()) {
+              '' || 'common' || 'COMMON' || '普通角色' => '普通成员',
+              'admin' || 'ADMIN' => '系统管理员',
+              final String other => other,
+            };
             final String avatarUrl = profile?.avatar.isNotEmpty == true
                 ? profile!.avatar
                 : (sessionUser?.avatar ?? '');
@@ -285,8 +288,9 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                     ),
                     const SizedBox(height: 4.0),
                     Text(
-                      '账号编号 #$displayUserId · 角色：$displayRoleName'
-                      '${isBuiltInSuperAdmin ? "（系统管理员）" : ""}',
+                      isBuiltInSuperAdmin && displayRoleName != '系统管理员'
+                          ? '$displayRoleName · 系统管理员'
+                          : displayRoleName,
                       style: TextStyle(
                         fontSize: 12.0,
                         color: surfaces.secondaryInk,
@@ -821,7 +825,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 Text(
-                  '${item.groupName} (#${item.groupId} · 共 ${item.memberCount} 人 · 本人角色：${item.selfRole.labelZh})',
+                  '${item.groupName}（共 ${item.memberCount} 人 · 我的角色：${item.selfRole.labelZh}）',
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,
