@@ -709,12 +709,31 @@ class AppBootstrapCoordinator {
         },
       );
 
+      final bool hasAuthenticatedColdBootSession =
+          activeSessionVault.currentRecord.hasActiveJwt;
       await appLockController.initializeOnColdBoot(
-        lockedServerOrigin: activeServerOrigin,
-        lockedUsername: userSummary.username ?? '',
-        lockedUserId:
-        activeSessionVault.currentRecord.userId ?? userSummary.userId,
+        lockedServerOrigin:
+            hasAuthenticatedColdBootSession ? activeServerOrigin : null,
+        lockedUsername: hasAuthenticatedColdBootSession
+            ? (userSummary.username ?? '')
+            : '',
+        lockedUserId: hasAuthenticatedColdBootSession
+            ? (activeSessionVault.currentRecord.userId ?? userSummary.userId)
+            : null,
       );
+
+      // 将 AppLockController 双向接入认证、个人资料与 TLS 换证协调器，实现全切点零滞后锚点同步
+      authOnboardingCubit.bindAppLockController(appLockController);
+      pinRotationCoordinator
+        ..appLockController = appLockController
+        ..onReauthenticationRequired = (String _) async {
+          activeScopeCubit.invalidateSessionEpoch(reason: 'CERT_PIN_ROTATED');
+          appLockController.bindLockedSessionAnchor(
+            serverOrigin: null,
+            username: '',
+            userId: null,
+          );
+        };
 
       final EditorControllerRegistry editorRegistry =
       EditorControllerRegistry();
@@ -817,6 +836,7 @@ class AppBootstrapCoordinator {
         activeSessionVault: activeSessionVault,
         outboxStore: outboxStore,
         activeScopeCubit: activeScopeCubit,
+        appLockController: appLockController,
         draftAndPendingStore: encryptedDraftStore,
         draftKeyringStore: draftKeyringStore,
         secureVault: ports.secureVault,

@@ -267,6 +267,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     required TrustedCertFingerprintStore pinStore,
     required ServerRevocationOutboxStore outboxStore,
     required ActiveScopeCubit activeScopeCubit,
+    AppLockController? appLockController,
     BusinessModalHostCubit? modalHostCubit,
     LegacyHttpUpgradeRequiredState? initialHttpUpgradeState,
     TimerFactory? timerFactory,
@@ -275,6 +276,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         _pinStore = pinStore,
         _outboxStore = outboxStore,
         _activeScopeCubit = activeScopeCubit,
+        _appLockController = appLockController,
         _modalHostCubit = modalHostCubit,
         _timerFactory = timerFactory ?? Timer.new,
         super(
@@ -311,7 +313,14 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   final TrustedCertFingerprintStore _pinStore;
   final ServerRevocationOutboxStore _outboxStore;
   final ActiveScopeCubit _activeScopeCubit;
+  AppLockController? _appLockController;
   final BusinessModalHostCubit? _modalHostCubit;
+
+  /// 绑定顶层 `AppLockController`，确保登录、注册自动登录、退登及凭证生命周期变更时实时同步会话锚点。
+  void bindAppLockController(AppLockController? controller) {
+    _appLockController = controller;
+    _apiService.appLockController = controller;
+  }
   final TimerFactory _timerFactory;
 
   Timer? _captchaCooldownTimer;
@@ -853,7 +862,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     );
 
     try {
-      await _apiService.loginAndEstablishSession(
+      final TokenDto loginToken = await _apiService.loginAndEstablishSession(
         origin: origin,
         username: cleanUser,
         plainPassword: plainPassword,
@@ -862,6 +871,11 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         serverTimezone: report.config.serverTimezone,
         captchaCode: captchaCode.trim(),
         captchaCodeKey: state.captcha?.captchaCodeKey ?? '',
+      );
+      _appLockController?.bindLockedSessionAnchor(
+        serverOrigin: origin,
+        username: loginToken.currentUser.userInfo.username,
+        userId: loginToken.currentUser.userInfo.userId,
       );
 
       // 登录成功后探测默认组并水合 ActiveScopeCubit（非阻塞容错）
@@ -1132,13 +1146,19 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
 
     // ── 分支 B（isCaptchaOn == false）：静默执行 RSA POST /login，随后启动 6 拍 5.25s 默认组轮询 ──
     try {
-      await _apiService.loginAndEstablishSession(
+      final TokenDto autoLoginToken =
+          await _apiService.loginAndEstablishSession(
         origin: origin,
         username: cleanUsername,
         plainPassword: plainPassword,
         rsaPublicKeyBase64: report.rsaPublicKeyBase64,
         isCaptchaOn: false,
         serverTimezone: report.config.serverTimezone,
+      );
+      _appLockController?.bindLockedSessionAnchor(
+        serverOrigin: origin,
+        username: autoLoginToken.currentUser.userInfo.username,
+        userId: autoLoginToken.currentUser.userInfo.userId,
       );
     } on Object catch (loginErr) {
       if (!isClosed) {
@@ -1306,6 +1326,11 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   Future<void> performSafeLogout() async {
     _cancelActivePolling();
     await _apiService.logoutSafely(explicitOrigin: state.connectedOrigin);
+    _appLockController?.bindLockedSessionAnchor(
+      serverOrigin: null,
+      username: '',
+      userId: null,
+    );
     final List<ServerRevocationOutboxRecord> outbox =
     await _outboxStore.loadAllRecords();
     if (!isClosed) {
@@ -1328,6 +1353,11 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     String? notice,
   }) {
     _cancelActivePolling();
+    _appLockController?.bindLockedSessionAnchor(
+      serverOrigin: null,
+      username: '',
+      userId: null,
+    );
     if (isClosed) {
       return;
     }

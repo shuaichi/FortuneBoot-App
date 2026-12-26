@@ -983,6 +983,7 @@ void main() {
         logoutUrl: origin.logoutUrl,
         oldJwt: token1,
         jwtExpEpochSeconds: tokenExpSec,
+        userId: 1,
         enqueuedAtEpochSeconds: t0Sec,
       );
       await outbox.enqueueDeduplicatedAndVerifyReadback(
@@ -990,6 +991,7 @@ void main() {
         logoutUrl: origin.logoutUrl,
         oldJwt: token1,
         jwtExpEpochSeconds: tokenExpSec,
+        userId: 1,
         enqueuedAtEpochSeconds: t0Sec,
       );
       expect(await outbox.loadAllRecords(), hasLength(1));
@@ -1028,6 +1030,7 @@ void main() {
         logoutUrl: deadOrigin.logoutUrl,
         oldJwt: deadNetToken,
         jwtExpEpochSeconds: tokenExpSec,
+        userId: 2,
       );
       expect(
         (await outbox.flushOutbox(filterServerOriginKey: deadOrigin.originId))
@@ -1068,6 +1071,7 @@ void main() {
         logoutUrl: origin.logoutUrl,
         oldJwt: token2,
         jwtExpEpochSeconds: tokenExpSec,
+        userId: 3,
       );
       responseStatus = 200;
       responseBody = '{"code":107,"msg":"invalid_token"}';

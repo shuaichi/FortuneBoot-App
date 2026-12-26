@@ -49,15 +49,12 @@ Write-Host "安装依赖..."
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if (-not $SkipGen) {
-    Write-Host "代码生成..."
+    Write-Host "代码生成（v3.0 已停用 flutter_intl / lib/generated）..."
     & dart run build_runner build --delete-conflicting-outputs
     if ($LASTEXITCODE -ne 0) {
         # 部分环境 dart 不在 PATH，改走 flutter pub run
         & $flutter pub run build_runner build --delete-conflicting-outputs
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    }
-    if (Test-Path "tool\generate_l10n.dart") {
-        & $flutter pub run tool/generate_l10n.dart
     }
 }
 

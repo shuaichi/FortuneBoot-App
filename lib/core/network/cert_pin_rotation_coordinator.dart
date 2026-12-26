@@ -7,6 +7,8 @@ import 'package:fortuneboot/core/network/server_revocation_outbox_store.dart';
 import 'package:fortuneboot/core/network/trusted_cert_fingerprint_store.dart';
 import 'package:fortuneboot/core/platform/secure_vault_port.dart';
 import 'package:fortuneboot/core/security/active_session_vault.dart';
+import 'package:fortuneboot/core/security/app_lock_controller.dart';
+import 'package:fortuneboot/core/storage/legacy_storage_keys.dart';
 import 'package:meta/meta.dart';
 
 /// 证书轮换四步跨存储事务状态枚举（对齐《卷 C-01 §1.3 #3 & UML 图 5 / 图 7A》）。
@@ -120,6 +122,7 @@ class CertPinRotationCoordinator {
     required ActiveSessionVault activeSessionVault,
     required TrustedCertFingerprintStore pinStore,
     required ServerRevocationOutboxStore outboxStore,
+    this.appLockController,
     AsyncMutex? sessionWriteMutex,
     TlsPinOutOfBandParser outOfBandParser = const TlsPinOutOfBandParser(),
     this.onCheckpointForTest,
@@ -138,6 +141,7 @@ class CertPinRotationCoordinator {
   final ActiveSessionVault _sessionVault;
   final TrustedCertFingerprintStore _pinStore;
   final ServerRevocationOutboxStore _outboxStore;
+  AppLockController? appLockController;
   final AsyncMutex _sessionWriteMutex;
   final TlsPinOutOfBandParser _oobParser;
 
@@ -182,6 +186,7 @@ class CertPinRotationCoordinator {
           logoutUrl: origin.logoutUrl,
           oldJwt: oldJwt,
           jwtExpEpochSeconds: expSec,
+          userId: currentSession.userId,
         );
       }
 
@@ -206,6 +211,15 @@ class CertPinRotationCoordinator {
           '安全熔断：Step 2 驱逐 ActiveSessionVault 后回读仍存在活跃 Token，严禁提交新证书指纹',
         );
       }
+      await _vault.delete(
+        namespace: VaultNamespace.activeSession,
+        key: LegacyStorageKeys.v3CachedUserInfo,
+      );
+      appLockController?.bindLockedSessionAnchor(
+        serverOrigin: null,
+        username: '',
+        userId: null,
+      );
       onCheckpointForTest?.call(
         PinRotationStepCheckpoint.afterStep2VaultEvictedBeforeTxnAdvance,
       );
@@ -276,6 +290,7 @@ class CertPinRotationCoordinator {
           logoutUrl: pendingTxn.logoutUrl,
           oldJwt: oldJwt,
           jwtExpEpochSeconds: expSec,
+          userId: loadedSession.userId,
         );
       }
 
@@ -287,6 +302,15 @@ class CertPinRotationCoordinator {
         if (checkEmpty.jwtToken != null) {
           throw StateError('换证崩溃恢复失败：ActiveSessionVault 无法清空');
         }
+        await _vault.delete(
+          namespace: VaultNamespace.activeSession,
+          key: LegacyStorageKeys.v3CachedUserInfo,
+        );
+        appLockController?.bindLockedSessionAnchor(
+          serverOrigin: null,
+          username: '',
+          userId: null,
+        );
       }
 
       await _pinStore.savePinByOriginIdAndVerifyReadback(

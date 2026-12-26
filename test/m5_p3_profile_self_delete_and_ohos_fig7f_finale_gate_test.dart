@@ -1208,6 +1208,7 @@ void main() {
           logoutUrl: '${h.server.origin.originUrl}/logout',
           oldJwt: _buildJwtForUser(userId1),
           jwtExpEpochSeconds: 1999999999,
+          userId: userId1,
         );
         await h.encryptedDraftStore.saveDraftAndVerifyReadback(
           EncryptedDraftRecord(
@@ -1290,6 +1291,7 @@ void main() {
           logoutUrl: '$serverId2/logout',
           oldJwt: _buildJwtForUser(userId2),
           jwtExpEpochSeconds: 1999999999,
+          userId: userId2,
         );
 
         // 3. 加载 View 1.4 并断言实时逐组三分支影响预检 100% 呈现

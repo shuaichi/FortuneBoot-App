@@ -33,10 +33,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
       if (!mounted) {
         return;
       }
-      final AppLockController ctrl = context.read<AppLockController>();
-      if (ctrl.state.overlayMode != AppLockOverlayMode.onlineRecovery) {
-        ctrl.enterForgotCredentialOnlineRecovery();
-      }
+      context.read<AppLockController>().prepareModalOrOverlayOnlineRecovery();
     });
   }
 
@@ -279,6 +276,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                   : () => controller.verifyOnlineAccountPassword(
                         plainPassword: _passwordCtrl.text,
                         captchaCode: _captchaCtrl.text,
+                        allowFromRecoveryModal: true,
                       ),
             ),
           ],

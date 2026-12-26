@@ -8,6 +8,7 @@ abstract final class FortuneBizCodes {
   static const int invalidParameter = 103;
   static const int notFound = 104;
   static const int commonNoAuthorization = 106;
+  static const int noAuthorization = commonNoAuthorization;
   static const int invalidToken = 107;
   static const int tokenProcessFailed = 108;
   static const int registerDisabled = 10002;

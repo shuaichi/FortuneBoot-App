@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -214,6 +216,7 @@ class _FortuneAppState extends State<FortuneApp> {
   AppLockController? _ownedAppLockController;
   EditorControllerRegistry? _ownedEditorRegistry;
   MaskedToastController? _ownedToastController;
+  StreamSubscription<ActiveScopeState>? _scopeAnchorSyncSubscription;
 
   ActiveScopeCubit get _effectiveScopeCubit =>
       widget.activeScopeCubit ?? (_ownedScopeCubit ??= ActiveScopeCubit());
@@ -280,11 +283,61 @@ class _FortuneAppState extends State<FortuneApp> {
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
     );
     _routeParser = const FortuneRouteInformationParser();
+    _bindScopeToAppLockAnchorSubscription(initialMount: true);
+  }
+
+  void _bindScopeToAppLockAnchorSubscription({required bool initialMount}) {
+    _scopeAnchorSyncSubscription?.cancel();
+    final ActiveScopeCubit scopeCubit = _effectiveScopeCubit;
+    // 初始挂载时仅在 ActiveScopeCubit 已处于认证态时正向同步，避免冲掉单测无 Scope 独立注入的预置锁锚点；
+    // 后续任何会话状态跃迁（登录、注册自动登录、登出、107 失效、改密退登、换证、销户）均 100% 响应式同构同步。
+    if (scopeCubit.state.snapshot.hasAuthenticatedSession || !initialMount) {
+      _syncAppLockAnchorWithScopeState(scopeCubit.state);
+    }
+    _scopeAnchorSyncSubscription = scopeCubit.stream.listen(
+      _syncAppLockAnchorWithScopeState,
+    );
+  }
+
+  void _syncAppLockAnchorWithScopeState(ActiveScopeState scopeState) {
+    final AppLockController lockCtrl = _effectiveAppLockController;
+    final RequestScopeSnapshot snap = scopeState.snapshot;
+    if (!snap.hasAuthenticatedSession) {
+      if (lockCtrl.state.lockedServerOrigin != null ||
+          lockCtrl.state.lockedUsername.isNotEmpty ||
+          lockCtrl.state.lockedUserId != null) {
+        lockCtrl.bindLockedSessionAnchor(
+          serverOrigin: null,
+          username: '',
+          userId: null,
+        );
+      }
+      return;
+    }
+    final ServerOriginKey? resolvedOrigin =
+        AppLockController.tryParseOriginFromServerId(
+      serverId: snap.serverId,
+      apiPrefix: snap.apiPrefix,
+    );
+    final String resolvedUsername = scopeState.username.trim().isNotEmpty
+        ? scopeState.username.trim()
+        : (scopeState.currentUser?.userInfo.username.trim() ?? '');
+    if (resolvedOrigin != null) {
+      lockCtrl.bindLockedSessionAnchor(
+        serverOrigin: resolvedOrigin,
+        username: resolvedUsername,
+        userId: snap.userId,
+      );
+    }
   }
 
   @override
   void didUpdateWidget(covariant FortuneApp oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.activeScopeCubit, widget.activeScopeCubit) ||
+        !identical(oldWidget.appLockController, widget.appLockController)) {
+      _bindScopeToAppLockAnchorSubscription(initialMount: true);
+    }
     _routerDelegate.updateHostBindings(
       editorRegistry: _effectiveEditorRegistry,
       toastController: _effectiveToastController,
@@ -314,6 +367,7 @@ class _FortuneAppState extends State<FortuneApp> {
 
   @override
   void dispose() {
+    _scopeAnchorSyncSubscription?.cancel();
     _routerDelegate.dispose();
     _ownedScopeCubit?.close();
     _ownedReceiptCubit?.close();

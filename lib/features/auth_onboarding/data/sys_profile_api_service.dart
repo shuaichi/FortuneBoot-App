@@ -27,6 +27,7 @@ class SysProfileApiService implements UserProfileLifecyclePort {
     required this.activeSessionVault,
     required this.outboxStore,
     required this.activeScopeCubit,
+    this.appLockController,
     this.draftAndPendingStore,
     this.draftKeyringStore,
     this.secureVault,
@@ -44,6 +45,7 @@ class SysProfileApiService implements UserProfileLifecyclePort {
   final ActiveSessionVault activeSessionVault;
   final ServerRevocationOutboxStore outboxStore;
   final ActiveScopeCubit activeScopeCubit;
+  final AppLockController? appLockController;
   final EncryptedDraftAndPendingStore? draftAndPendingStore;
   final DraftKeyringStore? draftKeyringStore;
   final SecureVaultPort? secureVault;
@@ -241,10 +243,19 @@ class SysProfileApiService implements UserProfileLifecyclePort {
       rethrow;
     }
 
-    // 改密成功闭环：sessionEpoch++、清空当前活跃 JWT、保留设备级 PIN fortune.v3.app_lock.verifier、触发鸿蒙图 7F 场景 C
+    // 改密成功闭环：sessionEpoch++、清空当前活跃 JWT 与应用锁会话锚点、保留设备级 PIN fortune.v3.app_lock.verifier、触发鸿蒙图 7F 场景 C
     await activeSessionVault.evictActiveSessionAndBumpEpoch();
+    await secureVault?.delete(
+      namespace: VaultNamespace.activeSession,
+      key: LegacyStorageKeys.v3CachedUserInfo,
+    );
     activeScopeCubit.invalidateSessionEpoch(
       reason: 'PASSWORD_CHANGED_RELOGIN_REQUIRED',
+    );
+    appLockController?.bindLockedSessionAnchor(
+      serverOrigin: null,
+      username: '',
+      userId: null,
     );
     if (ohosSnapshotBridge != null) {
       await ohosSnapshotBridge!.purgeLegacyAndEnsureEmpty();
@@ -320,6 +331,11 @@ class SysProfileApiService implements UserProfileLifecyclePort {
     await secureVault?.delete(
       namespace: VaultNamespace.activeSession,
       key: LegacyStorageKeys.v3CachedUserInfo,
+    );
+    appLockController?.bindLockedSessionAnchor(
+      serverOrigin: null,
+      username: '',
+      userId: null,
     );
 
     // 2. 物理擦除 ServerRevocationOutboxStore 中属于当前 (serverId, userId) 作用域的待注销记录

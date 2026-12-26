@@ -878,10 +878,12 @@ class FinanceOrdersApiService
   }
 
   static void _ensureOk(FortuneApiResponse<Object?> resp, String fallbackMsg) {
-    if (!resp.isValidJsonEnvelope) {
-      throw const FortuneBusinessException(
-        bizCode: 500,
-        message: '单据服务响应 JSON 信封损坏或被截断',
+    if (resp.httpStatus != 200 || !resp.isValidJsonEnvelope) {
+      throw FortuneBusinessException(
+        bizCode: resp.httpStatus != 200 ? -resp.httpStatus : 500,
+        message: resp.httpStatus != 200
+            ? '单据服务网关或鉴权代理异常 (HTTP ${resp.httpStatus})'
+            : '单据服务响应 JSON 信封损坏或被截断',
       );
     }
     if (resp.code != FortuneBizCodes.success) {

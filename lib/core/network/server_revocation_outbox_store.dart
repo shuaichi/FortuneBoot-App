@@ -36,7 +36,7 @@ class ServerRevocationOutboxRecord extends Equatable {
     required this.oldJwt,
     required this.jwtExpEpochSeconds,
     required this.enqueuedAtEpochSeconds,
-    this.userId,
+    required this.userId,
     this.attemptCount = 0,
     this.lastFailureReason,
   });
@@ -69,7 +69,8 @@ class ServerRevocationOutboxRecord extends Equatable {
   final int attemptCount;
   final String? lastFailureReason;
 
-  /// 从三段式 JWT payload 中尽力提取整型 `userId`（用于图 7E 自助注销按 `(serverId, userId)` 作用域精确擦除）。
+  /// 从三段式 JWT payload 中尽力提取整型 `userId`（仅作历史兼容回退；真实服务端 `TokenService.java:167`
+  /// 签发的 JWT Payload 仅含 `login_user_key` / `token` 随机 UUID，不含 `userId` Claim）。
   static int? tryExtractUserIdFromJwt(String jwt) {
     final List<String> parts = jwt.trim().split('.');
     if (parts.length != 3) {
@@ -95,6 +96,12 @@ class ServerRevocationOutboxRecord extends Equatable {
     }
   }
 
+  /// 【工程约束 / 防误报】图 7E 账号自助销户（`DELETE /system/user/profile`）按 `(serverOriginKey, userId)` 擦除作用域判断：
+  /// 服务端 `TokenService.createTokenAndPutUserInCache`（`TokenService.java:167`）签发的 JWT Payload 仅含随机 UUID，
+  /// 不含 `userId` Claim。因此：
+  /// 1. 无 `userId` 的历史记录**仅当** `targetTokenDigests`（`matchingJwts`）精确命中本会话自身退场 JWT 时才允许清理；
+  /// 2. 其余场景严格按 `resolvedUid != null && resolvedUid == targetUserId` 精确匹配，
+  ///    严禁按 `resolvedUid == null` 通配误删同一自托管节点上其他用户的待注销凭证！
   bool matchesUserScope({
     required String targetServerOriginKey,
     int? targetUserId,
@@ -108,11 +115,9 @@ class ServerRevocationOutboxRecord extends Equatable {
     }
     final int? resolvedUid = userId ?? tryExtractUserIdFromJwt(oldJwt);
     if (targetUserId != null && targetUserId > 0) {
-      // 当记录能解析出明确 userId 时按精确 userId 匹配，绝不误删同节点另一账号的待注销记录；
-      // 若旧票 payload 无 userId 声明，则按同 serverOriginKey 安全归属当前注销槽清扫。
-      return resolvedUid == null || resolvedUid == targetUserId;
+      return resolvedUid != null && resolvedUid == targetUserId;
     }
-    return true;
+    return false;
   }
 
   ServerRevocationOutboxRecord copyWith({
@@ -249,12 +254,16 @@ class ServerRevocationOutboxStore {
   }
 
   /// Write-Ahead 幂等去重预写：同一 `SHA-256(oldJwt)` 多次崩溃重入仅保留单条记录，落盘后强制逐字节回读核验。
+  ///
+  /// 【工程约束 / 防误报】服务端 `TokenService.createTokenAndPutUserInCache`（`TokenService.java:167`）
+  /// 签发的 JWT Payload 仅含 `login_user_key` 随机 UUID，不含 `userId` Claim；
+  /// 因此入队时必须由客户端从当前会话上下文显式传入 `required int? userId`，防止同节点多账号销户作用域失准。
   Future<ServerRevocationOutboxRecord> enqueueDeduplicatedAndVerifyReadback({
     required String serverOriginKey,
     required String logoutUrl,
     required String oldJwt,
     required int jwtExpEpochSeconds,
-    int? userId,
+    required int? userId,
     int? enqueuedAtEpochSeconds,
   }) async {
     final String cleanJwt = oldJwt.trim();

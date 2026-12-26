@@ -29,3 +29,4 @@ export 'storage/encrypted_draft_and_pending_store.dart';
 export 'storage/legacy_storage_keys.dart';
 export 'storage/legacy_storage_migrator.dart';
 export 'storage/sanitized_ring_logger.dart';
+export 'version/app_release_version.dart';

@@ -996,6 +996,18 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                         color: surfaces.primaryInk,
                       ),
                     ),
+                    const SizedBox(height: 2.0),
+                    Text(
+                      '当前发布版本：${AppReleaseVersion.display}',
+                      key: const ValueKey<String>(
+                        'about_app_release_version_text',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        fontWeight: FontWeight.w600,
+                        color: surfaces.secondaryInk,
+                      ),
+                    ),
                     const SizedBox(height: 4.0),
                     Text(
                       '五层单向洁净架构 · TOFU SHA-256 证书钉扎 · 58 色 WCAG AA 四档色觉语义系统 · '

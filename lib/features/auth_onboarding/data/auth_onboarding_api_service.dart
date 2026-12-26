@@ -171,6 +171,7 @@ class AuthOnboardingApiService {
     required this.activeSessionVault,
     required this.outboxStore,
     required this.activeScopeCubit,
+    this.appLockController,
     this.secureVault,
     this.ohosSnapshotBridge,
     this.rsaEncryptor = const RsaPasswordEncryptor(),
@@ -183,11 +184,13 @@ class AuthOnboardingApiService {
   final ActiveSessionVault activeSessionVault;
   final ServerRevocationOutboxStore outboxStore;
   final ActiveScopeCubit activeScopeCubit;
+  AppLockController? appLockController;
   final SecureVaultPort? secureVault;
   final OhosDesktopSnapshotBridge? ohosSnapshotBridge;
   final RsaPasswordEncryptor rsaEncryptor;
   final HttpsOnlyEndpointGuard endpointGuard;
   final SanitizedRingLogger? logger;
+
 
   /// 解析并校验用户输入的节点 URL 与可选 `apiPrefix`（一切 `http://` 与云元数据地址在此零字节硬阻断）。
   ServerOriginKey validateAndNormalizeOrigin(
@@ -471,6 +474,11 @@ class AuthOnboardingApiService {
       roleKey: tokenDto.currentUser.roleKey,
       permissions: tokenDto.currentUser.permissions,
     );
+    appLockController?.bindLockedSessionAnchor(
+      serverOrigin: origin,
+      username: tokenDto.currentUser.userInfo.username,
+      userId: tokenDto.currentUser.userInfo.userId,
+    );
 
     logger?.info(
       'auth_login',
@@ -665,8 +673,17 @@ class AuthOnboardingApiService {
     await client.putJson('/system/user/profile/password', body: body);
 
     await activeSessionVault.evictActiveSessionAndBumpEpoch();
+    await secureVault?.delete(
+      namespace: VaultNamespace.activeSession,
+      key: LegacyStorageKeys.v3CachedUserInfo,
+    );
     activeScopeCubit.invalidateSessionEpoch(
       reason: 'PASSWORD_CHANGED_RELOGIN_REQUIRED',
+    );
+    appLockController?.bindLockedSessionAnchor(
+      serverOrigin: null,
+      username: '',
+      userId: null,
     );
     if (ohosSnapshotBridge != null) {
       await ohosSnapshotBridge!.purgeLegacyAndEnsureEmpty();
@@ -704,11 +721,21 @@ class AuthOnboardingApiService {
             ActiveSessionVault.extractJwtExpOrConservativeFallback(
               currentRec.jwtToken!,
             ),
+        userId: currentRec.userId ?? activeScopeCubit.state.snapshot.userId,
       );
     }
 
     await activeSessionVault.evictActiveSessionAndBumpEpoch();
+    await secureVault?.delete(
+      namespace: VaultNamespace.activeSession,
+      key: LegacyStorageKeys.v3CachedUserInfo,
+    );
     activeScopeCubit.invalidateSessionEpoch(reason: 'USER_INITIATED_LOGOUT');
+    appLockController?.bindLockedSessionAnchor(
+      serverOrigin: null,
+      username: '',
+      userId: null,
+    );
     if (ohosSnapshotBridge != null) {
       await ohosSnapshotBridge!.purgeLegacyAndEnsureEmpty();
     }

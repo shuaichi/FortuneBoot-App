@@ -1006,29 +1006,16 @@ final class PendingWireOutcomeClassifier {
     final BillLifecycleHeader lifecycle =
         resp.billLifecycle ?? BillLifecycleHeader.active;
 
-    // 1. 非 HTTP 200：5xx / 408 / 429 归入暂态保锁重试；401/403 归入确定性权限拒绝
-    if (resp.httpStatus != 200) {
-      if (resp.httpStatus == 401 || resp.httpStatus == 403) {
-        return PendingWireAttemptResult(
-          kind: PendingWireOutcomeKind.replayRejectedEditable,
-          bizCode: resp.httpStatus,
-          errorMessage: resp.message.isNotEmpty
-              ? resp.message
-              : '服务端拒绝访问 (HTTP ${resp.httpStatus})',
-        );
-      }
+    // 【工程约束 / 防误报】1. 凡非 HTTP 200 或非标准 ResponseDTO JSON 信封（包括反向代理/WAF 返回的
+    // HTTP 401/403 {"error":"unauthorized"}、{"msg":"forbidden"}、HTML 错误页或半截截断 JSON），
+    // 无法确证远端真实入账或鉴权终态，一律强制保留原 requestId 未决锁，严禁销毁重发造成双记！
+    if (resp.httpStatus != 200 || !resp.isValidJsonEnvelope) {
       return PendingWireAttemptResult(
         kind: PendingWireOutcomeKind.replayDeferredRetry,
-        bizCode: resp.httpStatus,
-        errorMessage: '网络或网关暂态异常 (HTTP ${resp.httpStatus})，已保留原未决锁待安全重试',
-      );
-    }
-
-    // 2. HTTP 200 但响应体为空包、HTML 或半截截断损坏 JSON（如 '{"code":0,"da'） -> 严禁清锁！
-    if (!resp.isValidJsonEnvelope) {
-      return const PendingWireAttemptResult(
-        kind: PendingWireOutcomeKind.replayDeferredRetry,
-        errorMessage: '收到 HTTP 200 但响应 JSON 损坏或截断，无法确证入账状态，已保留原 requestId 未决锁',
+        bizCode: resp.httpStatus != 200 ? resp.httpStatus : null,
+        errorMessage: resp.httpStatus != 200
+            ? '网络、网关或反向代理鉴权异常 (HTTP ${resp.httpStatus})，已保留原 requestId 未决锁待重新认证后安全重试'
+            : '收到 HTTP 200 但响应 JSON 损坏或非标准信封，无法确证入账状态，已保留原 requestId 未决锁',
       );
     }
 
@@ -1087,18 +1074,24 @@ final class PendingWireOutcomeClassifier {
       );
     }
 
-    // 服务端内部暂态错误（code == 500、108 缓存繁忙、102 限流或负数网关码） -> 严禁清锁，保留原 requestId 退避重试！
-    if (code == 500 ||
-        code >= 500 && code < 600 ||
+    // 待重认证或服务端内部暂态错误（106 未授权、107 令牌失效、108 缓存繁忙、102 限流、5xx 或负数网关码） -> 严禁清锁，保留原 requestId！
+    if (code == FortuneBizCodes.noAuthorization ||
+        code == FortuneBizCodes.invalidToken ||
         code == FortuneBizCodes.tokenProcessFailed ||
         code == FortuneBizCodes.rateLimited ||
+        (code >= 500 && code < 600) ||
         code < 0) {
+      final bool isAuthPending =
+          code == FortuneBizCodes.noAuthorization ||
+          code == FortuneBizCodes.invalidToken;
       return PendingWireAttemptResult(
         kind: PendingWireOutcomeKind.replayDeferredRetry,
         bizCode: code,
-        errorMessage: resp.message.isNotEmpty
-            ? '服务端暂态错误 ($code)：${resp.message}（已保留原 requestId 未决锁）'
-            : '服务端内部暂态异常 ($code)，已保留原 requestId 未决锁',
+        errorMessage: isAuthPending
+            ? '当前会话需重新登录认证 ($code)，已保留原 requestId 未决锁，重新登录后将安全恢复'
+            : (resp.message.isNotEmpty
+                ? '服务端暂态错误 ($code)：${resp.message}（已保留原 requestId 未决锁）'
+                : '服务端内部暂态异常 ($code)，已保留原 requestId 未决锁'),
       );
     }
 
@@ -1112,6 +1105,10 @@ final class PendingWireOutcomeClassifier {
     );
   }
 
+  /// 对称异常分类入口别名。
+  static PendingWireAttemptResult classifyException(Object error) =>
+      classifyThrownException(error);
+
   /// 对捕获到的网络/业务异常执行同构五分流裁决。
   static PendingWireAttemptResult classifyThrownException(Object error) {
     if (error is IdempotencyPayloadConflictException) {
@@ -1119,6 +1116,20 @@ final class PendingWireOutcomeClassifier {
         kind: PendingWireOutcomeKind.replayConflictManual,
         bizCode: error.bizCode,
         errorMessage: error.message,
+      );
+    }
+    if (error is FortuneSessionExpiredException) {
+      return const PendingWireAttemptResult(
+        kind: PendingWireOutcomeKind.replayDeferredRetry,
+        bizCode: FortuneBizCodes.invalidToken,
+        errorMessage: '登录会话已失效 (107)，请重新登录认证后恢复重放（已保留原 requestId 未决锁）',
+      );
+    }
+    if (error is UnauthenticatedSessionException) {
+      return const PendingWireAttemptResult(
+        kind: PendingWireOutcomeKind.replayDeferredRetry,
+        bizCode: FortuneBizCodes.noAuthorization,
+        errorMessage: '当前缺少活跃认证凭证，请先重新登录后恢复重放（已保留原 requestId 未决锁）',
       );
     }
     if (error is FortuneBusinessException) {
@@ -1131,22 +1142,28 @@ final class PendingWireOutcomeClassifier {
           errorMessage: error.message,
         );
       }
-      if (code == 30011) {
+      if (code == FortuneBizCodes.orderOptimisticLockConflict) {
         return PendingWireAttemptResult(
           kind: PendingWireOutcomeKind.orderCasConflict,
           bizCode: code,
           errorMessage: error.message,
         );
       }
-      if (code == 500 ||
-          (code >= 500 && code < 600) ||
+      if (code == FortuneBizCodes.noAuthorization ||
+          code == FortuneBizCodes.invalidToken ||
           code == FortuneBizCodes.tokenProcessFailed ||
           code == FortuneBizCodes.rateLimited ||
+          (code >= 500 && code < 600) ||
           code < 0) {
+        final bool isAuthPending =
+            code == FortuneBizCodes.noAuthorization ||
+            code == FortuneBizCodes.invalidToken;
         return PendingWireAttemptResult(
           kind: PendingWireOutcomeKind.replayDeferredRetry,
           bizCode: code,
-          errorMessage: error.message,
+          errorMessage: isAuthPending
+              ? '当前会话需重新登录认证 ($code)：${error.message}（已保留原 requestId 未决锁）'
+              : error.message,
         );
       }
       return PendingWireAttemptResult(
@@ -1164,17 +1181,12 @@ final class PendingWireOutcomeClassifier {
     }
     if (error is DioException) {
       final int? status = error.response?.statusCode;
-      if (status == 401 || status == 403) {
-        return PendingWireAttemptResult(
-          kind: PendingWireOutcomeKind.replayRejectedEditable,
-          bizCode: status,
-          errorMessage: '权限校验未通过 (HTTP $status)',
-        );
-      }
       return PendingWireAttemptResult(
         kind: PendingWireOutcomeKind.replayDeferredRetry,
         bizCode: status,
-        errorMessage: '弱网连接超时或响应中断，已加密锁定未决请求防止重复记账',
+        errorMessage: status == 401 || status == 403
+            ? '反向代理或网关鉴权未通过 (HTTP $status)，已保留原 requestId 未决锁待重新认证后重试'
+            : '弱网连接超时或响应中断，已加密锁定未决请求防止重复记账',
       );
     }
     return PendingWireAttemptResult(

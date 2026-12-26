@@ -1253,6 +1253,7 @@ void main() {
               logoutUrl: pinnedOrigin.logoutUrl,
               oldJwt: oldRevokedJwt,
               jwtExpEpochSeconds: 1970000000,
+              userId: 202,
             );
 
             await tester.pumpWidget(FortuneApp.fromBootstrap(httpsBoot));

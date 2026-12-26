@@ -366,17 +366,111 @@ class AppLockController extends Cubit<AppLockViewState> {
   void bindLockedSessionAnchor({
     required ServerOriginKey? serverOrigin,
     required String username,
-    int? userId,
+    required int? userId,
   }) {
+    final String nextDisplayUrl =
+        serverOrigin == null ? '' : serverOrigin.baseUri.toString();
+    final String nextUsername = username.trim();
+    if (state.lockedServerOrigin != serverOrigin) {
+      _onlineConfigLoaded = false;
+    }
+    if (state.lockedServerOrigin == serverOrigin &&
+        state.lockedServerDisplayUrl == nextDisplayUrl &&
+        state.lockedUsername == nextUsername &&
+        state.lockedUserId == userId) {
+      return;
+    }
     emit(
       state.copyWith(
         lockedServerOrigin: serverOrigin,
         clearLockedServerOrigin: serverOrigin == null,
-        lockedServerDisplayUrl:
-            serverOrigin == null ? '' : serverOrigin.baseUri.toString(),
-        lockedUsername: username.trim(),
+        lockedServerDisplayUrl: nextDisplayUrl,
+        lockedUsername: nextUsername,
         lockedUserId: userId,
         clearLockedUserId: userId == null,
+      ),
+    );
+  }
+
+  /// 从 `ActiveSessionRecord.serverId` 或完整 URL 安全解析 `ServerOriginKey`。
+  static ServerOriginKey? tryParseOriginFromServerId({
+    required String serverId,
+    String apiPrefix = '',
+  }) {
+    final String clean = serverId.trim();
+    if (clean.isEmpty) {
+      return null;
+    }
+    final String candidateUrl =
+        clean.contains('://') ? clean : 'https://$clean';
+    final Uri? uri = Uri.tryParse(candidateUrl);
+    if (uri == null || uri.host.isEmpty) {
+      return null;
+    }
+    final String scheme =
+        uri.scheme.isEmpty ? 'https' : uri.scheme.toLowerCase();
+    final HttpsOnlyEndpointGuard guard = HttpsOnlyEndpointGuard(
+      allowDebugLoopbackHttp: scheme == 'http',
+    );
+    try {
+      return ServerOriginKey.fromHostPort(
+        host: uri.host,
+        port: uri.hasPort ? uri.port : (scheme == 'http' ? 80 : 443),
+        apiPrefix: apiPrefix,
+        scheme: scheme,
+        endpointGuard: guard,
+      );
+    } on EndpointSecurityException {
+      return null;
+    }
+  }
+
+  /// 实时回读底层 `ActiveSessionVault` / `SecureVaultPort`：
+  /// 若内存会话锚点为空但保险箱内实存非空活跃 `jwtToken`（如未登录冷启动后运行期新登录了账号），
+  /// 自动以底层活跃会话补齐只读节点与用户名锚点，彻底消除运行期新登录后的联机恢复死锁。
+  Future<bool> hydrateSessionAnchorFromVaultIfNeeded({
+    bool forceReloadFromVault = false,
+  }) async {
+    if (!forceReloadFromVault && state.hasLockedOnlineSession) {
+      return true;
+    }
+    final ({
+      ActiveSessionRecord record,
+      ServerOriginKey? origin,
+      String username,
+      int? userId,
+    }) live = await _readLiveActiveSessionFromVault();
+    if (!live.record.hasActiveJwt) {
+      return state.hasLockedOnlineSession;
+    }
+    if (live.origin != null &&
+        (live.username.isNotEmpty || !state.hasLockedOnlineSession)) {
+      bindLockedSessionAnchor(
+        serverOrigin: live.origin,
+        username: live.username,
+        userId: live.userId,
+      );
+    }
+    return state.hasLockedOnlineSession;
+  }
+
+  /// `#3 applock_recovery` 弹窗与 `HigAppLockOverlay` 联机恢复统一预备入口：
+  /// 先按需从 `ActiveSessionVault` 回读水合活跃会话锚点，再准备受认证节点验证码配置。
+  Future<void> prepareModalOrOverlayOnlineRecovery() async {
+    if (!state.hasLockedOnlineSession) {
+      await hydrateSessionAnchorFromVaultIfNeeded(forceReloadFromVault: true);
+    }
+    if (state.isLocked) {
+      if (state.overlayMode != AppLockOverlayMode.onlineRecovery) {
+        await enterForgotCredentialOnlineRecovery();
+      }
+      return;
+    }
+    emit(
+      state.copyWith(
+        onlineRecoveryStage: OnlineRecoveryStage.verifyAccountPassword,
+        clearError: true,
+        clearNotice: true,
       ),
     );
   }
@@ -724,6 +818,21 @@ class AppLockController extends Cubit<AppLockViewState> {
   void _engageLockSynchronously() {
     if (state.isLocked) {
       return;
+    }
+    // 若内存锚点为空而 ActiveSessionVault 同步镜像存在活跃 JWT，切后台上锁瞬间先行同步补齐节点锚点
+    if (!state.hasLockedOnlineSession) {
+      final ActiveSessionRecord? mirrorRec = _activeSessionVault?.currentRecord;
+      if (mirrorRec != null && mirrorRec.hasActiveJwt) {
+        final ServerOriginKey? mirrorOrigin =
+            _tryParseOriginFromSessionRecord(mirrorRec);
+        if (mirrorOrigin != null) {
+          bindLockedSessionAnchor(
+            serverOrigin: mirrorOrigin,
+            username: state.lockedUsername,
+            userId: mirrorRec.userId ?? state.lockedUserId,
+          );
+        }
+      }
     }
     final AppLockOverlayMode targetMode;
     if (state.corruptedRecoveryRequired) {
@@ -1098,9 +1207,8 @@ class AppLockController extends Cubit<AppLockViewState> {
   void appendSetupPinDigit(String digit) {
     final bool inSetup =
         state.overlayMode == AppLockOverlayMode.patternUpgradePinSetup ||
-            (state.overlayMode == AppLockOverlayMode.onlineRecovery &&
-                state.onlineRecoveryStage ==
-                    OnlineRecoveryStage.setNewPinAfterOnlineAuth);
+            state.onlineRecoveryStage ==
+                OnlineRecoveryStage.setNewPinAfterOnlineAuth;
     if (!inSetup ||
         !_singleDigitRegex.hasMatch(digit) ||
         state.setupCurrentPinBuffer.length >= maxPinLength) {
@@ -1162,9 +1270,8 @@ class AppLockController extends Cubit<AppLockViewState> {
   }) async {
     final bool allowedContext =
         state.overlayMode == AppLockOverlayMode.patternUpgradePinSetup ||
-            (state.overlayMode == AppLockOverlayMode.onlineRecovery &&
-                state.onlineRecoveryStage ==
-                    OnlineRecoveryStage.setNewPinAfterOnlineAuth);
+            state.onlineRecoveryStage ==
+                OnlineRecoveryStage.setNewPinAfterOnlineAuth;
     if (!allowedContext) {
       return false;
     }
@@ -1276,6 +1383,9 @@ class AppLockController extends Cubit<AppLockViewState> {
     if (!state.isLocked) {
       return;
     }
+    if (!state.hasLockedOnlineSession) {
+      await hydrateSessionAnchorFromVaultIfNeeded(forceReloadFromVault: true);
+    }
     emit(
       state.copyWith(
         userRequestedForgotRecovery: true,
@@ -1365,9 +1475,14 @@ class AppLockController extends Cubit<AppLockViewState> {
   Future<bool> verifyOnlineAccountPassword({
     required String plainPassword,
     String captchaCode = '',
+    bool allowFromRecoveryModal = false,
   }) async {
-    if (state.overlayMode != AppLockOverlayMode.onlineRecovery) {
+    if (state.overlayMode != AppLockOverlayMode.onlineRecovery &&
+        !allowFromRecoveryModal) {
       return false;
+    }
+    if (!state.hasLockedOnlineSession) {
+      await hydrateSessionAnchorFromVaultIfNeeded(forceReloadFromVault: true);
     }
     final ServerOriginKey? lockedOrigin = state.lockedServerOrigin;
     final String lockedUser = state.lockedUsername.trim();
@@ -1381,6 +1496,34 @@ class AppLockController extends Cubit<AppLockViewState> {
     }
     if (plainPassword.trim().isEmpty) {
       emit(state.copyWith(errorMessage: '请输入当前账号的登录密码'));
+      return false;
+    }
+
+    // 【防跨账号串写硬防线 1（验密发包前）】强制实时回读 ActiveSessionVault：
+    // 若保险箱内存在活跃会话，断言本次联机恢复目标 (serverOrigin, username/userId) 必须与当前活跃会话严格一致！
+    final ({
+      ActiveSessionRecord record,
+      ServerOriginKey? origin,
+      String username,
+      int? userId,
+    }) preflightLive = await _readLiveActiveSessionFromVault();
+    if (preflightLive.record.hasActiveJwt &&
+        !_matchesActiveVaultIdentity(
+          live: preflightLive,
+          targetOrigin: lockedOrigin,
+          targetUsername: lockedUser,
+          targetUserId: state.lockedUserId,
+        )) {
+      _logger?.security(
+        'app_lock_recovery',
+        '拦截跨账号联机恢复尝试：锁定锚点 (${lockedOrigin.originId}, $lockedUser) 与 ActiveSessionVault 当前活跃会话不一致',
+      );
+      emit(
+        state.copyWith(
+          isBusy: false,
+          errorMessage: '恢复目标账号与本机当前活跃会话不一致，已阻断越权解锁',
+        ),
+      );
       return false;
     }
 
@@ -1495,11 +1638,48 @@ class AppLockController extends Cubit<AppLockViewState> {
         return false;
       }
 
-      // 4. 原子刷新 ActiveSessionVault 令牌，切换至重设 6~12 位新数字 PIN 阶段
+      // 4. 【防跨账号串写硬防线 2（写入新 JWT / 解锁前）】再次强制回读 ActiveSessionVault：
+      // 断言当前活跃会话与本次验密目标及返回身份严格同构；若不一致，立即硬阻断解锁且绝不覆写 ActiveSessionVault！
+      final ({
+        ActiveSessionRecord record,
+        ServerOriginKey? origin,
+        String username,
+        int? userId,
+      }) postAuthLive = await _readLiveActiveSessionFromVault();
+      if (postAuthLive.record.hasActiveJwt) {
+        final int? verifiedUid =
+            (identity.userId != null && identity.userId! > 0)
+                ? identity.userId
+                : state.lockedUserId;
+        final String verifiedUname =
+            (identity.username != null && identity.username!.trim().isNotEmpty)
+                ? identity.username!.trim()
+                : lockedUser;
+        if (!_matchesActiveVaultIdentity(
+          live: postAuthLive,
+          targetOrigin: lockedOrigin,
+          targetUsername: verifiedUname,
+          targetUserId: verifiedUid,
+        )) {
+          _logger?.security(
+            'app_lock_recovery',
+            '拦截验密后跨账号串写：返回身份 (${lockedOrigin.originId}, $verifiedUname, uid=$verifiedUid) 与 ActiveSessionVault 活跃会话不一致',
+          );
+          emit(
+            state.copyWith(
+              isBusy: false,
+              errorMessage: '联机核验身份与当前活跃会话不匹配，已阻断覆写与解锁',
+            ),
+          );
+          return false;
+        }
+      }
+
+      // 5. 原子刷新 ActiveSessionVault 令牌，切换至重设 6~12 位新数字 PIN 阶段
       final ActiveSessionVault? sessionVault = _activeSessionVault;
       if (sessionVault != null) {
         final int resolvedUserId =
-            identity.userId ?? state.lockedUserId ?? 0;
+            identity.userId ?? postAuthLive.userId ?? state.lockedUserId ?? 0;
         await sessionVault.establishSession(
           serverId: lockedOrigin.originId,
           serverBaseUrl: lockedOrigin.baseUri.toString(),
@@ -1550,9 +1730,45 @@ class AppLockController extends Cubit<AppLockViewState> {
 
   /// 当本地根本不存在已登录活跃会话时提供的安全重置出口：
   /// 先彻底驱逐本地残余会话与鸿蒙卡片缓存，再解除坏锁回到全新登录引导态。
+  ///
+  /// 【底层存储回读硬防线】入口处强制实时回读 `ActiveSessionVault`：
+  /// 若保险箱内实存非空活跃 `jwtToken`（说明并非未登录态，如未登录冷启动后运行期新登录了账号），
+  /// 严禁无密抹除 `v3AppLockEnabled / v3AppLockVerifier` 或静默丢弃活跃 JWT！
+  /// 立即以回读到的活跃会话自动补齐 `bindLockedSessionAnchor` 并拒绝无密重置（引导进入联机口令核验通道）。
   Future<void> evictUnauthenticatedLocalStateAndResetToOnboarding() async {
+    final ({
+      ActiveSessionRecord record,
+      ServerOriginKey? origin,
+      String username,
+      int? userId,
+    }) live = await _readLiveActiveSessionFromVault();
+    if (live.record.hasActiveJwt) {
+      if (live.origin != null) {
+        bindLockedSessionAnchor(
+          serverOrigin: live.origin,
+          username: live.username,
+          userId: live.userId,
+        );
+      }
+      _logger?.security(
+        'app_lock_recovery',
+        'ActiveSessionVault 回读守卫拦截无密重置：保险箱内存在活跃会话 (${live.record.serverId}, uid=${live.userId})',
+      );
+      emit(
+        state.copyWith(
+          isBusy: false,
+          overlayMode: state.isLocked
+              ? AppLockOverlayMode.onlineRecovery
+              : state.overlayMode,
+          onlineRecoveryStage: OnlineRecoveryStage.verifyAccountPassword,
+          errorMessage: '检测到本机存在活跃已登录会话，禁止无密重置应用锁，请通过联机密码核验恢复',
+        ),
+      );
+      await prepareOnlineRecoveryConfig();
+      return;
+    }
     if (state.hasLockedOnlineSession) {
-      // 若存在已登录会话，严禁通过未登录出口绕过联机验密！
+      // 若存在已登录会话锚点，严禁通过未登录出口绕过联机验密！
       return;
     }
     emit(state.copyWith(isBusy: true, clearError: true));
@@ -1655,6 +1871,9 @@ class AppLockController extends Cubit<AppLockViewState> {
   }
 
   Future<void> _escalateToCorruptedRecovery(String reason) async {
+    if (!state.hasLockedOnlineSession) {
+      await hydrateSessionAnchorFromVaultIfNeeded(forceReloadFromVault: true);
+    }
     await _persistVaultEntryWithReadback(
       LegacyStorageKeys.v3AppLockCorruptedRecoveryRequired,
       'true',
@@ -1691,6 +1910,118 @@ class AppLockController extends Cubit<AppLockViewState> {
     if (readback != value) {
       throw StateError('SecureVault 应用锁键值回读校验失败: $key');
     }
+  }
+
+  Future<({
+    ActiveSessionRecord record,
+    ServerOriginKey? origin,
+    String username,
+    int? userId,
+  })> _readLiveActiveSessionFromVault() async {
+    ActiveSessionRecord rec = ActiveSessionRecord.initialEmpty;
+    if (_activeSessionVault != null) {
+      rec = await _activeSessionVault.loadFromVault();
+    } else {
+      final String? rawRec = await _vault.read(
+        namespace: VaultNamespace.activeSession,
+        key: ActiveSessionVault.storageKey,
+      );
+      if (rawRec != null && rawRec.trim().isNotEmpty) {
+        try {
+          rec = ActiveSessionRecord.fromJsonString(rawRec);
+        } on FormatException {
+          rec = ActiveSessionRecord.initialEmpty;
+        }
+      }
+    }
+    if (!rec.hasActiveJwt) {
+      return (record: rec, origin: null, username: '', userId: null);
+    }
+
+    final String? rawCachedUser = await _vault.read(
+      namespace: VaultNamespace.activeSession,
+      key: LegacyStorageKeys.v3CachedUserInfo,
+    );
+    ({int? userId, String? username}) cachedIdentity =
+        (userId: null, username: null);
+    if (rawCachedUser != null && rawCachedUser.trim().isNotEmpty) {
+      try {
+        cachedIdentity = _extractLoginUserIdentity(jsonDecode(rawCachedUser));
+      } on FormatException {
+        cachedIdentity = (userId: null, username: null);
+      }
+    }
+
+    final ServerOriginKey? resolvedOrigin =
+        _tryParseOriginFromSessionRecord(rec);
+    final int? resolvedUserId = rec.userId ?? cachedIdentity.userId;
+    String resolvedUsername = cachedIdentity.username?.trim() ?? '';
+    if (resolvedUsername.isEmpty &&
+        state.lockedUsername.trim().isNotEmpty &&
+        resolvedOrigin != null &&
+        state.lockedServerOrigin?.originId == resolvedOrigin.originId &&
+        (state.lockedUserId == null ||
+            resolvedUserId == null ||
+            state.lockedUserId == resolvedUserId)) {
+      resolvedUsername = state.lockedUsername.trim();
+    }
+
+    return (
+      record: rec,
+      origin: resolvedOrigin,
+      username: resolvedUsername,
+      userId: resolvedUserId,
+    );
+  }
+
+  static ServerOriginKey? _tryParseOriginFromSessionRecord(
+    ActiveSessionRecord rec,
+  ) {
+    final String rawBase = rec.serverBaseUrl.trim();
+    if (rawBase.isNotEmpty) {
+      final ServerOriginKey? fromBase = tryParseOriginFromServerId(
+        serverId: rawBase,
+        apiPrefix: rec.apiPrefix,
+      );
+      if (fromBase != null) {
+        return fromBase;
+      }
+    }
+    return tryParseOriginFromServerId(
+      serverId: rec.serverId,
+      apiPrefix: rec.apiPrefix,
+    );
+  }
+
+  static bool _matchesActiveVaultIdentity({
+    required ({
+      ActiveSessionRecord record,
+      ServerOriginKey? origin,
+      String username,
+      int? userId,
+    }) live,
+    required ServerOriginKey targetOrigin,
+    required String targetUsername,
+    required int? targetUserId,
+  }) {
+    final String liveOriginId =
+        (live.origin?.originId ?? live.record.serverId).trim();
+    if (liveOriginId != targetOrigin.originId.trim()) {
+      return false;
+    }
+    if (live.userId != null &&
+        live.userId! > 0 &&
+        targetUserId != null &&
+        targetUserId > 0 &&
+        live.userId != targetUserId) {
+      return false;
+    }
+    if (live.username.trim().isNotEmpty &&
+        live.username.trim().toLowerCase() !=
+            targetUsername.trim().toLowerCase()) {
+      return false;
+    }
+    return true;
   }
 
   static ({int? userId, String? username}) _extractLoginUserIdentity(

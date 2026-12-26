@@ -79,6 +79,15 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
     super.initState();
     _passwordCtrl = TextEditingController();
     _captchaCtrl = TextEditingController();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final AppLockController ctrl = context.read<AppLockController>();
+      if (!ctrl.state.hasLockedOnlineSession) {
+        ctrl.hydrateSessionAnchorFromVaultIfNeeded(forceReloadFromVault: true);
+      }
+    });
   }
 
   @override
@@ -95,6 +104,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
     return BlocConsumer<AppLockController, AppLockViewState>(
       listenWhen: (AppLockViewState prev, AppLockViewState curr) =>
           prev.isLocked != curr.isLocked ||
+          prev.overlayMode != curr.overlayMode ||
           prev.onlineRecoveryStage != curr.onlineRecoveryStage,
       listener: (BuildContext context, AppLockViewState state) {
         if (!state.isLocked ||
@@ -103,6 +113,15 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
           FocusManager.instance.primaryFocus?.unfocus();
           _passwordCtrl.clear();
           _captchaCtrl.clear();
+        }
+        if (state.isLocked &&
+            state.overlayMode == AppLockOverlayMode.onlineRecovery &&
+            !state.hasLockedOnlineSession) {
+          context
+              .read<AppLockController>()
+              .hydrateSessionAnchorFromVaultIfNeeded(
+                forceReloadFromVault: true,
+              );
         }
       },
       builder: (BuildContext context, AppLockViewState state) {
