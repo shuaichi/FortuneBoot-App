@@ -256,7 +256,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     return ListView(
       key: const ValueKey<String>('finance_orders_master_list'),
-      padding: const EdgeInsets.all(14.0),
+      padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 108.0),
       children: <Widget>[
         _buildTopHeaderActions(context, state: state, semantic: semantic),
         const SizedBox(height: 12.0),
@@ -286,7 +286,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             padding: const EdgeInsets.all(20.0),
             decoration: BoxDecoration(
               color: surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(16.0),
+              borderRadius: BorderRadius.circular(20.0),
               border: Border.all(color: surfaces.cardDivider),
             ),
             child: Column(
@@ -463,7 +463,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       padding: const EdgeInsets.all(14.0),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Column(
@@ -626,7 +626,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       padding: const EdgeInsets.all(12.0),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Column(
@@ -642,7 +642,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               onChanged: cubit.onKeywordChangedDebounced,
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                hintText: '搜索单据标题或往来方（400ms 防抖）',
+                hintText: '搜索单据标题或往来对象',
                 hintStyle: TextStyle(
                   fontSize: 13.0,
                   color: surfaces.placeholderInk,
@@ -668,24 +668,26 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ),
           ),
           const SizedBox(height: 10.0),
-          Wrap(
-            spacing: 6.0,
-            runSpacing: 6.0,
-            children: <Widget>[
-              _buildFilterChip(
-                keyName: 'filter_type_all',
+          HigSegmentedControl<int?>(
+            selectedValue: q.type,
+            onChanged: (int? nextType) {
+              if (nextType == null) {
+                cubit.updateFilters(clearType: true);
+              } else {
+                cubit.updateFilters(type: nextType);
+              }
+            },
+            items: <HigSegmentItem<int?>>[
+              const HigSegmentItem<int?>(
+                value: null,
                 label: '全部类型',
-                selected: q.type == null,
-                semantic: semantic,
-                onTap: () => cubit.updateFilters(clearType: true),
+                itemKey: ValueKey<String>('filter_type_all'),
               ),
               for (final FinanceOrderType t in FinanceOrderType.values)
-                _buildFilterChip(
-                  keyName: 'filter_type_${t.code}',
+                HigSegmentItem<int?>(
+                  value: t.code,
                   label: t.labelZh,
-                  selected: q.type == t.code,
-                  semantic: semantic,
-                  onTap: () => cubit.updateFilters(type: t.code),
+                  itemKey: ValueKey<String>('filter_type_${t.code}'),
                 ),
             ],
           ),
@@ -761,7 +763,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         decoration: BoxDecoration(
           color:
               isSelected ? surfaces.selectedRowSurface : surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(16.0),
+          borderRadius: BorderRadius.circular(20.0),
           border: Border.all(
             color: isSelected
                 ? semantic.focusBlue.foreground
@@ -905,9 +907,9 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       return _buildCrimsonSecondaryConfirmPanel(
         context,
         semantic: semantic,
-        title: '确认软删空单据 #${state.selectedOrderDetail!.orderId}？',
+        title: '确认删除空单据 #${state.selectedOrderDetail!.orderId}？',
         description:
-            '仅无任何流水历史（canDelete=true）的空单据允许软删除。删除后该单据将从活动单据列表中移除，操作将记入单据审计日志。',
+            '仅尚未关联任何记账明细的空单据支持删除。删除后将从单据列表中移除并保留变更记录。',
         confirmKey: 'finance_order_confirm_remove_submit_btn',
         confirmLabel: '确认删除空单据',
         onConfirm: () async {
@@ -928,7 +930,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         semantic: semantic,
         title: '确认关闭归档单据 #${state.selectedOrderDetail!.orderId}？',
         description:
-            '归档后单据将进入 CLOSE (1000) 只读状态，停止记入新的单内分录；如有需要后续仍可重新开启。',
+            '归档后单据将转为只读归档状态，停止新增单内明细；后续如需补充仍可重新开启。',
         confirmKey: 'finance_order_confirm_close_submit_btn',
         confirmLabel: '确认关闭归档',
         isDanger: false,
@@ -1098,7 +1100,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           padding: const EdgeInsets.all(14.0),
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(16.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: surfaces.cardDivider),
           ),
           child: Column(
@@ -1130,7 +1132,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                         : semantic.neutralGraphite.tintSurface,
                   ),
                   _buildPillBadge(
-                    label: '乐观锁 v${detail.version}',
+                    label: '第 ${detail.version} 版',
                     fg: semantic.editingSlate.foreground,
                     bg: semantic.editingSlate.tintSurface,
                   ),
@@ -1260,7 +1262,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             padding: const EdgeInsets.all(14.0),
             decoration: BoxDecoration(
               color: semantic.pendingAmber.tintSurface,
-              borderRadius: BorderRadius.circular(14.0),
+              borderRadius: BorderRadius.circular(20.0),
               border: Border.all(color: semantic.pendingAmber.foreground),
             ),
             child: Column(
@@ -1278,7 +1280,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 Text(
                   detail.reconciliationNote ??
                       detail.readOnlyReason ??
-                      '该单据核对状态为待核对或缺失有效待结清快照（pendingAmount 为空），客户端已强制覆写为只读硬锁。当前仅开放导出核对 CSV 与人工确认核对无误。',
+                      '该单据存在待核对的历史账目差异，目前已暂停编辑以保护账目准确。请先导出对账表格核实，或确认核对无误后再继续记账。',
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.primaryInk,
@@ -1368,7 +1370,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           padding: const EdgeInsets.all(14.0),
           decoration: BoxDecoration(
             color: semantic.dangerCrimson.tintSurface,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(
               color: semantic.dangerCrimson.foreground,
               width: 1.5,
@@ -1383,7 +1385,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   _buildPillBadge(
-                    label: '并发版本冲突 30011 · ${cas.versionTransitionBadge}',
+                    label: '单据已被其他设备更新 · ${cas.versionTransitionBadge}',
                     fg: semantic.dangerCrimson.foreground,
                     bg: surfaces.cardPrimary,
                   ),
@@ -1391,7 +1393,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               ),
               const SizedBox(height: 8.0),
               Text(
-                '单据 #${cas.orderId} 已被并发修改（${cas.versionTransitionBadge}），请核对本地操作与远端最新快照差异：',
+                '单据 #${cas.orderId} 已在其他设备更新（${cas.versionTransitionBadge}），请核对最新内容后再决定是否继续提交：',
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -1476,7 +1478,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       padding: const EdgeInsets.all(14.0),
       decoration: BoxDecoration(
         color: semantic.dangerCrimson.tintSurface,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(
           color: semantic.dangerCrimson.foreground,
           width: 1.5,
@@ -1486,7 +1488,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            '幂等请求载荷冲突阻断 (30016) · 已停止自动重放',
+            '重复提交保护 · 已暂停自动重试',
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
@@ -1495,7 +1497,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           ),
           const SizedBox(height: 6.0),
           Text(
-            '操作「${conflict.attemptedOperationLabelZh}」携带的 requestId 已在服务端登记，但本次载荷摘要不一致。为杜绝误判入账，已停止自动重放，请先刷新核实远端分录或更换新 requestId 重试。',
+            '刚才提交的「${conflict.attemptedOperationLabelZh}」在网络波动期间内容发生变动。为避免重复记账，系统已暂停自动重试，请先刷新核实单据最新明细或重新编辑提交。',
             style: TextStyle(fontSize: 12.5, color: surfaces.primaryInk),
           ),
           const SizedBox(height: 10.0),
@@ -1514,7 +1516,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 key: const ValueKey<String>(
                   'finance_orders_30016_rotate_req_btn',
                 ),
-                label: '签发新 requestId 返回编辑',
+                label: '返回重新编辑提交',
                 variant: HigButtonVariant.secondary,
                 onPressed: cubit.dismiss30016ConflictForNewRequest,
               ),
@@ -1550,7 +1552,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       padding: const EdgeInsets.all(14.0),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Column(
@@ -1660,7 +1662,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         padding: const EdgeInsets.all(14.0),
         decoration: BoxDecoration(
           color: surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(16.0),
+          borderRadius: BorderRadius.circular(20.0),
           border: Border.all(color: surfaces.cardDivider),
         ),
         child: Column(
@@ -1694,14 +1696,14 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         padding: const EdgeInsets.all(14.0),
         decoration: BoxDecoration(
           color: surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(16.0),
+          borderRadius: BorderRadius.circular(20.0),
           border: Border.all(color: surfaces.cardDivider),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              '单据已归档关闭（CLOSE = 1000）',
+              '单据已归档关闭',
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -1739,7 +1741,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       padding: const EdgeInsets.all(14.0),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Column(
@@ -1839,7 +1841,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       padding: const EdgeInsets.all(14.0),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Column(
@@ -1941,7 +1943,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       decoration: BoxDecoration(
         color:
             isHighlighted ? surfaces.selectedRowSurface : surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(
           color: isHighlighted
               ? semantic.focusBlue.foreground
@@ -2221,7 +2223,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           padding: const EdgeInsets.all(14.0),
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(16.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: surfaces.cardDivider),
           ),
           child: Column(
@@ -2236,22 +2238,20 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 ),
               ),
               const SizedBox(height: 8.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
+              HigSegmentedControl<int>(
+                selectedValue: _formSelectedType,
+                onChanged: (int code) {
+                  if (!lockType) {
+                    setState(() => _formSelectedType = code);
+                  }
+                },
+                items: <HigSegmentItem<int>>[
                   for (final FinanceOrderType t in FinanceOrderType.values)
-                    _buildFilterChip(
-                      keyName: 'order_form_type_${t.code}',
+                    HigSegmentItem<int>(
+                      value: t.code,
                       label: t.labelZh,
-                      selected: _formSelectedType == t.code,
                       enabled: !lockType,
-                      semantic: semantic,
-                      onTap: lockType
-                          ? null
-                          : () => setState(() {
-                                _formSelectedType = t.code;
-                              }),
+                      itemKey: ValueKey<String>('order_form_type_${t.code}'),
                     ),
                 ],
               ),
@@ -2268,7 +2268,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               Text(
                 lockCounterparty
                     ? '往来对象（已有有效或作废流水历史，往来方已锁定不可修改）'
-                    : '往来对象（仅绑定启用商户 FortunePayee，或手输新往来方名称）',
+                    : '往来对象（可选择常用商户，或直接输入新往来方名称）',
                 style: TextStyle(
                   fontSize: 13.0,
                   fontWeight: FontWeight.w600,
@@ -2338,7 +2338,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               _buildLabeledTextField(
                 keyName: 'order_form_due_date_input',
                 label:
-                    '预计结清/到期日（选填 yyyy-MM-dd · 服务端今日基准 $serverToday [${state.serverTimezone}]）',
+                    '预计结清/到期日（选填 · 今日 $serverToday）',
                 hint: serverToday,
                 controller: _formDueDateController,
                 enabled: true,
@@ -2444,7 +2444,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           padding: const EdgeInsets.all(16.0),
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(16.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: accent.foreground, width: 1.5),
           ),
           child: Column(
@@ -2559,7 +2559,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 padding: const EdgeInsets.all(16.0),
                 decoration: BoxDecoration(
                   color: surfaces.cardPrimary,
-                  borderRadius: BorderRadius.circular(14.0),
+                  borderRadius: BorderRadius.circular(20.0),
                   border: Border.all(color: surfaces.cardDivider),
                 ),
                 child: Text(
@@ -2641,7 +2641,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       padding: const EdgeInsets.all(12.0),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Column(
@@ -2682,7 +2682,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               ),
               HigActionChip(
                 key: ValueKey<String>('audit_toggle_raw_json_btn_${log.id}'),
-                label: isRawJsonExpanded ? '折叠差异摘要' : '展开原始 JSON',
+                label: isRawJsonExpanded ? '收起详细快照' : '查看变更前后快照',
                 selected: isRawJsonExpanded,
                 semanticCard: semantic.focusBlue,
                 onTap: onToggleRawJson,
@@ -2742,7 +2742,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    '变更前快照 (beforeJson)：',
+                    '变更前内容：',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -2768,7 +2768,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   ),
                   const SizedBox(height: 8.0),
                   Text(
-                    '变更后快照 (afterJson)：',
+                    '变更后内容：',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -2870,7 +2870,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             padding: const EdgeInsets.all(18.0),
             decoration: BoxDecoration(
               color: surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(16.0),
+              borderRadius: BorderRadius.circular(20.0),
               border: Border.all(color: surfaces.cardDivider),
             ),
             child: Text(
@@ -2931,7 +2931,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       padding: const EdgeInsets.all(14.0),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Column(

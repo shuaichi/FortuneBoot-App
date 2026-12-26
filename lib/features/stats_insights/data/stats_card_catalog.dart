@@ -9,7 +9,7 @@ import 'package:meta/meta.dart';
 enum StatsCardId {
   overview('overview', '收支结余总览'),
   calendar('calendar', '收支日历与热力快览'),
-  insight('insight', '借贷双源与口径快览'),
+  insight('insight', '借贷与报销概览'),
   dimensionPreview('dimensionPreview', '多维收支分布快览'),
   trend('trend', '收支趋势与日序列'),
   categoryShare('categoryShare', '分类收支构成占比'),

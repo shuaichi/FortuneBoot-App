@@ -64,7 +64,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: surfaces.cardPrimary,
-                      borderRadius: BorderRadius.circular(16.0),
+                      borderRadius: BorderRadius.circular(20.0),
                       border: Border.all(color: surfaces.cardDivider),
                     ),
                     child: Padding(
@@ -212,7 +212,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                           children: <Widget>[
                             Text(
                               fxState.statusMessage ??
-                                  '汇率上游路由暂不可用 (fx_route_unavailable)',
+                                  '在线汇率服务暂时不可用',
                               style: TextStyle(
                                 fontSize: 12.0,
                                 fontWeight: FontWeight.w600,
@@ -270,7 +270,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: surfaces.cardPrimary,
-                        borderRadius: BorderRadius.circular(14.0),
+                        borderRadius: BorderRadius.circular(20.0),
                         border: Border.all(color: surfaces.cardDivider),
                       ),
                       child: Padding(
@@ -334,7 +334,7 @@ class _CurrencyRateRowCard extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: surfaces.cardDivider),
           ),
           child: Padding(

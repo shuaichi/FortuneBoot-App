@@ -307,7 +307,7 @@ class DiagnosticsLogsCubit extends Cubit<DiagnosticsLogsState> {
         emit(
           state.copyWith(
             isLoadingLoginLogs: false,
-            loginLogsError: '加载登录审计日志失败: $e',
+            loginLogsError: '加载登录记录失败：$e',
           ),
         );
       }
@@ -357,7 +357,7 @@ class DiagnosticsLogsCubit extends Cubit<DiagnosticsLogsState> {
         emit(
           state.copyWith(
             isLoadingOperationLogs: false,
-            operationLogsError: '加载操作审计日志失败: $e',
+            operationLogsError: '加载操作记录失败：$e',
           ),
         );
       }
@@ -382,7 +382,7 @@ class DiagnosticsLogsCubit extends Cubit<DiagnosticsLogsState> {
   Future<DocumentExportResult?> exportSanitizedDiagnosticLogs() async {
     final DocumentExportPort? exporter = documentExportPort;
     if (exporter == null) {
-      emit(state.copyWith(exportNotice: '当前平台未配置文档导出适配器'));
+      emit(state.copyWith(exportNotice: '当前设备暂不支持直接导出文件'));
       return null;
     }
 
@@ -418,7 +418,7 @@ class DiagnosticsLogsCubit extends Cubit<DiagnosticsLogsState> {
           localRingEntries: _ringLogger.snapshotEntries(),
           lastExportResult: result,
           exportNotice: result.isExported
-              ? '脱敏诊断日志导出完成 (${lines.length} 条记录)'
+              ? '诊断记录导出完成（共 ${lines.length} 条）'
               : (result.errorMessage ?? '导出已取消'),
         ),
       );

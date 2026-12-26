@@ -61,7 +61,7 @@ class SysProfileApiService implements UserProfileLifecyclePort {
   FortuneApiClient _requireAuthenticatedHttpsClient() {
     final FortuneApiClient? client = apiClientProvider();
     if (client == null) {
-      throw const ValidationFailure('尚未建立受认证 HTTPS 节点连接');
+      throw const ValidationFailure('请先连接服务器后再操作');
     }
     // 二次强校当前连接节点必须满足 AUTHENTICATED_HTTPS 传输门禁（非调试白名单的一切明文 http:// 前置硬阻断）
     endpointGuard.parseAndValidateUrl(client.origin.originUrl);
@@ -151,7 +151,7 @@ class SysProfileApiService implements UserProfileLifecyclePort {
       if (imgUrl.isEmpty) {
         throw const FortuneBusinessException(
           bizCode: -1,
-          message: '头像上传响应未返回有效 imgUrl',
+          message: '头像上传未返回有效图片地址，请重试',
         );
       }
       activeScopeCubit.syncUserAvatarUrl(imgUrl);
@@ -193,7 +193,7 @@ class SysProfileApiService implements UserProfileLifecyclePort {
     }
     if (newPassword == oldPassword) {
       throw const ValidationFailure(
-        '新密码不能与原密码相同（USER_NEW_PASSWORD_IS_THE_SAME_AS_OLD）',
+        '新密码不能与原密码相同',
       );
     }
 
@@ -277,7 +277,7 @@ class SysProfileApiService implements UserProfileLifecyclePort {
     if (authorizer.isBuiltInSuperAdmin) {
       throw const RbacPermissionDeniedException(
         requiredPermission: 'non_built_in_super_admin',
-        message: '系统内置超级管理员（userId=1 / admin）禁止执行自助注销',
+        message: '系统管理员账号受保护，不支持自助注销',
       );
     }
     if (plainPassword.trim().isEmpty) {

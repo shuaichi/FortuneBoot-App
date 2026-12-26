@@ -56,7 +56,7 @@ class SelectOptionDto extends Equatable {
       return cleanVal;
     }
     throw ValidationFailure(
-      'SelectOptionsVo 币种代码解析失败：禁止将数字 ID ($rawValue) 当作币种代码提交',
+      '币种代码格式不正确，请重新选择币种（$rawValue）',
     );
   }
 

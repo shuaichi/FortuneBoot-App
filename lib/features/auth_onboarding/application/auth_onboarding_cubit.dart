@@ -390,7 +390,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
             : state.apiPrefixInput,
         clearPlainHttpSuggestion: true,
         clearErrorMessage: true,
-        statusNotice: '已切换为受保护 HTTPS 8443 端点，请执行探针或核验 256-bit 指纹',
+        statusNotice: '已切换为 HTTPS 安全地址（8443 端口），请点击连接测试并核验证书指纹',
       ),
     );
   }
@@ -512,7 +512,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           clearStage0Probe: true,
           clearErrorMessage: true,
           statusNotice:
-          '节点连接成功（API v${report.apiVersion} · 时区 ${report.config.serverTimezone}）',
+          '服务器连接成功（版本 v${report.apiVersion} · 时区 ${report.config.serverTimezone}）',
         ),
       );
 
@@ -536,7 +536,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
             icpProbeStatus: HandshakeProbeStepStatus.idle,
             rsaKeyProbeStatus: HandshakeProbeStepStatus.idle,
             statusNotice:
-            '检测到未钉扎自签 TLS 证书（尾码 ${stage0.readOnlyOob8Suffix}），请粘贴完整 64 位 SHA-256 指纹完成 256-bit 钉扎',
+            '检测到首次连接的自签 TLS 证书（尾码 ${stage0.readOnlyOob8Suffix}），请核对并粘贴完整 64 位 SHA-256 指纹完成信任绑定',
           ),
         );
         openHandshakeDetailModal();
@@ -545,7 +545,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           emit(
             state.copyWith(
               isProbingServer: false,
-              errorMessage: 'Stage 0 自签证书握手提取失败: $probeErr',
+              errorMessage: '读取服务器 TLS 证书信息失败：$probeErr',
             ),
           );
         }
@@ -556,7 +556,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           state.copyWith(
             isProbingServer: false,
             errorMessage:
-            'TLS 证书指纹不匹配 (${TlsPinMismatchException.classification})：已零字节熔断防中间人攻击 (${e.originId})',
+            '服务器 TLS 证书指纹与已信任记录不一致，已中断连接以保护账号安全（${e.originId}）',
           ),
         );
         openHandshakeDetailModal();
@@ -584,7 +584,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         emit(
           state.copyWith(
             isProbingServer: false,
-            errorMessage: '节点四步探针连接失败: $e',
+            errorMessage: '无法连接服务器，请检查地址或网络后重试：$e',
           ),
         );
       }
@@ -595,7 +595,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   Future<void> commitOutOfBandPinAndRunStage1(String rawUserInput) async {
     final Stage0TlsProbeResult? stage0 = state.stage0PendingPinProbe;
     if (stage0 == null) {
-      throw const InvalidTlsPinFormatException('当前无待核验的 Stage 0 证书握手快照');
+      throw const InvalidTlsPinFormatException('请先发起一次服务器连接，获取待核对的证书信息');
     }
     final PinnedCertRecord pinned = await _apiService.verifyAndCommit64HexPin(
       stage0Probe: stage0,
@@ -609,7 +609,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         pinnedSha256Fingerprint: pinned.sha256Fingerprint,
         clearStage0Probe: true,
         clearErrorMessage: true,
-        statusNotice: '256-bit 证书指纹核验钉扎落盘成功，正在执行 Stage 1 四步探针',
+        statusNotice: '证书指纹核对通过并已保存信任，正在检测服务器环境…',
       ),
     );
     _modalHostCubit?.closeModal();
@@ -637,8 +637,8 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
             ? null
             : EndpointBlockReason.blockedPlaintextHttp.securityCode,
         guardMessage: httpBlock == null
-            ? 'AUTHENTICATED_HTTPS 传输门禁核验通过'
-            : '已拦截明文 HTTP 地址 (${EndpointBlockReason.blockedPlaintextHttp.securityCode})',
+            ? 'HTTPS 安全加密地址校验通过'
+            : '为保障财务数据安全，已阻止不安全的明文 HTTP 连接',
         origin: state.connectedOrigin,
         stage0Probe: state.stage0PendingPinProbe,
         pinnedSha256Fingerprint: state.pinnedSha256Fingerprint,
@@ -703,7 +703,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     if (report == null || origin == null) {
       emit(
         state.copyWith(
-          errorMessage: '请先连接并完成自托管节点 Stage 1 四步探针',
+          errorMessage: '请先完成服务器连接检测',
         ),
       );
       return;
@@ -839,7 +839,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     final ServerOriginKey? origin = state.connectedOrigin;
     final Stage1FourStepProbeReport? report = state.stage1Report;
     if (origin == null || report == null) {
-      emit(state.copyWith(errorMessage: '尚未连接受认证 HTTPS 服务端节点'));
+      emit(state.copyWith(errorMessage: '请先连接服务器后再登录'));
       return false;
     }
 
@@ -920,7 +920,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         emit(
           state.copyWith(
             isLoggingIn: false,
-            errorMessage: 'RSA 登录请求失败: $e',
+            errorMessage: '登录未成功：$e',
           ),
         );
       }
@@ -1025,7 +1025,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     final ServerOriginKey? origin = state.connectedOrigin;
     final Stage1FourStepProbeReport? report = state.stage1Report;
     if (origin == null || report == null) {
-      emit(state.copyWith(errorMessage: '请先完成自托管节点连接'));
+      emit(state.copyWith(errorMessage: '请先连接服务器后再注册'));
       return;
     }
 
@@ -1033,7 +1033,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       emit(
         state.copyWith(
           registrationPhase: RegistrationFsmPhase.regClosed,
-          errorMessage: '当前实例已关闭自助注册',
+          errorMessage: '当前服务器未开放自助注册，请联系管理员开通账号',
         ),
       );
       return;
@@ -1263,7 +1263,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
             currentPollBeat: beatNumber,
             hydratedBootstrap: snapshot,
             clearErrorMessage: true,
-            statusNotice: '默认账本作用域初始化就绪 (${snapshot.activeGroup.groupName})',
+            statusNotice: '默认账本准备就绪（${snapshot.activeGroup.groupName}）',
           ),
         );
         return;
@@ -1275,7 +1275,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         state.copyWith(
           registrationPhase: RegistrationFsmPhase.pollTimeout,
           currentPollBeat: frozenSixBeatPollSchedule.length,
-          errorMessage: '等待默认财务分组初始化超过 5.25 秒，可仅重试分组轮询或带账号返回登录',
+          errorMessage: '默认账本仍在准备中，您可以点击重新检查，或直接返回登录页登录',
         ),
       );
     }
@@ -1341,7 +1341,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
               : AuthOnboardingViewStep.login,
           pendingRevocationCount: outbox.length,
           clearHydratedBootstrap: true,
-          statusNotice: '已安全退出登录，本机 PIN 应用锁已保留',
+          statusNotice: '已安全退出登录，本机应用锁设置已保留',
         ),
       );
     }

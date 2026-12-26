@@ -445,18 +445,16 @@ class StableEditorHostState extends State<StableEditorHost> {
       (3, '转账'),
       (5, '收益'),
     ];
-    return Wrap(
-      spacing: 6.0,
-      runSpacing: 6.0,
-      children: <Widget>[
+    return HigSegmentedControl<int>(
+      key: const ValueKey<String>('editor_bill_type_segmented_control'),
+      selectedValue: state.billType,
+      onChanged: cubit.switchPublicBillTypeTab,
+      items: <HigSegmentItem<int>>[
         for (final (int code, String title) in tabs)
-          HigActionChip(
-            key: ValueKey<String>('editor_bill_type_$code'),
+          HigSegmentItem<int>(
+            value: code,
             label: title,
-            selected: state.billType == code,
-            semanticCard:
-                code == 3 ? semantic.transferPurple : semantic.focusBlue,
-            onTap: () => cubit.switchPublicBillTypeTab(code),
+            itemKey: ValueKey<String>('editor_bill_type_$code'),
           ),
       ],
     );

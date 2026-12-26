@@ -118,7 +118,7 @@ class FinanceOrdersApiService
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = _apiClientProvider();
     if (client == null) {
-      throw const UnauthenticatedSessionException('尚未建立受认证 HTTPS 节点会话');
+      throw const UnauthenticatedSessionException('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }
@@ -206,7 +206,7 @@ class FinanceOrdersApiService
     if (raw.httpStatus < 200 || raw.httpStatus >= 300) {
       throw FortuneBusinessException(
         bizCode: raw.httpStatus,
-        message: '导出单据核对 CSV 失败（HTTP ${raw.httpStatus}）',
+        message: '导出单据对账表格失败，请稍后重试',
       );
     }
     return _ensureUtf8BomPrefixed(raw.bytes);
@@ -434,7 +434,7 @@ class FinanceOrdersApiService
     if (action == FinanceOrderTransitionAction.remove &&
         currentCanDeleteFlag == false) {
       throw const ValidationFailure(
-        '该单据已存在关联流水记录（canDelete == false），仅允许关闭归档，严禁删除',
+        '该单据已有记账明细，仅支持关闭归档，不可直接删除',
       );
     }
     final String cleanReqId = _resolveRequestId(requestId);
@@ -478,7 +478,7 @@ class FinanceOrdersApiService
     };
     final int? expVer = _parseSvcInt(alignedPayload['expectedVersion']);
     if (expVer == null || expVer < 0) {
-      throw const ValidationFailure('新增单据分录必须携带合法 expectedVersion');
+      throw const ValidationFailure('单据修订状态已过期，请刷新单据后重试');
     }
     final FortuneApiResponse<Object?> resp =
         await _requireClient().postMultipartDataAndFiles(
@@ -520,7 +520,7 @@ class FinanceOrdersApiService
     };
     final int? expVer = _parseSvcInt(alignedPayload['expectedVersion']);
     if (expVer == null || expVer < 0) {
-      throw const ValidationFailure('修改单据分录必须携带合法 expectedVersion');
+      throw const ValidationFailure('单据修订状态已过期，请刷新单据后重试');
     }
     final FortuneApiResponse<Object?> resp =
         await _requireClient().putMultipartDataAndFiles(
@@ -858,7 +858,7 @@ class FinanceOrdersApiService
     if (candidate != null && candidate.trim().isNotEmpty) {
       final String trimmed = candidate.trim();
       if (trimmed.length > 64) {
-        throw const ValidationFailure('请求幂等 ID 长度不能超过 64 个字符');
+        throw const ValidationFailure('请求识别码长度超出限制');
       }
       return trimmed;
     }
@@ -873,7 +873,7 @@ class FinanceOrdersApiService
 
   static void _requireNonNegativeVersion(int version) {
     if (version < 0) {
-      throw ValidationFailure('期望版本号 expectedVersion 不能小于 0（当前: $version）');
+      throw const ValidationFailure('单据修订状态异常，请刷新单据后重试');
     }
   }
 
@@ -882,8 +882,8 @@ class FinanceOrdersApiService
       throw FortuneBusinessException(
         bizCode: resp.httpStatus != 200 ? -resp.httpStatus : 500,
         message: resp.httpStatus != 200
-            ? '单据服务网关或鉴权代理异常 (HTTP ${resp.httpStatus})'
-            : '单据服务响应 JSON 信封损坏或被截断',
+            ? '服务器连接或登录验证异常，请稍后重试'
+            : '服务器返回的单据数据不完整，请稍后重试',
       );
     }
     if (resp.code != FortuneBizCodes.success) {

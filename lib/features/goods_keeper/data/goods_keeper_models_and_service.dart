@@ -415,11 +415,11 @@ class GoodsKeeperUpsertCommand extends Equatable {
   /// 立即抛出 [ValidationFailure]，保证 **0 网络包发出**！
   Map<String, Object?> validateAndToWireJson({required bool isModify}) {
     if (bookId <= 0) {
-      throw const ValidationFailure('账本 ID (bookId) 必须为正整数');
+      throw const ValidationFailure('请先选择有效的当前账本');
     }
     if (isModify && (goodsKeeperId == null || goodsKeeperId! <= 0)) {
       throw const ValidationFailure(
-        '编辑归物必须携带有效的正整数主键 goodsKeeperId',
+        '未找到要编辑的物品记录，请刷新后重试',
       );
     }
 
@@ -452,14 +452,14 @@ class GoodsKeeperUpsertCommand extends Equatable {
 
     final String cleanPurchaseDate = purchaseDate.trim();
     if (!isValidCalendarYmd(cleanPurchaseDate)) {
-      throw const ValidationFailure('购买日期必填且格式须为合法 yyyy-MM-dd');
+      throw const ValidationFailure('请按 年-月-日 格式填写购买日期');
     }
 
     final String cleanWarrantyRaw = (warrantyDate ?? '').trim();
     String? normalizedWarranty;
     if (cleanWarrantyRaw.isNotEmpty) {
       if (!isValidCalendarYmd(cleanWarrantyRaw)) {
-        throw const ValidationFailure('保修到期日格式须为合法 yyyy-MM-dd');
+        throw const ValidationFailure('保修到期日请按 年-月-日 格式填写');
       }
       normalizedWarranty = cleanWarrantyRaw;
     }
@@ -491,7 +491,7 @@ class GoodsKeeperUpsertCommand extends Equatable {
       final String cleanRetired = (retiredDate ?? '').trim();
       if (cleanRetired.isEmpty || !isValidCalendarYmd(cleanRetired)) {
         throw ValidationFailure(
-          '${status.labelZh}状态下必须填写合法的退役/出售日期 (yyyy-MM-dd)',
+          '${status.labelZh}状态下请按 年-月-日 格式填写退役或出售日期',
         );
       }
       if (cleanRetired.compareTo(cleanPurchaseDate) < 0) {
@@ -602,7 +602,7 @@ class GoodsKeeperApiService {
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = _apiClientProvider();
     if (client == null) {
-      throw const UnauthenticatedSessionException('当前尚未建立受认证 HTTPS 节点会话');
+      throw const UnauthenticatedSessionException('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }
@@ -619,7 +619,7 @@ class GoodsKeeperApiService {
     String orderDirection = 'descending',
   }) async {
     if (bookId <= 0) {
-      throw const ValidationFailure('账本 ID (bookId) 必须为正整数');
+      throw const ValidationFailure('请先选择有效的当前账本');
     }
     authorizer.requireBookVisitor(targetGroupRole: targetGroupRole);
     final int clampedPageSize = pageSize.clamp(1, kGoodsLocalFilterFetchPageSize);
@@ -693,7 +693,7 @@ class GoodsKeeperApiService {
     GroupRole? targetGroupRole,
   }) async {
     if (bookId <= 0) {
-      throw const ValidationFailure('账本 ID (bookId) 必须为正整数');
+      throw const ValidationFailure('请先选择有效的当前账本');
     }
     authorizer.requireBookVisitor(targetGroupRole: targetGroupRole);
     final FortuneApiResponse<Object?> resp = await _requireClient().getJson(
@@ -805,7 +805,7 @@ class GoodsKeeperApiService {
     GroupRole? targetGroupRole,
   }) async {
     if (keeperId <= 0) {
-      throw const ValidationFailure('归物 ID (keeperId) 必须为正整数');
+      throw const ValidationFailure('未找到对应的物品记录');
     }
     authorizer.requireBookVisitor(targetGroupRole: targetGroupRole);
     final FortuneApiResponse<Object?> resp = await _requireClient().getJson(
@@ -894,7 +894,7 @@ class GoodsKeeperApiService {
     if (!resp.isValidJsonEnvelope) {
       throw FortuneBusinessException(
         bizCode: -resp.httpStatus,
-        message: '$fallback（响应信封不完整 HTTP ${resp.httpStatus}）',
+        message: '$fallback（服务器返回数据不完整）',
       );
     }
     if (resp.code != FortuneBizCodes.success) {

@@ -356,11 +356,11 @@ final class QuartzVisualCronCodec {
     DateTime? referenceUtc,
   }) {
     if (rawCron == null) {
-      return const ValidationFailure('Cron 表达式不能为空');
+      return const ValidationFailure('执行周期表达式不能为空');
     }
     final String trimmed = rawCron.trim();
     if (trimmed.isEmpty) {
-      return const ValidationFailure('Cron 表达式不能为空白字符串');
+      return const ValidationFailure('执行周期表达式不能为空');
     }
     if (rawCron.length > maxCronLength || trimmed.length > maxCronLength) {
       return ValidationFailure(
@@ -372,13 +372,13 @@ final class QuartzVisualCronCodec {
         _CompiledQuartzSchedule.tryCompile(trimmed);
     if (compiled == null) {
       return const ValidationFailure(
-        'Cron 表达式不符合 Quartz 6/7 域规范（日与周必须严格一处为 ?）',
+        '执行周期格式无效，请检查日期与星期设置',
       );
     }
 
     if (!compiled.guaranteesAtLeastOneHourInterval) {
       return const ValidationFailure(
-        '周期记账触发频率过密：相邻两次执行间隔必须 >= 1 小时（禁止每分钟或每 N 分钟高频 Cron）',
+        '自动记账触发过于频繁：两次执行间隔至少需满 1 小时',
       );
     }
 
@@ -388,7 +388,7 @@ final class QuartzVisualCronCodec {
       count: 5,
     );
     if (fireInstants.isEmpty) {
-      return const ValidationFailure('Cron 表达式在可预见年限内无有效触发时间');
+      return const ValidationFailure('当前周期规则在未来年份内无有效执行时间');
     }
     for (int i = 1; i < fireInstants.length; i++) {
       final int gapSeconds =

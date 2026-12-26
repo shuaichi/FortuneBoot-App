@@ -298,19 +298,17 @@ class _DictFormModalState extends State<DictFormModal> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 _buildSemanticBadge(
-                  label:
-                      '${domain.viewCode} · ${isEdit ? '编辑' : '新建'}${domain.labelZh}',
+                  label: '${isEdit ? '编辑' : '新建'}${domain.labelZh}',
                   card: semantic.focusBlue,
                 ),
                 if (domain.isTreeStructured)
                   _buildSemanticBadge(
-                    label:
-                        '目标层级 L${_computeTargetLevel()} · parentId=$_selectedParentId',
+                    label: '第 ${_computeTargetLevel()} 级${domain.labelZh}',
                     card: semantic.orderIndigo,
                   ),
                 if (!hasActorPerm)
                   _buildSemanticBadge(
-                    label: '访客只读 (VISITOR=3)',
+                    label: '访客只读',
                     card: semantic.neutralGraphite,
                   ),
               ],
@@ -474,8 +472,8 @@ class _DictFormModalState extends State<DictFormModal> {
               key: const ValueKey<String>('dict_form_icon_field'),
               controller: _iconCtrl,
               enabled: hasActorPerm,
-              labelText: '图标键名（icon <= 64 字，编辑时原样保留）',
-              hintText: '例如 mdi:food-fork-drink 或 alipay',
+              labelText: '图标标识（选填）',
+              hintText: '可点选下方常用图标',
               surfaces: surfaces,
               semantic: semantic,
             ),
@@ -553,7 +551,7 @@ class _DictFormModalState extends State<DictFormModal> {
               controller: _sortCtrl,
               enabled: hasActorPerm,
               keyboardType: TextInputType.number,
-              labelText: '排序权重（sort）',
+              labelText: '显示顺序',
               hintText: '0',
               surfaces: surfaces,
               semantic: semantic,
@@ -573,7 +571,7 @@ class _DictFormModalState extends State<DictFormModal> {
             if (domain == DictionaryDomainKind.member) ...<Widget>[
               const SizedBox(height: 10.0),
               Text(
-                '契约说明：未绑定成员的流水全局统一恒显为「$kUnassignedMemberLabelZh」。',
+                '未指定成员的账单流水，在列表与统计中统一显示为「$kUnassignedMemberLabelZh」。',
                 style: TextStyle(
                   fontSize: 12.0,
                   color: surfaces.mutedInk,
@@ -737,7 +735,7 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
         _errorMessage = switch (e) {
           final RbacPermissionDeniedException ex => ex.message,
           final FortuneBusinessException ex =>
-            '服务端引用保护拦截：${ex.message} (code=${ex.bizCode})',
+            '无法删除：${ex.message}',
           _ => e.toString(),
         };
       });
@@ -784,8 +782,7 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
             ),
             const SizedBox(height: 8.0),
             Text(
-              '目标路径：$targetDisplay（#${widget.payload.recordId}）\n'
-              '调用端点：DELETE /fortune/${domain.wireSegment}/${widget.payload.bookId}/${widget.payload.recordId}/remove',
+              '将彻底删除：$targetDisplay（删除后不可恢复）',
               style: TextStyle(
                 fontSize: 12.0,
                 color: surfaces.primaryInk,

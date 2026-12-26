@@ -535,7 +535,7 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
         emit(
           state.copyWith(
             isMutating: false,
-            statusNotice: '账户余额校准入账成功（已生成 ADJUST=4 校准流水）',
+            statusNotice: '账户余额校准已完成，差额调整记录已入账',
           ),
         );
       }

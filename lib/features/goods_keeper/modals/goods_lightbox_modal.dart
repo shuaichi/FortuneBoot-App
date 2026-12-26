@@ -16,7 +16,7 @@ class GoodsAttachmentsApiService {
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = _apiClientProvider();
     if (client == null) {
-      throw const UnauthenticatedSessionException('当前尚未连接受认证 HTTPS 节点');
+      throw const UnauthenticatedSessionException('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }
@@ -161,7 +161,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
         _isStatusError = true;
         _statusMessage = switch (e) {
           final FortuneBusinessException ex =>
-            '附件加载失败：${ex.message} (code=${ex.bizCode})',
+            '附件加载失败：${ex.message}',
           final RbacPermissionDeniedException ex => ex.message,
           _ => '附件加载失败：$e',
         };
@@ -186,7 +186,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     if (bytes == null) {
       setState(() {
         _isStatusError = true;
-        _statusMessage = 'PDF Base64 数据损坏，无法导出预览';
+        _statusMessage = 'PDF 附件内容损坏，无法打开预览';
       });
       return;
     }
@@ -221,7 +221,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     if (bytes == null) {
       setState(() {
         _isStatusError = true;
-        _statusMessage = '图像 Base64 数据损坏，无法保存至相册';
+        _statusMessage = '图片附件内容损坏，无法保存至相册';
       });
       return;
     }
@@ -426,7 +426,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
               const SizedBox(height: 6.0),
               Text(
                 '类型：${file.contentType} · 大小：${file.formattedSizeText}'
-                '${decodedBytes == null ? ' · Base64 载荷不可用' : ' · 已就绪 (${decodedBytes.length} B)'}',
+                '${decodedBytes == null ? ' · 文件内容暂不可用' : ' · 已就绪'}',
                 style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
               ),
               const SizedBox(height: 12.0),
@@ -446,7 +446,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     if (decodedBytes == null) {
       return _buildCorruptedAttachmentFallbackCard(
         file: file,
-        reason: 'Base64 载荷损坏或为空，已启用零崩溃安全降级占位',
+        reason: '附件文件内容无法解析，已显示安全占位提示',
         semantic: semantic,
         surfaces: surfaces,
       );
@@ -549,7 +549,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '$reason（MIME: ${file.contentType} · 声明大小: ${file.formattedSizeText}）',
+              '$reason（格式：${file.contentType} · 大小：${file.formattedSizeText}）',
               style: TextStyle(fontSize: 12.0, color: surfaces.primaryInk),
             ),
           ],
@@ -569,7 +569,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
       child: Padding(
         padding: const EdgeInsets.all(18.0),
         child: Text(
-          '正在安全拉取并解码 FortuneFileVo Base64 票据附件...',
+          '正在加载票据与照片附件...',
           style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
         ),
       ),

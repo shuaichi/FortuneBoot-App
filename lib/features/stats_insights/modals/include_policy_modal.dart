@@ -63,7 +63,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
         _isLoading = false;
         _errorMessage = switch (e) {
           final FortuneBusinessException ex =>
-            '读取统计口径失败：${ex.message} (code=${ex.bizCode})',
+            '读取统计口径失败：${ex.message}',
           final RbacPermissionDeniedException ex => ex.message,
           _ => '读取统计口径失败：$e',
         };
@@ -90,7 +90,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '服务端权威统计口径契约（IncludePolicyVo & sys.account.display）',
+              '当前账本统计口径与显示规则',
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -99,7 +99,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '以下规则由当前连接节点实时下发，保证净资产看板、收支日历与 30 维统计报表全端零分歧对齐。',
+              '以下统计规则与服务器实时同步，确保总览看板、收支日历与各项图表口径一致。',
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
             const SizedBox(height: 12.0),
@@ -137,7 +137,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(14.0),
                   child: Text(
-                    '正在同步 /fortune/include/getIncludePolicy 与 /getDisplayConfig...',
+                    '正在读取当前统计口径规则...',
                     style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
                   ),
                 ),
@@ -147,9 +147,9 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 itemKey: const ValueKey<String>(
                   'include_rule_exclude_transfer',
                 ),
-                title: '转账不计入收支（excludeTransferFromExpense）',
+                title: '账户间转账不计入收支',
                 statusText:
-                    _snapshot.excludeTransferFromExpense ? '已生效 (true)' : '未排除 (false)',
+                    _snapshot.excludeTransferFromExpense ? '已开启' : '未开启',
                 description: '账户间内部划转仅平移资产位置，不虚增当期总支出与总收入。',
                 activeCard: _snapshot.excludeTransferFromExpense
                     ? semantic.systemSuccessTeal
@@ -159,9 +159,9 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
               const SizedBox(height: 8.0),
               _buildRuleItemCard(
                 itemKey: const ValueKey<String>('include_rule_exclude_loan'),
-                title: '借贷本金不计入常规收支（excludeLoanFromExpense）',
+                title: '借贷本金不计入日常收支',
                 statusText:
-                    _snapshot.excludeLoanFromExpense ? '已生效 (true)' : '未排除 (false)',
+                    _snapshot.excludeLoanFromExpense ? '已开启' : '未开启',
                 description: '借入、借出、还款与收款归入债权债务本金变动，仅利息费用计入损益收支。',
                 activeCard: _snapshot.excludeLoanFromExpense
                     ? semantic.systemSuccessTeal
@@ -173,11 +173,11 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 itemKey: const ValueKey<String>(
                   'include_rule_include_unconfirmed',
                 ),
-                title: '未确认单据计入统计（includeUnconfirmed）',
+                title: '待确认流水是否计入统计',
                 statusText: _snapshot.includeUnconfirmed
-                    ? '计入 (true)'
-                    : '仅统计已确认流水 (false)',
-                description: '控制 confirm=false 的预约/待核对流水是否纳入收支趋势与分类占比汇总。',
+                    ? '计入统计'
+                    : '仅统计已确认流水',
+                description: '决定尚未确认入账的预约或待核对流水是否纳入收支趋势与分类占比。',
                 activeCard: _snapshot.includeUnconfirmed
                     ? semantic.pendingAmber
                     : semantic.focusBlue,
@@ -186,10 +186,11 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
               const SizedBox(height: 8.0),
               _buildRuleItemCard(
                 itemKey: const ValueKey<String>('include_rule_display_config'),
-                title: '全局资产默认显隐参数（sys.account.display）',
-                statusText:
-                    '服务端原始值 "${_snapshot.displayConfigRawString}" · ${_snapshot.isAccountDisplayDefaultEnabled ? '默认展示' : '默认折叠隐藏'}',
-                description: '源自 GET /fortune/include/getDisplayConfig，决定首次进入资产看板时的默认展开策略。',
+                title: '首页金额默认显示状态',
+                statusText: _snapshot.isAccountDisplayDefaultEnabled
+                    ? '首页默认显示金额'
+                    : '首页默认隐藏金额',
+                description: '决定打开应用进入总览首页时，是否默认直接展示各项金额数值。',
                 activeCard: _snapshot.isAccountDisplayDefaultEnabled
                     ? semantic.orderIndigo
                     : semantic.neutralGraphite,

@@ -17,7 +17,7 @@ enum BusinessModalKind {
     1,
     'handshake_detail',
     'View 1.1',
-    '实例连接四步探针与 256-bit 钉扎诊断',
+    '服务器连接与证书安全诊断',
   ),
   pwdChange(
     2,
@@ -107,7 +107,7 @@ enum BusinessModalKind {
     16,
     'include_policy',
     'View 6.2',
-    '统计口径契约与默认显隐说明',
+    '统计口径与资产显示说明',
   );
 
   const BusinessModalKind(
@@ -176,7 +176,7 @@ class HandshakeDetailModalPayload extends Equatable {
     this.apiPrefix = '',
     this.guardPassed = true,
     this.guardBlockReasonCode,
-    this.guardMessage = 'AUTHENTICATED_HTTPS 传输门禁核验通过',
+    this.guardMessage = '安全加密连接已就绪',
     this.origin,
     this.stage0Probe,
     this.pinnedSha256Fingerprint,

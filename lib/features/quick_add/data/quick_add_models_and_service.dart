@@ -97,7 +97,7 @@ class BillAttachmentValidator {
       final Uint8List? decoded = retained.vo.tryDecodeBytes();
       if (decoded == null || decoded.isEmpty) {
         return ValidationFailure(
-          '存量附件「${retained.vo.originalName}」Base64 数据无效或为空，无法重装提交',
+          '原有附件「${retained.vo.originalName}」内容无法读取，请移除后重新添加',
         );
       }
       final int effectiveSize = math.max(retained.vo.sizeBytes, decoded.length);
@@ -220,7 +220,7 @@ class BillAttachmentValidator {
           rawMimeType.trim().toLowerCase().split(';').first.trim();
       if (!_allowedExplicitMimes.contains(cleanMime)) {
         return ValidationFailure(
-          '附件「$trimmed」MIME 类型不受信任 ($cleanMime)，已拦截上传',
+          '附件「$trimmed」的文件格式不受支持，已跳过上传',
         );
       }
     }
@@ -888,12 +888,12 @@ class QuickAddCommandBuilder {
 
     if (billType == 4) {
       return const ValidationFailure(
-        '余额调整流水 (billType=4) 仅允许通过账户「余额校准」生成与删除回滚，禁止直接新建、编辑或复制',
+        '余额调整记录由账户「余额校准」自动生成，不支持直接新建、编辑或复制',
       );
     }
     if (billType == 6) {
       return const ValidationFailure(
-        '理财亏损历史流水 (billType=6) 仅支持只读查看与软删除，禁止新建、编辑或复制',
+        '历史理财亏损记录仅支持查看或删除，不支持直接编辑或复制',
       );
     }
 
@@ -917,7 +917,7 @@ class QuickAddCommandBuilder {
     // 单据 V2 分录管线（7..12 或携带 orderId 的单据利息/费用/核销分录）
     if (effectiveOrderId == null || effectiveOrderId <= 0) {
       return ValidationFailure(
-        '孤立单据流水「${cap.labelZh}」(orderId 为空) 已锁定只读，禁止脱离父单据新建、编辑或复制',
+        '该笔历史「${cap.labelZh}」未关联报销或借贷单据，已设为只读保护',
       );
     }
     if (orderContext == null) {
@@ -929,12 +929,12 @@ class QuickAddCommandBuilder {
         sourceBill != null &&
         sourceBill.isLegacyOrderLedgerV0) {
       return const ValidationFailure(
-        '历史旧版账本单据分录（orderLedgerVersion=0）仅供核对查阅，禁止原位编辑',
+        '旧版历史单据明细仅供核对查阅，不支持直接编辑',
       );
     }
     if (orderContext.isReadOnlyLocked) {
       return ValidationFailure(
-        '父单据 #${orderContext.orderId} 当前处于只读锁定态（status=${orderContext.status}, reconciliation=${orderContext.reconciliationStatus}），禁止新增、编辑或复制分录',
+        '关联单据 #${orderContext.orderId} 当前处于归档或待核对只读状态，暂不可新增或修改明细',
       );
     }
 
@@ -1016,7 +1016,7 @@ class QuickAddCommandBuilder {
     String? requestIdOverride,
   }) {
     if (bookId <= 0) {
-      throw const ValidationFailure('当前未选定有效账本 (bookId)');
+      throw const ValidationFailure('请先选择有效的当前账本');
     }
 
     final QuickAddLaunchKind effectiveKind = switch (sessionMode) {
@@ -1041,13 +1041,13 @@ class QuickAddCommandBuilder {
     final BillTypeCapability cap = BillTypeCapability.of(billType);
     final bool isModify = sessionMode == QuickAddSessionMode.editExisting;
     if (isModify && (existingBillId == null || existingBillId <= 0)) {
-      throw const ValidationFailure('编辑流水缺少有效 billId');
+      throw const ValidationFailure('未找到要编辑的账单记录');
     }
 
     final bool isOrderV2 =
         cap.requiresOrderV2ForEditOrCopy || orderContext != null;
     if (isOrderV2 && orderContext == null) {
-      throw ValidationFailure('${cap.labelZh} 必须通过单据 V2 管线提交');
+      throw ValidationFailure('${cap.labelZh} 需关联对应的报销或借贷单据入账');
     }
 
     final bool isWriteOff =
@@ -1095,7 +1095,7 @@ class QuickAddCommandBuilder {
     final String cleanTradeTime = tradeTime.trim();
     if (!ServerClockFormatter.isValidTradeTime(cleanTradeTime)) {
       throw ValidationFailure(
-        '交易时间格式必须为 yyyy-MM-dd HH:mm:ss（当前：$tradeTime）',
+        '记账时间请按 年-月-日 时:分:秒 格式填写（当前：$tradeTime）',
       );
     }
 
@@ -1132,7 +1132,7 @@ class QuickAddCommandBuilder {
     }
     if (isWriteOff) {
       if (accountId != null) {
-        throw const ValidationFailure('差额核销 / 债务豁免无现金流，禁止提交资金账户 (accountId 必须为空)');
+        throw const ValidationFailure('差额核销与债务豁免不产生实际收付款，无需选择资金账户');
       }
     } else {
       if (accountId == null || accountId <= 0) {
@@ -1154,7 +1154,7 @@ class QuickAddCommandBuilder {
         throw const ValidationFailure('内部转账的转出账户与转入账户不能相同');
       }
     } else if (cap.forbidsToAccount && toAccountId != null) {
-      throw ValidationFailure('${cap.labelZh} 禁止携带转入目标账户 (toAccountId)');
+      throw ValidationFailure('${cap.labelZh} 无需选择转入目标账户');
     }
 
     final String primaryCurrency = primaryAccountDiag.currencyCode.isNotEmpty
@@ -1335,7 +1335,7 @@ class QuickAddCommandBuilder {
     // 7. 附加费用 extras 校验（权限策略、必填 categoryId、跨币种转账锁定 accountSide=1、净额同号防印钞）
     if (extras.isNotEmpty) {
       if (isOrderV2 || cap.extrasPolicy == ExtrasSupportPolicy.forbidden) {
-        throw ValidationFailure('${cap.labelZh} 禁止携带优惠或手续费附加项 (extras)');
+        throw ValidationFailure('${cap.labelZh} 不支持添加优惠或手续费');
       }
     }
 
@@ -1379,11 +1379,11 @@ class QuickAddCommandBuilder {
         // 普通支出 EXPENSE(1)：每项 extra 必须绑定有效支出分类 categoryId != null，且锁定 accountSide = 1！
         if (effectiveExtraCatId == null || effectiveExtraCatId <= 0) {
           throw ValidationFailure(
-            '普通支出的${ex.isDiscount ? "优惠" : "手续费"}明细必须关联一个有效支出分类 (categoryId 不能为空)',
+            '请为${ex.isDiscount ? "优惠" : "手续费"}选择一个支出分类',
           );
         }
         if (effectiveSide != 1) {
-          throw const ValidationFailure('普通支出附加费仅支持主账户侧 (accountSide=1)');
+          throw const ValidationFailure('普通支出的附加费用固定由付款账户承担');
         }
       } else if (cap.extrasPolicy ==
           ExtrasSupportPolicy
@@ -1396,7 +1396,7 @@ class QuickAddCommandBuilder {
             (!isModify || didChangeTransferMoneyOrAccountOnEdit);
         if (enforceSide1ForCrossTransfer && effectiveSide != 1) {
           throw const ValidationFailure(
-            '跨币种转账新建、复制或修改金额/账户时，附加手续费强制锁定为「转出方多扣」(accountSide=1)',
+            '跨币种转账的手续费固定从转出账户扣除',
           );
         }
       }
@@ -1484,7 +1484,7 @@ class QuickAddCommandBuilder {
         : UuidV4Generator.generate();
     if (requestId.length > BillContractBounds.maxRequestIdLength) {
       throw const ValidationFailure(
-        '幂等键 requestId 长度不能超过 ${BillContractBounds.maxRequestIdLength} 字符',
+        '提交识别码长度超出限制',
       );
     }
 
@@ -1694,7 +1694,7 @@ class QuickAddApiService {
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = _apiClientProvider();
     if (client == null) {
-      throw const UnauthenticatedSessionException('尚未建立受认证 HTTPS 节点会话');
+      throw const UnauthenticatedSessionException('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }
@@ -1915,7 +1915,7 @@ class QuickAddApiService {
           if (resolvedBillId <= 0) {
             return const PendingWireAttemptResult(
               kind: PendingWireOutcomeKind.replayDeferredRetry,
-              errorMessage: '单据分录响应缺少有效正整数 billId，已保留原未决锁',
+              errorMessage: '未能确认新明细编号，已保留待核对记录以免重复记账',
             );
           }
           return PendingWireAttemptResult(

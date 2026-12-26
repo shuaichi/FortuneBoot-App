@@ -285,7 +285,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
         _isLoading = false;
         _errorMessage = switch (e) {
           final FortuneBusinessException ex =>
-            '导入回执查询失败：${ex.message} (code=${ex.bizCode})',
+            '导入明细加载失败：${ex.message}',
           final RbacPermissionDeniedException ex => ex.message,
           _ => '导入回执查询失败：$e',
         };
@@ -326,8 +326,8 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
                 ),
                 _buildBadge(
                   text: widget.payload.supportsBatchBillIdsFilter
-                      ? 'M0-S6 billIds 精确查询'
-                      : '旧节点 <=5 页有界降级',
+                      ? '本次导入明细'
+                      : '最近入账记录',
                   card: widget.payload.supportsBatchBillIdsFilter
                       ? semantic.systemSuccessTeal
                       : semantic.pendingAmber,
@@ -585,7 +585,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '导入文件中的所有记录均被幂等去重跳过或为空表，账本未发生新增入账变动。',
+              '表格中的记录均已存在（自动防重跳过）或内容为空，本次未新增流水。',
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
           ],

@@ -94,7 +94,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
 
         return SingleChildScrollView(
           key: const ValueKey<String>('groups_books_governance_scroll'),
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -197,7 +197,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
       key: const ValueKey<String>('groups_books_scope_header_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -296,19 +296,18 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
       (GroupsBooksManageTab.booksRecycleBin, '账本回收站'),
     ];
 
-    return Wrap(
+    return HigSegmentedControl<GroupsBooksManageTab>(
       key: const ValueKey<String>('groups_books_tabs_wrap'),
-      spacing: 8.0,
-      runSpacing: 8.0,
-      children: tabs.map(((GroupsBooksManageTab, String) entry) {
-        final GroupsBooksManageTab tab = entry.$1;
-        return HigActionChip(
-          key: ValueKey<String>('groups_books_tab_${tab.storageCode}'),
-          label: entry.$2,
-          selected: state.activeTab == tab,
-          onTap: () => cubit.selectTab(tab),
-        );
-      }).toList(growable: false),
+      selectedValue: state.activeTab,
+      onChanged: cubit.selectTab,
+      items: <HigSegmentItem<GroupsBooksManageTab>>[
+        for (final (GroupsBooksManageTab tab, String label) in tabs)
+          HigSegmentItem<GroupsBooksManageTab>(
+            value: tab,
+            label: label,
+            itemKey: ValueKey<String>('groups_books_tab_${tab.storageCode}'),
+          ),
+      ],
     );
   }
 
@@ -356,7 +355,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
             key: ValueKey<String>('group_card_${group.groupId}'),
             decoration: BoxDecoration(
               color: surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(16.0),
+              borderRadius: BorderRadius.circular(20.0),
               border: Border.all(
                 color: isActiveSelected
                     ? semantic.focusBlue.foreground
@@ -511,7 +510,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
           key: const ValueKey<String>('members_invite_card'),
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(16.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: surfaces.cardDivider),
           ),
           child: Padding(
@@ -602,7 +601,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                 ),
                 decoration: BoxDecoration(
                   color: surfaces.cardPrimary,
-                  borderRadius: BorderRadius.circular(14.0),
+                  borderRadius: BorderRadius.circular(20.0),
                   border: Border.all(color: surfaces.cardDivider),
                 ),
                 child: Padding(
@@ -748,7 +747,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                 key: ValueKey<String>('book_card_${book.bookId}'),
                 decoration: BoxDecoration(
                   color: surfaces.cardPrimary,
-                  borderRadius: BorderRadius.circular(16.0),
+                  borderRadius: BorderRadius.circular(20.0),
                   border: Border.all(color: surfaces.cardDivider),
                 ),
                 child: Padding(
@@ -916,7 +915,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
             key: ValueKey<String>('recycled_book_card_${book.bookId}'),
             decoration: BoxDecoration(
               color: surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(16.0),
+              borderRadius: BorderRadius.circular(20.0),
               border: Border.all(color: surfaces.cardDivider),
             ),
             child: Padding(
@@ -1153,7 +1152,7 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
       key: const ValueKey<String>('book_modify_editor_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(
           color: semantic.focusBlue.foreground,
           width: 1.5,
@@ -1454,7 +1453,7 @@ class _EmptySectionCard extends StatelessWidget {
       key: cardKey,
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(

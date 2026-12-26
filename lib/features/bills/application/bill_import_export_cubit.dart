@@ -585,7 +585,7 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
               reconcileCsvIsError: !res.isExported &&
                   res.outcome != DocumentExportOutcome.canceled,
               reconcileCsvMessage: res.isExported
-                  ? '已成功导出 ${dataset.rows.length} 笔双币种对账 CSV（UTF-8 BOM 防公式注入）。'
+                  ? '已成功导出 ${dataset.rows.length} 笔双币种对账 CSV。'
                   : res.errorMessage,
             ),
           );

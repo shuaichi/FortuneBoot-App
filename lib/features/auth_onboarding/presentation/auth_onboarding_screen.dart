@@ -278,17 +278,17 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     required HigTextStyles textStyles,
   }) {
     final String stepTitle = switch (state.viewStep) {
-      AuthOnboardingViewStep.serverConnection => '自托管受认证 HTTPS 节点连接',
-      AuthOnboardingViewStep.login => '好记账号安全登录',
-      AuthOnboardingViewStep.register => '自助注册与默认账本初始化',
+      AuthOnboardingViewStep.serverConnection => '连接私有好记服务器',
+      AuthOnboardingViewStep.login => '登录好记账号',
+      AuthOnboardingViewStep.register => '注册新账号',
     };
     final String stepSubtitle = switch (state.viewStep) {
       AuthOnboardingViewStep.serverConnection =>
-        '全场景强制 AUTHENTICATED_HTTPS · 256-bit 证书指纹钉扎与四步匿名探针',
+        '支持自托管私有 HTTPS 服务器连接与 TLS 证书 SHA-256 指纹安全核对',
       AuthOnboardingViewStep.login =>
-        'RSA PKCS#1 口令加密传输 · 条件图形验证码与单飞会话建立',
+        '密码全程加密传输，保护个人与家庭账本隐私',
       AuthOnboardingViewStep.register =>
-        '6 态注册状态机 · M0-S2 双基线口令保护与 5.25s 6 拍默认组退避轮询',
+        '创建账号后将自动为您准备好默认分组与账本',
     };
 
     return Column(
@@ -308,31 +308,36 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           ),
         ),
         const SizedBox(height: 12.0),
-        Wrap(
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: <Widget>[
-            HigActionChip(
-              key: const ValueKey<String>('auth_tab_server_chip'),
-              label: '1. 节点探针',
-              selected:
-                  state.viewStep == AuthOnboardingViewStep.serverConnection,
-              onTap: cubit.navigateToServerConnection,
+        HigSegmentedControl<AuthOnboardingViewStep>(
+          key: const ValueKey<String>('auth_step_segmented_control'),
+          selectedValue: state.viewStep,
+          onChanged: (AuthOnboardingViewStep next) {
+            switch (next) {
+              case AuthOnboardingViewStep.serverConnection:
+                cubit.navigateToServerConnection();
+              case AuthOnboardingViewStep.login:
+                cubit.navigateToLogin();
+              case AuthOnboardingViewStep.register:
+                cubit.navigateToRegister();
+            }
+          },
+          items: <HigSegmentItem<AuthOnboardingViewStep>>[
+            const HigSegmentItem<AuthOnboardingViewStep>(
+              value: AuthOnboardingViewStep.serverConnection,
+              itemKey: ValueKey<String>('auth_tab_server_chip'),
+              label: '1. 服务器连接',
             ),
-            HigActionChip(
-              key: const ValueKey<String>('auth_tab_login_chip'),
+            HigSegmentItem<AuthOnboardingViewStep>(
+              value: AuthOnboardingViewStep.login,
+              itemKey: const ValueKey<String>('auth_tab_login_chip'),
               label: '2. 账号登录',
-              selected: state.viewStep == AuthOnboardingViewStep.login,
-              onTap: state.stage1Report == null
-                  ? null
-                  : () => cubit.navigateToLogin(),
+              enabled: state.stage1Report != null,
             ),
-            HigActionChip(
-              key: const ValueKey<String>('auth_tab_register_chip'),
-              label: '3. 自助注册',
-              selected: state.viewStep == AuthOnboardingViewStep.register,
-              onTap:
-                  state.stage1Report == null ? null : cubit.navigateToRegister,
+            HigSegmentItem<AuthOnboardingViewStep>(
+              value: AuthOnboardingViewStep.register,
+              itemKey: const ValueKey<String>('auth_tab_register_chip'),
+              label: '3. 注册账号',
+              enabled: state.stage1Report != null,
             ),
           ],
         ),
@@ -361,7 +366,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               cubit.updateEndpointInput(val, apiPrefix: _prefixCtrl.text),
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '自托管实例 HTTPS 地址',
+            labelText: '服务器 HTTPS 地址',
             hintText: '例如 https://192.168.1.10:8443',
             hintMaxLines: 2,
             filled: true,
@@ -382,7 +387,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               cubit.updateEndpointInput(_urlCtrl.text, apiPrefix: val),
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: 'API 路由前缀（留空自动探测根路径与 /prod-api）',
+            labelText: '服务路径前缀（选填，留空自动识别）',
             hintText: '留空自动识别，或填 /prod-api',
             hintMaxLines: 2,
             filled: true,
@@ -408,7 +413,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Text(
-                    'HttpsOnlyEndpointGuard 已在发首包前零字节阻断明文 HTTP 地址：${suggestion.offendingHttpInput}',
+                    '为保护账本数据安全，已阻止未加密的 HTTP 地址：${suggestion.offendingHttpInput}',
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -430,7 +435,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('auth_probe_connect_btn'),
-          label: state.isProbingServer ? '正在执行四步安全探针' : '连接并执行四步探针',
+          label: state.isProbingServer ? '正在连接并检测服务器…' : '连接服务器',
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: state.isProbingServer
@@ -443,7 +448,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         const SizedBox(height: 8.0),
         HigButton(
           key: const ValueKey<String>('auth_open_handshake_modal_btn'),
-          label: '查看探针与 256-bit 钉扎诊断 (#1)',
+          label: '连接与 TLS 证书诊断',
           variant: HigButtonVariant.secondary,
           expandFullWidth: true,
           onPressed: cubit.openHandshakeDetailModal,
@@ -451,7 +456,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         if (state.historyNodes.isNotEmpty) ...<Widget>[
           const SizedBox(height: 16.0),
           Text(
-            '历史受认证 HTTPS 节点 (${state.historyNodes.length})',
+            '最近连接的服务器 (${state.historyNodes.length})',
             style: TextStyle(
               fontSize: 12.0,
               fontWeight: FontWeight.w700,
@@ -500,7 +505,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                '当前受认证节点：${report.resolvedOrigin.baseUri} · API v${report.apiVersion} · 时区 ${report.config.serverTimezone}',
+                '当前服务器：${report.resolvedOrigin.baseUri} · 版本 v${report.apiVersion} · 时区 ${report.config.serverTimezone}',
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -541,7 +546,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           onChanged: (_) => setState(() {}),
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '登录密码（RSA PKCS#1 加密传输）',
+            labelText: '登录密码',
             hintText: '请输入账号密码',
             hintMaxLines: 2,
             filled: true,
@@ -567,7 +572,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('auth_login_submit_btn'),
-          label: state.isLoggingIn ? '正在执行 RSA 安全登录' : '安全登录',
+          label: state.isLoggingIn ? '正在登录…' : '登录',
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: (_canSubmitLogin(state))
@@ -589,7 +594,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                '当前实例已关闭自助注册 (registerEnabled = false)',
+                '当前服务器未开放自助注册，请联系管理员开通账号',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12.0,
@@ -646,7 +651,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '当前实例已关闭自助注册 (reg_closed)',
+                  '当前服务器未开放自助注册',
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -655,7 +660,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  '服务端管理员已关闭公开注册通道（registerEnabled=false 或 COMMON_UNSUPPORTED_OPERATION），请联系实例管理员分配账号。',
+                  '管理员已关闭公开注册入口，请联系服务器管理员为您创建账号。',
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.4,
@@ -688,7 +693,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '账号已创建 · 需前往登录页完成验证 (autologin_fail)',
+                  '账号已创建，请前往登录页登录',
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -697,7 +702,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  '账号 "${state.lastRegisteredUsername}" 已在服务端注册成功，静默自动登录未完成，请点击下方按钮携带该用户名返回登录页。',
+                  '账号 "${state.lastRegisteredUsername}" 已注册成功，请点击下方按钮返回登录页完成首次登录。',
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.4,
@@ -734,7 +739,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '正在初始化默认财务分组 (${state.registrationPhase.wireCode})',
+                  '正在为您准备默认分组与账本…',
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -743,7 +748,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  '退避轮询进度：第 ${state.currentPollBeat} / 6 拍（累计上限 5.25 秒）',
+                  '正在同步账本空间（第 ${state.currentPollBeat} / 6 次检查）…',
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.primaryInk,
@@ -776,7 +781,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '默认账本初始化就绪 (poll_ready)',
+                  '默认账本已准备就绪',
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -810,7 +815,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '默认账本初始化轮询超时 (poll_timeout)',
+                  '默认账本仍在准备中',
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -819,7 +824,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  '已完成 6 拍累计 5.25 秒退避轮询，服务端默认组仍在异步创建中。点击下方主按钮仅重新轮询默认分组（绝不重发注册请求）。',
+                  '服务器仍在为您准备默认分组与账本。点击下方按钮可再次检查进度，不会重复提交注册。',
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.4,
@@ -829,7 +834,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 const SizedBox(height: 12.0),
                 HigButton(
                   key: const ValueKey<String>('reg_poll_retry_btn'),
-                  label: '手动重试默认账本轮询',
+                  label: '重新检查准备进度',
                   isBlindHighFrequency: true,
                   expandFullWidth: true,
                   onPressed: cubit.retryDefaultGroupPollingOnly,
@@ -929,7 +934,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         ),
         const SizedBox(height: 10.0),
         Text(
-          '注册角色 (roleId)',
+          '账号角色',
           style: TextStyle(
             fontSize: 12.0,
             fontWeight: FontWeight.w600,
@@ -1051,19 +1056,21 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           ),
         ),
         const SizedBox(height: 6.0),
-        Wrap(
+        HigSegmentedControl<int>(
           key: const ValueKey<String>('reg_sex_selector_wrap'),
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: <(int, String)>[(0, '未指定'), (1, '男'), (2, '女')]
+          selectedValue: _selectedSex,
+          onChanged: (int val) {
+            if (!isSubmitting) {
+              setState(() => _selectedSex = val);
+            }
+          },
+          items: <(int, String)>[(0, '未指定'), (1, '男'), (2, '女')]
               .map(
-                ((int, String) item) => HigActionChip(
-                  key: ValueKey<String>('reg_sex_chip_${item.$1}'),
+                ((int, String) item) => HigSegmentItem<int>(
+                  value: item.$1,
+                  itemKey: ValueKey<String>('reg_sex_chip_${item.$1}'),
                   label: item.$2,
-                  selected: _selectedSex == item.$1,
-                  onTap: isSubmitting
-                      ? null
-                      : () => setState(() => _selectedSex = item.$1),
+                  enabled: !isSubmitting,
                 ),
               )
               .toList(growable: false),
@@ -1128,7 +1135,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           onChanged: (_) => setState(() {}),
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '图形验证码（单次核销）',
+            labelText: '图形验证码',
             hintText: '输入下方图形验证码',
             hintMaxLines: 2,
             filled: true,
@@ -1167,7 +1174,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                         child: Text(
                           state.captcha == null
                               ? '待拉取验证码'
-                              : '验证码已就绪 (${state.captcha!.captchaCodeKey})',
+                              : '验证码已加载',
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,

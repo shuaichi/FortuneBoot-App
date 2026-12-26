@@ -419,7 +419,7 @@ class QuickAddStructuredFormSections extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                '差额核销 / 债务豁免无现金流：已锁定确认入账 (confirm=true)、无需选择资金账户，请在备注栏填写必填核销原因。',
+                '差额核销与债务豁免不产生实际收付款：无需选择资金账户，默认直接确认入账，请在备注中填写核销原因。',
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -1314,7 +1314,7 @@ class _QuickAddInlineOrderPickerCardState
                 },
                 style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
                 decoration: InputDecoration(
-                  hintText: '往来对象名称（仅限商户 Payee 或自定义名称，<=64字）',
+                  hintText: '输入商户或往来对象名称（最多 64 字）',
                   hintStyle: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.placeholderInk,

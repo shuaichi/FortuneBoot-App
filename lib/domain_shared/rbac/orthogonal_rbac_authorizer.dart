@@ -112,7 +112,7 @@ class OrthogonalRbacAuthorizer extends Equatable {
         requiredPermission: SystemCapabilities.loginLogPermission,
         currentGroupRole: activeGroupRole,
         currentSystemRoleKey: currentUser?.roleKey,
-        message: '当前账号缺少登录审计日志查询权限 (monitor:logininfor:list)',
+        message: '当前账号无权查看登录记录',
       );
     }
   }
@@ -123,7 +123,7 @@ class OrthogonalRbacAuthorizer extends Equatable {
         requiredPermission: SystemCapabilities.operLogPermission,
         currentGroupRole: activeGroupRole,
         currentSystemRoleKey: currentUser?.roleKey,
-        message: '当前账号缺少操作审计日志查询权限 (monitor:operlog:list)',
+        message: '当前账号无权查看操作记录',
       );
     }
   }
@@ -136,7 +136,7 @@ class OrthogonalRbacAuthorizer extends Equatable {
         requiredPermission: 'fortune:group:owner(1)',
         currentGroupRole: effectiveRole,
         currentSystemRoleKey: currentUser?.roleKey,
-        message: '该分组治理操作仅限本组管理员 (OWNER=1) 执行，系统 *:*:* 权限不可跨组越权',
+        message: '该操作仅限当前分组管理员执行',
       );
     }
   }
@@ -149,7 +149,7 @@ class OrthogonalRbacAuthorizer extends Equatable {
         requiredPermission: 'fortune:group:actor(1|2)',
         currentGroupRole: effectiveRole,
         currentSystemRoleKey: currentUser?.roleKey,
-        message: '当前分组访客 (VISITOR=3) 或非本组成员无权执行分组写操作',
+        message: '当前为访客只读身份，无法修改分组数据',
       );
     }
   }
@@ -188,7 +188,7 @@ class OrthogonalRbacAuthorizer extends Equatable {
         requiredPermission: 'fortune:book:actor(1|2)',
         currentGroupRole: effectiveRole,
         currentSystemRoleKey: currentUser?.roleKey,
-        message: '访客角色 (VISITOR=3) 严格只读，禁止执行记账、字典或余额校准写操作',
+        message: '当前为访客只读身份，无法记账或修改设置',
       );
     }
   }
@@ -201,7 +201,7 @@ class OrthogonalRbacAuthorizer extends Equatable {
         requiredPermission: 'fortune:book:owner(1)',
         currentGroupRole: effectiveRole,
         currentSystemRoleKey: currentUser?.roleKey,
-        message: '设为默认账本、启停账本及彻底删除账本仅限本组管理员 (OWNER=1) 执行',
+        message: '设为默认账本、启停或彻底删除账本仅限分组管理员操作',
       );
     }
   }

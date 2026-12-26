@@ -73,7 +73,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
           return SingleChildScrollView(
             key: const ValueKey<String>('main_dashboard_stage_scroll'),
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -101,7 +101,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       'dashboard_network_disconnected_card',
                     ),
                     title: '总览工作台暂未连通服务端',
-                    message: state.overviewError ?? '请检查受认证 HTTPS 节点连接后重试',
+                    message: state.overviewError ?? '请检查服务器网络连接后重试',
                     retryLabel: '重新同步总览',
                     isNetworkDisconnected: true,
                     onRetry: () => widget.cubit.refreshAllParallel(),
@@ -225,7 +225,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       key: const ValueKey<String>('dashboard_fx_quarantine_banner'),
       decoration: BoxDecoration(
         color: semantic.pendingAmber.tintSurface,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: semantic.pendingAmber.foreground),
       ),
       child: Padding(
@@ -279,7 +279,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(14.0),
+          borderRadius: BorderRadius.circular(20.0),
           border: Border.all(
             color: leftCount > 0
                 ? semantic.pendingAmber.foreground
@@ -327,7 +327,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(14.0),
+          borderRadius: BorderRadius.circular(20.0),
           border: Border.all(
             color: rightCount > 0
                 ? semantic.orderIndigo.foreground
@@ -459,7 +459,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       key: const ValueKey<String>('dashboard_layout_editor_panel'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -800,7 +800,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         gradient: LinearGradient(
           colors: surfaces.heroNavyGradientStops,
         ),
-        borderRadius: BorderRadius.circular(18.0),
+        borderRadius: BorderRadius.circular(22.0),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -903,7 +903,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       key: key,
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1013,7 +1013,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       key: const ValueKey<String>('dashboard_card_trend'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1126,7 +1126,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       key: const ValueKey<String>('dashboard_card_recentBills'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1291,7 +1291,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       key: const ValueKey<String>('dashboard_card_categoryTop'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1396,7 +1396,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       key: const ValueKey<String>('dashboard_card_quickAdd'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(

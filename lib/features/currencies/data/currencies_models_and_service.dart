@@ -91,7 +91,7 @@ class CurrenciesApiService implements FxReferenceRateLookupPort {
   }) async {
     final FortuneApiClient? client = apiClientProvider();
     if (client == null) {
-      throw StateError('尚未建立受认证 HTTPS 节点连接');
+      throw StateError('当前尚未连接服务器，请先完成登录连接');
     }
     final String cleanBase =
         baseCurrency.trim().isEmpty ? 'USD' : baseCurrency.trim().toUpperCase();
@@ -223,7 +223,7 @@ class CurrenciesApiService implements FxReferenceRateLookupPort {
 
     final FortuneApiClient? client = apiClientProvider();
     if (client == null) {
-      throw StateError('尚未建立受认证 HTTPS 节点连接');
+      throw StateError('当前尚未连接服务器，请先完成登录连接');
     }
     await client.postJson('/fortune/currency/refresh');
   }

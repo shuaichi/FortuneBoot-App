@@ -743,7 +743,7 @@ class GroupsBooksApiService
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = apiClientProvider();
     if (client == null) {
-      throw StateError('尚未建立受认证 HTTPS 节点连接');
+      throw StateError('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }
@@ -1011,7 +1011,7 @@ class GroupsBooksApiService
       throw const ValidationFailure('禁止在成员列表中移除当前登录用户本人');
     }
     if (userGroupRelationId <= 0) {
-      throw const ValidationFailure('分组成员关系主键 userGroupRelationId 非法');
+      throw const ValidationFailure('未找到该分组成员记录，请刷新后重试');
     }
     final FortuneApiClient client = _requireClient();
     await client.deleteJson(

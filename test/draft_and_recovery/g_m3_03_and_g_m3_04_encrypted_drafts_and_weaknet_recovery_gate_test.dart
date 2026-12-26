@@ -2224,7 +2224,7 @@ void main() {
           );
           expect(
             harness.quickAddCubit.state.pendingStatusMessage,
-            contains('已超 7 天安全重放租约'),
+            contains('距首次提交已超过 7 天'),
           );
 
           // 3. 反向边界矩阵补充：服务端 HTTP Date 负向回拨 (Day -1) 或同进程单调时钟超前漂移 (>300s) 亦 100% 拒绝放行
@@ -2465,7 +2465,7 @@ void main() {
             ),
             findsOneWidget,
           );
-          expect(find.text('排序: 时间纯平铺 ↓ (核对中)'), findsOneWidget);
+          expect(find.text('排序：最新交易时间（核对中）'), findsOneWidget);
           expect(
             find.byKey(const ValueKey<String>('bills_timeout_flat_verify_list')),
             findsOneWidget,

@@ -62,7 +62,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         widget.payload.onCommit64HexPin;
     if (callback == null) {
       setState(() {
-        _actionNotice = '256-bit 完整 64 位证书指纹格式校验通过';
+        _actionNotice = '64 位 SHA-256 证书指纹格式校验通过';
       });
       return;
     }
@@ -73,7 +73,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _actionNotice = '256-bit 证书指纹核验并落盘钉扎成功';
+          _actionNotice = 'SHA-256 证书指纹核对通过并已保存信任';
         });
       }
     } on InvalidTlsPinFormatException catch (e) {
@@ -83,11 +83,11 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
           _pinError = e.message;
         });
       }
-    } on TlsPinMismatchException catch (e) {
+    } on TlsPinMismatchException {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _pinError = '粘贴指纹与对端实测证书不匹配 (${e.securityCode})';
+          _pinError = '填写的指纹与服务器实际证书不一致，请重新核对';
         });
       }
     } on Object catch (e) {
@@ -122,7 +122,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
       if (mounted) {
         setState(() {
           _isFlushingOutbox = false;
-          _pinError = '补发 /logout 暂未完成: $e';
+          _pinError = '历史会话退出同步暂未完成：$e';
         });
       }
     }
@@ -163,8 +163,8 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
               children: <Widget>[
                 BalancedCjkLabel(
                   p.guardPassed
-                      ? 'HttpsOnlyEndpointGuard · 受认证 HTTPS 通过'
-                      : 'HttpsOnlyEndpointGuard · 传输安全硬阻断',
+                      ? 'HTTPS 加密传输校验 · 已通过'
+                      : 'HTTPS 加密传输校验 · 已阻止非加密地址',
                   style: textStyles.bodyPrimary(color: guardCard.foreground),
                 ),
                 const SizedBox(height: 4.0),
@@ -203,14 +203,14 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  'Stage 0 · 256-bit 证书指纹与带外钉扎',
+                  'TLS 证书 SHA-256 指纹核对与信任绑定',
                   style: textStyles.bodyPrimary(color: surfaces.primaryInk),
                 ),
                 const SizedBox(height: 6.0),
                 Text(
                   effectiveSha256 != null
                       ? 'SHA-256(cert.der): $effectiveSha256'
-                      : '尚未采集到自签证书摘要（公信 CA 节点或尚未触发 Stage 0 握手）',
+                      : '当前为公共受信任证书，或尚未发起首次 TLS 握手连接',
                   key: const ValueKey<String>('handshake_detail_sha256_text'),
                   style: TextStyle(
                     fontSize: 12.0,
@@ -220,7 +220,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 if (oob8Suffix != null) ...<Widget>[
                   const SizedBox(height: 4.0),
                   Text(
-                    '只读视觉复核尾码 TLS-OOB-8：$oob8Suffix（仅供粘贴完整 64 位指纹后肉眼复核，严禁仅凭 8 位短码授信）',
+                    '证书指纹末 8 位核对码：$oob8Suffix（仅供粘贴完整 64 位 SHA-256 指纹后辅助核对）',
                     key: const ValueKey<String>('handshake_detail_oob8_text'),
                     style: TextStyle(
                       fontSize: 12.0,
@@ -300,7 +300,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 const SizedBox(height: 10.0),
                 HigButton(
                   key: const ValueKey<String>('handshake_commit_pin_btn'),
-                  label: _isSubmittingPin ? '正在核验钉扎' : '核验 256-bit 指纹并钉扎',
+                  label: _isSubmittingPin ? '正在核对并保存' : '核对 SHA-256 指纹并信任此服务器',
                   expandFullWidth: true,
                   onPressed: _isSubmittingPin ? null : _handleCommitPin,
                 ),
@@ -323,12 +323,12 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  'Stage 1 · 四步匿名探针逐项诊断',
+                  '服务器连通性与环境检测明细',
                   style: textStyles.bodyPrimary(color: surfaces.primaryInk),
                 ),
                 const SizedBox(height: 8.0),
                 _ProbeStepRow(
-                  endpointLabel: '1. GET /getApiVersion (>= 1.8.1)',
+                  endpointLabel: '1. 服务端版本兼容检测（>= 1.8.1）',
                   status: p.apiVersionProbeStatus,
                   detail: p.stage1Snapshot == null
                       ? '待探测'
@@ -338,19 +338,19 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 ),
                 const SizedBox(height: 6.0),
                 _ProbeStepRow(
-                  endpointLabel: '2. GET /getConfig (验证码/注册/M0-S2/时区)',
+                  endpointLabel: '2. 登录验证、注册开关与时区配置',
                   status: p.configProbeStatus,
                   detail: p.stage1Snapshot == null
                       ? '待探测'
-                      : 'captcha=${p.stage1Snapshot!.isCaptchaOn}, '
-                          'rsaRegPwd=${p.stage1Snapshot!.passwordRsaTransportSupported}, '
-                          'tz=${p.stage1Snapshot!.serverTimezone}',
+                      : '图形验证码：${p.stage1Snapshot!.isCaptchaOn ? "开启" : "关闭"} · '
+                          '注册加密：${(p.stage1Snapshot!.passwordRsaTransportSupported ?? false) ? "支持" : "兼容模式"} · '
+                          '时区：${p.stage1Snapshot!.serverTimezone}',
                   semantic: semantic,
                   surfaces: surfaces,
                 ),
                 const SizedBox(height: 6.0),
                 _ProbeStepRow(
-                  endpointLabel: '3. GET /getIcp (备案标识)',
+                  endpointLabel: '3. 服务端备案信息',
                   status: p.icpProbeStatus,
                   detail: p.stage1Snapshot == null
                       ? '待探测'
@@ -362,11 +362,11 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 ),
                 const SizedBox(height: 6.0),
                 _ProbeStepRow(
-                  endpointLabel: '4. GET /getRsaPublicKey (2048-bit 公钥)',
+                  endpointLabel: '4. 登录密码加密公钥（2048 位）',
                   status: p.rsaKeyProbeStatus,
                   detail: (p.stage1Snapshot?.rsaPublicKeyBase64.isNotEmpty ??
                           false)
-                      ? '已装载 (${p.stage1Snapshot!.rsaPublicKeyBase64.length} chars)'
+                      ? '已就绪'
                       : '待探测',
                   semantic: semantic,
                   surfaces: surfaces,
@@ -397,7 +397,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  'ServerRevocationOutboxStore · 待补发 /logout 队列',
+                  '历史登录退出同步状态',
                   style: textStyles.bodyPrimary(
                     color: _pendingRevocationCount > 0
                         ? semantic.pendingAmber.foreground
@@ -407,8 +407,8 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 const SizedBox(height: 4.0),
                 Text(
                   _pendingRevocationCount == 0
-                      ? '当前隔离待注销队列：0 条（全部历史会话已确证清零）'
-                      : '当前隔离待注销队列：$_pendingRevocationCount 条旧票等待 POST /logout 确证销毁',
+                      ? '待同步退出记录：0 条（历史登录会话均已安全退出）'
+                      : '待同步退出记录：$_pendingRevocationCount 条（联网后将自动通知服务器作废旧凭证）',
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.primaryInk,
@@ -419,7 +419,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                   const SizedBox(height: 8.0),
                   HigButton(
                     key: const ValueKey<String>('handshake_flush_outbox_btn'),
-                    label: _isFlushingOutbox ? '正在补发注销' : '立即补发待注销队列',
+                    label: _isFlushingOutbox ? '正在同步退出状态' : '立即同步退出状态',
                     variant: HigButtonVariant.secondary,
                     onPressed: _isFlushingOutbox ? null : _handleFlushOutbox,
                   ),

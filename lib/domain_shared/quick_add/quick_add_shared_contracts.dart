@@ -296,7 +296,7 @@ class DefaultHttpOrderV2QuickAddAdapter implements OrderV2QuickAddPort {
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = _apiClientProvider();
     if (client == null) {
-      throw const UnauthenticatedSessionException('尚未建立受认证 HTTPS 节点会话');
+      throw const UnauthenticatedSessionException('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }
@@ -552,7 +552,7 @@ class DefaultHttpOrderV2QuickAddAdapter implements OrderV2QuickAddPort {
     if (!resp.isValidJsonEnvelope) {
       throw const FortuneBusinessException(
         bizCode: 500,
-        message: '单据响应 JSON 信封损坏或被截断',
+        message: '服务器返回的单据数据不完整，请稍后重试',
       );
     }
     if (resp.code != FortuneBizCodes.success) {

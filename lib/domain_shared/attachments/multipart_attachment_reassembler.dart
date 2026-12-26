@@ -109,7 +109,7 @@ class MultipartAttachmentReassembler {
       final Uint8List? decoded = retained.vo.tryDecodeBytes();
       if (decoded == null || decoded.isEmpty) {
         return ValidationFailure(
-          '存量附件「${retained.vo.originalName}」Base64 载荷损坏或为空，无法整组重装提交',
+          '原有附件「${retained.vo.originalName}」内容无法读取，请移除后重新上传',
         );
       }
       final int effectiveSize = math.max(retained.vo.sizeBytes, decoded.length);
@@ -232,7 +232,7 @@ class MultipartAttachmentReassembler {
           rawMimeType.trim().toLowerCase().split(';').first.trim();
       if (!_allowedExplicitMimes.contains(cleanMime)) {
         return ValidationFailure(
-          '附件「$trimmed」MIME 类型不受信任 ($cleanMime)，已前置拦截',
+          '附件「$trimmed」的文件格式不受支持，已跳过上传',
         );
       }
     }

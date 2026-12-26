@@ -46,7 +46,7 @@ class StatsInsightsScreen extends StatelessWidget {
 
           return ListView(
             key: const ValueKey<String>('stats_insights_scroll_root'),
-            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 28.0),
+            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 108.0),
             children: <Widget>[
               if (topHeaderSlot != null) ...<Widget>[
                 topHeaderSlot!,
@@ -101,7 +101,7 @@ class StatsInsightsScreen extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -109,33 +109,25 @@ class StatsInsightsScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('insights_subtab_main'),
+            HigSegmentedControl<InsightsSubViewTab>(
+              key: const ValueKey<String>('insights_subtab_segmented_control'),
+              selectedValue: state.activeTab,
+              onChanged: cubit.switchSubViewTab,
+              items: <HigSegmentItem<InsightsSubViewTab>>[
+                HigSegmentItem<InsightsSubViewTab>(
+                  value: InsightsSubViewTab.mainStage,
                   label: InsightsSubViewTab.mainStage.labelZh,
-                  selected: state.activeTab == InsightsSubViewTab.mainStage,
-                  onTap: () =>
-                      cubit.switchSubViewTab(InsightsSubViewTab.mainStage),
+                  itemKey: const ValueKey<String>('insights_subtab_main'),
                 ),
-                HigActionChip(
-                  key: const ValueKey<String>('insights_subtab_calendar'),
+                HigSegmentItem<InsightsSubViewTab>(
+                  value: InsightsSubViewTab.calendarAndHeatmap,
                   label: InsightsSubViewTab.calendarAndHeatmap.labelZh,
-                  selected:
-                      state.activeTab == InsightsSubViewTab.calendarAndHeatmap,
-                  onTap: () => cubit.switchSubViewTab(
-                    InsightsSubViewTab.calendarAndHeatmap,
-                  ),
+                  itemKey: const ValueKey<String>('insights_subtab_calendar'),
                 ),
-                HigActionChip(
-                  key: const ValueKey<String>('insights_subtab_deep'),
+                HigSegmentItem<InsightsSubViewTab>(
+                  value: InsightsSubViewTab.deepReports,
                   label: InsightsSubViewTab.deepReports.labelZh,
-                  selected: state.activeTab == InsightsSubViewTab.deepReports,
-                  semanticCard: semantic.orderIndigo,
-                  onTap: () =>
-                      cubit.switchSubViewTab(InsightsSubViewTab.deepReports),
+                  itemKey: const ValueKey<String>('insights_subtab_deep'),
                 ),
               ],
             ),
@@ -145,19 +137,24 @@ class StatsInsightsScreen extends StatelessWidget {
               runSpacing: 8.0,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('insights_dir_expense_btn'),
-                  label: '支出分析',
-                  selected: !state.isIncomeDirection,
-                  semanticCard: semantic.negativeOutflow,
-                  onTap: () => cubit.switchDirectionBillType(1),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('insights_dir_income_btn'),
-                  label: '收入分析',
-                  selected: state.isIncomeDirection,
-                  semanticCard: semantic.positiveInflow,
-                  onTap: () => cubit.switchDirectionBillType(2),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220.0),
+                  child: HigSegmentedControl<int>(
+                    selectedValue: state.isIncomeDirection ? 2 : 1,
+                    onChanged: cubit.switchDirectionBillType,
+                    items: const <HigSegmentItem<int>>[
+                      HigSegmentItem<int>(
+                        value: 1,
+                        label: '支出',
+                        itemKey: ValueKey<String>('insights_dir_expense_btn'),
+                      ),
+                      HigSegmentItem<int>(
+                        value: 2,
+                        label: '收入',
+                        itemKey: ValueKey<String>('insights_dir_income_btn'),
+                      ),
+                    ],
+                  ),
                 ),
                 // 【工程约束 / 防误报】GET /fortune/include/exportReport 鉴权为 bookVisitorPermission，
                 // 因此 OWNER / ACTOR / VISITOR 三角色均开放可见可点的 >= 44x44pt 报表导出按钮！
@@ -234,7 +231,7 @@ class StatsInsightsScreen extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(14.0),
+              borderRadius: BorderRadius.circular(20.0),
               border: Border.all(color: semantic.focusBlue.foreground),
             ),
             child: Padding(
@@ -448,7 +445,7 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.overview.titleZh,
-          subtitle: '本账期收支结余与结余率（FortuneBillQuery 时间窗口精确聚合）',
+          subtitle: '当前账期总收入、总支出、净结余与结余率',
           phase: state.overviewPhase,
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
@@ -546,7 +543,7 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.insight.titleZh,
-          subtitle: '借贷总览与单据 V2 逾期/待报销双源协同看板',
+          subtitle: '应收应付借贷与进行中报销单据汇总',
           phase: state.deepInsightsPhase,
           errorMessage: state.deepInsightsError,
           onRetry: cubit.refreshAllInsights,
@@ -623,29 +620,37 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.trend.titleZh,
-          subtitle: '四档时间粒度收支双线趋势与按日序列（非空整型 timeGranularity）',
+          subtitle: '按近 7 天、近 30 天、近 12 个月或历年查看收支走势',
           phase: state.overviewPhase,
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  for (final (int g, String lbl) in const <(int, String)>[
-                    (1, '近7天'),
-                    (2, '近30天'),
-                    (3, '近12月'),
-                    (4, '跨年按年'),
-                  ])
-                    HigActionChip(
-                      key: ValueKey<String>('trend_granularity_chip_$g'),
-                      label: lbl,
-                      selected: state.trendTimeGranularity == g,
-                      onTap: () => cubit.switchTrendGranularity(g),
-                    ),
+              HigSegmentedControl<int>(
+                selectedValue: state.trendTimeGranularity,
+                onChanged: cubit.switchTrendGranularity,
+                items: const <HigSegmentItem<int>>[
+                  HigSegmentItem<int>(
+                    value: 1,
+                    label: '近7天',
+                    itemKey: ValueKey<String>('trend_granularity_chip_1'),
+                  ),
+                  HigSegmentItem<int>(
+                    value: 2,
+                    label: '近30天',
+                    itemKey: ValueKey<String>('trend_granularity_chip_2'),
+                  ),
+                  HigSegmentItem<int>(
+                    value: 3,
+                    label: '近12月',
+                    itemKey: ValueKey<String>('trend_granularity_chip_3'),
+                  ),
+                  HigSegmentItem<int>(
+                    value: 4,
+                    label: '按年',
+                    itemKey: ValueKey<String>('trend_granularity_chip_4'),
+                  ),
                 ],
               ),
               const SizedBox(height: 10.0),
@@ -790,7 +795,7 @@ class StatsInsightsScreen extends StatelessWidget {
         return DecoratedBox(
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: semantic.orderIndigo.foreground),
           ),
           child: Padding(
@@ -820,7 +825,7 @@ class StatsInsightsScreen extends StatelessWidget {
                       key: const ValueKey<String>(
                         'more_reports_goto_view61_btn',
                       ),
-                      label: '进入 View 6.1 收支日历与热力图',
+                      label: '查看收支日历与年度热力图',
                       leadingIcon: Icons.calendar_today_outlined,
                       onTap: () => cubit.switchSubViewTab(
                         InsightsSubViewTab.calendarAndHeatmap,
@@ -830,7 +835,7 @@ class StatsInsightsScreen extends StatelessWidget {
                       key: const ValueKey<String>(
                         'more_reports_goto_view62_btn',
                       ),
-                      label: '进入 View 6.2 多维深度洞察',
+                      label: '查看净值走势与借贷分析',
                       leadingIcon: Icons.analytics_outlined,
                       semanticCard: semantic.orderIndigo,
                       onTap: () => cubit.switchSubViewTab(
@@ -880,7 +885,7 @@ class StatsInsightsScreen extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: surfaces.cardDivider),
           ),
           child: Padding(
@@ -889,7 +894,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  'View 6.1 收支日历（整型 granularity 1=按日 / 2=按月 / 3=按年）',
+                  '收支日历',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -897,38 +902,43 @@ class StatsInsightsScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10.0),
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: <Widget>[
-                    HigActionChip(
-                      key: const ValueKey<String>('calendar_granularity_1_btn'),
-                      label: '按日月历',
-                      selected: state.calendarGranularity == 1,
-                      onTap: () => cubit.queryIncomeExpenseCalendar(
+                HigSegmentedControl<int>(
+                  selectedValue: state.calendarGranularity,
+                  onChanged: (int nextG) {
+                    if (nextG == 1) {
+                      cubit.queryIncomeExpenseCalendar(
                         granularity: 1,
                         year: state.calendarYear,
                         month: state.calendarMonth,
-                      ),
-                    ),
-                    HigActionChip(
-                      key: const ValueKey<String>('calendar_granularity_2_btn'),
-                      label: '按月汇总',
-                      selected: state.calendarGranularity == 2,
-                      onTap: () => cubit.queryIncomeExpenseCalendar(
+                      );
+                    } else if (nextG == 2) {
+                      cubit.queryIncomeExpenseCalendar(
                         granularity: 2,
                         year: state.calendarYear,
-                      ),
-                    ),
-                    HigActionChip(
-                      key: const ValueKey<String>('calendar_granularity_3_btn'),
-                      label: '按年汇总',
-                      selected: state.calendarGranularity == 3,
-                      onTap: () => cubit.queryIncomeExpenseCalendar(
+                      );
+                    } else {
+                      cubit.queryIncomeExpenseCalendar(
                         granularity: 3,
                         startYear: state.calendarStartYear,
                         endYear: state.calendarEndYear,
-                      ),
+                      );
+                    }
+                  },
+                  items: const <HigSegmentItem<int>>[
+                    HigSegmentItem<int>(
+                      value: 1,
+                      label: '按日月历',
+                      itemKey: ValueKey<String>('calendar_granularity_1_btn'),
+                    ),
+                    HigSegmentItem<int>(
+                      value: 2,
+                      label: '按月汇总',
+                      itemKey: ValueKey<String>('calendar_granularity_2_btn'),
+                    ),
+                    HigSegmentItem<int>(
+                      value: 3,
+                      label: '按年汇总',
+                      itemKey: ValueKey<String>('calendar_granularity_3_btn'),
                     ),
                   ],
                 ),
@@ -996,7 +1006,7 @@ class StatsInsightsScreen extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: surfaces.cardDivider),
           ),
           child: Padding(
@@ -1005,7 +1015,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '年度真 ${state.heatmapGridSpec.daysInYear} 天 ISO 星期对齐热力图（点击日格打开 #15 单日抽屉）',
+                  '年度 ${state.heatmapGridSpec.daysInYear} 天消费热力图（点击任意日期查看当日明细）',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -1684,8 +1694,8 @@ class StatsInsightsScreen extends StatelessWidget {
         // 2. 借贷总览与单据 V2 双源协同看板
         _buildCardShell(
           surfaces: surfaces,
-          title: '借贷与报销单据 V2 双源看板',
-          subtitle: '融合 getLoanOverview 应收应付排行与 order/v2/summary 待报销及三类逾期总额',
+          title: '借贷与报销汇总',
+          subtitle: '汇总待收回借款、待偿还欠款、待报销金额及逾期提醒',
           phase: state.deepInsightsPhase,
           errorMessage: state.deepInsightsError,
           onRetry: cubit.refreshAllInsights,
@@ -1869,7 +1879,7 @@ class StatsInsightsScreen extends StatelessWidget {
           key: const ValueKey<String>('account_balance_trend_card'),
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: surfaces.cardDivider),
           ),
           child: Padding(
@@ -1878,7 +1888,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '单账户历史余额走势（getAccountBalanceTrend）',
+                  '单账户余额走势',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -1961,7 +1971,7 @@ class StatsInsightsScreen extends StatelessWidget {
         _buildCardShell(
           surfaces: surfaces,
           title: '信用卡额度与使用率概览',
-          subtitle: '总额度、已用待还、可用额度与使用率进度条（hideAmounts 全遮蔽）',
+          subtitle: '信用卡总额度、待还金额、可用额度与额度使用率',
           phase: state.assetsPhase,
           errorMessage: state.assetsError,
           onRetry: cubit.refreshAllInsights,
@@ -1995,7 +2005,7 @@ class StatsInsightsScreen extends StatelessWidget {
           key: const ValueKey<String>('finance_profit_card_root'),
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: surfaces.cardDivider),
           ),
           child: Padding(
@@ -2004,7 +2014,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '理财收益专项统计（getFinanceProfit）',
+                  '理财收益统计',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -2013,7 +2023,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  '口径提示：按单据提交日期 submitTime 统计（非分录交易日 tradeTime）',
+                  '统计说明：按单据创建日期统计（而非单笔交易发生日期）',
                   key: const ValueKey<String>(
                     'finance_profit_submit_time_subtitle',
                   ),
@@ -2695,7 +2705,7 @@ class StatsInsightsScreen extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(

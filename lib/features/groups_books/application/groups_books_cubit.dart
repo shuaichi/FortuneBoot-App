@@ -1021,7 +1021,7 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
           state.copyWith(
             isMutating: false,
             statusNotice:
-                '已移除成员「${member.displayName}」（服务端 switchDefaultGroupAtomic 已自动保障其默认组安全回退）',
+                '已移除成员「${member.displayName}」，若本组是其默认分组将自动切换至其他可用分组',
           ),
         );
       }
@@ -1395,6 +1395,6 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
     final String serverDetail = error is FortuneBusinessException
         ? error.message
         : error.toString();
-    return '分组被成员设为默认分组暂不可停用或删除（21006）：$serverDetail。已保留原分组状态，请先通知对应成员切换个人默认分组后再试。';
+    return '该分组仍被成员设为默认分组，暂不可停用或删除：$serverDetail。请先通知相关成员切换个人默认分组后再试。';
   }
 }

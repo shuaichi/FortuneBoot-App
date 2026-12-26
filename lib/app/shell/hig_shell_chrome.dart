@@ -1,0 +1,2006 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+import 'package:fortuneboot/design_system/design_system.dart';
+import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/groups_books/groups_books.dart';
+
+/// 五维快捷记账动作枚举（复刻卷 A `renderRadialContextMenu` L5671-5677）。
+enum QuickAddOrbShortcutAction {
+  expense,
+  income,
+  transfer,
+  orderEntry,
+  balanceAdjust,
+}
+
+/// 手机紧凑态与折叠双屏左翼悬浮毛玻璃导航坞（复刻卷 A `renderFloatingDock` L5607-5659 & `renderFoldableDuoViewport` L5139-5153）。
+class HigFloatingGlassDock extends StatelessWidget {
+  const HigFloatingGlassDock({
+    required this.selectedNavIndex,
+    required this.onSelectNav,
+    required this.hasUnconfirmedBills,
+    required this.hasPendingAssetReview,
+    required this.includeActionOrb,
+    required this.isVisitorReadOnly,
+    required this.leftHandedMode,
+    required this.onOrbTap,
+    required this.onOrbLongPressOrSecondaryTap,
+    required this.navLabels,
+    super.key,
+  }) : assert(navLabels.length == 4);
+
+  final int selectedNavIndex;
+  final ValueChanged<int> onSelectNav;
+  final bool hasUnconfirmedBills;
+  final bool hasPendingAssetReview;
+  final bool includeActionOrb;
+  final bool isVisitorReadOnly;
+  final bool leftHandedMode;
+  final VoidCallback onOrbTap;
+  final VoidCallback onOrbLongPressOrSecondaryTap;
+  final List<String> navLabels;
+
+  static const List<IconData> _navIcons = <IconData>[
+    Icons.auto_awesome_outlined,
+    Icons.receipt_long_outlined,
+    Icons.account_balance_wallet_outlined,
+    Icons.pie_chart_outline,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final bool isDark = semantic.brightness == Brightness.dark;
+
+    final Color glassFill = isDark
+        ? HigColorTokens.cardPrimaryDark.withValues(alpha: 0.90)
+        : HigColorTokens.sheetNeutralLight.withValues(alpha: 0.92);
+    final Color glassBorder = isDark
+        ? HigColorTokens.cardPrimaryLight.withValues(alpha: 0.14)
+        : HigColorTokens.inputSlateLight.withValues(alpha: 0.72);
+
+    final Widget tabCapsule = Expanded(
+      child: ClipRRect(
+        key: const ValueKey<String>('hig_floating_glass_tab_capsule'),
+        borderRadius: BorderRadius.circular(999.0),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: glassFill,
+              borderRadius: BorderRadius.circular(999.0),
+              border: Border.all(color: glassBorder),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: HigColorTokens.oledCanvasDark
+                      .withValues(alpha: isDark ? 0.48 : 0.12),
+                  blurRadius: 20.0,
+                  offset: const Offset(0.0, 8.0),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4.0),
+              child: Row(
+                children: <Widget>[
+                  for (int i = 0; i < 4; i++)
+                    Expanded(
+                      child: HigPrimaryNavItem(
+                        key: ValueKey<String>('primary_nav_slot_$i'),
+                        icon: _navIcons[i],
+                        label: navLabels[i],
+                        selected: selectedNavIndex == i,
+                        capsulePillShape: true,
+                        showPendingAmberDot: (i == 1 && hasUnconfirmedBills) ||
+                            (i == 2 && hasPendingAssetReview),
+                        amberDotKey: i == 1
+                            ? const ValueKey<String>(
+                                'nav_bills_pending_amber_dot',
+                              )
+                            : (i == 2
+                                ? const ValueKey<String>(
+                                    'nav_assets_pending_amber_dot',
+                                  )
+                                : null),
+                        onTap: () => onSelectNav(i),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (!includeActionOrb) {
+      return Row(
+        key: const ValueKey<String>('shell_bottom_nav_bar'),
+        children: <Widget>[tabCapsule],
+      );
+    }
+
+    final Widget orb = HigThumbFab(
+      key: const ValueKey<String>('shell_mobile_thumb_fab'),
+      isReadOnlyLocked: isVisitorReadOnly,
+      onTap: onOrbTap,
+      onLongPress:
+          isVisitorReadOnly ? null : onOrbLongPressOrSecondaryTap,
+      onSecondaryTap:
+          isVisitorReadOnly ? null : onOrbLongPressOrSecondaryTap,
+    );
+
+    return Row(
+      key: const ValueKey<String>('shell_bottom_nav_bar'),
+      children: leftHandedMode
+          ? <Widget>[
+              orb,
+              const SizedBox(width: 10.0),
+              tabCapsule,
+            ]
+          : <Widget>[
+              tabCapsule,
+              const SizedBox(width: 10.0),
+              orb,
+            ],
+    );
+  }
+}
+
+/// 长按 `52×52pt` 极速记账球 `420ms` 或鼠标右键唤起的五维快捷记账气泡菜单（复刻卷 A `renderRadialContextMenu` L5661-5693）。
+class HigQuickActionMenuOverlay extends StatelessWidget {
+  const HigQuickActionMenuOverlay({
+    required this.leftHandedMode,
+    required this.bottomOffset,
+    required this.onDismiss,
+    required this.onSelectAction,
+    super.key,
+  });
+
+  final bool leftHandedMode;
+  final double bottomOffset;
+  final VoidCallback onDismiss;
+  final ValueChanged<QuickAddOrbShortcutAction> onSelectAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
+
+    final Color glassFill = isDark
+        ? HigColorTokens.cardPrimaryDark.withValues(alpha: 0.95)
+        : HigColorTokens.sheetNeutralLight.withValues(alpha: 0.96);
+    final Color glassBorder = isDark
+        ? HigColorTokens.cardPrimaryLight.withValues(alpha: 0.16)
+        : HigColorTokens.inputSlateLight.withValues(alpha: 0.75);
+
+    final List<({
+      Key key,
+      QuickAddOrbShortcutAction action,
+      String title,
+      String subtitle,
+      IconData icon,
+      Color iconColor,
+    })> entries = <({
+      Key key,
+      QuickAddOrbShortcutAction action,
+      String title,
+      String subtitle,
+      IconData icon,
+      Color iconColor,
+    })>[
+      (
+        key: const ValueKey<String>('quick_action_menu_expense'),
+        action: QuickAddOrbShortcutAction.expense,
+        title: '记一笔支出',
+        subtitle: '沿用上次分类快速入账',
+        icon: Icons.remove_circle_outline,
+        iconColor: semantic.negativeOutflow.foreground,
+      ),
+      (
+        key: const ValueKey<String>('quick_action_menu_income'),
+        action: QuickAddOrbShortcutAction.income,
+        title: '记一笔收入',
+        subtitle: '工资奖金或退款入账',
+        icon: Icons.add_circle_outline,
+        iconColor: semantic.positiveInflow.foreground,
+      ),
+      (
+        key: const ValueKey<String>('quick_action_menu_transfer'),
+        action: QuickAddOrbShortcutAction.transfer,
+        title: '账户间转账',
+        subtitle: '支持跨币种汇率与手续费',
+        icon: Icons.swap_horiz,
+        iconColor: semantic.transferPurple.foreground,
+      ),
+      (
+        key: const ValueKey<String>('quick_action_menu_order'),
+        action: QuickAddOrbShortcutAction.orderEntry,
+        title: '报销/借贷记账',
+        subtitle: '关联进行中的报销或借贷单',
+        icon: Icons.assignment_outlined,
+        iconColor: semantic.orderIndigo.foreground,
+      ),
+      (
+        key: const ValueKey<String>('quick_action_menu_adjust'),
+        action: QuickAddOrbShortcutAction.balanceAdjust,
+        title: '账户余额校准',
+        subtitle: '核对差额并生成余额调整单',
+        icon: Icons.tune,
+        iconColor: semantic.focusBlue.foreground,
+      ),
+    ];
+
+    return Stack(
+      key: const ValueKey<String>('floating_quick_action_menu'),
+      fit: StackFit.expand,
+      children: <Widget>[
+        GestureDetector(
+          key: const ValueKey<String>('floating_quick_action_scrim'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onDismiss,
+          child: ColoredBox(
+            color: HigColorTokens.oledCanvasDark.withValues(alpha: 0.24),
+          ),
+        ),
+        Positioned(
+          left: 16.0,
+          right: 16.0,
+          bottom: bottomOffset,
+          child: Align(
+            alignment:
+                leftHandedMode ? Alignment.bottomLeft : Alignment.bottomRight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 268.0),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24.0),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: glassFill,
+                      borderRadius: BorderRadius.circular(24.0),
+                      border: Border.all(color: glassBorder),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: HigColorTokens.oledCanvasDark
+                              .withValues(alpha: isDark ? 0.56 : 0.18),
+                          blurRadius: 24.0,
+                          offset: const Offset(0.0, 10.0),
+                        ),
+                      ],
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          for (int i = 0; i < entries.length; i++) ...<Widget>[
+                            if (i > 0)
+                              SizedBox(
+                                height: 1.0,
+                                child: ColoredBox(color: surfaces.cardDivider),
+                              ),
+                            HigTouchTarget(
+                              key: entries[i].key,
+                              semanticsLabel: entries[i].title,
+                              onTap: () => onSelectAction(entries[i].action),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14.0,
+                                  vertical: 10.0,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          BalancedCjkLabel(
+                                            entries[i].title,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                              height: 1.25,
+                                              color: surfaces.primaryInk,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2.0),
+                                          BalancedCjkLabel(
+                                            entries[i].subtitle,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w500,
+                                              height: 1.22,
+                                              color: surfaces.mutedInk,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10.0),
+                                    Icon(
+                                      entries[i].icon,
+                                      size: 18.0,
+                                      color: entries[i].iconColor,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 平板窄分屏（`600..713pt`）`72pt` 紧凑图标导轨（复刻卷 A `renderIpadSidebarHTML(true)` L5501-5518）。
+///
+/// 【工程约束 / 防误报】严格保持精确 7 枚 `>= 48×48pt` `HigTouchTarget` 子项：
+/// 顶部蓝色 `+` 记账方钮 (1) + 中部 5 枚一级导航项 `总览 / 流水 / 资产 / 洞察 / 节点` (5) + 底部账本快切按钮 (1) = 7。
+class HigCompact72IconRail extends StatelessWidget {
+  const HigCompact72IconRail({
+    required this.selectedNavIndex,
+    required this.isDiagnosticsNodeSelected,
+    required this.hasUnconfirmedBills,
+    required this.hasPendingAssetReview,
+    required this.onQuickAddTap,
+    required this.onSelectPrimaryNav,
+    required this.onSelectNodeDiagnostics,
+    required this.onOpenBookSwitcher,
+    required this.navLabels,
+    super.key,
+  }) : assert(navLabels.length == 4);
+
+  final int selectedNavIndex;
+  final bool isDiagnosticsNodeSelected;
+  final bool hasUnconfirmedBills;
+  final bool hasPendingAssetReview;
+  final VoidCallback onQuickAddTap;
+  final ValueChanged<int> onSelectPrimaryNav;
+  final VoidCallback onSelectNodeDiagnostics;
+  final VoidCallback onOpenBookSwitcher;
+  final List<String> navLabels;
+
+  static const List<IconData> _icons = <IconData>[
+    Icons.auto_awesome_outlined,
+    Icons.receipt_long_outlined,
+    Icons.account_balance_wallet_outlined,
+    Icons.pie_chart_outline,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+
+    return DecoratedBox(
+      key: const ValueKey<String>('shell_compact_72_rail'),
+      decoration: BoxDecoration(
+        color: surfaces.elevatedBarSurface,
+        border: Border(right: BorderSide(color: surfaces.cardDivider)),
+      ),
+      child: SafeArea(
+        right: false,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            return SingleChildScrollView(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 20.0).clamp(0.0, 2000.0),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        HigIconButton(
+                          key: const ValueKey<String>(
+                            'compact_rail_quick_add_btn',
+                          ),
+                          icon: Icons.add,
+                          semanticsLabel: '记一笔',
+                          minDimension:
+                              HigTouchTargets.minBlindControlDimension,
+                          selected: true,
+                          backgroundColor: semantic.focusBlue.solidFill,
+                          foregroundColor: semantic.focusBlue.onSolidForeground,
+                          onPressed: onQuickAddTap,
+                        ),
+                        const SizedBox(height: 8.0),
+                        for (int i = 0; i < 4; i++) ...<Widget>[
+                          HigPrimaryNavItem(
+                            key: ValueKey<String>('compact_rail_nav_$i'),
+                            icon: _icons[i],
+                            label: navLabels[i],
+                            selected: !isDiagnosticsNodeSelected &&
+                                selectedNavIndex == i,
+                            compactIconOnly: true,
+                            showCompactLabelAtStandardScale: true,
+                            showPendingAmberDot:
+                                (i == 1 && hasUnconfirmedBills) ||
+                                    (i == 2 && hasPendingAssetReview),
+                            onTap: () => onSelectPrimaryNav(i),
+                          ),
+                          const SizedBox(height: 6.0),
+                        ],
+                        HigPrimaryNavItem(
+                          key: const ValueKey<String>('compact_rail_nav_4'),
+                          icon: Icons.language_outlined,
+                          label: '节点',
+                          selected: isDiagnosticsNodeSelected,
+                          compactIconOnly: true,
+                          showCompactLabelAtStandardScale: true,
+                          onTap: onSelectNodeDiagnostics,
+                        ),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10.0),
+                      child: HigIconButton(
+                        key: const ValueKey<String>(
+                          'compact_rail_book_switcher_btn',
+                        ),
+                        icon: Icons.menu_book_outlined,
+                        semanticsLabel: '切换账本',
+                        minDimension: HigTouchTargets.minBlindControlDimension,
+                        backgroundColor: surfaces.cardPrimary,
+                        borderColor: surfaces.inputBorder,
+                        onPressed: onOpenBookSwitcher,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// 平板与桌面宽屏（`>= 714pt`）左侧 `214pt` Apple iPadOS 完整侧边栏（复刻卷 A `renderIpadSidebarHTML(false)` L5521-5566）。
+class HigIpad214Sidebar extends StatelessWidget {
+  const HigIpad214Sidebar({
+    required this.selectedNavIndex,
+    required this.isServerConnectionSelected,
+    required this.unconfirmedBillCount,
+    required this.hasPendingAssetReview,
+    required this.isVisitorReadOnly,
+    required this.groups,
+    required this.booksForSelectedGroup,
+    required this.activeGroupId,
+    required this.activeBookId,
+    required this.fallbackGroupName,
+    required this.fallbackBookName,
+    required this.fallbackRoleLabel,
+    required this.onQuickAddTap,
+    required this.onSelectPrimaryNav,
+    required this.onSelectServerConnection,
+    required this.onSelectGroup,
+    required this.onSelectBook,
+    required this.onOpenRecurringBills,
+    required this.onOpenIncludePolicy,
+    required this.onOpenSettingsHub,
+    super.key,
+  });
+
+  final int selectedNavIndex;
+  final bool isServerConnectionSelected;
+  final int unconfirmedBillCount;
+  final bool hasPendingAssetReview;
+  final bool isVisitorReadOnly;
+  final List<FortuneGroupDetailVo> groups;
+  final List<FortuneBookDetailVo> booksForSelectedGroup;
+  final int? activeGroupId;
+  final int? activeBookId;
+  final String fallbackGroupName;
+  final String fallbackBookName;
+  final String fallbackRoleLabel;
+  final VoidCallback onQuickAddTap;
+  final ValueChanged<int> onSelectPrimaryNav;
+  final VoidCallback onSelectServerConnection;
+  final ValueChanged<FortuneGroupDetailVo> onSelectGroup;
+  final ValueChanged<FortuneBookDetailVo> onSelectBook;
+  final VoidCallback onOpenRecurringBills;
+  final VoidCallback onOpenIncludePolicy;
+  final VoidCallback onOpenSettingsHub;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
+
+    final Widget brandLabel = BalancedCjkLabel(
+      '好记 · iPadOS',
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+        color: surfaces.headlineInk,
+      ),
+    );
+
+    final Widget quickAddBtn = HigTouchTarget(
+      key: const ValueKey<String>('sidebar_quick_add_btn'),
+      semanticsLabel: isVisitorReadOnly ? '访客只读' : '记一笔',
+      onTap: onQuickAddTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: isVisitorReadOnly
+              ? surfaces.insetSurface
+              : semantic.focusBlue.solidFill,
+          borderRadius: BorderRadius.circular(10.0),
+          border: isVisitorReadOnly
+              ? Border.all(color: surfaces.inputBorder)
+              : null,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+          child: Center(
+            child: BalancedCjkLabel(
+              isVisitorReadOnly ? '只读' : '+ 记一笔',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.0,
+                fontWeight: FontWeight.w700,
+                height: 1.2,
+                color: isVisitorReadOnly
+                    ? surfaces.mutedInk
+                    : semantic.focusBlue.onSolidForeground,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return DecoratedBox(
+      key: const ValueKey<String>('shell_expanded_214_sidebar'),
+      decoration: BoxDecoration(
+        color: surfaces.elevatedBarSurface,
+        border: Border(right: BorderSide(color: surfaces.cardDivider)),
+      ),
+      child: SafeArea(
+        right: false,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12.0, 10.0, 12.0, 10.0),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 20.0).clamp(0.0, 2400.0),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (expandedScale) ...<Widget>[
+                          Padding(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 4.0),
+                            child: brandLabel,
+                          ),
+                          const SizedBox(height: 6.0),
+                          quickAddBtn,
+                        ] else
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 4.0),
+                                  child: brandLabel,
+                                ),
+                              ),
+                              const SizedBox(width: 6.0),
+                              quickAddBtn,
+                            ],
+                          ),
+                        const SizedBox(height: 12.0),
+                        HigPrimaryNavItem(
+                          key: const ValueKey<String>('sidebar_tree_nav_0'),
+                          icon: Icons.auto_awesome_outlined,
+                          label: '总览看板',
+                          selected: !isServerConnectionSelected &&
+                              selectedNavIndex == 0,
+                          horizontalSidebarLayout: true,
+                          onTap: () => onSelectPrimaryNav(0),
+                        ),
+                        const SizedBox(height: 4.0),
+                        HigPrimaryNavItem(
+                          key: const ValueKey<String>('sidebar_tree_nav_1'),
+                          icon: Icons.receipt_long_outlined,
+                          label: '账单流水',
+                          selected: !isServerConnectionSelected &&
+                              selectedNavIndex == 1,
+                          horizontalSidebarLayout: true,
+                          badgeText: unconfirmedBillCount > 0
+                              ? '$unconfirmedBillCount'
+                              : null,
+                          badgeKey: const ValueKey<String>(
+                            'sidebar_bills_unconfirmed_badge',
+                          ),
+                          onTap: () => onSelectPrimaryNav(1),
+                        ),
+                        const SizedBox(height: 4.0),
+                        HigPrimaryNavItem(
+                          key: const ValueKey<String>('sidebar_tree_nav_2'),
+                          icon: Icons.account_balance_wallet_outlined,
+                          label: '资产与报销借贷',
+                          selected: !isServerConnectionSelected &&
+                              selectedNavIndex == 2,
+                          horizontalSidebarLayout: true,
+                          badgeText: hasPendingAssetReview ? '待核' : null,
+                          badgeKey: const ValueKey<String>(
+                            'sidebar_assets_review_badge',
+                          ),
+                          onTap: () => onSelectPrimaryNav(2),
+                        ),
+                        const SizedBox(height: 4.0),
+                        HigPrimaryNavItem(
+                          key: const ValueKey<String>('sidebar_tree_nav_3'),
+                          icon: Icons.pie_chart_outline,
+                          label: '多维洞察',
+                          selected: !isServerConnectionSelected &&
+                              selectedNavIndex == 3,
+                          horizontalSidebarLayout: true,
+                          onTap: () => onSelectPrimaryNav(3),
+                        ),
+                        const SizedBox(height: 4.0),
+                        HigPrimaryNavItem(
+                          key: const ValueKey<String>('sidebar_tree_nav_4'),
+                          icon: Icons.language_outlined,
+                          label: '服务器连接',
+                          selected: isServerConnectionSelected,
+                          horizontalSidebarLayout: true,
+                          onTap: onSelectServerConnection,
+                        ),
+                        const SizedBox(height: 12.0),
+                        SizedBox(
+                          height: 1.0,
+                          child: ColoredBox(color: surfaces.cardDivider),
+                        ),
+                        const SizedBox(height: 10.0),
+                        _buildGroupBookDirectTree(
+                          semantic: semantic,
+                          surfaces: surfaces,
+                          expandedScale: expandedScale,
+                        ),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          SizedBox(
+                            height: 1.0,
+                            child: ColoredBox(color: surfaces.cardDivider),
+                          ),
+                          const SizedBox(height: 6.0),
+                          if (expandedScale)
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                _buildFooterLink(
+                                  key: const ValueKey<String>(
+                                    'sidebar_footer_recurring_btn',
+                                  ),
+                                  label: '周期记账',
+                                  surfaces: surfaces,
+                                  onTap: onOpenRecurringBills,
+                                  alignStart: true,
+                                ),
+                                _buildFooterLink(
+                                  key: const ValueKey<String>(
+                                    'sidebar_footer_policy_btn',
+                                  ),
+                                  label: '统计口径',
+                                  surfaces: surfaces,
+                                  onTap: onOpenIncludePolicy,
+                                  alignStart: true,
+                                ),
+                                _buildFooterLink(
+                                  key: const ValueKey<String>(
+                                    'sidebar_footer_settings_btn',
+                                  ),
+                                  label: '更多设置',
+                                  surfaces: surfaces,
+                                  onTap: onOpenSettingsHub,
+                                  alignStart: true,
+                                ),
+                              ],
+                            )
+                          else
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: <Widget>[
+                                _buildFooterLink(
+                                  key: const ValueKey<String>(
+                                    'sidebar_footer_recurring_btn',
+                                  ),
+                                  label: '周期记账',
+                                  surfaces: surfaces,
+                                  onTap: onOpenRecurringBills,
+                                ),
+                                _buildFooterLink(
+                                  key: const ValueKey<String>(
+                                    'sidebar_footer_policy_btn',
+                                  ),
+                                  label: '统计口径',
+                                  surfaces: surfaces,
+                                  onTap: onOpenIncludePolicy,
+                                ),
+                                _buildFooterLink(
+                                  key: const ValueKey<String>(
+                                    'sidebar_footer_settings_btn',
+                                  ),
+                                  label: '更多设置',
+                                  surfaces: surfaces,
+                                  onTap: onOpenSettingsHub,
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupBookDirectTree({
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+  }) {
+    final List<FortuneGroupDetailVo> enabledGroups = groups
+        .where((FortuneGroupDetailVo g) => g.enable)
+        .toList(growable: false);
+
+    return Column(
+      key: const ValueKey<String>('sidebar_group_book_tree'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6.0),
+          child: BalancedCjkLabel(
+            '分组 ▸ 账本',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              height: 1.2,
+              color: surfaces.mutedInk,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6.0),
+        if (enabledGroups.isEmpty) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6.0),
+            child: BalancedCjkLabel(
+              '$fallbackGroupName · $fallbackRoleLabel',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                height: 1.25,
+                color: surfaces.mutedInk,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4.0),
+          _buildSidebarBookButton(
+            key: const ValueKey<String>('sidebar_tree_book_fallback'),
+            bookTitle: fallbackBookName,
+            selected: true,
+            semantic: semantic,
+            surfaces: surfaces,
+            onTap: () {},
+          ),
+        ] else
+          for (final FortuneGroupDetailVo grp in enabledGroups) ...<Widget>[
+            _buildGroupHeaderRow(
+              group: grp,
+              isSelectedGroup: activeGroupId == grp.groupId,
+              surfaces: surfaces,
+              expandedScale: expandedScale,
+            ),
+            if (activeGroupId == grp.groupId &&
+                booksForSelectedGroup.isNotEmpty) ...<Widget>[
+              for (final FortuneBookDetailVo bk in booksForSelectedGroup
+                  .where((FortuneBookDetailVo b) => b.enable && !b.recycleBin))
+                Padding(
+                  padding: const EdgeInsets.only(top: 3.0),
+                  child: _buildSidebarBookButton(
+                    key: ValueKey<String>('sidebar_tree_book_${bk.bookId}'),
+                    bookTitle: bk.bookName,
+                    selected: activeBookId == bk.bookId,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    onTap: () => onSelectBook(bk),
+                  ),
+                ),
+            ] else if (grp.defaultBookName.isNotEmpty) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.only(top: 3.0),
+                child: _buildSidebarBookButton(
+                  key: ValueKey<String>(
+                    'sidebar_tree_group_default_${grp.groupId}',
+                  ),
+                  bookTitle: grp.defaultBookName,
+                  selected: activeGroupId == grp.groupId,
+                  semantic: semantic,
+                  surfaces: surfaces,
+                  onTap: () => onSelectGroup(grp),
+                ),
+              ),
+            ],
+            const SizedBox(height: 6.0),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildGroupHeaderRow({
+    required FortuneGroupDetailVo group,
+    required bool isSelectedGroup,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+  }) {
+    final String roleText = group.roleType?.labelZh ??
+        (group.roleTypeDesc.isNotEmpty ? group.roleTypeDesc : '成员');
+    return HigTouchTarget(
+      key: ValueKey<String>('sidebar_tree_group_${group.groupId}'),
+      semanticsLabel: '${group.groupName} $roleText',
+      selected: isSelectedGroup,
+      onTap: () => onSelectGroup(group),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 6.0),
+        child: expandedScale
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  BalancedCjkLabel(
+                    group.groupName,
+                    style: TextStyle(
+                      fontSize: 11.0,
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                      color: isSelectedGroup
+                          ? surfaces.primaryInk
+                          : surfaces.mutedInk,
+                    ),
+                  ),
+                  BalancedCjkLabel(
+                    roleText,
+                    style: TextStyle(
+                      fontSize: 10.0,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                      color: surfaces.mutedInk,
+                    ),
+                  ),
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  Expanded(
+                    child: BalancedCjkLabel(
+                      group.groupName,
+                      style: TextStyle(
+                        fontSize: 11.0,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
+                        color: isSelectedGroup
+                            ? surfaces.primaryInk
+                            : surfaces.mutedInk,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4.0),
+                  BalancedCjkLabel(
+                    roleText,
+                    style: TextStyle(
+                      fontSize: 10.0,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                      color: surfaces.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildSidebarBookButton({
+    required Key key,
+    required String bookTitle,
+    required bool selected,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required VoidCallback onTap,
+  }) {
+    final Color bg =
+        selected ? semantic.focusBlue.solidFill : HigColorTokens.transparent;
+    final Color fg = selected
+        ? semantic.focusBlue.onSolidForeground
+        : surfaces.secondaryInk;
+
+    return HigTouchTarget(
+      key: key,
+      selected: selected,
+      semanticsLabel: bookTitle,
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(10.0),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: BalancedCjkLabel(
+              '▸ $bookTitle',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                height: 1.25,
+                color: fg,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFooterLink({
+    required Key key,
+    required String label,
+    required FortuneSurfacePalette surfaces,
+    required VoidCallback onTap,
+    bool alignStart = false,
+  }) {
+    return HigTouchTarget(
+      key: key,
+      semanticsLabel: label,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 8.0),
+        child: Align(
+          alignment: alignStart ? Alignment.centerLeft : Alignment.center,
+          widthFactor: alignStart ? null : 1.0,
+          child: BalancedCjkLabel(
+            label,
+            style: TextStyle(
+              fontSize: 11.0,
+              fontWeight: FontWeight.w600,
+              height: 1.2,
+              color: surfaces.mutedInk,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 统一主舞台极简两行顶栏（1:1 复刻卷 A `renderHigHeader` L2924-2968，彻底消灭顶栏成排功能药丸）。
+class HigPageHeader extends StatelessWidget {
+  const HigPageHeader({
+    required this.largeTitle,
+    required this.groupName,
+    required this.bookName,
+    required this.groupRole,
+    required this.monthStartDay,
+    required this.baseCurrency,
+    required this.hideAmounts,
+    required this.avatarInitial,
+    required this.hideBookPill,
+    required this.onTapScopePill,
+    required this.onToggleHideAmounts,
+    required this.onTapAvatarSettings,
+    super.key,
+    this.showSlideOverButton = false,
+    this.onTapSlideOverButton,
+    this.showRightPaneCollapseToggle = false,
+    this.isRightPaneCollapsed = false,
+    this.onToggleRightPaneCollapse,
+    this.isSecondarySubView = false,
+    this.onBackFromSubView,
+    this.insightsTrailingTools,
+  });
+
+  final String largeTitle;
+  final String groupName;
+  final String bookName;
+  final GroupRole? groupRole;
+  final int monthStartDay;
+  final String baseCurrency;
+  final bool hideAmounts;
+  final String avatarInitial;
+
+  /// 在 iPad `214pt` 侧边栏已展示账本树时为 `true`，顶栏作用域自动退化为无边框副标题文本，不重复套胶囊。
+  final bool hideBookPill;
+  final VoidCallback onTapScopePill;
+  final VoidCallback onToggleHideAmounts;
+  final VoidCallback onTapAvatarSettings;
+
+  final bool showSlideOverButton;
+  final VoidCallback? onTapSlideOverButton;
+  final bool showRightPaneCollapseToggle;
+  final bool isRightPaneCollapsed;
+  final VoidCallback? onToggleRightPaneCollapse;
+
+  final bool isSecondarySubView;
+  final VoidCallback? onBackFromSubView;
+  final Widget? insightsTrailingTools;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
+
+    final Color pillBg = isDark
+        ? HigColorTokens.cardPrimaryDark
+        : HigColorTokens.cardPrimaryLight;
+    final Color pillBorder = isDark
+        ? HigColorTokens.cardPrimaryLight.withValues(alpha: 0.15)
+        : HigColorTokens.inputSlateLight.withValues(alpha: 0.75);
+
+    final Widget? roleBadge = _buildRoleBadge(
+      role: groupRole,
+      semantic: semantic,
+      surfaces: surfaces,
+      isDark: isDark,
+    );
+
+    final Widget leftScopeElement = hideBookPill
+        ? Padding(
+            key: const ValueKey<String>('hig_header_scope_inline_text'),
+            padding: const EdgeInsets.symmetric(vertical: 6.0),
+            child: Wrap(
+              spacing: 6.0,
+              runSpacing: 4.0,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                BalancedCjkLabel(
+                  '$groupName · $bookName',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w600,
+                    height: 1.25,
+                    color: surfaces.mutedInk,
+                  ),
+                ),
+                ?roleBadge,
+              ],
+            ),
+          )
+        : HigTouchTarget(
+            key: const ValueKey<String>('hig_header_scope_pill'),
+            semanticsLabel: '切换分组与账本：$groupName · $bookName',
+            onTap: onTapScopePill,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: expandedScale ? double.infinity : 268.0,
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: pillBg,
+                  borderRadius:
+                      BorderRadius.circular(expandedScale ? 16.0 : 999.0),
+                  border: Border.all(color: pillBorder),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11.0,
+                    vertical: 8.0,
+                  ),
+                  child: Row(
+                    mainAxisSize:
+                        expandedScale ? MainAxisSize.max : MainAxisSize.min,
+                    children: <Widget>[
+                      SizedBox(
+                        width: 8.0,
+                        height: 8.0,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: semantic.focusBlue.solidFill,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6.0),
+                      Flexible(
+                        child: BalancedCjkLabel(
+                          '$groupName · $bookName',
+                          maxLines: expandedScale ? 3 : 1,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                      if (roleBadge != null && !expandedScale) ...<Widget>[
+                        const SizedBox(width: 5.0),
+                        roleBadge,
+                      ],
+                      const SizedBox(width: 4.0),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 16.0,
+                        color: surfaces.mutedInk,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
+    final Widget rightControlsRow = Wrap(
+      spacing: 6.0,
+      runSpacing: 6.0,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      alignment: WrapAlignment.end,
+      children: <Widget>[
+        if (showSlideOverButton && onTapSlideOverButton != null)
+          HigTouchTarget(
+            key: const ValueKey<String>('hig_header_slide_over_btn'),
+            semanticsLabel: '记账/检视台',
+            onTap: onTapSlideOverButton,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: semantic.focusBlue.solidFill,
+                borderRadius: BorderRadius.circular(999.0),
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      Icons.calculate_outlined,
+                      size: 15.0,
+                      color: semantic.focusBlue.onSolidForeground,
+                    ),
+                    const SizedBox(width: 4.0),
+                    BalancedCjkLabel(
+                      '记账/检视台',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                        color: semantic.focusBlue.onSolidForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (showRightPaneCollapseToggle && onToggleRightPaneCollapse != null)
+          HigTouchTarget(
+            key: const ValueKey<String>('hig_header_right_pane_toggle_btn'),
+            semanticsLabel: isRightPaneCollapsed ? '展开右栏' : '收起右栏',
+            onTap: onToggleRightPaneCollapse,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: pillBg,
+                borderRadius: BorderRadius.circular(999.0),
+                border: Border.all(color: pillBorder),
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11.0, vertical: 8.0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      isRightPaneCollapsed
+                          ? Icons.view_sidebar_outlined
+                          : Icons.vertical_split_outlined,
+                      size: 15.0,
+                      color: semantic.focusBlue.foreground,
+                    ),
+                    const SizedBox(width: 4.0),
+                    BalancedCjkLabel(
+                      isRightPaneCollapsed ? '展开右栏' : '收起右栏',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.2,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        HigIconButton(
+          key: const ValueKey<String>('hig_header_eye_toggle_btn'),
+          icon: hideAmounts
+              ? Icons.visibility_off_outlined
+              : Icons.visibility_outlined,
+          semanticsLabel: hideAmounts ? '显示金额' : '隐藏金额',
+          circular: true,
+          backgroundColor: pillBg,
+          borderColor: pillBorder,
+          onPressed: onToggleHideAmounts,
+        ),
+        HigTouchTarget(
+          key: const ValueKey<String>('hig_header_avatar_settings_btn'),
+          semanticsLabel: '设置与账本管理中心',
+          onTap: onTapAvatarSettings,
+          child: SizedBox(
+            width: HigTouchTargets.minInteractiveDimension,
+            height: HigTouchTargets.minInteractiveDimension,
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                color: HigColorTokens.focusBlueLight,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: Text(
+                  avatarInitial,
+                  style: const TextStyle(
+                    fontSize: 13.0,
+                    fontWeight: FontWeight.w700,
+                    height: 1.0,
+                    color: HigColorTokens.cardPrimaryLight,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return Column(
+      key: const ValueKey<String>('hig_page_header'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (expandedScale) ...<Widget>[
+          leftScopeElement,
+          const SizedBox(height: 6.0),
+          Align(
+            alignment: Alignment.centerRight,
+            child: rightControlsRow,
+          ),
+        ] else
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: leftScopeElement,
+                ),
+              ),
+              const SizedBox(width: 8.0),
+              rightControlsRow,
+            ],
+          ),
+        const SizedBox(height: 8.0),
+        if (isSecondarySubView && onBackFromSubView != null)
+          Wrap(
+            spacing: 8.0,
+            runSpacing: 6.0,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              HigTouchTarget(
+                key: const ValueKey<String>('hig_header_subview_back_btn'),
+                semanticsLabel: '返回上一页',
+                onTap: onBackFromSubView,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: pillBg,
+                    borderRadius: BorderRadius.circular(12.0),
+                    border: Border.all(color: pillBorder),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10.0,
+                      vertical: 8.0,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.chevron_left_rounded,
+                          size: 18.0,
+                          color: semantic.focusBlue.foreground,
+                        ),
+                        const SizedBox(width: 2.0),
+                        BalancedCjkLabel(
+                          '返回',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                            color: semantic.focusBlue.foreground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              BalancedCjkLabel(
+                largeTitle,
+                key: const ValueKey<String>('hig_header_large_title'),
+                style: TextStyle(
+                  fontSize: 20.0,
+                  fontWeight: FontWeight.w700,
+                  height: 1.22,
+                  color: surfaces.headlineInk,
+                ),
+              ),
+            ],
+          )
+        else
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12.0,
+            runSpacing: 6.0,
+            children: <Widget>[
+              BalancedCjkLabel(
+                largeTitle,
+                key: const ValueKey<String>('hig_header_large_title'),
+                style: TextStyle(
+                  fontSize: 22.0,
+                  fontWeight: FontWeight.w700,
+                  height: 1.20,
+                  letterSpacing: -0.3,
+                  color: surfaces.headlineInk,
+                ),
+              ),
+              if (insightsTrailingTools != null)
+                insightsTrailingTools!
+              else
+                BalancedCjkLabel(
+                  '$monthStartDay日账期 · 本位币 $baseCurrency',
+                  key: const ValueKey<String>('hig_header_billing_caption'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    height: 1.25,
+                    color: surfaces.mutedInk,
+                    fontFeatures: HigTextStyles.tabularFigureFeatures,
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget? _buildRoleBadge({
+    required GroupRole? role,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool isDark,
+  }) {
+    if (role == GroupRole.visitor) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: surfaces.insetSurface,
+          borderRadius: BorderRadius.circular(999.0),
+          border: Border.all(color: surfaces.inputBorder),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.lock_outline, size: 11.0, color: surfaces.mutedInk),
+              const SizedBox(width: 2.0),
+              Text(
+                '只读',
+                style: TextStyle(
+                  fontSize: 10.0,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                  color: surfaces.mutedInk,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (role == GroupRole.actor) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: isDark
+              ? HigColorTokens.sheetNeutralDark
+              : HigColorTokens.cardPrimaryLight,
+          borderRadius: BorderRadius.circular(999.0),
+          border: Border.all(color: semantic.focusBlue.foreground),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+          child: Text(
+            '协作者',
+            style: TextStyle(
+              fontSize: 10.0,
+              fontWeight: FontWeight.w700,
+              height: 1.15,
+              color: semantic.focusBlue.foreground,
+            ),
+          ),
+        ),
+      );
+    }
+    return null;
+  }
+}
+
+/// 顶栏作用域胶囊唤起的「分组与账本快切面板」（复刻卷 A `bookswitcher` L6049-6095）。
+class HigBookSwitcherModalBody extends StatelessWidget {
+  const HigBookSwitcherModalBody({
+    required this.groups,
+    required this.activeBooks,
+    required this.activeGroupId,
+    required this.activeBookId,
+    required this.fallbackGroupName,
+    required this.fallbackBookName,
+    required this.fallbackCurrency,
+    required this.fallbackRoleLabel,
+    required this.onSelectGroup,
+    required this.onSelectBook,
+    required this.onOpenGroupsBooksGovernance,
+    super.key,
+  });
+
+  final List<FortuneGroupDetailVo> groups;
+  final List<FortuneBookDetailVo> activeBooks;
+  final int? activeGroupId;
+  final int? activeBookId;
+  final String fallbackGroupName;
+  final String fallbackBookName;
+  final String fallbackCurrency;
+  final String fallbackRoleLabel;
+  final ValueChanged<FortuneGroupDetailVo> onSelectGroup;
+  final ValueChanged<FortuneBookDetailVo> onSelectBook;
+  final VoidCallback onOpenGroupsBooksGovernance;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final List<FortuneGroupDetailVo> enabledGroups = groups
+        .where((FortuneGroupDetailVo g) => g.enable)
+        .toList(growable: false);
+
+    return Column(
+      key: const ValueKey<String>('hig_book_switcher_sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        BalancedCjkLabel(
+          '切换分组或账本后，未提交草稿将继续保留在原账本中，不会跨账本混淆。',
+          style: TextStyle(
+            fontSize: 12.0,
+            height: 1.35,
+            color: surfaces.mutedInk,
+          ),
+        ),
+        const SizedBox(height: 12.0),
+        if (enabledGroups.isEmpty) ...<Widget>[
+          BalancedCjkLabel(
+            '$fallbackGroupName · $fallbackRoleLabel · 本位币 $fallbackCurrency',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: surfaces.mutedInk,
+            ),
+          ),
+          const SizedBox(height: 6.0),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: semantic.focusBlue.solidFill,
+              borderRadius: BorderRadius.circular(14.0),
+            ),
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  Expanded(
+                    child: BalancedCjkLabel(
+                      fallbackBookName,
+                      style: TextStyle(
+                        fontSize: 13.0,
+                        fontWeight: FontWeight.w700,
+                        color: semantic.focusBlue.onSolidForeground,
+                      ),
+                    ),
+                  ),
+                  BalancedCjkLabel(
+                    '当前 ✓',
+                    style: TextStyle(
+                      fontSize: 12.0,
+                      fontWeight: FontWeight.w700,
+                      color: semantic.focusBlue.onSolidForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ] else
+          for (final FortuneGroupDetailVo g in enabledGroups) ...<Widget>[
+            HigTouchTarget(
+              key: ValueKey<String>('book_switcher_group_${g.groupId}'),
+              semanticsLabel: g.groupName,
+              onTap: () => onSelectGroup(g),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6.0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        g.groupName,
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                    ),
+                    BalancedCjkLabel(
+                      '${g.roleType?.labelZh ?? "成员"} · 本位币 ${g.defaultCurrency}',
+                      style: TextStyle(
+                        fontSize: 11.0,
+                        fontWeight: FontWeight.w500,
+                        color: surfaces.mutedInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (activeGroupId == g.groupId && activeBooks.isNotEmpty)
+              for (final FortuneBookDetailVo b in activeBooks
+                  .where((FortuneBookDetailVo bk) => !bk.recycleBin))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6.0),
+                  child: _buildBookOptionRow(
+                    key: ValueKey<String>('book_switcher_book_${b.bookId}'),
+                    title: b.enable ? b.bookName : '${b.bookName}（已停用）',
+                    enabled: b.enable,
+                    isActive: activeBookId == b.bookId,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    onTap: () => onSelectBook(b),
+                  ),
+                )
+            else if (g.defaultBookName.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6.0),
+                child: _buildBookOptionRow(
+                  key: ValueKey<String>(
+                    'book_switcher_group_default_${g.groupId}',
+                  ),
+                  title: g.defaultBookName,
+                  enabled: true,
+                  isActive: activeGroupId == g.groupId,
+                  semantic: semantic,
+                  surfaces: surfaces,
+                  onTap: () => onSelectGroup(g),
+                ),
+              ),
+            const SizedBox(height: 6.0),
+          ],
+        const SizedBox(height: 10.0),
+        HigButton(
+          key: const ValueKey<String>('book_switcher_open_governance_btn'),
+          label: '分组、成员与账本管理 ›',
+          variant: HigButtonVariant.secondary,
+          expandFullWidth: true,
+          onPressed: onOpenGroupsBooksGovernance,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBookOptionRow({
+    required Key key,
+    required String title,
+    required bool enabled,
+    required bool isActive,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required VoidCallback onTap,
+  }) {
+    final Color bg = !enabled
+        ? surfaces.disabledContainer
+        : (isActive ? semantic.focusBlue.solidFill : surfaces.insetSurface);
+    final Color fg = !enabled
+        ? surfaces.disabledForeground
+        : (isActive
+            ? semantic.focusBlue.onSolidForeground
+            : surfaces.primaryInk);
+
+    return HigTouchTarget(
+      key: key,
+      selected: isActive,
+      semanticsLabel: title,
+      onTap: enabled ? onTap : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(14.0),
+          border: isActive ? null : Border.all(color: surfaces.cardDivider),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 11.0),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: BalancedCjkLabel(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+              ),
+              if (isActive)
+                BalancedCjkLabel(
+                  '当前 ✓',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 顶栏右上角头像唤起的 Apple Settings 分组列表式管理中心（收敛全部二级子页入口）。
+class HigSettingsHubModalBody extends StatelessWidget {
+  const HigSettingsHubModalBody({
+    required this.userDisplayName,
+    required this.roleSummaryLabel,
+    required this.onOpenGroupsBooks,
+    required this.onOpenDictionaries,
+    required this.onOpenCurrencies,
+    required this.onOpenRecurringBills,
+    required this.onOpenImportExport,
+    required this.onOpenUserProfile,
+    required this.onOpenGlobalPreferences,
+    required this.onOpenPasswordChange,
+    required this.onOpenDiagnosticsAudit,
+    super.key,
+  });
+
+  final String userDisplayName;
+  final String roleSummaryLabel;
+  final VoidCallback onOpenGroupsBooks;
+  final VoidCallback onOpenDictionaries;
+  final VoidCallback onOpenCurrencies;
+  final VoidCallback onOpenRecurringBills;
+  final VoidCallback onOpenImportExport;
+  final VoidCallback onOpenUserProfile;
+  final VoidCallback onOpenGlobalPreferences;
+  final VoidCallback onOpenPasswordChange;
+  final VoidCallback onOpenDiagnosticsAudit;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+
+    return Column(
+      key: const ValueKey<String>('hig_settings_hub_sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: semantic.focusBlue.tintSurface,
+            borderRadius: BorderRadius.circular(16.0),
+          ),
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                BalancedCjkLabel(
+                  '当前账号：$userDisplayName',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: surfaces.primaryInk,
+                  ),
+                ),
+                const SizedBox(height: 2.0),
+                BalancedCjkLabel(
+                  '当前分组角色：$roleSummaryLabel',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: surfaces.mutedInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14.0),
+        _buildSectionCaption('账本与基础字典', surfaces),
+        const SizedBox(height: 6.0),
+        _buildGroupedCard(
+          surfaces: surfaces,
+          tiles: <Widget>[
+            _buildSettingsTile(
+              key: const ValueKey<String>('top_open_groups_books_chip'),
+              icon: Icons.folder_copy_outlined,
+              iconColor: semantic.focusBlue.foreground,
+              title: '分组、成员与账本管理',
+              subtitle: '分组切换、成员邀请与账本回收站',
+              surfaces: surfaces,
+              onTap: onOpenGroupsBooks,
+            ),
+            _buildSettingsTile(
+              key: const ValueKey<String>('top_open_dictionaries_chip'),
+              icon: Icons.category_outlined,
+              iconColor: semantic.orderIndigo.foreground,
+              title: '分类、标签、商户与成员',
+              subtitle: '收支分类树、标签与分类回收站',
+              surfaces: surfaces,
+              onTap: onOpenDictionaries,
+            ),
+            _buildSettingsTile(
+              key: const ValueKey<String>('top_open_currencies_center_chip'),
+              icon: Icons.currency_exchange,
+              iconColor: semantic.systemSuccessTeal.foreground,
+              title: '全球汇率与多币种',
+              subtitle: '参考汇率查询与即时刷新',
+              surfaces: surfaces,
+              onTap: onOpenCurrencies,
+            ),
+          ],
+        ),
+        const SizedBox(height: 14.0),
+        _buildSectionCaption('自动化与账单工具', surfaces),
+        const SizedBox(height: 6.0),
+        _buildGroupedCard(
+          surfaces: surfaces,
+          tiles: <Widget>[
+            _buildSettingsTile(
+              key: const ValueKey<String>('top_open_recurring_bills_chip'),
+              icon: Icons.event_repeat_outlined,
+              iconColor: semantic.transferPurple.foreground,
+              title: '周期自动记账',
+              subtitle: '按月/按周自动入账规则与执行记录',
+              surfaces: surfaces,
+              onTap: onOpenRecurringBills,
+            ),
+            _buildSettingsTile(
+              key: const ValueKey<String>('top_open_import_export_center_chip'),
+              icon: Icons.import_export_rounded,
+              iconColor: semantic.focusBlue.foreground,
+              title: '账单导入与对账导出',
+              subtitle: '表格批量导入与筛选流水导出',
+              surfaces: surfaces,
+              onTap: onOpenImportExport,
+            ),
+          ],
+        ),
+        const SizedBox(height: 14.0),
+        _buildSectionCaption('个人资料、安全与连接', surfaces),
+        const SizedBox(height: 6.0),
+        _buildGroupedCard(
+          surfaces: surfaces,
+          tiles: <Widget>[
+            _buildSettingsTile(
+              key: const ValueKey<String>('top_open_user_profile_chip'),
+              icon: Icons.person_outline,
+              iconColor: semantic.focusBlue.foreground,
+              title: '个人资料与账号管理',
+              subtitle: '昵称头像、联系方式与安全退出',
+              surfaces: surfaces,
+              onTap: onOpenUserProfile,
+            ),
+            _buildSettingsTile(
+              key: const ValueKey<String>('top_open_global_preferences_chip'),
+              icon: Icons.tune_rounded,
+              iconColor: semantic.systemSuccessTeal.foreground,
+              title: '偏好设置与应用锁',
+              subtitle: '账期起始日、左手持握、外观主题与生物识别锁',
+              surfaces: surfaces,
+              onTap: onOpenGlobalPreferences,
+            ),
+            _buildSettingsTile(
+              key: const ValueKey<String>('top_open_pwd_change_chip'),
+              icon: Icons.lock_reset_outlined,
+              iconColor: semantic.pendingAmber.foreground,
+              title: '修改登录密码',
+              subtitle: '更新当前账号密码并重新验证登录',
+              surfaces: surfaces,
+              onTap: onOpenPasswordChange,
+            ),
+            _buildSettingsTile(
+              key: const ValueKey<String>('top_open_diagnostics_center_chip'),
+              icon: Icons.dns_outlined,
+              iconColor: semantic.neutralGraphite.foreground,
+              title: '服务器连接与操作日志',
+              subtitle: '连接状态诊断、运行日志导出与审计记录',
+              surfaces: surfaces,
+              onTap: onOpenDiagnosticsAudit,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionCaption(String text, FortuneSurfacePalette surfaces) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6.0),
+      child: BalancedCjkLabel(
+        text,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: surfaces.mutedInk,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupedCard({
+    required FortuneSurfacePalette surfaces,
+    required List<Widget> tiles,
+  }) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces.cardPrimary,
+        borderRadius: BorderRadius.circular(20.0),
+        border: Border.all(color: surfaces.cardDivider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (int i = 0; i < tiles.length; i++) ...<Widget>[
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.only(left: 48.0),
+                child: SizedBox(
+                  height: 1.0,
+                  child: ColoredBox(color: surfaces.cardDivider),
+                ),
+              ),
+            tiles[i],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSettingsTile({
+    required Key key,
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required FortuneSurfacePalette surfaces,
+    required VoidCallback onTap,
+  }) {
+    return HigTouchTarget(
+      key: key,
+      semanticsLabel: title,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 11.0),
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 30.0,
+              height: 30.0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: surfaces.insetSurface,
+                  borderRadius: BorderRadius.circular(9.0),
+                ),
+                child: Center(
+                  child: Icon(icon, size: 17.0, color: iconColor),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10.0),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  BalancedCjkLabel(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13.0,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                      color: surfaces.primaryInk,
+                    ),
+                  ),
+                  const SizedBox(height: 2.0),
+                  BalancedCjkLabel(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 11.0,
+                      fontWeight: FontWeight.w500,
+                      height: 1.22,
+                      color: surfaces.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6.0),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 19.0,
+              color: surfaces.mutedInk,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

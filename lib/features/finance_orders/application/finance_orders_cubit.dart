@@ -1614,7 +1614,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
             !latest.isClosedArchived,
         resubmitBlockedReasonBuilder: (FinanceOrderDetailDto latest) =>
             latest.isClosedArchived
-                ? '远端单据已归档关闭 (CLOSE=1000)，禁止继续修改元数据'
+                ? '该单据已归档关闭，如需修改请先重新开启单据'
                 : '远端单据处于待核对强制只读硬锁态，禁止继续提交',
         resubmitRunner: (
           FinanceOrderDetailDto latest,
@@ -1669,7 +1669,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     if (action == FinanceOrderTransitionAction.remove &&
         !current.effectiveCanDelete) {
       _showToast(
-        '该单据已存在关联流水记录或处于只读保护（canDelete=false），禁止删除',
+        '该单据已有关联记账明细或处于只读保护，不可删除',
         severity: MaskedToastSeverity.warning,
       );
       return false;
@@ -1731,7 +1731,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
             orders: state.orders
                 .where((FinanceOrderDetailDto o) => o.orderId != current.orderId)
                 .toList(growable: false),
-            lastActionFeedbackMessage: '空单据 #${current.orderId} 已软删除',
+            lastActionFeedbackMessage: '空单据 #${current.orderId} 已删除',
           ),
         );
         _showToast('空单据已删除', severity: MaskedToastSeverity.success);
@@ -1773,7 +1773,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         },
         resubmitBlockedReasonBuilder: (FinanceOrderDetailDto latest) =>
             latest.isClosedArchived
-                ? '远端单据已处于归档关闭态 (CLOSE=1000)，无需或不可重复执行「${action.labelZh}」'
+                ? '该单据已归档关闭，无需重复执行「${action.labelZh}」'
                 : '远端单据最新状态不允许继续执行「${action.labelZh}」',
         resubmitRunner: (
           FinanceOrderDetailDto latest,
@@ -1974,7 +1974,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
             !latest.isClientForcedReadOnlyHardLock && !latest.isClosedArchived,
         resubmitBlockedReasonBuilder: (FinanceOrderDetailDto latest) =>
             latest.isClosedArchived
-                ? '远端单据已归档关闭 (CLOSE=1000)，禁止继续变更分录状态'
+                ? '该单据已归档关闭，无法修改单内明细状态'
                 : '远端单据已进入待核对强制只读硬锁态，禁止变更分录状态',
         resubmitRunner: (
           FinanceOrderDetailDto latest,
@@ -2239,7 +2239,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     if (entry.isLegacyLedgerV0ReadOnly) {
       _showToast(
         entry.readOnlyReason ??
-            '历史旧版账本分录（orderLedgerVersion=0）仅供核对查阅，禁止原位编辑',
+            '旧版历史单据明细仅供核对查阅，不支持直接编辑',
         severity: MaskedToastSeverity.warning,
       );
       return false;
@@ -2589,7 +2589,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
             orders: _replaceOrderInList(state.orders, remoteLatest),
             activeCasConflict: casDto,
             errorBannerMessage:
-                '并发乐观锁冲突 (30011)：单据版本已由 v$localExpectedVersion 演进至 v${remoteLatest.version}',
+                '单据内容已被其他设备更新（第 $localExpectedVersion 版 → 第 ${remoteLatest.version} 版）',
           ),
         );
         _showToast(
@@ -2647,13 +2647,13 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       final ValidationFailure vf => vf.message,
       final FortuneBusinessException be
           when be.bizCode == FortuneBizCodes.orderOptimisticLockConflict =>
-        '单据已被其他终端更新（版本冲突 30011），请复核最新单据差异后操作',
+        '单据已被其他设备更新，请核对最新内容后再操作',
       final FortuneBusinessException be
           when be.bizCode == FortuneBizCodes.orderIdempotentPayloadConflict =>
-        '幂等请求号冲突 (30016)：${be.message}',
+        '检测到重复提交保护：${be.message}',
       final FortuneBusinessException be => be.message,
       final IdempotencyPayloadConflictException ie =>
-        '幂等请求号载荷冲突（${ie.bizCode}）：${ie.message}',
+        '提交内容与上一次未完成请求不一致：${ie.message}',
       _ => error.toString(),
     };
   }

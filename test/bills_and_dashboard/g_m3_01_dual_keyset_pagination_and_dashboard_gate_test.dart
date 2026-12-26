@@ -1346,12 +1346,6 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          await tester.tap(
-            find.byKey(const ValueKey<String>('bills_toggle_api_xray_chip')),
-          );
-          await tester.pumpAndSettle();
-          expect(cubit.state.apiXray, isTrue);
-
           await _runRealVoid(tester, cubit.toggleSortDirection);
           await tester.pumpAndSettle();
           expect(
@@ -1365,11 +1359,7 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(
-            find.textContaining('FortuneBillQuery 17 参数 X-Ray'),
-            findsOneWidget,
-          );
-          expect(
-            find.textContaining('orderDirection=ascending'),
+            find.byKey(const ValueKey<String>('bills_filter_1_start_date')),
             findsOneWidget,
           );
 

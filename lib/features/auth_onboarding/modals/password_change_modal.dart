@@ -91,7 +91,7 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
     final String newPwd = _newPasswordCtrl.text;
     final String confirmPwd = _confirmPasswordCtrl.text;
     if (oldPwd.isEmpty && newPwd.isEmpty && confirmPwd.isEmpty) {
-      return '请输入原密码与 6~50 位新密码；修改成功后将清理当前会话并引导使用新密码重新登录（本机 PIN 锁保持不变）';
+      return '请输入原密码与 6~50 位新密码；修改成功后需使用新密码重新登录（本机应用锁设置保持不变）';
     }
     if (newPwd.isNotEmpty && (newPwd.length < 6 || newPwd.length > 50)) {
       return '新密码长度需在 6~50 个字符之间（当前 ${newPwd.length} 位）';
@@ -114,7 +114,7 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
       required String newPassword,
     })? submitter = widget.payload.onSubmitPasswordChange;
     if (submitter == null) {
-      setState(() => _errorMessage = '当前尚未连接受认证服务端改密通道');
+      setState(() => _errorMessage = '当前尚未连接服务器，请重新连接后再试');
       return;
     }
 
@@ -171,8 +171,8 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
             ),
             child: Text(
               rsaDualEncrypted
-                  ? '安全通道：AUTHENTICATED_HTTPS + M0-S2 RSA PKCS#1 双重加密传输'
-                  : '安全通道：AUTHENTICATED_HTTPS 兼容节点加密传输（防旧节点密文锁号）',
+                  ? '安全保护：全程采用 HTTPS 与非对称双重加密传输密码'
+                  : '安全保护：全程采用 HTTPS 加密通道安全传输密码',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,

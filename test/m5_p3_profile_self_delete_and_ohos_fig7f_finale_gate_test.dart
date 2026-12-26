@@ -1531,7 +1531,14 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 从顶栏进入 View 6.4 全局偏好设置
+        // 从极简顶栏右上角头像打开 Apple Settings 管理中心，进入全局偏好设置
+        await tester.tap(
+          find.byKey(const ValueKey<String>('hig_header_avatar_settings_btn')),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const ValueKey<String>('top_open_global_preferences_chip')),
+        );
         await tester.tap(
           find.byKey(const ValueKey<String>('top_open_global_preferences_chip')),
         );

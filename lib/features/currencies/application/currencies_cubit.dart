@@ -149,7 +149,7 @@ class CurrenciesCubit extends Cubit<CurrenciesCenterState> {
             statusKind: kind,
             statusMessage: kind == FxCenterStatusKind.rateLimitedCooldown
                 ? '汇率查询请求较频繁，请稍后重试'
-                : '全球汇率上游路由暂不可用 (fx_route_unavailable)，当前保留本地快照，可点击重试',
+                : '在线汇率数据源暂时无法访问，当前展示最近一次同步的参考汇率，可稍后重试',
           ),
         );
       }
@@ -219,7 +219,7 @@ class CurrenciesCubit extends Cubit<CurrenciesCenterState> {
             statusKind: kind,
             statusMessage: kind == FxCenterStatusKind.rateLimitedCooldown
                 ? '全局汇率手动刷新触发 60 秒 3 次冷却限流，请稍候再试'
-                : '汇率上游服务暂不可达 (fx_route_unavailable)，请检查容器外网连通性后重试',
+                : '在线汇率服务暂时无法连接，请检查服务器外网访问后重试',
           ),
         );
       }

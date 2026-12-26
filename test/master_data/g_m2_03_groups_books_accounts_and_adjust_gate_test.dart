@@ -814,7 +814,7 @@ void main() {
             ),
             findsOneWidget,
           );
-          expect(find.textContaining('21006'), findsOneWidget);
+          expect(find.textContaining('默认分组'), findsOneWidget);
 
           // 3. 切换至 View 2.2 成员协作页签
           await _runRealAsync(tester, () async {
@@ -847,7 +847,7 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.textContaining('switchDefaultGroupAtomic'),
+            find.textContaining('确认将成员「'),
             findsOneWidget,
           );
 

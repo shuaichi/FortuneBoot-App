@@ -82,7 +82,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
 
         return SingleChildScrollView(
           key: const ValueKey<String>('accounts_center_scroll'),
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -191,7 +191,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
           key: const ValueKey<String>('accounts_net_worth_hero_card'),
           decoration: BoxDecoration(
             gradient: LinearGradient(colors: surfaces.heroNavyGradientStops),
-            borderRadius: BorderRadius.circular(18.0),
+            borderRadius: BorderRadius.circular(22.0),
           ),
           child: Padding(
             padding: const EdgeInsets.all(16.0),
@@ -352,7 +352,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
             DecoratedBox(
               decoration: BoxDecoration(
                 color: surfaces.cardPrimary,
-                borderRadius: BorderRadius.circular(14.0),
+                borderRadius: BorderRadius.circular(20.0),
                 border: Border.all(color: surfaces.cardDivider),
               ),
               child: Padding(
@@ -405,7 +405,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         key: ValueKey<String>('account_card_${account.accountId}'),
         decoration: BoxDecoration(
           color: surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(16.0),
+          borderRadius: BorderRadius.circular(20.0),
           border: Border.all(
             color: isHighlightedRestored
                 ? semantic.systemSuccessTeal.foreground
@@ -764,7 +764,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
       key: const ValueKey<String>('accounts_archived_section'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -834,7 +834,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
       key: const ValueKey<String>('accounts_recycle_bin_section'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: semantic.pendingAmber.foreground),
       ),
       child: Padding(
@@ -1113,7 +1113,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
       final Decimal? parsedApr = rawApr.isEmpty
           ? null
           : (Decimal.tryParse(rawApr) ??
-              (throw const ValidationFailure('年化利率 (APR) 数字格式无效')));
+              (throw const ValidationFailure('年化利率数字格式无效')));
 
       final String rawSort = _sortCtrl.text.trim();
       final int? parsedSort = rawSort.isEmpty ? null : int.tryParse(rawSort);
@@ -1195,7 +1195,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
       key: const ValueKey<String>('account_form_editor_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(
           color: semantic.focusBlue.foreground,
           width: 1.5,
@@ -1317,8 +1317,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               currencyPrefix: currencyPrefix,
               enabled: !widget.isMutating && widget.canMutate,
               labelText: _isEditing
-                  ? '期初余额（原样保留回传）'
-                  : '初始账户余额（支持正负与小数，双写 balance + initialBalance）',
+                  ? '期初余额'
+                  : '初始账户余额（支持正负数与小数）',
               hintText: '0.00',
             ),
             if (_selectedType == AccountTypeEnum.credit) ...<Widget>[
@@ -1329,7 +1329,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                 controller: _creditLimitCtrl,
                 currencyPrefix: currencyPrefix,
                 enabled: !widget.isMutating && widget.canMutate,
-                labelText: '信用总额度（creditLimit）',
+                labelText: '信用总额度',
                 hintText: '输入信用总额度',
               ),
               const SizedBox(height: 12.0),
@@ -1348,7 +1348,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         color: surfaces.primaryInk,
                       ),
                       decoration: InputDecoration(
-                        labelText: '账单日（yyyy-MM-dd）',
+                        labelText: '账单日',
                         hintText: '例如 2026-12-05',
                         hintMaxLines: 2,
                         filled: true,
@@ -1372,7 +1372,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         color: surfaces.primaryInk,
                       ),
                       decoration: InputDecoration(
-                        labelText: '还款日（yyyy-MM-dd）',
+                        labelText: '还款日',
                         hintText: '例如 2026-12-25',
                         hintMaxLines: 2,
                         filled: true,
@@ -1396,13 +1396,13 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                 controller: _aprCtrl,
                 isPercentageField: true,
                 enabled: !widget.isMutating && widget.canMutate,
-                labelText: '年化利率 APR (%)',
+                labelText: '年化利率 (%)',
                 hintText: '例如 3.85',
               ),
             ],
             const SizedBox(height: 12.0),
             Text(
-              '19 张内置银行/支付品牌图标与 Iconify 键（<= 64 字符）',
+              '选择银行或支付渠道图标',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w700,
@@ -1443,8 +1443,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               onChanged: (_) => _userManuallyEditedIcon = true,
               style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '图标标识 icon（内置银行键或 Iconify 键，<= 64 字）',
-                hintText: '例如 cmb、alipay 或 mdi:wallet-outline',
+                labelText: '自定义图标代号（选填）',
+                hintText: '可点选上方常用银行与支付图标',
                 hintMaxLines: 2,
                 filled: true,
                 fillColor: surfaces.insetSurface,

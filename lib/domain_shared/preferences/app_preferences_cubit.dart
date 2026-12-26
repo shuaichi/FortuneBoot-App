@@ -62,6 +62,7 @@ class AppPreferencesState extends Equatable {
     this.copyUsesCurrentTime = false,
     this.defaultHideAmounts = false,
     this.allowScreenCapture = false,
+    this.leftHandedMode = false,
     this.serverDisplayConfigRaw = 'true',
     this.dashboardResetCount = 0,
     this.statsResetCount = 0,
@@ -78,7 +79,10 @@ class AppPreferencesState extends Equatable {
   final bool defaultHideAmounts;
   final bool allowScreenCapture;
 
-  /// `GET /fortune/include/getDisplayConfig` 返回的 `sys.account.display` 原始字符串（`"true"` / `"false"`）。
+  /// 左手持握偏好：开启后手机悬浮导航坞将 `+` 极速记账圆球置于左侧、四页签胶囊置于右侧。
+  final bool leftHandedMode;
+
+  /// 服务端返回的默认金额显隐原始配置字符串（`"true"` / `"false"`）。
   final String serverDisplayConfigRaw;
 
   final int dashboardResetCount;
@@ -102,6 +106,7 @@ class AppPreferencesState extends Equatable {
     bool? copyUsesCurrentTime,
     bool? defaultHideAmounts,
     bool? allowScreenCapture,
+    bool? leftHandedMode,
     String? serverDisplayConfigRaw,
     int? dashboardResetCount,
     int? statsResetCount,
@@ -117,6 +122,7 @@ class AppPreferencesState extends Equatable {
       copyUsesCurrentTime: copyUsesCurrentTime ?? this.copyUsesCurrentTime,
       defaultHideAmounts: defaultHideAmounts ?? this.defaultHideAmounts,
       allowScreenCapture: allowScreenCapture ?? this.allowScreenCapture,
+      leftHandedMode: leftHandedMode ?? this.leftHandedMode,
       serverDisplayConfigRaw:
           serverDisplayConfigRaw ?? this.serverDisplayConfigRaw,
       dashboardResetCount: dashboardResetCount ?? this.dashboardResetCount,
@@ -137,6 +143,7 @@ class AppPreferencesState extends Equatable {
         copyUsesCurrentTime,
         defaultHideAmounts,
         allowScreenCapture,
+        leftHandedMode,
         serverDisplayConfigRaw,
         dashboardResetCount,
         statsResetCount,
@@ -145,11 +152,14 @@ class AppPreferencesState extends Equatable {
       ];
 }
 
-/// View 6.4 全局偏好双向持久化仓储（同步写入标准 `fortune.preferences.*` 键与 `fortune.v3.preferences.*` 镜像键）。
+/// View 6.4 全局偏好双向持久化仓储（同步写入标准偏好键与 v3 镜像键）。
 class AppPreferencesStore {
   AppPreferencesStore({
     LegacyPreferencesDriver? preferencesDriver,
   }) : _driver = preferencesDriver ?? InMemoryLegacyPreferencesDriver();
+
+  static const String v3LeftHandedModeKey =
+      'fortune.v3.preferences.ergonomics.leftHanded';
 
   final LegacyPreferencesDriver _driver;
 
@@ -188,6 +198,10 @@ class AppPreferencesStore {
       ],
       fallback: false,
     );
+    final bool leftHanded = await _readFirstBool(
+      const <String>[v3LeftHandedModeKey],
+      fallback: false,
+    );
 
     return AppPreferencesState(
       monthStartDay: startDay,
@@ -197,6 +211,7 @@ class AppPreferencesStore {
       copyUsesCurrentTime: copyCurr,
       defaultHideAmounts: hideAmounts,
       allowScreenCapture: allowCapture,
+      leftHandedMode: leftHanded,
     );
   }
 
@@ -277,6 +292,10 @@ class AppPreferencesStore {
       allow,
     );
     await _driver.writeBool(LegacyStorageKeys.v3AllowScreenCapture, allow);
+  }
+
+  Future<void> writeLeftHandedMode(bool leftHanded) async {
+    await _driver.writeBool(v3LeftHandedModeKey, leftHanded);
   }
 
   Future<String?> _readFirstNonEmptyString(List<String> keys) async {
@@ -376,7 +395,7 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
     }
   }
 
-  /// 同步 `GET /fortune/include/getDisplayConfig` 服务端默认金额显隐原始配置（`"true"` / `"false"`）。
+  /// 同步 `GET /fortune/include/getDisplayConfig` 服务端默认金额显隐配置（`"true"` / `"false"`）。
   Future<void> refreshServerDisplayConfig() async {
     final Future<String> Function()? loader = _serverDisplayConfigLoader;
     if (loader == null) {
@@ -441,7 +460,12 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           financeColorMode: mode,
-          statusBannerMessage: '财务语义色已实时切换至 ${mode.storageKey.toUpperCase()}',
+          statusBannerMessage: switch (mode) {
+            ConvergedFinanceColorMode.modeA => '收支配色方案已切换为「红收绿支」',
+            ConvergedFinanceColorMode.modeB => '收支配色方案已切换为「绿收红支」',
+            ConvergedFinanceColorMode.modeC => '收支配色方案已切换为「红绿色觉友好」',
+            ConvergedFinanceColorMode.modeD => '收支配色方案已切换为「蓝黄色觉友好」',
+          },
         ),
       );
     }
@@ -454,7 +478,7 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
         state.copyWith(
           copyUsesCurrentTime: enabled,
           statusBannerMessage:
-              enabled ? '复制流水将默认采用当前实例时间' : '复制流水将保留原流水历史交易时间',
+              enabled ? '复制流水将默认使用当前时间' : '复制流水将保留原流水交易时间',
         ),
       );
     }
@@ -467,7 +491,7 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           defaultHideAmounts: hide,
-          statusBannerMessage: hide ? '已开启全局金额默认隐藏掩码' : '已关闭全局金额默认隐藏掩码',
+          statusBannerMessage: hide ? '已开启金额默认隐藏保护' : '已关闭金额默认隐藏保护',
         ),
       );
     }
@@ -481,39 +505,52 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
         state.copyWith(
           allowScreenCapture: allow,
           statusBannerMessage:
-              allow ? '已允许系统截屏与录屏' : '已开启系统级防截屏/录屏与后台高斯防窥保护',
+              allow ? '已允许系统截屏与录屏' : '已开启系统级防截屏与后台模糊防窥保护',
         ),
       );
     }
   }
 
-  /// 一键重置总览 7 卡默认布局（`fortune.preferences.dashboard.layout`，恢复 `quickAdd` 默认收纳于隐藏托盘）。
+  Future<void> setLeftHandedMode(bool leftHanded) async {
+    await _store.writeLeftHandedMode(leftHanded);
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          leftHandedMode: leftHanded,
+          statusBannerMessage:
+              leftHanded ? '已开启左手持握模式，记账按钮已移至左侧' : '已恢复右手持握默认布局',
+        ),
+      );
+    }
+  }
+
+  /// 一键重置总览默认卡片布局。
   Future<void> resetDashboard7CardLayout() async {
     await _dashboardResetPort?.resetLayoutToDefault();
     if (!isClosed) {
       emit(
         state.copyWith(
           dashboardResetCount: state.dashboardResetCount + 1,
-          statusBannerMessage: '总览 7 卡布局已恢复出厂默认（极速记账卡默认收纳于隐藏托盘）',
+          statusBannerMessage: '总览卡片布局已恢复默认（快捷记账入口默认收纳）',
         ),
       );
     }
   }
 
-  /// 一键重置洞察 9 卡默认布局（`fortune.preferences.stats.layout`，保持 `moreReports` 归一化置底）。
+  /// 一键重置洞察默认卡片布局。
   Future<void> resetStats9CardLayout() async {
     await _statsResetPort?.resetLayoutToDefault();
     if (!isClosed) {
       emit(
         state.copyWith(
           statsResetCount: state.statsResetCount + 1,
-          statusBannerMessage: '统计洞察 9 卡布局已恢复出厂默认（更多深度报表恒定置底）',
+          statusBannerMessage: '洞察卡片布局已恢复默认（扩展报表保持置底）',
         ),
       );
     }
   }
 
-  /// 手动触发鸿蒙桌面卡片图 7F 场景 C 墓碑清扫并刷新脱敏空卡。
+  /// 手动清理鸿蒙桌面卡片缓存并刷新为空状态。
   Future<OhosPurgeResult> purgeOhosDesktopWidgetsManually() async {
     final OhosDesktopSnapshotBridge? bridge = _ohosSnapshotBridge;
     if (bridge == null) {
@@ -525,8 +562,8 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
         state.copyWith(
           lastOhosPurgeResult: res,
           statusBannerMessage: res.confirmedCleared
-              ? '鸿蒙桌面卡片已执行图 7F 三重回读刷空确认（0 明文残留）'
-              : '鸿蒙桌面卡片已置位 clearRequired=true 墓碑锁定脱敏空态，后台持续补偿重试中',
+              ? '鸿蒙桌面卡片缓存已全部清空（无明文残留）'
+              : '鸿蒙桌面卡片已切换为隐私保护空状态，后台将继续完成同步清理',
         ),
       );
     }

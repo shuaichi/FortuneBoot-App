@@ -145,7 +145,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '单据并发版本冲突 (30011) · ${cas.versionTransitionBadge} 乐观锁差异复核',
+              '关联单据已在其他设备更新 · ${cas.versionTransitionBadge} 内容核对',
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -340,10 +340,10 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
     );
 
     final String headingText = isOrder30016Conflict
-        ? '幂等请求载荷冲突阻断 (30016)：已停止自动重放，请核对单据分录或签发新 requestId'
+        ? '重复提交保护：提交内容有变动，请先核对单据最新明细'
         : (isConflict
-            ? '幂等载荷冲突裁决 (28016)：请先在流水页核对远端实际状态'
-            : '弱网未决提交保护锁：已锁定重复提交防双记');
+            ? '重复提交保护：请先在流水页核对是否已入账'
+            : '网络波动防重保护：正在确认上一笔账单状态');
 
     return DecoratedBox(
       key: ValueKey<String>(
@@ -392,7 +392,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                 if (!isConflict)
                   HigButton(
                     key: const ValueKey<String>('quick_add_pending_retry_btn'),
-                    label: '重连安全幂等校验',
+                    label: '重新连接并确认状态',
                     onPressed: () => cubit.attemptPendingSubmissionRecovery(),
                   ),
                 if (isOrder30016Conflict) ...<Widget>[
@@ -407,7 +407,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                     key: const ValueKey<String>(
                       'order_conflict_30016_reset_new_req_btn',
                     ),
-                    label: '更换新 requestId 返回编辑',
+                    label: '返回重新编辑提交',
                     variant: HigButtonVariant.secondary,
                     onPressed: () =>
                         cubit.unlock30016ConflictAndRotateNewRequestId(),

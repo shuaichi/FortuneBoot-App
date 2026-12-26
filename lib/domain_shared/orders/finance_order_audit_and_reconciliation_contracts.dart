@@ -488,7 +488,7 @@ final class FinanceOrderAuditActionCatalog {
         ),
       'REMOVE' => const FinanceOrderAuditActionDescriptor(
           wireAction: 'REMOVE',
-          labelZh: '软删空单据',
+          labelZh: '删除空单据',
           categoryLabelZh: '状态审计',
           isEntryAction: false,
         ),
@@ -590,7 +590,7 @@ final class FinanceOrderAuditJsonRedactor {
     'currencyCode': '币种',
     'dueDate': '到期日',
     'remark': '备注',
-    'version': '乐观锁版本',
+    'version': '单据修订号',
     'reconciliationStatus': '核对状态',
     'reconciliationNote': '核对说明',
     'closeTime': '归档时间',
@@ -794,7 +794,7 @@ final class FinanceOrderAuditJsonRedactor {
     if (diffLines.isEmpty) {
       // 若前后键值相同（如幂等快照记录），安全输出核心版本/金额脱敏摘要
       if (afterMap.containsKey('version')) {
-        diffLines.add('乐观锁版本：v${afterMap['version']}');
+        diffLines.add('单据修订号：第 ${afterMap['version']} 版');
       }
       if (afterMap.containsKey('reconciliationStatus')) {
         diffLines.add('核对状态：${afterMap['reconciliationStatus']}');
@@ -937,9 +937,9 @@ final class FinanceOrderAuditJsonRedactor {
     if (key == 'status') {
       final int? code = int.tryParse(value.toString());
       return switch (code) {
-        100 => '预立项草稿(100)',
-        200 => '进行中(200)',
-        1000 => '已归档(1000)',
+        100 => '草稿',
+        200 => '进行中',
+        1000 => '已归档',
         _ => value.toString(),
       };
     }
@@ -984,17 +984,17 @@ enum FinanceOrderReconciliationIssue {
   unknownLedgerVersion(
     'UNKNOWN_LEDGER_VERSION',
     '分录账本代数异常',
-    '关联流水 orderLedgerVersion 非合法代数（0 或 1），请导出核对 CSV 检查数据一致性。',
+    '部分关联流水属于旧版格式，请导出对账表格核对明细。',
   ),
   unknownComponent(
     'UNKNOWN_COMPONENT',
     '分录账务组件未知',
-    '分录组件不在 PRINCIPAL / INTEREST / FEE / WRITE_OFF 集合内，请核实分录账务归属。',
+    '部分明细缺少本金、利息、费用或差额核销归属，请核对账务分类。',
   ),
   unknownBillType(
     'UNKNOWN_BILL_TYPE',
     '关联流水类型非法',
-    '单据内存在不支持的流水 billType，请核对历史关联流水的收支/借贷类型编码。',
+    '单据内存在历史遗留的特殊流水类型，请核对收支明细。',
   ),
   amountInvalid(
     'AMOUNT_INVALID',
@@ -1004,7 +1004,7 @@ enum FinanceOrderReconciliationIssue {
   tradeTimeMissing(
     'TRADE_TIME_MISSING',
     '关联分录缺失交易时间',
-    '检出关联流水 tradeTime 为空，建议在流水页补齐交易时间后再核对结清进度。',
+    '部分关联流水缺少交易时间，建议补齐日期后再核对结清进度。',
   ),
   transferAccountInvalid(
     'TRANSFER_ACCOUNT_INVALID',
@@ -1029,7 +1029,7 @@ enum FinanceOrderReconciliationIssue {
   legacyLoanIsolated(
     'LEGACY_LOAN_ISOLATED',
     '孤立历史借贷/报销流水',
-    '借贷/报销专属流水（billType 7..12）未绑定父单据，已锁定只读防止脱离单据篡改余额。',
+    '部分历史借贷或报销流水未关联单据，已设为只读以保护账目余额。',
   ),
   calculationInvalid(
     'CALCULATION_INVALID',
@@ -1039,17 +1039,17 @@ enum FinanceOrderReconciliationIssue {
   closedNotSettled(
     'CLOSED_NOT_SETTLED',
     '已归档单据尚未结清',
-    '单据处于已归档关闭态（CLOSE=1000），但候选待结清余额仍大于 0 或含未确认分录。',
+    '单据已归档关闭，但仍有待结清余额或未确认明细。',
   ),
   entryAfterClose(
     'ENTRY_AFTER_CLOSE',
     '归档时间后存在分录',
-    '检出交易时间晚于单据归档时间（closeTime）的关联分录，请确认是否需重新开启单据整理。',
+    '发现晚于单据归档时间的关联明细，请确认是否需要重新开启单据整理。',
   ),
   orphanOrder(
     'ORPHAN_ORDER',
     '关联父单据记录缺失',
-    '流水携带了 orderId 但父单据主记录缺失或已删除，请通过导出核对 CSV 留存审计凭证。',
+    '发现原关联单据已被移除的历史流水，可导出对账表格留存记录。',
   );
 
   const FinanceOrderReconciliationIssue(

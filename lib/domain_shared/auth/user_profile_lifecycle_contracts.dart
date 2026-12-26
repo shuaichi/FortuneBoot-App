@@ -359,7 +359,7 @@ final class GroupSelfDeletionPrecheckResolver {
         memberCount: 1,
         selfRole: effectiveSelfRole,
         dispositionSummaryZh:
-            '独有分组 · 注销后将级联删除本分组及旗下全部账本、账户、流水、单据、归物与周期规则',
+            '独有分组 · 注销后将一并清理本分组及旗下全部账本、账户、流水、单据、归物与周期规则',
       );
     }
 

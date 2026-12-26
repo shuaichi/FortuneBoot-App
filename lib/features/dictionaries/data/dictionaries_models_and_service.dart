@@ -1620,7 +1620,7 @@ final class DictionaryHierarchyEngine {
 
       late final String ancestorNote;
       if (item.parentId == kDictionaryRootParentId) {
-        ancestorNote = '一级根节点（parentId = -1）';
+        ancestorNote = '顶级节点';
       } else if (recycledAncestors.isEmpty) {
         ancestorNote = '孤立回收子节点（上级父节点正常在用，可直接单步恢复）';
       } else {
@@ -1691,7 +1691,7 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = _apiClientProvider();
     if (client == null) {
-      throw const UnauthenticatedSessionException('当前尚未连接受认证 HTTPS 节点');
+      throw const UnauthenticatedSessionException('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }
@@ -2664,7 +2664,7 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
       throw ArgumentError.value(
         targetEntry.domain,
         'targetEntry.domain',
-        '仅树形字典（category / tag）支持祖先链串行 putBack',
+        '仅分类与标签支持按层级依次恢复',
       );
     }
 
@@ -2984,15 +2984,15 @@ int _validateTreeParentIdAndDepth({
   required int subtreeRelativeDepth,
 }) {
   if (parentId == 0 || parentId < kDictionaryRootParentId) {
-    throw ValidationFailure(
-      '一级根节点 parentId 必须严格传 -1（禁止传非法值 $parentId）',
+    throw const ValidationFailure(
+      '顶级分类或标签的上级节点设置无效',
     );
   }
   final int targetDepth =
       parentId == kDictionaryRootParentId ? 1 : ((parentDepth ?? 1) + 1);
   if (parentDepth != null && parentDepth >= kMaxDictionaryTreeDepth) {
     throw const ValidationFailure(
-      '分类/标签树最大嵌套深度为 3 级（L1 -> L2 -> L3），禁止在 L3 节点下继续创建第 4 级',
+      '分类与标签最多支持三级层级，当前已达第三级，无法继续创建下级',
     );
   }
   if (targetDepth + subtreeRelativeDepth > kMaxDictionaryTreeDepth) {

@@ -64,9 +64,9 @@ class _BillImportExportCenterViewState
         final bool canImportWrite =
             scopeState.bookCapabilities.canWriteBillsAndOrders;
         final String roleBadgeZh = switch (scopeState.groupRole) {
-          GroupRole.owner => '所有者 (OWNER)',
-          GroupRole.actor => '协作者 (ACTOR)',
-          GroupRole.visitor => '访客只读 (VISITOR)',
+          GroupRole.owner => '管理员',
+          GroupRole.actor => '协作者',
+          GroupRole.visitor => '访客只读',
           null => '未选定分组角色',
         };
 
@@ -228,7 +228,7 @@ class _BillImportExportCenterViewState
             ),
             const SizedBox(height: 6.0),
             Text(
-              '本地组装 \\uFEFF UTF-8 BOM + 21 列三金额维度的防公式注入对账 CSV（单次上限 10,000 笔，全量保留历史 4 位小数、负收入与跨外币折算）。',
+              '导出包含原币与本位币金额的对账 CSV 表格（单次最多 10,000 笔，完整保留小数精度、退款记录与外币折算信息）。',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -241,7 +241,7 @@ class _BillImportExportCenterViewState
                   child: _buildDateTextField(
                     key: const ValueKey<String>('view_5_2_export_start_date'),
                     controller: _startDateCtrl,
-                    label: '起始日期 (yyyy-MM-dd)',
+                    label: '起始日期',
                     hint: '如 2026-01-01',
                     surfaces: surfaces,
                   ),
@@ -251,7 +251,7 @@ class _BillImportExportCenterViewState
                   child: _buildDateTextField(
                     key: const ValueKey<String>('view_5_2_export_end_date'),
                     controller: _endDateCtrl,
-                    label: '结束日期 (yyyy-MM-dd)',
+                    label: '结束日期',
                     hint: '如 2026-06-30',
                     surfaces: surfaces,
                   ),
@@ -276,7 +276,7 @@ class _BillImportExportCenterViewState
                 key: const ValueKey<String>('view_5_2_export_reconcile_csv_btn'),
                 label: state.isExportingReconcileCsv
                     ? '正在拉取并生成双币种对账 CSV...'
-                    : '导出双币种对账 CSV（UTF-8 BOM）',
+                    : '导出双币种对账 CSV',
                 variant: HigButtonVariant.secondary,
                 expandFullWidth: true,
                 onPressed: state.isExportingReconcileCsv
@@ -471,12 +471,12 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '③ Excel 批量导入向导（双 Content-Type 回执路由）',
+              '③ Excel 表格批量导入',
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              '仅接受非空且 <= 10MB 的 .xls 或 .xlsx 工作簿（单次上限 5,000 行）。支持识别 JSON 成功回执与二进制《账单导入错误.xlsx》批注工作簿。',
+              '支持导入 10MB 以内的 .xls 或 .xlsx 账单表格（单次最多 5,000 行）。若存在格式有误的行，将自动导出带批注的《账单导入错误.xlsx》方便修正。',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -492,7 +492,7 @@ class _BillImportExportCenterViewState
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Text(
-                    '访客只读锁止：当前角色为访客 (VISITOR)，仅开放模板下载与数据导出，批量导入写入功能已置灰禁用（零网络发包）。',
+                    '当前为访客只读角色，可下载模板与导出账单，不支持批量导入新流水。',
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -585,7 +585,7 @@ class _BillImportExportCenterViewState
                 key: const ValueKey<String>('view_5_2_import_biz_error_card'),
                 card: semantic.dangerCrimson,
                 message:
-                    '服务端导入拒绝（code=${state.lastImportBizErrorCode ?? "-"}）：${state.lastImportBizErrorMessage}',
+                    '导入未通过：${state.lastImportBizErrorMessage}',
               ),
             ],
 

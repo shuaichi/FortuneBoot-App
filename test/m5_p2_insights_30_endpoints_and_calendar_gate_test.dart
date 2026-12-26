@@ -1620,7 +1620,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 240));
 
           expect(
-            find.textContaining('按单据提交日期 submitTime 统计'),
+            find.textContaining('按单据创建日期统计'),
             findsOneWidget,
           );
 
@@ -1660,7 +1660,7 @@ void main() {
             find.byKey(const ValueKey<String>('modal_include_policy_root')),
             findsOneWidget,
           );
-          expect(find.textContaining('"false"'), findsOneWidget);
+          expect(find.textContaining('首页默认隐藏金额'), findsOneWidget);
 
           await tester.runAsync(() async {
             modalHost.closeModal();

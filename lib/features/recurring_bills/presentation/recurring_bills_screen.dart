@@ -240,7 +240,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
 
                 return SingleChildScrollView(
                   key: const ValueKey<String>('recurring_bills_single_scroll'),
-                  padding: const EdgeInsets.all(16.0),
+                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -355,7 +355,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       key: const ValueKey<String>('recurring_header_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -433,7 +433,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       key: const ValueKey<String>('recurring_filter_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -508,7 +508,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       key: ValueKey<String>('recurring_rule_card_${rule.ruleId}'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -544,7 +544,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     ),
                     if (rule.isComplexReadOnlyCron)
                       _buildSmallSemanticBadge(
-                        label: '自定义复杂 Cron',
+                        label: '高级自定义周期',
                         card: semantic.pendingAmber,
                       ),
                   ],
@@ -595,7 +595,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '周期：${parsedCron != null ? "${parsedCron.summaryZh} (${rule.cronExpression})" : rule.cronExpression}'
+              '执行周期：${parsedCron != null ? parsedCron.summaryZh : "高级自定义周期"}'
               '${rule.nextExecutionTime != null ? " · 下次预计：${rule.nextExecutionTime}" : ""}',
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
@@ -724,7 +724,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       key: const ValueKey<String>('recurring_wizard_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(
           color: form.isComplexCronReadOnly
               ? semantic.pendingAmber.foreground
@@ -894,7 +894,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
           key: const ValueKey<String>('recurring_complex_cron_readonly_card'),
           decoration: BoxDecoration(
             color: semantic.pendingAmber.tintSurface,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: semantic.pendingAmber.foreground),
           ),
           child: Padding(
@@ -912,7 +912,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  '该规则由外部创建了复杂 Quartz Cron 表达式，无法无损降维至四频单时间点编辑器。为防止覆盖破坏原调度逻辑，界面已进入只读保护态并移除保存按钮（仍可在规则列表执行启用、停用或删除）。',
+                  '该规则包含高级自定义执行计划，无法在常规按日/按周/按月/按年选择器中直接拆解。为避免误改原有计划，当前以只读方式展示（您仍可在列表中启用、停用或删除该规则）。',
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.primaryInk,
@@ -920,7 +920,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 const SizedBox(height: 10.0),
                 Text(
-                  '原始 Cron 表达式：${form.cronExpression}',
+                  '高级周期规则：${form.cronExpression}',
                   key: const ValueKey<String>('recurring_readonly_raw_cron_text'),
                   style: TextStyle(
                     fontSize: 13.0,
@@ -1027,7 +1027,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       key: const ValueKey<String>('recurring_visual_cron_editor_box'),
       decoration: BoxDecoration(
         color: surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1042,7 +1042,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '四频周期编辑器（Quartz 6 域 · 间隔 >= 1h）',
+                  '自动执行周期（每天 / 每周 / 每月 / 每年）',
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,
@@ -1051,7 +1051,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 HigButton(
                   key: const ValueKey<String>('recurring_online_check_cron_btn'),
-                  label: '校验 Cron 表达式',
+                  label: '核对执行时间',
                   variant: HigButtonVariant.secondary,
                   onPressed: widget.cubit.verifyCronExpressionOnline,
                 ),
@@ -1059,7 +1059,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '当前生成 Cron：${form.cronExpression}（${spec.summaryZh}）',
+              '执行计划预览：${spec.summaryZh}',
               key: const ValueKey<String>('recurring_generated_cron_text'),
               style: TextStyle(
                 fontSize: 12.0,
@@ -1427,7 +1427,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1480,7 +1480,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             _buildHigTextField(
               fieldKey: 'recurring_form_start_date_field',
               controller: _startDateCtrl,
-              labelText: '开始日期（选填 yyyy-MM-dd）',
+              labelText: '开始日期（选填）',
               hintText: '2026-01-01',
               enabled: !isVisitor,
               surfaces: surfaces,
@@ -1492,7 +1492,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             _buildHigTextField(
               fieldKey: 'recurring_form_end_date_field',
               controller: _endDateCtrl,
-              labelText: '结束日期（选填 yyyy-MM-dd，须 >= 开始日期）',
+              labelText: '结束日期（选填，不早于开始日期）',
               hintText: '留空表示长期有效',
               enabled: !isVisitor,
               surfaces: surfaces,
@@ -1565,7 +1565,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       key: const ValueKey<String>('recurring_bill_template_section'),
       decoration: BoxDecoration(
         color: surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1574,7 +1574,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '内嵌账单模板（支 / 收 / 转三态契约）',
+              '自动生成的账单模板',
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -1582,25 +1582,26 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               ),
             ),
             const SizedBox(height: 8.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
+            HigSegmentedControl<int>(
+              selectedValue: form.billType,
+              onChanged: (int bt) {
+                if (!isVisitor) {
+                  widget.cubit.updateRuleAndTemplateFields(billType: bt);
+                }
+              },
+              items: <HigSegmentItem<int>>[
                 for (final (int bt, String label) in const <(int, String)>[
-                  (1, '支出 (1)'),
-                  (2, '收入 (2)'),
-                  (3, '转账 (3)'),
-                  (5, '理财收益 (5)'),
+                  (1, '支出'),
+                  (2, '收入'),
+                  (3, '转账'),
+                  (5, '理财收益'),
                 ])
                   if (bt != 5 || form.billType == 5)
-                    HigActionChip(
-                      key: ValueKey<String>('recurring_bill_type_btn_$bt'),
+                    HigSegmentItem<int>(
+                      value: bt,
                       label: label,
-                      selected: form.billType == bt,
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit
-                              .updateRuleAndTemplateFields(billType: bt),
+                      enabled: !isVisitor,
+                      itemKey: ValueKey<String>('recurring_bill_type_btn_$bt'),
                     ),
               ],
             ),
@@ -1672,7 +1673,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             if (form.isTransferTemplate) ...<Widget>[
               const SizedBox(height: 10.0),
               Text(
-                '选择转入目标账户（必填且不可与转出户相同 · 提交 categoryAmountPair: []）',
+                '选择转入目标账户（必填，且不能与转出账户相同）',
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -1902,7 +1903,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       key: const ValueKey<String>('recurring_execution_logs_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -2095,7 +2096,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       key: const ValueKey<String>('recurring_loading_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -2116,7 +2117,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       key: const ValueKey<String>('recurring_empty_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -2136,7 +2137,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             Text(
               isVisitor
                   ? '当前分组为访客只读角色，可浏览现有规则与历史执行日志。'
-                  : '点击右上角「新建重复规则」，按每日/每周/每月/每年四频配置房贷、订阅或定投自动记账。',
+                  : '点击右上角「新建重复规则」，按每天、每周、每月或每年设置房贷、会员订阅或工资自动入账。',
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
           ],

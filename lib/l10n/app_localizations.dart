@@ -26,7 +26,7 @@ class AppLocalizations {
   String get appTitle => _isEn ? 'FortuneBoot' : '好记';
 
   String get shellStageHeadline =>
-      _isEn ? 'FortuneBoot v3.0 Clean Architecture Stage' : '好记 v3.0 五层整洁架构宿主基座';
+      _isEn ? 'FortuneBoot Personal & Family Ledger' : '好记 · 个人与家庭记账';
 
   String get privateNodeConnection =>
       _isEn ? 'Private Node Connection' : '私有节点连接';
@@ -49,7 +49,7 @@ class AppLocalizations {
       _isEn ? 'Today Quick-Add Workbench' : '今日速记台';
 
   String get authenticatedHttpsBadge =>
-      _isEn ? 'AUTHENTICATED_HTTPS Ready' : '受认证 HTTPS 基座就绪';
+      _isEn ? 'Secure Connection Ready' : '安全连接已就绪';
 }
 
 class _AppLocalizationsDelegate

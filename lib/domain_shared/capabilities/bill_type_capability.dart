@@ -130,7 +130,7 @@ class BillTypeCapability extends Equatable {
       throw ArgumentError.value(
         billType,
         'billType',
-        '未知的 billType（合法范围 1..12）',
+        '不支持的账单类型',
       );
     }
     return found;
@@ -483,10 +483,10 @@ class BillTypeCapability extends Equatable {
     }
     if (strictlyPositiveMax2Decimals) {
       if (!amount.isPositive) {
-        return ValidationFailure('$labelZh（单据 V2 分录）金额必须严格大于 0');
+        return ValidationFailure('$labelZh金额必须大于 0');
       }
       if (amount.scale > 2) {
-        return ValidationFailure('$labelZh（单据 V2 分录）小数位数不能超过 2 位');
+        return ValidationFailure('$labelZh金额最多保留 2 位小数');
       }
       return null;
     }

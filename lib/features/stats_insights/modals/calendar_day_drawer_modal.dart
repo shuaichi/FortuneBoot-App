@@ -14,7 +14,7 @@ class StatsInsightsModalsApiService {
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = _apiClientProvider();
     if (client == null) {
-      throw const UnauthenticatedSessionException('当前尚未连接受认证 HTTPS 节点');
+      throw const UnauthenticatedSessionException('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }
@@ -30,7 +30,7 @@ class StatsInsightsModalsApiService {
     authorizer.requireBookVisitor(targetGroupRole: targetGroupRole);
     final String cleanDate = dateText.trim();
     if (!ServerClockFormatter.localDateRegex.hasMatch(cleanDate)) {
-      throw ValidationFailure('日历查询日期格式必须为 YYYY-MM-DD ($dateText)');
+      throw ValidationFailure('查询日期格式有误（$dateText）');
     }
     final FortuneApiResponse<Object?> resp = await _requireClient().getJson(
       '/fortune/bill/getPage',
@@ -106,7 +106,7 @@ class StatsInsightsModalsApiService {
         bizCode: policyResp.code,
         message: policyResp.message.trim().isNotEmpty
             ? policyResp.message.trim()
-            : '查询统计口径契约失败',
+            : '读取统计口径说明失败',
       );
     }
     final FortuneApiResponse<Object?> displayResp = await client.getJson(
@@ -202,7 +202,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
         _isLoading = false;
         _errorMessage = switch (e) {
           final FortuneBusinessException ex =>
-            '单日明细查询失败：${ex.message} (code=${ex.bizCode})',
+            '当日明细加载失败：${ex.message}',
           final RbacPermissionDeniedException ex => ex.message,
           final ValidationFailure ex => ex.message,
           _ => '单日明细查询失败：$e',

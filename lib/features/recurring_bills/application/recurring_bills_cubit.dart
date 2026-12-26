@@ -936,8 +936,8 @@ class RecurringBillsCubit extends Cubit<RecurringBillsState> {
         return ok;
       }
       final String msg = ok
-          ? '服务端 Cron 校验通过（间隔 >= 1 小时，时区 $currentServerTimezone）'
-          : '服务端判定 Cron 表达式无效';
+          ? '执行周期核对通过（时区 $currentServerTimezone）'
+          : '服务器判定该执行周期无效，请调整时间设置';
       emit(
         state.copyWith(
           form: state.form.copyWith(
@@ -953,7 +953,7 @@ class RecurringBillsCubit extends Cubit<RecurringBillsState> {
       if (isClosed) {
         return false;
       }
-      final String errMsg = _formatError(e, fallback: 'Cron 在线校验失败');
+      final String errMsg = _formatError(e, fallback: '执行周期在线核对失败');
       emit(
         state.copyWith(
           form: state.form.copyWith(

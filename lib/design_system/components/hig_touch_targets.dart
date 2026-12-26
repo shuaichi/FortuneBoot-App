@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
@@ -23,6 +25,7 @@ class HigTouchTarget extends StatelessWidget {
     super.key,
     this.onTap,
     this.onLongPress,
+    this.onSecondaryTap,
     this.minWidth = HigTouchTargets.minInteractiveDimension,
     this.minHeight = HigTouchTargets.minInteractiveDimension,
     this.semanticsLabel,
@@ -33,6 +36,7 @@ class HigTouchTarget extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onSecondaryTap;
   final double minWidth;
   final double minHeight;
   final String? semanticsLabel;
@@ -41,7 +45,8 @@ class HigTouchTarget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool enabled = onTap != null || onLongPress != null;
+    final bool enabled =
+        onTap != null || onLongPress != null || onSecondaryTap != null;
     return Semantics(
       button: isButton,
       enabled: enabled,
@@ -51,6 +56,7 @@ class HigTouchTarget extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         onLongPress: onLongPress,
+        onSecondaryTap: onSecondaryTap,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             minWidth: minWidth,
@@ -157,7 +163,7 @@ class HigButton extends StatelessWidget {
   }
 }
 
-/// HIG 图标动作按钮（默认 `>= 44×44pt`，高频导航/紧凑轨可指定 `minDimension = 48.0`）。
+/// HIG 图标动作按钮（默认 `>= 44×44pt`，高频导航/紧凑轨可指定 `minDimension = 48.0`，顶栏圆钮可指定 `circular = true`）。
 class HigIconButton extends StatelessWidget {
   const HigIconButton({
     required this.icon,
@@ -166,8 +172,10 @@ class HigIconButton extends StatelessWidget {
     this.onPressed,
     this.minDimension = HigTouchTargets.minInteractiveDimension,
     this.selected = false,
+    this.circular = false,
     this.foregroundColor,
     this.backgroundColor,
+    this.borderColor,
   });
 
   final IconData icon;
@@ -175,8 +183,10 @@ class HigIconButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final double minDimension;
   final bool selected;
+  final bool circular;
   final Color? foregroundColor;
   final Color? backgroundColor;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -196,6 +206,7 @@ class HigIconButton extends StatelessWidget {
             (selected
                 ? semantic.focusBlue.onSolidForeground
                 : surfaces.primaryInk));
+    final Color resolvedBorder = borderColor ?? surfaces.cardDivider;
 
     return HigTouchTarget(
       onTap: onPressed,
@@ -206,13 +217,14 @@ class HigIconButton extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(12.0),
-          border: selected ? null : Border.all(color: surfaces.cardDivider),
+          shape: circular ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: circular ? null : BorderRadius.circular(12.0),
+          border: selected ? null : Border.all(color: resolvedBorder),
         ),
         child: Align(
           widthFactor: 1.0,
           heightFactor: 1.0,
-          child: Icon(icon, size: 20.0, color: fg),
+          child: Icon(icon, size: 19.0, color: fg),
         ),
       ),
     );
@@ -330,7 +342,7 @@ Widget _buildIconAndBalancedLabel({
   );
 }
 
-/// HIG 主导航槽位按钮（底部四槽 / 双屏左翼四槽 / `72pt` 紧凑图标轨 / `214pt` 边栏，二维热区恒 `>= 48×48pt`）。
+/// HIG 主导航槽位按钮（底部悬浮毛玻璃胶囊四槽 / 双屏左翼胶囊四槽 / `72pt` 紧凑图标轨 / `214pt` iPadOS 侧边栏，二维热区恒 `>= 48×48pt`）。
 class HigPrimaryNavItem extends StatelessWidget {
   const HigPrimaryNavItem({
     required this.icon,
@@ -339,7 +351,13 @@ class HigPrimaryNavItem extends StatelessWidget {
     required this.onTap,
     super.key,
     this.compactIconOnly = false,
+    this.showCompactLabelAtStandardScale = false,
     this.horizontalSidebarLayout = false,
+    this.capsulePillShape = false,
+    this.showPendingAmberDot = false,
+    this.amberDotKey,
+    this.badgeText,
+    this.badgeKey,
   });
 
   final IconData icon;
@@ -347,12 +365,22 @@ class HigPrimaryNavItem extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final bool compactIconOnly;
+  final bool showCompactLabelAtStandardScale;
   final bool horizontalSidebarLayout;
+  final bool capsulePillShape;
+  final bool showPendingAmberDot;
+  final Key? amberDotKey;
+  final String? badgeText;
+  final Key? badgeKey;
 
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
 
     final Color bg =
         selected ? semantic.focusBlue.solidFill : HigColorTokens.transparent;
@@ -362,53 +390,165 @@ class HigPrimaryNavItem extends StatelessWidget {
 
     Widget content;
     if (compactIconOnly) {
-      content = Align(
-        widthFactor: 1.0,
-        heightFactor: 1.0,
-        child: Icon(icon, size: 22.0, color: fg),
+      // 【工程约束 / 防误报】72pt 窄导轨单钮内宽为 48pt：常态字阶下展示图标 + 2 字短标签对齐卷 A L5511；
+      // 在 >= 1.35x~3.0x 无障碍大字阶下自动隐藏窄标签仅保留图标与 Semantics 标签，避免 48pt < 30pt*1.8 触发单字竖排。
+      final bool renderShortLabel =
+          showCompactLabelAtStandardScale && !expandedScale;
+      content = Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(icon, size: renderShortLabel ? 18.0 : 22.0, color: fg),
+                if (renderShortLabel) ...<Widget>[
+                  const SizedBox(height: 2.0),
+                  BalancedCjkLabel(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10.0,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                      color: fg,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (showPendingAmberDot)
+            Positioned(
+              top: 6.0,
+              right: 8.0,
+              child: _buildAmberDot(semantic, amberDotKey),
+            ),
+        ],
       );
     } else if (horizontalSidebarLayout) {
-      content = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-        child: Row(
-          children: <Widget>[
-            Icon(icon, size: 20.0, color: fg),
-            const SizedBox(width: 10.0),
-            Expanded(
-              child: BalancedCjkLabel(
-                label,
-                style: TextStyle(
-                  fontSize: 13.0,
-                  fontWeight: FontWeight.w600,
-                  height: 1.25,
-                  color: fg,
+      final bool hasBadge = badgeText != null && badgeText!.trim().isNotEmpty;
+      final Widget? badgeWidget = hasBadge
+          ? DecoratedBox(
+              key: badgeKey,
+              decoration: BoxDecoration(
+                color: selected
+                    ? HigColorTokens.cardPrimaryLight
+                    : surfaces.cardPrimary,
+                borderRadius: BorderRadius.circular(999.0),
+                border: selected
+                    ? null
+                    : Border.all(color: semantic.pendingAmber.foreground),
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7.0, vertical: 2.0),
+                child: Text(
+                  badgeText!,
+                  style: TextStyle(
+                    fontSize: 10.0,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                    color: selected
+                        ? HigColorTokens.focusBlueLight
+                        : semantic.pendingAmber.foreground,
+                    fontFeatures: HigTextStyles.tabularFigureFeatures,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
+            )
+          : null;
+
+      content = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 9.0),
+        child: expandedScale && badgeWidget != null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Icon(icon, size: 18.0, color: fg),
+                      const SizedBox(width: 8.0),
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12.0,
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
+                            color: fg,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4.0),
+                  badgeWidget,
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  Icon(icon, size: 18.0, color: fg),
+                  const SizedBox(width: 8.0),
+                  Expanded(
+                    child: BalancedCjkLabel(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                        color: fg,
+                      ),
+                    ),
+                  ),
+                  if (badgeWidget != null) ...<Widget>[
+                    const SizedBox(width: 6.0),
+                    badgeWidget,
+                  ],
+                ],
+              ),
       );
     } else {
-      content = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 6.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(icon, size: 20.0, color: fg),
-            const SizedBox(height: 2.0),
-            BalancedCjkLabel(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10.0,
-                fontWeight: FontWeight.w600,
-                height: 1.20,
-                color: fg,
+      content = Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: expandedScale ? 0.0 : 2.0,
+                vertical: 6.0,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(icon, size: 18.5, color: fg),
+                  const SizedBox(height: 2.0),
+                  BalancedCjkLabel(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10.0,
+                      fontWeight:
+                          selected ? FontWeight.w700 : FontWeight.w600,
+                      height: 1.18,
+                      color: fg,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+          if (showPendingAmberDot)
+            Positioned(
+              top: 6.0,
+              right: 10.0,
+              child: _buildAmberDot(semantic, amberDotKey),
+            ),
+        ],
       );
     }
 
@@ -421,56 +561,237 @@ class HigPrimaryNavItem extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(14.0),
+          borderRadius: BorderRadius.circular(
+            capsulePillShape ? 999.0 : 12.0,
+          ),
+          boxShadow: selected && capsulePillShape
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color:
+                        HigColorTokens.oledCanvasDark.withValues(alpha: 0.14),
+                    blurRadius: 6.0,
+                    offset: const Offset(0.0, 2.0),
+                  ),
+                ]
+              : null,
         ),
         child: content,
       ),
     );
   }
+
+  Widget _buildAmberDot(FortuneSemanticTheme semantic, Key? dotKey) {
+    return SizedBox(
+      key: dotKey,
+      width: 6.0,
+      height: 6.0,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: semantic.pendingAmber.foreground,
+          shape: BoxShape.circle,
+        ),
+      ),
+    );
+  }
 }
 
-/// 手机紧凑态底部独立 `52×52pt` 拇指记账球（支持点按唤起记账台、长按呼出快捷动作）。
-class HigThumbFab extends StatelessWidget {
+/// 手机紧凑态底部独立 `52×52pt` 极速记账圆球（Action Orb，复刻卷 A `renderFloatingDock` L5643-5656）。
+///
+/// - 管理员/协作者态：`52×52pt` 正圆实心 `#0059D6` 悬浮主按钮（中心粗线条 `+`、柔和投影与细内高光环），
+///   单击直接唤起极速记账台，**长按 `420ms` 或鼠标右键**唤起五维快捷记账气泡菜单；
+/// - 访客只读态（`isReadOnlyLocked == true`）：替换为 `52pt` 高的毛玻璃锁形胶囊 `只读`（点击轻提示只读说明）。
+class HigThumbFab extends StatefulWidget {
   const HigThumbFab({
     required this.onTap,
     super.key,
     this.onLongPress,
-    this.semanticsLabel = '新建记账',
+    this.onSecondaryTap,
+    this.semanticsLabel = '极速记账',
     this.isReadOnlyLocked = false,
+    this.longPressDuration = const Duration(milliseconds: 420),
   });
 
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onSecondaryTap;
   final String semanticsLabel;
   final bool isReadOnlyLocked;
+  final Duration longPressDuration;
+
+  @override
+  State<HigThumbFab> createState() => _HigThumbFabState();
+}
+
+class _HigThumbFabState extends State<HigThumbFab> {
+  Timer? _holdTimer;
+  bool _holdTriggered = false;
+
+  @override
+  void dispose() {
+    _cancelHoldTimer();
+    super.dispose();
+  }
+
+  void _cancelHoldTimer() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    _cancelHoldTimer();
+    _holdTriggered = false;
+    // 鼠标右键按下（buttons == 2）直接交由 onSecondaryTap 处理
+    if (event.buttons == 2) {
+      return;
+    }
+    final VoidCallback? longAction = widget.onLongPress;
+    if (longAction == null || widget.isReadOnlyLocked) {
+      return;
+    }
+    _holdTimer = Timer(widget.longPressDuration, () {
+      if (!mounted) {
+        return;
+      }
+      _holdTriggered = true;
+      longAction();
+    });
+  }
+
+  void _onPointerUpOrCancel() {
+    _cancelHoldTimer();
+  }
+
+  void _handleTap() {
+    final bool alreadyTriggered = _holdTriggered;
+    _holdTriggered = false;
+    _cancelHoldTimer();
+    if (!alreadyTriggered) {
+      widget.onTap();
+    }
+  }
+
+  void _handleStandardLongPress() {
+    if (_holdTriggered) {
+      return;
+    }
+    _cancelHoldTimer();
+    _holdTriggered = true;
+    widget.onLongPress?.call();
+  }
+
+  void _handleSecondaryTap() {
+    _cancelHoldTimer();
+    _holdTriggered = false;
+    (widget.onSecondaryTap ?? widget.onLongPress ?? widget.onTap).call();
+  }
 
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
-    final Color bg = isReadOnlyLocked
-        ? semantic.neutralGraphite.solidFill
-        : semantic.focusBlue.solidFill;
+    final bool isDark = semantic.brightness == Brightness.dark;
 
-    return HigTouchTarget(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      minWidth: HigTouchTargets.mobileThumbFabDimension,
-      minHeight: HigTouchTargets.mobileThumbFabDimension,
-      semanticsLabel: semanticsLabel,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          shape: BoxShape.circle,
+    if (widget.isReadOnlyLocked) {
+      final Color glassFill = isDark
+          ? HigColorTokens.cardPrimaryDark.withValues(alpha: 0.93)
+          : HigColorTokens.sheetNeutralLight.withValues(alpha: 0.93);
+      final Color glassBorder = isDark
+          ? HigColorTokens.cardPrimaryLight.withValues(alpha: 0.15)
+          : HigColorTokens.mutedSlateLight.withValues(alpha: 0.26);
+      final Color readonlyFg = isDark
+          ? HigColorTokens.inputSlateLight
+          : HigColorTokens.mutedSlateLight;
+
+      return HigTouchTarget(
+        onTap: widget.onTap,
+        minWidth: HigTouchTargets.mobileThumbFabDimension,
+        minHeight: HigTouchTargets.mobileThumbFabDimension,
+        semanticsLabel: '访客只读',
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999.0),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: glassFill,
+                borderRadius: BorderRadius.circular(999.0),
+                border: Border.all(color: glassBorder),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: HigColorTokens.oledCanvasDark
+                        .withValues(alpha: isDark ? 0.56 : 0.14),
+                    blurRadius: 18.0,
+                    offset: const Offset(0.0, 6.0),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(
+                      const IconData(0xe3ae, fontFamily: 'MaterialIcons'),
+                      size: 16.0,
+                      color: readonlyFg,
+                    ),
+                    const SizedBox(width: 4.0),
+                    BalancedCjkLabel(
+                      '只读',
+                      style: TextStyle(
+                        fontSize: 11.0,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                        color: readonlyFg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
-        child: Align(
-          widthFactor: 1.0,
-          heightFactor: 1.0,
-          child: Icon(
-            isReadOnlyLocked
-                ? const IconData(0xe3ae, fontFamily: 'MaterialIcons')
-                : const IconData(0xe047, fontFamily: 'MaterialIcons'),
-            size: 24.0,
-            color: HigColorTokens.cardPrimaryLight,
+      );
+    }
+
+    return Listener(
+      onPointerDown: _onPointerDown,
+      onPointerUp: (_) => _onPointerUpOrCancel(),
+      onPointerCancel: (_) => _onPointerUpOrCancel(),
+      child: HigTouchTarget(
+        onTap: _handleTap,
+        onLongPress:
+            widget.onLongPress == null ? null : _handleStandardLongPress,
+        onSecondaryTap: _handleSecondaryTap,
+        minWidth: HigTouchTargets.mobileThumbFabDimension,
+        minHeight: HigTouchTargets.mobileThumbFabDimension,
+        semanticsLabel: widget.semanticsLabel,
+        child: SizedBox(
+          width: HigTouchTargets.mobileThumbFabDimension,
+          height: HigTouchTargets.mobileThumbFabDimension,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: HigColorTokens.focusBlueLight,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: HigColorTokens.cardPrimaryLight.withValues(alpha: 0.25),
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: HigColorTokens.navyStop3.withValues(alpha: 0.35),
+                  blurRadius: 16.0,
+                  offset: const Offset(0.0, 6.0),
+                ),
+              ],
+            ),
+            child: const Center(
+              child: Icon(
+                IconData(0xe047, fontFamily: 'MaterialIcons'),
+                size: 26.0,
+                color: HigColorTokens.cardPrimaryLight,
+              ),
+            ),
           ),
         ),
       ),

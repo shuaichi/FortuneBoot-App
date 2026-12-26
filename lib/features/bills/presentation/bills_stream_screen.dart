@@ -235,7 +235,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
           return SingleChildScrollView(
             key: const ValueKey<String>('bills_stream_stage_scroll'),
             controller: _scrollController,
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -321,8 +321,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     ),
                     card: semantic.pendingAmber,
                     text: state.fxQuarantinedCount > 0
-                        ? '汇率隔离合规提示：当前账本存在 ${state.fxQuarantinedCount} 笔未配置汇率的外币历史流水未混入本币聚合，补齐汇率后自动恢复键集极速游标。'
-                        : '汇率隔离合规提示：当前账本存在未配置汇率的外币历史流水未混入本币聚合，补齐汇率后自动恢复键集极速游标。',
+                        ? '汇率提示：当前账本有 ${state.fxQuarantinedCount} 笔未配置汇率的外币历史流水暂未计入本位币汇总，在汇率中心补齐后将自动更新。'
+                        : '汇率提示：当前账本有未配置汇率的外币历史流水暂未计入本位币汇总，在汇率中心补齐后将自动更新。',
                   ),
                   const SizedBox(height: 10.0),
                 ],
@@ -436,15 +436,12 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
-    final bool xray = state.apiXray;
     final int activeFilters = state.filter.activeFilterControlCount;
-    final String titleHint =
-        xray ? '搜索标题关键字 (⑨ title)' : '搜索账单标题关键字';
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -474,8 +471,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         color: surfaces.primaryInk,
                       ),
                       decoration: InputDecoration(
-                        labelText: xray ? '标题关键字 [title]' : '标题搜索',
-                        hintText: titleHint,
+                        labelText: '标题搜索',
+                        hintText: '搜索账单标题关键字',
                         hintMaxLines: 2,
                         filled: true,
                         fillColor: surfaces.insetSurface,
@@ -502,186 +499,175 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     widget.cubit.updateQuickSearchTitle(text);
                   },
                 ),
+                const SizedBox(width: 8.0),
+                HigActionChip(
+                  key: const ValueKey<String>('bills_toggle_13_filters_chip'),
+                  label: activeFilters > 0 ? '筛选 ($activeFilters)' : '筛选',
+                  selected: state.isFilterPanelExpanded || activeFilters > 0,
+                  leadingIcon: Icons.tune_rounded,
+                  onTap: () => widget.cubit.toggleFilterPanelExpanded(),
+                ),
               ],
             ),
+            const SizedBox(height: 10.0),
+            if (state.timeoutFlatVerifyMode)
+              HigActionChip(
+                key: const ValueKey<String>(
+                  'bills_sort_locked_flat_verify_pill',
+                ),
+                label: '排序：最新交易时间（核对中）',
+                selected: true,
+                semanticCard: semantic.pendingAmber,
+              )
+            else
+              HigSegmentedControl<BillSortColumn>(
+                key: const ValueKey<String>('bills_sort_segmented_control'),
+                selectedValue: state.filter.orderColumn,
+                onChanged: widget.cubit.switchSortColumn,
+                items: const <HigSegmentItem<BillSortColumn>>[
+                  HigSegmentItem<BillSortColumn>(
+                    value: BillSortColumn.tradeTime,
+                    label: '按日分组',
+                    itemKey: ValueKey<String>('bills_sort_trade_time_chip'),
+                  ),
+                  HigSegmentItem<BillSortColumn>(
+                    value: BillSortColumn.convertedAmount,
+                    label: '大额平铺',
+                    itemKey: ValueKey<String>(
+                      'bills_sort_converted_amount_chip',
+                    ),
+                  ),
+                ],
+              ),
             const SizedBox(height: 10.0),
             Wrap(
               spacing: 8.0,
               runSpacing: 8.0,
+              alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
-                if (state.timeoutFlatVerifyMode)
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'bills_sort_locked_flat_verify_pill',
-                    ),
-                    label: '排序: 时间纯平铺 ↓ (核对中)',
-                    selected: true,
-                    semanticCard: semantic.pendingAmber,
-                  )
-                else ...<Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>('bills_sort_trade_time_chip'),
-                    label: xray
-                        ? '按日分组 (orderColumn=tradeTime)'
-                        : '按日分组',
-                    selected:
-                        state.filter.orderColumn == BillSortColumn.tradeTime,
-                    onTap: () =>
-                        widget.cubit.switchSortColumn(BillSortColumn.tradeTime),
+                Text(
+                  '共 ${state.totalCount} 笔${state.recycleBinMode ? "（回收站）" : ""}',
+                  key: const ValueKey<String>('bills_total_count_badge'),
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w600,
+                    color: surfaces.mutedInk,
+                    fontFeatures: HigTextStyles.tabularFigureFeatures,
                   ),
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'bills_sort_converted_amount_chip',
-                    ),
-                    label: xray
-                        ? '大额平铺 (orderColumn=convertedAmount)'
-                        : '大额平铺',
-                    selected: state.filter.orderColumn ==
-                        BillSortColumn.convertedAmount,
-                    onTap: () => widget.cubit
-                        .switchSortColumn(BillSortColumn.convertedAmount),
-                  ),
-                  HigActionChip(
-                    key: const ValueKey<String>('bills_sort_direction_chip'),
-                    label: xray
-                        ? '${state.filter.orderDirection.labelZh} (orderDirection=${state.filter.orderDirection.wireName})'
-                        : state.filter.orderDirection.labelZh,
-                    onTap: () => widget.cubit.toggleSortDirection(),
-                  ),
-                ],
-                HigActionChip(
-                  key: const ValueKey<String>('bills_toggle_13_filters_chip'),
-                  label: activeFilters > 0
-                      ? '全部 13 项筛选 ($activeFilters)'
-                      : '全部 13 项筛选',
-                  selected: state.isFilterPanelExpanded || activeFilters > 0,
-                  leadingIcon: Icons.filter_list_outlined,
-                  onTap: () => widget.cubit.toggleFilterPanelExpanded(),
                 ),
-                if (activeFilters > 0)
+                Wrap(
+                  spacing: 6.0,
+                  runSpacing: 6.0,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    if (!state.timeoutFlatVerifyMode)
+                      HigActionChip(
+                        key: const ValueKey<String>(
+                          'bills_sort_direction_chip',
+                        ),
+                        label: state.filter.orderDirection.labelZh,
+                        onTap: () => widget.cubit.toggleSortDirection(),
+                      ),
+                    HigActionChip(
+                      key: const ValueKey<String>(
+                        'bills_toggle_recycle_bin_view_chip',
+                      ),
+                      label: state.recycleBinMode ? '返回主流水' : '回收站',
+                      selected: state.recycleBinMode,
+                      onTap: () => widget.cubit
+                          .setRecycleBinViewMode(!state.recycleBinMode),
+                    ),
+                    Semantics(
+                      button: true,
+                      enabled: !state.isExportingDualCurrencyCsv,
+                      excludeSemantics: true,
+                      label: '导出当前筛选流水双币种对账 CSV',
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: HigTouchTargets.minInteractiveDimension,
+                          minHeight: HigTouchTargets.minInteractiveDimension,
+                        ),
+                        child: Material(
+                          color: semantic.systemSuccessTeal.tintSurface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            side: BorderSide(
+                              color: semantic.systemSuccessTeal.foreground,
+                            ),
+                          ),
+                          child: InkWell(
+                            key: const ValueKey<String>(
+                              'bills_export_dual_currency_csv_btn',
+                            ),
+                            borderRadius: BorderRadius.circular(12.0),
+                            onTap: state.isExportingDualCurrencyCsv
+                                ? null
+                                : () => widget.cubit
+                                    .exportCurrentFilteredDualCurrencyCsv(),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12.0,
+                                vertical: 10.0,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.download_outlined,
+                                    size: 16.0,
+                                    color: semantic.systemSuccessTeal.foreground,
+                                  ),
+                                  const SizedBox(width: 6.0),
+                                  BalancedCjkLabel(
+                                    state.isExportingDualCurrencyCsv
+                                        ? '正在导出...'
+                                        : '导出对账 CSV',
+                                    style: TextStyle(
+                                      fontSize: 12.0,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.25,
+                                      color:
+                                          semantic.systemSuccessTeal.foreground,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            if (activeFilters > 0) ...<Widget>[
+              const SizedBox(height: 8.0),
+              Wrap(
+                spacing: 8.0,
+                runSpacing: 6.0,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  Text(
+                    '已启用 $activeFilters 项筛选条件',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: semantic.focusBlue.foreground,
+                    ),
+                  ),
                   HigActionChip(
                     key: const ValueKey<String>(
                       'bills_clear_all_13_filters_chip',
                     ),
-                    label: '清空全部筛选',
+                    label: '清除筛选',
                     semanticCard: semantic.pendingAmber,
                     onTap: () => widget.cubit.clearAll13Filters(),
                   ),
-                HigActionChip(
-                  key: const ValueKey<String>('bills_toggle_api_xray_chip'),
-                  label: '</> 接口 X-Ray',
-                  selected: state.apiXray,
-                  semanticCard: semantic.orderIndigo,
-                  onTap: () => widget.cubit.toggleApiXray(),
-                ),
-                Semantics(
-                  button: true,
-                  enabled: !state.isExportingDualCurrencyCsv,
-                  label: '导出当前筛选主流水双币种对账 CSV',
-                  excludeSemantics: true,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: HigTouchTargets.minInteractiveDimension,
-                      minHeight: HigTouchTargets.minInteractiveDimension,
-                    ),
-                    child: Material(
-                      color: semantic.systemSuccessTeal.tintSurface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12.0),
-                        side: BorderSide(
-                          color: semantic.systemSuccessTeal.foreground,
-                        ),
-                      ),
-                      child: InkWell(
-                        key: const ValueKey<String>(
-                          'bills_export_dual_currency_csv_btn',
-                        ),
-                        borderRadius: BorderRadius.circular(12.0),
-                        onTap: state.isExportingDualCurrencyCsv
-                            ? null
-                            : () => widget.cubit
-                                .exportCurrentFilteredDualCurrencyCsv(),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12.0,
-                            vertical: 10.0,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Icon(
-                                Icons.download_outlined,
-                                size: 16.0,
-                                color: semantic.systemSuccessTeal.foreground,
-                              ),
-                              const SizedBox(width: 6.0),
-                              Flexible(
-                                child: Text(
-                                  state.isExportingDualCurrencyCsv
-                                      ? '正在导出 CSV...'
-                                      : '导出对账 CSV',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13.0,
-                                    fontWeight: FontWeight.w700,
-                                    color:
-                                        semantic.systemSuccessTeal.foreground,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (widget.onOpenImportExportCenter != null)
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'bills_open_import_export_center_chip',
-                    ),
-                    label: '导入导出中心',
-                    leadingIcon: Icons.import_export_outlined,
-                    onTap: widget.onOpenImportExportCenter,
-                  ),
-                if (widget.onOpenRecurringBillsCenter != null)
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'bills_open_recurring_bills_center_chip',
-                    ),
-                    label: '周期自动记账',
-                    leadingIcon: Icons.autorenew_outlined,
-                    onTap: widget.onOpenRecurringBillsCenter,
-                  ),
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'bills_toggle_recycle_bin_view_chip',
-                  ),
-                  label: state.recycleBinMode
-                      ? (xray ? '流水回收站 (recycleBin=true)' : '返回主流水')
-                      : (xray ? '主流水 (recycleBin=false)' : '流水回收站'),
-                  selected: state.recycleBinMode,
-                  onTap: () =>
-                      widget.cubit.setRecycleBinViewMode(!state.recycleBinMode),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8.0),
-            Text(
-              xray
-                  ? '共 ${state.totalCount} 笔 · paginationMode=${state.activePaginationMode.wireCode} · bookRevision=${state.anchorBookRevision ?? "-"}'
-                  : '共 ${state.totalCount} 笔${state.recycleBinMode ? "（流水回收站视图）" : ""}',
-              key: const ValueKey<String>('bills_total_count_badge'),
-              style: TextStyle(
-                fontSize: 12.0,
-                fontWeight: FontWeight.w600,
-                color: surfaces.mutedInk,
-                fontFeatures: HigTextStyles.tabularFigureFeatures,
+                ],
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -695,14 +681,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
-    final bool xray = state.apiXray;
-    final String prefix = _currencyPrefixFor(state.baseCurrency);
+        final String prefix = _currencyPrefixFor(state.baseCurrency);
 
     return DecoratedBox(
       key: const ValueKey<String>('bills_13_filters_drawer_panel'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -711,9 +696,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              xray
-                  ? '全部 13 项精确筛选（FortuneBillQuery 17 参数 X-Ray）'
-                  : '全部 13 项精确筛选',
+              '筛选流水',
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -723,12 +706,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ① 起止交易日期 (tradeTimeStartTime / tradeTimeEndTime)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '① 起止交易日期',
-              xray: '① 起止交易日期 [tradeTimeStartTime / tradeTimeEndTime]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '① 起止交易日期'),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -739,9 +717,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   child: _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_1_start_date'),
                     controller: _startDateController,
-                    label: xray
-                        ? '起始日期 [tradeTimeStartTime]'
-                        : '起始日期 (yyyy-MM-dd)',
+                    label: '起始日期',
                     hint: '如 2026-01-01',
                     surfaces: surfaces,
                   ),
@@ -751,9 +727,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   child: _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_1_end_date'),
                     controller: _endDateController,
-                    label: xray
-                        ? '结束日期 [tradeTimeEndTime]'
-                        : '结束日期 (yyyy-MM-dd)',
+                    label: '结束日期',
                     hint: '如 2026-12-31',
                     surfaces: surfaces,
                   ),
@@ -763,12 +737,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ② 账单原币金额区间 (amountMin / amountMax，接入 SensitiveAmountField 支持负数筛退款)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '② 账单原币金额区间（支持负数筛退款）',
-              xray: '② 原币金额区间 [amountMin / amountMax]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '② 账单原币金额区间（支持负数筛退款）'),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -780,7 +749,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     key: const ValueKey<String>('bills_filter_2_amount_min'),
                     controller: _amountMinController,
                     currencyPrefix: prefix,
-                    labelText: xray ? '最小金额 [amountMin]' : '最小原币金额',
+                    labelText: '最小原币金额',
                     hintText: '支持负数如 -500.00',
                   ),
                 ),
@@ -790,7 +759,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     key: const ValueKey<String>('bills_filter_2_amount_max'),
                     controller: _amountMaxController,
                     currencyPrefix: prefix,
-                    labelText: xray ? '最大金额 [amountMax]' : '最大原币金额',
+                    labelText: '最大原币金额',
                     hintText: '输入上限金额',
                   ),
                 ),
@@ -799,12 +768,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ③ 资金账户 (accountId)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '③ 资金账户',
-              xray: '③ 资金账户 [accountId]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '③ 资金账户'),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -812,7 +776,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               children: <Widget>[
                 HigActionChip(
                   key: const ValueKey<String>('bills_filter_3_account_all'),
-                  label: xray ? '全部账户 (accountId=null)' : '全部账户',
+                  label: '全部账户',
                   selected: _draftAccountId == null,
                   onTap: () => setState(() => _draftAccountId = null),
                 ),
@@ -822,9 +786,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     key: ValueKey<String>(
                       'bills_filter_3_account_${acc.accountId}',
                     ),
-                    label: xray
-                        ? '${acc.accountName} (#${acc.accountId} · ${acc.currencyCode})'
-                        : '${acc.accountName} (${acc.currencyCode})',
+                    label: '${acc.accountName} (${acc.currencyCode})',
                     selected: _draftAccountId == acc.accountId,
                     onTap: () => setState(() {
                       _draftAccountId = _draftAccountId == acc.accountId
@@ -837,12 +799,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ④ 流水类型多选 (billTypes 覆盖全 12 类枚举 1..12)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '④ 流水类型多选（全 12 类）',
-              xray: '④ 流水类型多选 [billTypes ∈ 1..12]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '④ 流水类型多选（全 12 类）'),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -854,9 +811,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     key: ValueKey<String>(
                       'bills_filter_4_bill_type_${cap.billType}',
                     ),
-                    label: xray
-                        ? '${cap.labelZh} (${cap.billType}:${cap.enumCode})'
-                        : cap.labelZh,
+                    label: cap.labelZh,
                     selected: _draftBillTypes.contains(cap.billType),
                     onTap: () => setState(() {
                       if (_draftBillTypes.contains(cap.billType)) {
@@ -871,19 +826,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ⑤ 分类 ID 集合 (categoryIds)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '⑤ 收支分类多选',
-              xray: '⑤ 分类 ID 集合 [categoryIds <= 500]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑤ 收支分类多选'),
             const SizedBox(height: 6.0),
             _buildMultiDictionaryChips(
               keyPrefix: 'bills_filter_5_category',
               options: state.dictionaries.categories,
               selectedSet: _draftCategoryIds,
               emptyHint: '当前账本暂无分类选项',
-              xray: xray,
               surfaces: surfaces,
               onToggle: (int id) => setState(() {
                 if (_draftCategoryIds.contains(id)) {
@@ -896,19 +845,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ⑥ 标签 ID 集合 (tagIds)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '⑥ 交易标签多选',
-              xray: '⑥ 标签 ID 集合 [tagIds <= 500]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑥ 交易标签多选'),
             const SizedBox(height: 6.0),
             _buildMultiDictionaryChips(
               keyPrefix: 'bills_filter_6_tag',
               options: state.dictionaries.tags,
               selectedSet: _draftTagIds,
               emptyHint: '当前账本暂无标签选项',
-              xray: xray,
               prefixHash: true,
               surfaces: surfaces,
               onToggle: (int id) => setState(() {
@@ -922,19 +865,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ⑦ 记账成员 ID 集合 (memberIds)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '⑦ 记账成员多选',
-              xray: '⑦ 记账成员 ID 集合 [memberIds <= 500]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑦ 记账成员多选'),
             const SizedBox(height: 6.0),
             _buildMultiDictionaryChips(
               keyPrefix: 'bills_filter_7_member',
               options: state.dictionaries.members,
               selectedSet: _draftMemberIds,
               emptyHint: '当前账本暂无预设成员',
-              xray: xray,
               surfaces: surfaces,
               onToggle: (int id) => setState(() {
                 if (_draftMemberIds.contains(id)) {
@@ -947,12 +884,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ⑧ 交易对象商户 (payeeId)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '⑧ 交易对象商户',
-              xray: '⑧ 交易对象商户 [payeeId]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑧ 交易对象商户'),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -960,7 +892,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               children: <Widget>[
                 HigActionChip(
                   key: const ValueKey<String>('bills_filter_8_payee_all'),
-                  label: xray ? '全部商户 (payeeId=null)' : '全部商户',
+                  label: '全部商户',
                   selected: _draftPayeeId == null,
                   onTap: () => setState(() => _draftPayeeId = null),
                 ),
@@ -968,8 +900,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     in state.dictionaries.payees)
                   HigActionChip(
                     key: ValueKey<String>('bills_filter_8_payee_${payee.id}'),
-                    label:
-                        xray ? '${payee.name} (#${payee.id})' : payee.name,
+                    label: payee.name,
                     selected: _draftPayeeId == payee.id,
                     onTap: () => setState(() {
                       _draftPayeeId =
@@ -981,12 +912,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ⑨ 标题关键字 (title) & ⑩ 独立备注关键字 (remark) —— 严格物理分离！
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '⑨ 标题关键字 & ⑩ 独立备注关键字',
-              xray: '⑨ [title] & ⑩ [remark]（物理分离检索）',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑨ 标题关键字 & ⑩ 独立备注关键字'),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -997,7 +923,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   child: _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_9_title'),
                     controller: _drawerTitleController,
-                    label: xray ? '⑨ 标题关键字 [title]' : '⑨ 标题关键字',
+                    label: '标题关键字',
                     hint: '仅匹配账单标题',
                     surfaces: surfaces,
                   ),
@@ -1007,7 +933,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   child: _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_10_remark'),
                     controller: _drawerRemarkController,
-                    label: xray ? '⑩ 备注关键字 [remark]' : '⑩ 独立备注关键字',
+                    label: '备注关键字',
                     hint: '仅匹配账单备注',
                     surfaces: surfaces,
                   ),
@@ -1017,80 +943,59 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             const SizedBox(height: 12.0),
 
             // ⑪ 确认状态 (confirm)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '⑪ 确认状态',
-              xray: '⑪ 确认状态 [confirm]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑪ 确认状态'),
             const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('bills_filter_11_confirm_all'),
-                  label: xray ? '全部 (confirm=null)' : '全部状态',
-                  selected: _draftConfirm == null,
-                  onTap: () => setState(() => _draftConfirm = null),
+            HigSegmentedControl<bool?>(
+              selectedValue: _draftConfirm,
+              onChanged: (bool? v) => setState(() => _draftConfirm = v),
+              items: const <HigSegmentItem<bool?>>[
+                HigSegmentItem<bool?>(
+                  value: null,
+                  label: '全部状态',
+                  itemKey: ValueKey<String>('bills_filter_11_confirm_all'),
                 ),
-                HigActionChip(
-                  key: const ValueKey<String>('bills_filter_11_confirm_true'),
-                  label: xray ? '已确认 (confirm=true)' : '已确认',
-                  selected: _draftConfirm == true,
-                  onTap: () => setState(() => _draftConfirm = true),
+                HigSegmentItem<bool?>(
+                  value: true,
+                  label: '已确认',
+                  itemKey: ValueKey<String>('bills_filter_11_confirm_true'),
                 ),
-                HigActionChip(
-                  key: const ValueKey<String>('bills_filter_11_confirm_false'),
-                  label: xray ? '待确认 (confirm=false)' : '待确认',
-                  selected: _draftConfirm == false,
-                  onTap: () => setState(() => _draftConfirm = false),
+                HigSegmentItem<bool?>(
+                  value: false,
+                  label: '待确认',
+                  itemKey: ValueKey<String>('bills_filter_11_confirm_false'),
                 ),
               ],
             ),
             const SizedBox(height: 12.0),
 
             // ⑫ 计入统计状态 (include)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '⑫ 计入统计状态',
-              xray: '⑫ 计入统计状态 [include]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑫ 计入统计状态'),
             const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('bills_filter_12_include_all'),
-                  label: xray ? '全部 (include=null)' : '全部口径',
-                  selected: _draftInclude == null,
-                  onTap: () => setState(() => _draftInclude = null),
+            HigSegmentedControl<bool?>(
+              selectedValue: _draftInclude,
+              onChanged: (bool? v) => setState(() => _draftInclude = v),
+              items: const <HigSegmentItem<bool?>>[
+                HigSegmentItem<bool?>(
+                  value: null,
+                  label: '全部口径',
+                  itemKey: ValueKey<String>('bills_filter_12_include_all'),
                 ),
-                HigActionChip(
-                  key: const ValueKey<String>('bills_filter_12_include_true'),
-                  label: xray ? '计入统计 (include=true)' : '计入统计',
-                  selected: _draftInclude == true,
-                  onTap: () => setState(() => _draftInclude = true),
+                HigSegmentItem<bool?>(
+                  value: true,
+                  label: '计入统计',
+                  itemKey: ValueKey<String>('bills_filter_12_include_true'),
                 ),
-                HigActionChip(
-                  key: const ValueKey<String>('bills_filter_12_include_false'),
-                  label: xray ? '不计入 (include=false)' : '不计入统计',
-                  selected: _draftInclude == false,
-                  onTap: () => setState(() => _draftInclude = false),
+                HigSegmentItem<bool?>(
+                  value: false,
+                  label: '不计入统计',
+                  itemKey: ValueKey<String>('bills_filter_12_include_false'),
                 ),
               ],
             ),
             const SizedBox(height: 12.0),
 
             // ⑬ 关联单据 ID (orderId) 及可选票据附件过滤 (fileInclude)
-            _buildFilterSectionLabel(
-              surfaces: surfaces,
-              normal: '⑬ 关联报销/借贷单据与票据附件',
-              xray: '⑬ 关联单据 [orderId] & 票据 [fileInclude]',
-              isXray: xray,
-            ),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑬ 关联报销/借贷单据与票据附件'),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -1102,7 +1007,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   child: _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_13_order_id'),
                     controller: _orderIdController,
-                    label: xray ? '⑬ 单据 ID [orderId]' : '⑬ 关联单据 ID',
+                    label: '关联单据编号',
                     hint: '输入单据数字编号',
                     keyboardType: TextInputType.number,
                     surfaces: surfaces,
@@ -1110,9 +1015,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                 ),
                 HigActionChip(
                   key: const ValueKey<String>('bills_filter_13_has_file_chip'),
-                  label: xray
-                      ? '仅含票据 (fileInclude=true)'
-                      : '仅看含票据附件',
+                  label: '仅看含票据附件',
                   selected: _draftFileInclude == true,
                   onTap: () => setState(() {
                     _draftFileInclude = _draftFileInclude == true ? null : true;
@@ -1288,7 +1191,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             key: const ValueKey<String>('weaknet_step1_pending_amber_banner'),
             decoration: BoxDecoration(
               color: semantic.pendingAmber.tintSurface,
-              borderRadius: BorderRadius.circular(14.0),
+              borderRadius: BorderRadius.circular(20.0),
               border: Border.all(
                 color: semantic.pendingAmber.foreground,
                 width: 1.5,
@@ -1339,7 +1242,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
           key: const ValueKey<String>('weaknet_step2_flat_reconcile_banner'),
           decoration: BoxDecoration(
             color: semantic.pendingAmber.tintSurface,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(
               color: semantic.pendingAmber.foreground,
               width: 1.5,
@@ -1399,7 +1302,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                             const SizedBox(width: 8.0),
                             Expanded(
                               child: Text(
-                                '我已人工核对服务端流水确认未入账，知悉旧版无幂等可能产生重复记账风险',
+                                '我已核对最新流水列表确认该笔未入账，继续重新提交',
                                 style: TextStyle(
                                   fontSize: 12.0,
                                   fontWeight: FontWeight.w600,
@@ -1456,7 +1359,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       key: const ValueKey<String>('weaknet_restore_filters_bar'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.inputBorder, width: 1.5),
       ),
       child: Padding(
@@ -1611,7 +1514,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         key: ValueKey<String>('bill_row_card_${bill.billId}'),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(14.0),
+          borderRadius: BorderRadius.circular(20.0),
           border: Border.all(
             color: cardBorder,
             width: isHighlighted ? 2.0 : 1.0,
@@ -1665,9 +1568,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        state.apiXray
-                            ? '${bill.title} (#${bill.billId} · billType=${bill.billType})'
-                            : bill.title,
+                        bill.title,
                         style: TextStyle(
                           fontSize: 15.0,
                           fontWeight: FontWeight.w700,
@@ -2039,11 +1940,9 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
   Widget _buildFilterSectionLabel({
     required FortuneSurfacePalette surfaces,
     required String normal,
-    required String xray,
-    required bool isXray,
   }) {
     return Text(
-      isXray ? xray : normal,
+      normal,
       style: TextStyle(
         fontSize: 12.0,
         fontWeight: FontWeight.w700,
@@ -2092,7 +1991,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     required List<FilterDictionaryOptionDto> options,
     required Set<int> selectedSet,
     required String emptyHint,
-    required bool xray,
     required FortuneSurfacePalette surfaces,
     required ValueChanged<int> onToggle,
     bool prefixHash = false,
@@ -2110,9 +2008,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         for (final FilterDictionaryOptionDto opt in options)
           HigActionChip(
             key: ValueKey<String>('${keyPrefix}_${opt.id}'),
-            label: xray
-                ? '${prefixHash ? "#" : ""}${opt.displayLabel} (#${opt.id})'
-                : '${prefixHash ? "#" : ""}${opt.displayLabel}',
+            label: '${prefixHash ? "#" : ""}${opt.displayLabel}',
             selected: selectedSet.contains(opt.id),
             onTap: () => onToggle(opt.id),
           ),
@@ -2131,7 +2027,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       key: key,
       decoration: BoxDecoration(
         color: card.tintSurface,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: card.foreground),
       ),
       child: Padding(

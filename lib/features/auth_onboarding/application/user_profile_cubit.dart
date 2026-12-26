@@ -204,7 +204,7 @@ class UserProfileCubit extends Cubit<UserProfileState> {
         state.copyWith(
           isSavingProfile: false,
           profile: updated,
-          statusMessage: '个人资料已更新并同步至全局会话',
+          statusMessage: '个人资料已保存并更新',
         ),
       );
       _toastController?.show(
@@ -238,7 +238,7 @@ class UserProfileCubit extends Cubit<UserProfileState> {
     if (targetBytes == null) {
       final FilePickerPort? picker = _filePickerPort;
       if (picker == null) {
-        emit(state.copyWith(errorMessage: '当前环境未挂载文件选择器'));
+        emit(state.copyWith(errorMessage: '当前设备暂不支持选择图片文件'));
         return false;
       }
       final List<PickedAttachmentDescriptor> picked =
@@ -270,7 +270,7 @@ class UserProfileCubit extends Cubit<UserProfileState> {
           state.copyWith(
             isUploadingAvatar: false,
             profile: current?.copyWith(avatar: imgUrl),
-            statusMessage: '头像上传成功：$imgUrl',
+            statusMessage: '个人头像已更新',
           ),
         );
       }
@@ -371,7 +371,7 @@ class UserProfileCubit extends Cubit<UserProfileState> {
     if (_activeScopeCubit.authorizer.isBuiltInSuperAdmin) {
       emit(
         state.copyWith(
-          selfDeleteErrorMessage: '内置超级管理员禁止自助注销账号',
+          selfDeleteErrorMessage: '系统管理员账号不支持自助注销',
         ),
       );
       return null;
@@ -399,11 +399,11 @@ class UserProfileCubit extends Cubit<UserProfileState> {
           state.copyWith(
             isDeletingAccount: false,
             lastWipeReport: report,
-            statusMessage: '账号已永久注销，当前作用域本地密文资产已粉碎归零',
+            statusMessage: '账号已永久注销，本机登录信息与本地草稿已清理完毕',
           ),
         );
       }
-      _toastController?.show('账号已安全注销，本机 PIN 锁保持不变');
+      _toastController?.show('账号已安全注销，本机应用锁设置已保留');
       return report;
     } on Object catch (e) {
       if (!isClosed) {
@@ -423,7 +423,7 @@ class UserProfileCubit extends Cubit<UserProfileState> {
       final ValidationFailure ex => ex.message,
       final RbacPermissionDeniedException ex => ex.message,
       final FortuneBusinessException ex =>
-        '${ex.message} (code=${ex.bizCode})',
+        ex.message,
       _ => error.toString(),
     };
   }

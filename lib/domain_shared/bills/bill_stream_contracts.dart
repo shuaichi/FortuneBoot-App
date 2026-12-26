@@ -1200,12 +1200,12 @@ class BillStreamFilterQuery extends Equatable {
     final String? cleanEnd = _cleanTrim(tradeTimeEndTime);
     if (cleanStart != null && !_yyyyMmDdRegex.hasMatch(cleanStart)) {
       return ValidationFailure(
-        '起始交易日期格式须为 yyyy-MM-dd（当前: $cleanStart）',
+        '起始日期请按 年-月-日 格式填写（当前：$cleanStart）',
       );
     }
     if (cleanEnd != null && !_yyyyMmDdRegex.hasMatch(cleanEnd)) {
       return ValidationFailure(
-        '结束交易日期格式须为 yyyy-MM-dd（当前: $cleanEnd）',
+        '结束日期请按 年-月-日 格式填写（当前：$cleanEnd）',
       );
     }
     if (cleanStart != null &&
@@ -1688,9 +1688,9 @@ class FinanceOrderQuickAddContextDto extends Equatable {
       return '${statusDesc!.trim()} ($status)';
     }
     return switch (status) {
-      100 => '预立项草稿 (100)',
-      200 => '进行中 (200)',
-      1000 => '已归档 (1000)',
+      100 => '草稿',
+      200 => '进行中',
+      1000 => '已归档',
       _ => '状态 ($status)',
     };
   }

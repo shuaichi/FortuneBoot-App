@@ -82,7 +82,7 @@ class _DiagnosticsAuditCenterViewState
           builder: (BuildContext context, DiagnosticsLogsState logState) {
             return SingleChildScrollView(
               key: const ValueKey<String>('view_6_3_diagnostics_center_scroll'),
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -90,7 +90,7 @@ class _DiagnosticsAuditCenterViewState
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: surfaces.cardPrimary,
-                      borderRadius: BorderRadius.circular(16.0),
+                      borderRadius: BorderRadius.circular(20.0),
                       border: Border.all(color: surfaces.cardDivider),
                     ),
                     child: Padding(
@@ -99,16 +99,15 @@ class _DiagnosticsAuditCenterViewState
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
                           BalancedCjkLabel(
-                            '安全设置、审计日志与本机脱敏诊断中心',
+                            '审计日志与本机诊断',
                             style: textStyles.cardTitle(
                               color: surfaces.primaryInk,
                             ),
                           ),
                           const SizedBox(height: 6.0),
                           Text(
-                            '当前身份：${scopeState.username.isEmpty ? "已登录用户" : scopeState.username} '
-                            '(系统角色: ${scopeState.roleKey.isEmpty ? "standard" : scopeState.roleKey}'
-                            '${authorizer.isBuiltInSuperAdmin ? " · 内置超管禁自注销" : ""})',
+                            '当前账号：${scopeState.username.isEmpty ? "已登录用户" : scopeState.username} '
+                            '（角色：${authorizer.isBuiltInSuperAdmin ? "系统管理员" : (scopeState.roleKey.isEmpty ? "普通成员" : scopeState.roleKey)}）',
                             style: TextStyle(
                               fontSize: 12.0,
                               color: surfaces.secondaryInk,
@@ -189,43 +188,31 @@ class _DiagnosticsAuditCenterViewState
                             ),
                           ],
                           const SizedBox(height: 14.0),
-                          Wrap(
+                          HigSegmentedControl<DiagnosticsCenterTab>(
                             key: const ValueKey<String>('diagnostics_tabs_wrap'),
-                            spacing: 8.0,
-                            runSpacing: 8.0,
-                            children: <Widget>[
-                              HigActionChip(
-                                key: const ValueKey<String>(
+                            selectedValue: logState.activeTab,
+                            onChanged: widget.cubit.selectTab,
+                            items: <HigSegmentItem<DiagnosticsCenterTab>>[
+                              HigSegmentItem<DiagnosticsCenterTab>(
+                                value: DiagnosticsCenterTab.loginLogs,
+                                itemKey: const ValueKey<String>(
                                   'diagnostics_tab_login_logs',
                                 ),
-                                label: canLoginLogs ? '登录日志' : '登录日志 (已锁定)',
-                                selected: logState.activeTab ==
-                                    DiagnosticsCenterTab.loginLogs,
-                                onTap: () => widget.cubit.selectTab(
-                                  DiagnosticsCenterTab.loginLogs,
-                                ),
+                                label: canLoginLogs ? '登录日志' : '登录日志 (无权限)',
                               ),
-                              HigActionChip(
-                                key: const ValueKey<String>(
+                              HigSegmentItem<DiagnosticsCenterTab>(
+                                value: DiagnosticsCenterTab.operationLogs,
+                                itemKey: const ValueKey<String>(
                                   'diagnostics_tab_operation_logs',
                                 ),
-                                label: canOperLogs ? '操作日志' : '操作日志 (已锁定)',
-                                selected: logState.activeTab ==
-                                    DiagnosticsCenterTab.operationLogs,
-                                onTap: () => widget.cubit.selectTab(
-                                  DiagnosticsCenterTab.operationLogs,
-                                ),
+                                label: canOperLogs ? '操作日志' : '操作日志 (无权限)',
                               ),
-                              HigActionChip(
-                                key: const ValueKey<String>(
+                              const HigSegmentItem<DiagnosticsCenterTab>(
+                                value: DiagnosticsCenterTab.localSanitizedLogs,
+                                itemKey: ValueKey<String>(
                                   'diagnostics_tab_local_ring_logs',
                                 ),
-                                label: '本机脱敏诊断日志',
-                                selected: logState.activeTab ==
-                                    DiagnosticsCenterTab.localSanitizedLogs,
-                                onTap: () => widget.cubit.selectTab(
-                                  DiagnosticsCenterTab.localSanitizedLogs,
-                                ),
+                                label: '本机诊断',
                               ),
                             ],
                           ),
@@ -273,10 +260,10 @@ class _DiagnosticsAuditCenterViewState
     if (!canReadLoginLogs) {
       return _RbacLockedAuditTabCard(
         cardKey: const ValueKey<String>('login_logs_rbac_locked_card'),
-        title: '登录日志标签页已独立锁止',
+        title: '暂无登录日志查看权限',
         requiredPermissionCode: SystemCapabilities.loginLogPermission,
         description:
-            '当前账号未获授登录审计日志权限点 (monitor:logininfor:list)，客户端已前置硬锁止且向 /logs/loginLogs 发出的请求数为 0。',
+            '当前账号未开通登录日志查阅权限，请联系系统管理员授权后查看。',
         surfaces: surfaces,
       );
     }
@@ -292,7 +279,7 @@ class _DiagnosticsAuditCenterViewState
               widget.cubit.updateLoginSearchDebounced(username: val),
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '按登录账号筛选（400ms 防抖）',
+            labelText: '按登录账号筛选',
             hintText: '输入账号用户名检索登录记录',
             hintMaxLines: 2,
             filled: true,
@@ -311,7 +298,7 @@ class _DiagnosticsAuditCenterViewState
               widget.cubit.updateLoginSearchDebounced(ipAddress: val),
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '按来源 IP 筛选（400ms 防抖）',
+            labelText: '按来源 IP 筛选',
             hintText: '输入来源 IP 过滤',
             hintMaxLines: 2,
             filled: true,
@@ -336,7 +323,7 @@ class _DiagnosticsAuditCenterViewState
           ),
         if (state.isLoadingLoginLogs)
           Text(
-            '正在加载登录审计日志...',
+            '正在加载登录记录…',
             style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
           )
         else if (state.loginLogs.isEmpty)
@@ -349,7 +336,7 @@ class _DiagnosticsAuditCenterViewState
             child: Padding(
               padding: const EdgeInsets.all(16.0),
               child: Text(
-                '暂无登录审计记录',
+                '暂无登录记录',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
               ),
@@ -357,7 +344,7 @@ class _DiagnosticsAuditCenterViewState
           )
         else ...<Widget>[
           Text(
-            '共 ${state.loginTotal} 条登录记录 · 点击任一行查看完整详情 (#14)',
+            '共 ${state.loginTotal} 条登录记录 · 点击任一条可查看详情',
             style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
           ),
           const SizedBox(height: 8.0),
@@ -427,10 +414,10 @@ class _DiagnosticsAuditCenterViewState
     if (!canReadOperationLogs) {
       return _RbacLockedAuditTabCard(
         cardKey: const ValueKey<String>('operation_logs_rbac_locked_card'),
-        title: '操作日志标签页已独立锁止',
+        title: '暂无操作日志查看权限',
         requiredPermissionCode: SystemCapabilities.operLogPermission,
         description:
-            '当前账号未获授操作审计日志权限点 (monitor:operlog:list)，客户端已前置硬锁止且向 /logs/operationLogs 发出的请求数为 0。',
+            '当前账号未开通操作日志查阅权限，请联系系统管理员授权后查看。',
         surfaces: surfaces,
       );
     }
@@ -446,7 +433,7 @@ class _DiagnosticsAuditCenterViewState
               widget.cubit.updateOperationSearchDebounced(username: val),
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '按操作账号筛选（400ms 防抖）',
+            labelText: '按操作账号筛选',
             hintText: '输入操作人用户名过滤',
             hintMaxLines: 2,
             filled: true,
@@ -465,7 +452,7 @@ class _DiagnosticsAuditCenterViewState
               widget.cubit.updateOperationSearchDebounced(requestModule: val),
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '按请求模块筛选（400ms 防抖）',
+            labelText: '按功能模块筛选',
             hintText: '输入模块名称过滤，例如 账单管理',
             hintMaxLines: 2,
             filled: true,
@@ -490,7 +477,7 @@ class _DiagnosticsAuditCenterViewState
           ),
         if (state.isLoadingOperationLogs)
           Text(
-            '正在加载操作审计日志...',
+            '正在加载操作记录…',
             style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
           )
         else if (state.operationLogs.isEmpty)
@@ -503,7 +490,7 @@ class _DiagnosticsAuditCenterViewState
             child: Padding(
               padding: const EdgeInsets.all(16.0),
               child: Text(
-                '暂无操作审计记录',
+                '暂无操作记录',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
               ),
@@ -511,7 +498,7 @@ class _DiagnosticsAuditCenterViewState
           )
         else ...<Widget>[
           Text(
-            '共 ${state.operationTotal} 条操作记录 · 点击任一行查看完整详情 (#14)',
+            '共 ${state.operationTotal} 条操作记录 · 点击任一条可查看详情',
             style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
           ),
           const SizedBox(height: 8.0),
@@ -593,7 +580,7 @@ class _DiagnosticsAuditCenterViewState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '本机 500 条脱敏环形缓冲日志（全员可用）',
+                  '本机运行诊断记录（最近 500 条）',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -602,7 +589,7 @@ class _DiagnosticsAuditCenterViewState
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  '当前环形缓冲区：${entries.length} / ${SanitizedRingLogger.defaultCapacity} 条 · 导出前强制二次校验零 JWT、零口令、零私钥、零明文金额。',
+                  '当前已记录 ${entries.length} / ${SanitizedRingLogger.defaultCapacity} 条 · 导出时自动隐去登录凭证、密码与金额等隐私信息。',
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.secondaryInk,
@@ -633,8 +620,8 @@ class _DiagnosticsAuditCenterViewState
                 HigButton(
                   key: const ValueKey<String>('export_sanitized_ring_logs_btn'),
                   label: state.isExportingRingLogs
-                      ? '正在导出脱敏日志'
-                      : '导出脱敏诊断日志 (.txt)',
+                      ? '正在导出诊断记录'
+                      : '导出本机诊断记录 (.txt)',
                   isBlindHighFrequency: true,
                   expandFullWidth: true,
                   onPressed: state.isExportingRingLogs
@@ -656,7 +643,7 @@ class _DiagnosticsAuditCenterViewState
             child: Padding(
               padding: const EdgeInsets.all(16.0),
               child: Text(
-                '当前环形诊断缓冲区为空',
+                '暂无本机诊断记录',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
               ),
@@ -712,7 +699,7 @@ class _RbacLockedAuditTabCard extends StatelessWidget {
       key: cardKey,
       decoration: BoxDecoration(
         color: surfaces.disabledContainer,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -730,7 +717,7 @@ class _RbacLockedAuditTabCard extends StatelessWidget {
             ),
             const SizedBox(height: 8.0),
             Text(
-              '所需独立权限点：$requiredPermissionCode（或系统 *:*:*）',
+              '需管理员开通对应日志查阅权限',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,

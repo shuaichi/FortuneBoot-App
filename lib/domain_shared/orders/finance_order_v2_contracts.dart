@@ -91,7 +91,7 @@ enum FinanceOrderEntryStatusFilter {
 enum FinanceOrderTransitionAction {
   close('close', '关闭归档'),
   reopen('reopen', '重新开启'),
-  remove('remove', '软删空单据');
+  remove('remove', '删除空单据');
 
   const FinanceOrderTransitionAction(this.wirePathSegment, this.labelZh);
 
@@ -1226,7 +1226,7 @@ class FinanceOrderCreateCommandDto extends Equatable {
     }
     final String cleanReqId = requestId.trim();
     if (cleanReqId.isEmpty || cleanReqId.length > 64) {
-      return const ValidationFailure('请求幂等 ID 必须为 1~64 个字符');
+      return const ValidationFailure('操作请求标识长度需为 1~64 个字符');
     }
     final String cleanTitle = title.trim();
     if (cleanTitle.isEmpty || cleanTitle.length > 50) {
@@ -1246,13 +1246,13 @@ class FinanceOrderCreateCommandDto extends Equatable {
       if (validEnabledPayeeIds != null &&
           !validEnabledPayeeIds.contains(counterpartyId)) {
         return const ValidationFailure(
-          '往来对象选择器仅允许绑定当前账本启用商户（FortunePayee），严禁绑定非商户或记账成员',
+          '往来对象请从当前账本的启用商户中选择，或直接输入新名称',
         );
       }
     }
     final String? cleanDue = _normalizeOrderOptStr(dueDate);
     if (cleanDue != null && !_yyyyMmDdRegex.hasMatch(cleanDue)) {
-      return ValidationFailure('到期日格式必须为 yyyy-MM-dd（当前: $cleanDue）');
+      return ValidationFailure('到期日期请按 年-月-日 格式填写（当前：$cleanDue）');
     }
     final String? cleanRemark = _normalizeOrderOptStr(remark);
     if (cleanRemark != null && cleanRemark.length > 512) {
@@ -1346,7 +1346,7 @@ class FinanceOrderMetadataModifyCommandDto extends Equatable {
       return const ValidationFailure('修改单据账本 ID 与当前单据不匹配');
     }
     if (expectedVersion < 0) {
-      return const ValidationFailure('期望版本号 expectedVersion 不能小于 0');
+      return const ValidationFailure('单据修订号无效，请刷新单据后重试');
     }
     if (!originalOrder.effectiveCanEdit ||
         originalOrder.isClientForcedReadOnlyHardLock ||

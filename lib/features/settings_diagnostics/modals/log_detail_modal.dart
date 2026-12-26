@@ -114,7 +114,7 @@ class AuditLogDetailModal extends StatelessWidget {
               const SizedBox(height: 8.0),
               _DetailFieldBlock(
                 fieldKey: const ValueKey<String>('log_detail_url_block'),
-                label: 'HTTP 方法与请求路由 (requestUrl)',
+                label: '请求方式与接口路径',
                 value: _softBreakableLongToken(
                   '${payload.httpMethod.isEmpty ? "HTTP" : payload.httpMethod} ${payload.requestUrl}',
                 ),
@@ -128,7 +128,7 @@ class AuditLogDetailModal extends StatelessWidget {
               _DetailFieldBlock(
                 fieldKey:
                     const ValueKey<String>('log_detail_called_method_block'),
-                label: '服务端 Java 方法签名 (calledMethod)',
+                label: '服务端处理方法',
                 value: _softBreakableLongToken(payload.calledMethod),
                 surfaces: surfaces,
               ),
@@ -150,7 +150,7 @@ class AuditLogDetailModal extends StatelessWidget {
               const SizedBox(height: 8.0),
               _DetailFieldBlock(
                 fieldKey: const ValueKey<String>('log_detail_param_block'),
-                label: '请求参数 (operationParam)',
+                label: '请求参数摘要',
                 value: _softBreakableLongToken(maskedParam),
                 surfaces: surfaces,
               ),
@@ -161,7 +161,7 @@ class AuditLogDetailModal extends StatelessWidget {
               const SizedBox(height: 8.0),
               _DetailFieldBlock(
                 fieldKey: const ValueKey<String>('log_detail_result_block'),
-                label: '响应摘要 (operationResult)',
+                label: '响应结果摘要',
                 value: _softBreakableLongToken(maskedResult),
                 surfaces: surfaces,
               ),
@@ -183,7 +183,7 @@ class AuditLogDetailModal extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '错误堆栈 (errorStack)',
+                        '异常详情记录',
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w700,

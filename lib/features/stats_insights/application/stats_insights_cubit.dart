@@ -12,9 +12,9 @@ import 'package:meta/meta.dart';
 
 /// 统计洞察模块内部三子页路由枚举（主舞台 9 卡看板 / View 6.1 收支日历与热力图 / View 6.2 多维深度洞察）。
 enum InsightsSubViewTab {
-  mainStage('洞察看板'),
-  calendarAndHeatmap('View 6.1 日历与热力'),
-  deepReports('View 6.2 深度洞察');
+  mainStage('收支结构'),
+  calendarAndHeatmap('日历热力'),
+  deepReports('净值与借贷');
 
   const InsightsSubViewTab(this.labelZh);
 
@@ -1370,7 +1370,7 @@ class StatsInsightsCubit extends Cubit<StatsInsightsState>
     if (!ServerClockFormatter.localDateRegex.hasMatch(cleanStart) ||
         !ServerClockFormatter.localDateRegex.hasMatch(cleanEnd)) {
       _toastController?.show(
-        '统计起止日期格式必须为 YYYY-MM-DD',
+        '统计起止日期请按 年-月-日 格式填写',
         severity: MaskedToastSeverity.warning,
       );
       return;

@@ -476,7 +476,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
           title: state.corruptedRecoveryRequired
               ? '应用锁凭证修复 · 联机身份核验'
               : '忘记本地锁 · 联机身份核验',
-          subtitle: '已只读锁定当前实例节点与登录账号，经受认证 HTTPS + RSA 核验登录密码后重设新 PIN',
+          subtitle: '已锁定当前连接的服务器与账号，验证登录密码后即可重设解锁密码',
           semantic: semantic,
           surfaces: surfaces,
           errorMessage: state.errorMessage,
@@ -509,7 +509,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
             enabled: !state.isBusy,
             style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
             decoration: InputDecoration(
-              labelText: '当前账号登录密码（RSA 加密传输）',
+              labelText: '当前账号登录密码',
               filled: true,
               fillColor: surfaces.insetSurface,
               border: OutlineInputBorder(

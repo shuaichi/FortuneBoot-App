@@ -1252,7 +1252,7 @@ void main() {
 
           // 1) 三级树 L1 / L2 / L3 导轨与完整面包屑核验，且 L3 硬隐藏“新增子项”
           expect(
-            find.text('路径：餐饮美食 / 日常三餐 / 工作午餐（parentId=2）'),
+            find.text('路径：餐饮美食 / 日常三餐 / 工作午餐'),
             findsOneWidget,
           );
           expect(
@@ -1383,7 +1383,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(
-            find.text('路径：餐饮美食 / 日常三餐 / 工作午餐（parentId=2）'),
+            find.text('路径：餐饮美食 / 日常三餐 / 工作午餐'),
             findsOneWidget,
           );
           _resetTestViewport(tester);
@@ -1741,7 +1741,7 @@ void main() {
             findsOneWidget,
           );
           expect(cubit.state.isErrorFeedback, isTrue);
-          expect(find.textContaining('24005'), findsOneWidget);
+          expect(find.textContaining('同级下已存在同名分类'), findsOneWidget);
 
           await tester.pumpWidget(const SizedBox.shrink());
           await _runRealAsync<Object>(tester, () async {
@@ -2319,7 +2319,7 @@ void main() {
           );
           expect(find.byType(IncludePolicyModal), findsOneWidget);
           expect(
-            find.textContaining('服务端原始值 "false" · 默认折叠隐藏'),
+            find.textContaining('首页默认隐藏金额'),
             findsOneWidget,
           );
           expect(

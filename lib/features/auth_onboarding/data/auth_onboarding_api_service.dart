@@ -318,7 +318,7 @@ class AuthOnboardingApiService {
       );
       throw IncompatibleServerVersionException(
         detectedVersion: apiVersion,
-        message: '服务端 API 版本 ($apiVersion) 低于好记 v3.0 最低兼容基线 1.8.1，请先升级服务端',
+        message: '服务器版本 ($apiVersion) 低于最低要求 1.8.1，请联系管理员升级服务器',
       );
     }
 
@@ -359,7 +359,7 @@ class AuthOnboardingApiService {
         icp: HandshakeProbeStepStatus.succeeded,
         rsaKey: HandshakeProbeStepStatus.failed,
       );
-      throw StateError('Stage 1 /getRsaPublicKey 返回空公钥，拒绝建立认证信道');
+      throw StateError('服务器未返回有效的登录加密公钥，请检查服务器配置');
     }
 
     onStepProgress?.call(

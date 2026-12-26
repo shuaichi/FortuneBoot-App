@@ -899,7 +899,7 @@ class StatsInsightsApiService {
         parsedEnd != null &&
         parsedEnd.isBefore(parsedStart)) {
       throw ValidationFailure(
-        'tradeTimeEndTime ($cleanEnd) 不得早于 tradeTimeStartTime ($cleanStart)',
+        '结束时间（$cleanEnd）不能早于开始时间（$cleanStart）',
       );
     }
     if (accountId != null) {
@@ -913,7 +913,7 @@ class StatsInsightsApiService {
     }
     for (final int bt in billTypes) {
       if (bt < 1 || bt > 12) {
-        throw ValidationFailure('非法 billTypes 元素: $bt');
+        throw ValidationFailure('不支持的账单类型（$bt）');
       }
     }
     _validatePositiveIdList(categoryIds, 'categoryIds');

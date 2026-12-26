@@ -2673,7 +2673,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       return;
     }
     if (side == 2 && state.isCrossCurrencyTransferSideLocked) {
-      _emitBlockedToast('跨币种转账手续费仅支持「转出方多扣」(accountSide=1)');
+      _emitBlockedToast('跨币种转账手续费固定从转出账户扣除');
       return;
     }
     emit(
@@ -2964,7 +2964,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       // 1. 已认证态 RBAC 只读访客前置 0 包硬拦截
       if (snap.hasAuthenticatedSession &&
           !scopeState.bookPermission.canWriteBillsAndOrders) {
-        const String msg = '当前账本为只读访客权限 (VISITOR)，禁止提交记账写操作';
+        const String msg = '当前为访客只读身份，无法提交记账';
         _emitBlockedToast(msg);
         emit(state.copyWith(inlineValidationError: msg));
         return null;
@@ -3849,7 +3849,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     }
     if (scopeState.groupRole == GroupRole.visitor ||
         !scopeState.bookPermission.canWriteBillsAndOrders) {
-      const String msg = '当前为只读访客角色 (VISITOR)，草稿箱已冻结保护，禁止写入或覆盖草稿';
+      const String msg = '当前为访客只读身份，草稿箱已只读保护，无法保存或覆盖草稿';
       _emitBlockedToast(msg);
       emit(
         state.copyWith(
@@ -3975,7 +3975,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     }
     if (activeScopeCubit.state.groupRole == GroupRole.visitor ||
         !activeScopeCubit.state.bookPermission.canWriteBillsAndOrders) {
-      const String msg = '当前为只读访客角色 (VISITOR)，草稿箱已冻结保护，禁止放弃或清空草稿';
+      const String msg = '当前为访客只读身份，草稿箱已只读保护，无法删除草稿';
       _emitBlockedToast(msg);
       emit(
         state.copyWith(
@@ -4058,7 +4058,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     // 同分组已知处于 VISITOR(3) 时前置硬拦截
     if (initialSnap.groupId == targetSlotKey.groupId &&
         initialScope.groupRole == GroupRole.visitor) {
-      const String msg = '当前为只读访客角色 (VISITOR)，草稿处于只读冻结保护态，禁止恢复进编辑器';
+      const String msg = '当前为访客只读身份，草稿已只读保护，无法加载编辑';
       _emitBlockedToast(msg);
       emit(
         state.copyWith(
@@ -4111,7 +4111,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
               );
 
     if (governance.isVisitorReadOnly) {
-      const String msg = '目标分组角色已降级为只读访客 (VISITOR)，该草稿已进入只读冻结保护态';
+      const String msg = '您在当前分组已变为访客只读身份，原草稿已转为只读保护';
       _emitBlockedToast(msg);
       emit(
         state.copyWith(
@@ -4914,14 +4914,14 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       // 命中 0 条或 >= 2 条候选：严禁用任何固定等待秒数假定远端已回滚自动解锁，持久驻留 LegacyManualReconciliation！
       final String leaseReasonZh = switch (leaseDecision.rejectReason) {
         ReplayLeaseRejectReason.legacyServerBelow182 =>
-          '当前节点 (< 1.8.2) 无 M0-S7 幂等表且回查命中 $candidateCount 条同指纹候选，已持久锁定转两步人工核对',
+          '在账单列表中发现 $candidateCount 条高度相似的近期记录，为避免重复记账，请前往流水页人工核对',
         ReplayLeaseRejectReason.leaseExpiredOver7Days =>
-          '未决请求距首次提交服务端授时已超 7 天安全重放租约，已拦截原键自动重放并转人工核对（防越过 90 天收据 TTL 双记）',
+          '该笔待确认记录距首次提交已超过 7 天，为避免重复记账已停止自动补交，请人工核对流水',
         ReplayLeaseRejectReason.serverClockRollbackDetected ||
         ReplayLeaseRejectReason.monotonicClockRollbackDetected ||
         ReplayLeaseRejectReason.localWallClockRollbackAnomaly =>
-          '检测到时钟回拨异常，已硬阻断原 requestId 自动重放并转人工核对',
-        _ => '缺失可信服务端 HTTP Date 授时锚点，已阻断自动重放并转人工核对',
+          '检测到时间校准变化，为避免重复记账已暂停自动补交，请先在流水页人工核对',
+        _ => '暂未同步到服务器标准时间，为避免重复记账请先在流水页人工核对',
       };
 
       _emitBlockedToast(leaseReasonZh);
@@ -4999,7 +4999,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     if (state.requiresLegacyDuplicateRiskAck &&
         !legacyDuplicateRiskAcknowledged) {
       const String msg =
-          '请先勾选确认「我已人工核对服务端流水确认未入账，知悉旧版无幂等可能产生重复记账风险」';
+          '请先勾选确认已核对流水列表且未入账';
       _emitBlockedToast(msg);
       emit(state.copyWith(inlineValidationError: msg));
       return false;
@@ -5132,7 +5132,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       blockedReason = '远端单据当前处于待核对只读硬锁态，刷新重提按钮已锁定，请选择下方三路安全出口';
     } else if (effectiveRemote.status == 1000) {
       canResubmit = false;
-      blockedReason = '远端单据已被并发关闭归档 (CLOSE=1000)，刷新重提按钮已锁定，请选择下方三路安全出口';
+      blockedReason = '关联单据已在其他设备归档关闭，无法继续记入该单据，请选择下方处理方式';
     } else if (record.actionType == PendingActionType.add) {
       final List<OrderActionCapability> remoteActive =
           OrderActionCapability.enrichAllowedActions(
@@ -5303,7 +5303,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       bookId: cas.bookId,
       focusOrderId: cas.orderId,
       collapseModalEditor: true,
-      sourceLabel: '30011 查看最新单据详情 #${cas.orderId} v${cas.remoteVersion}',
+      sourceLabel: '查看单据最新内容 #${cas.orderId}（第 ${cas.remoteVersion} 版）',
     );
   }
 
@@ -5451,7 +5451,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       bookId: targetBookId,
       focusOrderId: targetOrderId,
       collapseModalEditor: true,
-      sourceLabel: '30016 核实单据分录状态',
+      sourceLabel: '查看单据最新明细',
     );
   }
 

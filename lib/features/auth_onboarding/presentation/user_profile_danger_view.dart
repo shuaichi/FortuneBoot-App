@@ -153,7 +153,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
 
             return SingleChildScrollView(
               key: const ValueKey<String>('view_1_4_profile_danger_scroll'),
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -240,7 +240,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
       key: const ValueKey<String>('profile_identity_overview_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -285,8 +285,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                     ),
                     const SizedBox(height: 4.0),
                     Text(
-                      'UID #$displayUserId · 角色：$displayRoleName'
-                      '${isBuiltInSuperAdmin ? "（系统内置超管）" : ""}',
+                      '账号编号 #$displayUserId · 角色：$displayRoleName'
+                      '${isBuiltInSuperAdmin ? "（系统管理员）" : ""}',
                       style: TextStyle(
                         fontSize: 12.0,
                         color: surfaces.secondaryInk,
@@ -409,7 +409,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
       key: const ValueKey<String>('profile_four_fields_form_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -418,12 +418,12 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '个人基本资料（四字段完整回传防覆盖）',
+              '个人基本资料',
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              '对齐 UpdateProfileCommand：昵称 <= 32 字、手机号 <= 18 字、邮箱 <= 128 字及性别均完整回传，保护未改字段不被置空。',
+              '修改昵称、手机号、电子邮箱或性别后点击保存，未改动的信息将自动保留。',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -433,7 +433,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               enabled: !state.isSavingProfile,
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '用户昵称（必填，<= 32 字符）',
+                labelText: '昵称（必填，32 字以内）',
                 hintText: '输入显示昵称',
                 hintMaxLines: 2,
                 filled: true,
@@ -452,7 +452,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               keyboardType: TextInputType.phone,
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '手机号码（选填，<= 18 字符）',
+                labelText: '手机号码（选填）',
                 hintText: '输入联系手机号',
                 hintMaxLines: 2,
                 filled: true,
@@ -471,7 +471,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               keyboardType: TextInputType.emailAddress,
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '电子邮箱（选填，合法邮箱格式且 <= 128 字符）',
+                labelText: '电子邮箱（选填）',
                 hintText: '例如 user@example.com',
                 hintMaxLines: 2,
                 filled: true,
@@ -484,7 +484,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
             ),
             const SizedBox(height: 12.0),
             Text(
-              '性别（sex：0 保密 / 1 男 / 2 女）',
+              '性别',
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
@@ -492,22 +492,25 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               ),
             ),
             const SizedBox(height: 8.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
+            HigSegmentedControl<int>(
+              key: const ValueKey<String>('profile_sex_segmented_control'),
+              selectedValue: _selectedSex,
+              onChanged: (int sexCode) {
+                if (!state.isSavingProfile) {
+                  setState(() => _selectedSex = sexCode);
+                }
+              },
+              items: <HigSegmentItem<int>>[
                 for (final (int sexCode, String label) in const <(int, String)>[
-                  (0, '保密 (0)'),
-                  (1, '男 (1)'),
-                  (2, '女 (2)'),
+                  (0, '保密'),
+                  (1, '男'),
+                  (2, '女'),
                 ])
-                  HigActionChip(
-                    key: ValueKey<String>('profile_sex_chip_$sexCode'),
+                  HigSegmentItem<int>(
+                    value: sexCode,
+                    itemKey: ValueKey<String>('profile_sex_chip_$sexCode'),
                     label: label,
-                    selected: _selectedSex == sexCode,
-                    onTap: state.isSavingProfile
-                        ? null
-                        : () => setState(() => _selectedSex = sexCode),
+                    enabled: !state.isSavingProfile,
                   ),
               ],
             ),
@@ -541,7 +544,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
       key: const ValueKey<String>('profile_security_actions_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -550,12 +553,12 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '口令安全与当前会话控制',
+              '密码与登录安全',
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              '修改密码严格按节点 M0-S2 passwordRsaTransportSupported 能力位自动走 TLS+RSA 双加密或受认证 TLS 直传防锁号；成功后清理活跃会话并保留本机 PIN 锁。',
+              '修改登录密码后需使用新密码重新登录；本机设置的应用锁密码不会受影响。',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -592,7 +595,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
       key: const ValueKey<String>('profile_builtin_superadmin_no_delete_card'),
       decoration: BoxDecoration(
         color: surfaces.disabledContainer,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -601,7 +604,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '系统内置超级管理员受保护（自助注销已锁止隐藏）',
+              '系统默认管理员账号受保护',
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -610,7 +613,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '当前登录账号命中内置超级管理员契约（userId == 1 或 roleKey/username == admin），为保障自托管实例系统治理根权限不丢失，自助注销入口已物理隐藏。',
+              '当前账号为服务器初始管理员，为防止系统失去管理权限，不支持自助注销此账号。',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
           ],
@@ -632,7 +635,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
       key: const ValueKey<String>('profile_self_delete_danger_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: semantic.dangerCrimson.foreground),
       ),
       child: Padding(
@@ -641,14 +644,14 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '永久自助注销当前账号（逐组实时三分支预检）',
+              '永久注销当前账号',
               style: textStyles.cardTitle(
                 color: semantic.dangerCrimson.foreground,
               ),
             ),
             const SizedBox(height: 6.0),
             Text(
-              '注销操作不可撤销：服务端将按下列实时分组预检规则处置您的各财务分组，客户端将物理粉碎当前 (serverId, userId) 作用域内的 JWT、加密草稿与未决锁（本机应用锁 PIN 与其他账号数据不受影响）。',
+              '账号注销后无法恢复。个人独有分组及其账本数据将被永久清理，多人共享分组将保留给组内其他成员；本机保存的当前账号登录凭证与草稿也会同步清除。',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -658,7 +661,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 Text(
-                  '分组处置实时预检（共 ${state.groupDeletionImpacts.length} 个分组）',
+                  '各分组数据影响预览（共 ${state.groupDeletionImpacts.length} 个分组）',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -670,8 +673,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                     'profile_refresh_delete_precheck_btn',
                   ),
                   label: state.isLoadingDeletionPrecheck
-                      ? '正在预检分组'
-                      : '重新核验分组影响',
+                      ? '正在读取分组…'
+                      : '刷新分组影响',
                   onTap: state.isLoadingDeletionPrecheck
                       ? null
                       : widget.cubit.refreshGroupDeletionPrecheck,
@@ -694,7 +697,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Text(
-                    '当前暂无关联分组快照，点击「重新核验分组影响」可实时拉取服务端分组处置预告。',
+                    '暂未读取到分组信息，点击「刷新分组影响」可查看各分组在注销后的处理方式。',
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   ),
                 ),
@@ -720,8 +723,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               enabled: !state.isDeletingAccount,
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '输入当前登录密码验证身份（全基线 RSA PKCS#1 加密传输）',
-                hintText: '输入非空当前登录密码解锁注销按钮',
+                labelText: '输入当前登录密码确认身份',
+                hintText: '请输入当前登录密码',
                 hintMaxLines: 2,
                 filled: true,
                 fillColor: surfaces.insetSurface,
@@ -756,7 +759,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
             const SizedBox(height: 14.0),
             HigButton(
               key: const ValueKey<String>('self_delete_submit_btn'),
-              label: state.isDeletingAccount ? '正在RSA验密并粉碎数据' : '确认永久注销',
+              label: state.isDeletingAccount ? '正在验证密码并注销账号…' : '确认永久注销',
               variant: HigButtonVariant.danger,
               isBlindHighFrequency: true,
               expandFullWidth: true,
@@ -793,11 +796,11 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
         semantic.systemSuccessTeal,
     };
     final String branchTag = switch (item.branch) {
-      GroupDeletionDispositionBranch.branch1SoleGroupCascadeDelete => '分支 ① 级联删除',
+      GroupDeletionDispositionBranch.branch1SoleGroupCascadeDelete => '独有分组清理',
       GroupDeletionDispositionBranch.branch2UniqueOwnerTransferToFirstSuccessor =>
-        '分支 ② 顺位移交',
+        '移交管理员',
       GroupDeletionDispositionBranch.branch3SharedGroupRemoveSelfOnly =>
-        '分支 ③ 仅退组',
+        '退出共享组',
     };
 
     return DecoratedBox(

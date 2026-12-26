@@ -372,7 +372,7 @@ class RecurringBillTemplateDto extends Equatable {
   Map<String, Object?> validateAndToWireMap({required int activeBookId}) {
     final int effectiveBookId = activeBookId > 0 ? activeBookId : bookId;
     if (effectiveBookId <= 0) {
-      throw const ValidationFailure('周期账单模板 bookId 必须为正整数');
+      throw const ValidationFailure('请先选择有效的当前账本');
     }
 
     if (billType != 1 && billType != 2 && billType != 3 && billType != 5) {
@@ -447,7 +447,7 @@ class RecurringBillTemplateDto extends Equatable {
       }
       if (billType == 2 || billType == 5) {
         if (extras.isNotEmpty) {
-          throw const ValidationFailure('收入与理财收益模板不允许携带附加费 extras');
+          throw const ValidationFailure('收入与理财收益模板不支持附加优惠或手续费');
         }
       } else if (billType == 1) {
         for (final RecurringExtraItem extra in extras) {
@@ -703,17 +703,17 @@ class RecurringRuleUpsertCommand extends Equatable {
     DateTime? referenceUtc,
   }) {
     if (bookId <= 0) {
-      throw const ValidationFailure('账本 ID (bookId) 必须为正整数');
+      throw const ValidationFailure('请先选择有效的当前账本');
     }
     if (isComplexReadOnlyLocked) {
       throw const ValidationFailure(
-        '该规则为自定义复杂 Cron，已处于只读保护态，禁止保存覆盖原表达式',
+        '该规则包含高级自定义周期，已设为只读保护以免覆盖原有计划',
       );
     }
 
     if (isModify) {
       if (ruleId == null || ruleId! <= 0) {
-        throw const ValidationFailure('编辑周期规则必须携带有效的正整数主键 ruleId');
+        throw const ValidationFailure('未找到要编辑的周期规则，请刷新后重试');
       }
       // 注意：编辑既有规则不重复扣减 100 条配额（已有 100 条规则时编辑其中任意一条 100% 正常放行！）
     } else {
@@ -746,13 +746,13 @@ class RecurringRuleUpsertCommand extends Equatable {
     String? normalizedEnd;
     if (cleanStart.isNotEmpty) {
       if (!_isValidCalendarDateYmd(cleanStart)) {
-        throw const ValidationFailure('周期开始日期格式须为合法 yyyy-MM-dd');
+        throw const ValidationFailure('开始日期请按 年-月-日 格式填写');
       }
       normalizedStart = cleanStart;
     }
     if (cleanEnd.isNotEmpty) {
       if (!_isValidCalendarDateYmd(cleanEnd)) {
-        throw const ValidationFailure('周期结束日期格式须为合法 yyyy-MM-dd');
+        throw const ValidationFailure('结束日期请按 年-月-日 格式填写');
       }
       normalizedEnd = cleanEnd;
     }
@@ -856,7 +856,7 @@ class RecurringBillsApiService {
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = _apiClientProvider();
     if (client == null) {
-      throw const UnauthenticatedSessionException('当前尚未建立受认证 HTTPS 节点会话');
+      throw const UnauthenticatedSessionException('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }
@@ -872,7 +872,7 @@ class RecurringBillsApiService {
     bool? enableFilter,
   }) async {
     if (bookId <= 0) {
-      throw const ValidationFailure('账本 ID (bookId) 必须为正整数');
+      throw const ValidationFailure('请先选择有效的当前账本');
     }
     authorizer.requireBookVisitor(targetGroupRole: targetGroupRole);
     final Map<String, Object?> query = <String, Object?>{
@@ -938,7 +938,7 @@ class RecurringBillsApiService {
         'cronExpression': validCron,
       },
     );
-    _ensureOk(resp, '在线校验 Cron 表达式失败');
+    _ensureOk(resp, '在线核对执行周期失败，请稍后重试');
     if (resp.data is bool) {
       return resp.data! as bool;
     }
@@ -1076,7 +1076,7 @@ class RecurringBillsApiService {
     if (!resp.isValidJsonEnvelope) {
       throw FortuneBusinessException(
         bizCode: -resp.httpStatus,
-        message: '$fallback（响应信封不完整 HTTP ${resp.httpStatus}）',
+        message: '$fallback（服务器返回数据不完整）',
       );
     }
     if (resp.code != FortuneBizCodes.success) {

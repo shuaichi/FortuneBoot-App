@@ -691,7 +691,7 @@ class BillImportExportApiService {
 
     throw const FortuneBusinessException(
       bizCode: FortuneBizCodes.invalidParameter,
-      message: '导出期间账本持续发生并发写入（bookRevision 水位连续变化），为防止对账漏行或重行已中止，请稍后重试导出',
+      message: '导出期间账本正在频繁更新，为避免漏行或重复，请稍后再试',
     );
   }
 
@@ -858,7 +858,7 @@ class BillImportExportApiService {
             ReimportableExcelPreflightOutcome.segmentedFilterInterceptedOver5000,
         totalCount: precheck.total,
         guidanceMessage:
-            '当前筛选共 ${precheck.total} 笔流水，超过服务端单次导入上限 5,000 行（MAX_IMPORT_ROWS = 5000）。直接导出整表将无法一次性重新导入，已前置拦截：请先调整起止交易日期分段筛选至 <= 5,000 笔后再导出。',
+            '当前筛选共 ${precheck.total} 笔流水，超过单次导入上限 5,000 行。请先按起止日期缩小范围至 5,000 笔以内再分段导出。',
       );
     }
 
@@ -937,7 +937,7 @@ class BillImportExportApiService {
       if (envelope == null) {
         return const BillExcelImportWireResult.jsonBusinessError(
           bizCode: -1,
-          message: '导入响应格式异常：未收到有效 ResponseDTO 对象',
+          message: '导入回执格式异常，请稍后重试',
         );
       }
       final int code =
@@ -946,7 +946,7 @@ class BillImportExportApiService {
       if (code != FortuneBizCodes.success) {
         return BillExcelImportWireResult.jsonBusinessError(
           bizCode: code,
-          message: msg.isNotEmpty ? msg : '账单导入校验未通过 (code=$code)',
+          message: msg.isNotEmpty ? msg : '账单表格校验未通过，请检查表格内容后重试',
         );
       }
       final Map<String, Object?> dataMap =

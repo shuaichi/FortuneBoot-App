@@ -165,14 +165,14 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
     }
     if (!_hasBookActorPermission) {
       setState(() {
-        _errorMessage = '当前角色为访客 (VISITOR)，无当前账本余额校准写权限';
+        _errorMessage = '当前为访客只读身份，无法执行账户余额校准';
       });
       return;
     }
     final int? bookId = widget.payload.bookId;
     if (bookId == null || bookId <= 0) {
       setState(() {
-        _errorMessage = '未选中有效的入账账本 (bookId)，请先选择当前账本后再执行校准';
+        _errorMessage = '请先选择有效的入账账本后再校准余额';
       });
       return;
     }
@@ -188,7 +188,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
     final String cleanTradeTime = _tradeTimeCtrl.text.trim();
     if (!ServerClockFormatter.isValidTradeTime(cleanTradeTime)) {
       setState(() {
-        _errorMessage = '交易时间格式必须为 yyyy-MM-dd HH:mm:ss';
+        _errorMessage = '校准时间请按 年-月-日 时:分:秒 格式填写';
       });
       return;
     }
@@ -307,8 +307,8 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                     padding: const EdgeInsets.all(10.0),
                     child: Text(
                       (bookId != null && bookId > 0)
-                          ? '校准流水入账账本：#$bookId（生成 ADJUST=4 校准记录 · 时区 ${widget.payload.serverTimezone}）'
-                          : '未绑定有效当前账本 (bookId 缺失)，暂不可提交余额校准',
+                          ? '差额调整记录将记入当前账本（时区 ${widget.payload.serverTimezone}）'
+                          : '尚未选择当前账本，暂不可提交余额校准',
                       style: TextStyle(
                         fontSize: 12.0,
                         fontWeight: FontWeight.w700,
@@ -423,7 +423,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                           runSpacing: 4.0,
                           children: <Widget>[
                             Text(
-                              '预计校准差额 (ADJUST=4)',
+                              '预计调整差额',
                               style: TextStyle(
                                 fontSize: 12.0,
                                 color: surfaces.secondaryInk,
@@ -486,7 +486,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                     fontFeatures: HigTextStyles.tabularFigureFeatures,
                   ),
                   decoration: InputDecoration(
-                    labelText: '校准交易时间（必填，yyyy-MM-dd HH:mm:ss）',
+                    labelText: '校准时间',
                     hintText: '例如 2026-12-24 12:30:00',
                     hintMaxLines: 2,
                     filled: true,

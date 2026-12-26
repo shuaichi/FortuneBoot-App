@@ -123,7 +123,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              '已只读锁定当前自托管节点与登录账号，经受认证 HTTPS + RSA 验密通过后可重设本机 6~12 位 PIN 锁。',
+              '已锁定当前连接的服务器与账号，验证登录密码后即可重设本机 6~12 位解锁密码。',
               style: TextStyle(
                 fontSize: 12.0,
                 height: 1.35,
@@ -212,7 +212,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
               enabled: !state.isBusy,
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '当前账号登录密码（RSA 加密传输）',
+                labelText: '当前账号登录密码',
                 hintText: '请输入登录密码核验身份',
                 hintMaxLines: 2,
                 filled: true,

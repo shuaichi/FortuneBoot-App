@@ -200,7 +200,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          '任意已登录用户均可新建独立财务分组，创建后您将自动成为该新分组管理员 (OWNER)。',
+          '新建独立财务分组后，您将自动成为该分组的管理员。',
           style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
         ),
         const SizedBox(height: 12.0),
@@ -508,7 +508,7 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  '分组创建后不支持修改默认币种，保存时将原样回传以保障历史净资产折算一致。',
+                  '分组创建后默认本位币固定不变，以保证历史净资产折算口径一致。',
                   style: TextStyle(
                     fontSize: 11.0,
                     color: surfaces.secondaryInk,
@@ -701,7 +701,7 @@ class _GroupDeleteConfirmModalState extends State<GroupDeleteConfirmModal> {
                 Text(
                   widget.payload.isPersonalDefaultGroup
                       ? '已锁止：当前分组是您的个人默认分组，请先将其他分组设为个人默认分组后再执行删除。'
-                      : '删除后该分组下的全部账本、资金账户与流水记录将不可恢复；若该分组仍被其他协作成员设为默认分组，服务端将返回 21006 保护拦截。',
+                      : '删除后该分组下的全部账本、资金账户与流水记录将不可恢复；若仍有协作成员将其设为默认分组，需先切换默认分组后才能删除。',
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.4,
@@ -819,7 +819,7 @@ class _MemberRemoveFallbackModalState extends State<MemberRemoveFallbackModal> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  '默认组安全回退保障：若本分组当前为该成员的个人默认分组，服务端事务 switchDefaultGroupAtomic 将自动为其安全回退切换至其余可用分组（关系标识 #${p.userGroupRelationId}）。',
+                  '默认分组自动切换保护：若本分组是该成员当前的个人默认分组，移除后系统将自动为其切换至其他可用分组。',
                   key: const ValueKey<String>(
                     'member_remove_atomic_fallback_explanation',
                   ),
@@ -1069,7 +1069,7 @@ class _BookCreateModalState extends State<BookCreateModal> {
           child: Padding(
             padding: const EdgeInsets.all(10.0),
             child: Text(
-              '新建默认启用（服务端契约固定 enable = true；如需归档停用请在创建后由分组管理员操作）',
+              '新建账本将默认启用；后续如需停用归档，可在账本管理中由分组管理员操作。',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,

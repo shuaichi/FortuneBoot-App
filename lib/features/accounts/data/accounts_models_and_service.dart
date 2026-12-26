@@ -370,7 +370,7 @@ class FortuneAccountAddCommand extends Equatable {
       throw const ValidationFailure('信用额度不能为负数');
     }
     if (apr != null && apr! < Decimal.zero) {
-      throw const ValidationFailure('年化利率 (APR) 不能为负数');
+      throw const ValidationFailure('年化利率不能为负数');
     }
 
     final Object dualAmountJson = _decimalToWireNumber(initialAmount.value);
@@ -561,7 +561,7 @@ class FortuneAccountModifyCommand extends Equatable {
       throw const ValidationFailure('信用额度不能为负数');
     }
     if (apr != null && apr! < Decimal.zero) {
-      throw const ValidationFailure('年化利率 (APR) 不能为负数');
+      throw const ValidationFailure('年化利率不能为负数');
     }
 
     return <String, Object?>{
@@ -642,24 +642,24 @@ class FortuneAccountAdjustCommand extends Equatable {
 
   Map<String, Object?> toValidatedJson() {
     if (bookId <= 0) {
-      throw const ValidationFailure('余额校准必须指定有效的当前账本 (bookId)');
+      throw const ValidationFailure('请先选择有效的当前账本后再校准余额');
     }
     if (accountId <= 0) {
-      throw const ValidationFailure('余额校准必须指定有效的目标账户 (accountId)');
+      throw const ValidationFailure('请先选择要校准的目标资金账户');
     }
     final String cleanTime = tradeTime.trim();
     if (!ServerClockFormatter.isValidTradeTime(cleanTime)) {
       throw ValidationFailure(
-        '校准交易时间 (tradeTime) 格式必须为 yyyy-MM-dd HH:mm:ss（当前值：$tradeTime）',
+        '校准时间请按 年-月-日 时:分:秒 格式填写（当前：$tradeTime）',
       );
     }
     final String? cleanTitle = _normalizeOptionalText(title);
     if (cleanTitle != null && cleanTitle.runes.length > 50) {
-      throw const ValidationFailure('余额校准标题 (title) 长度不能超过 50 个字符');
+      throw const ValidationFailure('校准标题最多支持 50 个字');
     }
     final String? cleanRemark = _normalizeOptionalText(remark);
     if (cleanRemark != null && cleanRemark.runes.length > 512) {
-      throw const ValidationFailure('余额校准备注 (remark) 长度不能超过 512 个字符');
+      throw const ValidationFailure('校准备注最多支持 512 个字');
     }
 
     return <String, Object?>{
@@ -695,7 +695,7 @@ class AccountsApiService
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = _apiClientProvider();
     if (client == null) {
-      throw const UnauthenticatedSessionException('尚未建立受认证 HTTPS 节点会话');
+      throw const UnauthenticatedSessionException('当前尚未连接服务器，请先完成登录连接');
     }
     return client;
   }

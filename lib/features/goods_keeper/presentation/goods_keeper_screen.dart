@@ -154,7 +154,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                           key: const ValueKey<String>(
                             'goods_keeper_left_list_scroll',
                           ),
-                          padding: const EdgeInsets.all(16.0),
+                          padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
                           child: _buildListColumnContent(
                             context: context,
                             state: state,
@@ -198,7 +198,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
 
                 return SingleChildScrollView(
                   key: const ValueKey<String>('goods_keeper_single_scroll'),
-                  padding: const EdgeInsets.all(16.0),
+                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -316,7 +316,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       key: const ValueKey<String>('goods_keeper_statistics_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -461,7 +461,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       key: const ValueKey<String>('goods_filter_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -480,41 +480,46 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               onSubmitted: widget.cubit.applySearchKeyword,
             ),
             const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('goods_filter_status_all'),
+            HigSegmentedControl<GoodsKeeperStatusEnum?>(
+              selectedValue: state.statusFilter,
+              onChanged: (GoodsKeeperStatusEnum? next) {
+                if (next == null) {
+                  widget.cubit.updateLocalFilters(clearStatusFilter: true);
+                } else {
+                  widget.cubit.updateLocalFilters(statusFilter: next);
+                }
+              },
+              items: <HigSegmentItem<GoodsKeeperStatusEnum?>>[
+                const HigSegmentItem<GoodsKeeperStatusEnum?>(
+                  value: null,
                   label: '全部状态',
-                  selected: state.statusFilter == null,
-                  onTap: () => widget.cubit.updateLocalFilters(
-                    clearStatusFilter: true,
-                  ),
+                  itemKey: ValueKey<String>('goods_filter_status_all'),
                 ),
                 for (final GoodsKeeperStatusEnum st
                     in GoodsKeeperStatusEnum.values)
-                  HigActionChip(
-                    key: ValueKey<String>('goods_filter_status_${st.code}'),
+                  HigSegmentItem<GoodsKeeperStatusEnum?>(
+                    value: st,
                     label: st.labelZh,
-                    selected: state.statusFilter == st,
-                    onTap: () => widget.cubit.updateLocalFilters(
-                      statusFilter: st,
-                    ),
-                  ),
-                if (state.hasActiveLocalFilter ||
-                    state.searchKeyword.trim().isNotEmpty)
-                  HigActionChip(
-                    key: const ValueKey<String>('goods_filter_clear_all_chip'),
-                    label: '重置筛选',
-                    semanticCard: semantic.pendingAmber,
-                    onTap: () {
-                      _searchCtrl.clear();
-                      widget.cubit.clearAllFilters();
-                    },
+                    itemKey: ValueKey<String>('goods_filter_status_${st.code}'),
                   ),
               ],
             ),
+            if (state.hasActiveLocalFilter ||
+                state.searchKeyword.trim().isNotEmpty) ...<Widget>[
+              const SizedBox(height: 8.0),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: HigActionChip(
+                  key: const ValueKey<String>('goods_filter_clear_all_chip'),
+                  label: '重置筛选',
+                  semanticCard: semantic.pendingAmber,
+                  onTap: () {
+                    _searchCtrl.clear();
+                    widget.cubit.clearAllFilters();
+                  },
+                ),
+              ),
+            ],
             if (state.expenseCategories.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8.0),
               Wrap(
@@ -571,7 +576,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             if (state.hasActiveLocalFilter) ...<Widget>[
               const SizedBox(height: 8.0),
               Text(
-                '本地全量筛选已启用（按 pageSize=500 拉齐后匹配 ${state.items.length} 件归物）',
+                '当前共筛选出 ${state.items.length} 件物品',
                 style: TextStyle(
                   fontSize: 12.0,
                   color: surfaces.mutedInk,
@@ -613,7 +618,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       key: ValueKey<String>('goods_item_card_${item.goodsKeeperId}'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -903,7 +908,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       key: const ValueKey<String>('goods_keeper_form_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: semantic.focusBlue.foreground),
       ),
       child: Padding(
@@ -966,19 +971,21 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               ),
             ),
             const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
+            HigSegmentedControl<GoodsKeeperStatusEnum>(
+              selectedValue: form.status,
+              onChanged: (GoodsKeeperStatusEnum st) {
+                if (!isVisitor) {
+                  widget.cubit.updateFormFields(status: st);
+                }
+              },
+              items: <HigSegmentItem<GoodsKeeperStatusEnum>>[
                 for (final GoodsKeeperStatusEnum st
                     in GoodsKeeperStatusEnum.values)
-                  HigActionChip(
-                    key: ValueKey<String>('goods_status_btn_${st.code}'),
-                    label: '${st.labelZh} (${st.code})',
-                    selected: form.status == st,
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.updateFormFields(status: st),
+                  HigSegmentItem<GoodsKeeperStatusEnum>(
+                    value: st,
+                    label: st.labelZh,
+                    enabled: !isVisitor,
+                    itemKey: ValueKey<String>('goods_status_btn_${st.code}'),
                   ),
               ],
             ),
@@ -1086,7 +1093,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             _buildHigTextField(
               fieldKey: 'goods_form_purchase_date_field',
               controller: _purchaseDateCtrl,
-              labelText: '购买日期（必填 yyyy-MM-dd）',
+              labelText: '购买日期（必填）',
               hintText: '2026-06-15',
               enabled: !isVisitor,
               surfaces: surfaces,
@@ -1099,7 +1106,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             _buildHigTextField(
               fieldKey: 'goods_form_warranty_date_field',
               controller: _warrantyDateCtrl,
-              labelText: '保修到期日（选填 yyyy-MM-dd）',
+              labelText: '保修到期日（选填）',
               hintText: '留空代表无保修期限',
               enabled: !isVisitor,
               surfaces: surfaces,
@@ -1164,8 +1171,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                         fieldKey: 'goods_form_retired_date_field',
                         controller: _retiredDateCtrl,
                         labelText: form.status == GoodsKeeperStatusEnum.retired
-                            ? '退役日期（必填 yyyy-MM-dd，不得早于购买日）'
-                            : '出售/退役日期（必填 yyyy-MM-dd，不得早于购买日）',
+                            ? '退役日期（必填，不早于购买日）'
+                            : '出售日期（必填，不早于购买日）',
                         hintText: '2026-10-01',
                         enabled: !isVisitor,
                         surfaces: surfaces,
@@ -1177,7 +1184,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                           Widget>[
                         const SizedBox(height: 8.0),
                         Text(
-                          '契约保护：已退役 (status=2) 状态下严格隐藏出售价格输入框，提交报文强制置 soldPrice = null，防止误填售价被服务端静默清空。',
+                          '已退役状态无需填写二手出售价格；若有二手回血金额，请切换为「已出售」状态填写。',
                           key: const ValueKey<String>(
                             'goods_form_retired_sold_price_hidden_note',
                           ),
@@ -1357,7 +1364,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             if (form.isLoadingAttachments) ...<Widget>[
               const SizedBox(height: 8.0),
               Text(
-                '正在拉取存量 Base64 附件...',
+                '正在加载已绑定的照片与票据...',
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               ),
             ],
@@ -1650,7 +1657,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       key: const ValueKey<String>('goods_keeper_loading_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1671,7 +1678,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       key: const ValueKey<String>('goods_keeper_empty_card'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(

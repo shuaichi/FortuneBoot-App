@@ -900,7 +900,7 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
       emit(
         state.copyWith(
           validationOrActionError:
-              '请先勾选确认「我已人工核对服务端流水确认未入账，知悉旧版无幂等可能产生重复记账风险」',
+              '请先勾选确认已核对流水列表且未入账',
         ),
       );
       return false;
@@ -1940,7 +1940,7 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
                 isExportingDualCurrencyCsv: false,
                 lastCsvExportRowCount: dataset.rows.length,
                 csvExportSuccessMessage:
-                    '已导出 ${dataset.rows.length} 笔双币种对账 CSV（UTF-8 BOM · 21 列防公式注入）。',
+                    '已导出 ${dataset.rows.length} 笔双币种对账 CSV。',
               ),
             );
           } else if (exportRes.outcome == DocumentExportOutcome.canceled) {

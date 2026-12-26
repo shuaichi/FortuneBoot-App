@@ -231,22 +231,18 @@ class _DictionariesGovernanceViewState
     required DictionariesState state,
     required FortuneSemanticTheme semantic,
   }) {
-    return Wrap(
-      spacing: 8.0,
-      runSpacing: 8.0,
-      children: <Widget>[
+    return HigSegmentedControl<DictionariesCenterTab>(
+      selectedValue: state.activeTab,
+      onChanged: widget.cubit.selectTab,
+      items: <HigSegmentItem<DictionariesCenterTab>>[
         for (final DictionariesCenterTab tab in DictionariesCenterTab.values)
-          HigActionChip(
-            key: ValueKey<String>('dict_center_tab_${tab.name}'),
+          HigSegmentItem<DictionariesCenterTab>(
+            value: tab,
             label: tab == DictionariesCenterTab.recycleBin &&
                     state.totalBookScopedRecycledCount > 0
                 ? '${tab.labelZh} (${state.totalBookScopedRecycledCount})'
                 : tab.labelZh,
-            selected: state.activeTab == tab,
-            semanticCard: tab == DictionariesCenterTab.recycleBin
-                ? semantic.pendingAmber
-                : null,
-            onTap: () => widget.cubit.selectTab(tab),
+            itemKey: ValueKey<String>('dict_center_tab_${tab.name}'),
           ),
       ],
     );
@@ -298,7 +294,7 @@ class _DictionariesGovernanceViewState
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -391,7 +387,7 @@ class _DictionariesGovernanceViewState
     if (rows.isEmpty) {
       return _buildEmptyCard(
         title: '暂无${state.activeCategoryType.labelZh}数据',
-        subtitle: '一级根节点严格使用 parentId = -1，最多支持 L1 -> L2 -> L3 三级分类嵌套。',
+        subtitle: '支持按一、二、三级树形分类灵活管理日常收支。',
         surfaces: surfaces,
       );
     }
@@ -561,7 +557,7 @@ class _DictionariesGovernanceViewState
                 ),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(14.0),
+                  borderRadius: BorderRadius.circular(20.0),
                   border: Border.all(
                     color: borderColor,
                     width: isRootL1 ? 1.5 : 1.0,
@@ -614,7 +610,7 @@ class _DictionariesGovernanceViewState
                       ),
                       const SizedBox(height: 6.0),
                       Text(
-                        '路径：${node.breadcrumbPath}（parentId=${node.vo.parentId}）',
+                        '路径：${node.breadcrumbPath}',
                         key: ValueKey<String>(
                           'tree_breadcrumb_${domain.name}_${node.nodeId}',
                         ),
@@ -753,7 +749,7 @@ class _DictionariesGovernanceViewState
     if (list.isEmpty) {
       return _buildEmptyCard(
         title: '暂无交易对象（商户）',
-        subtitle: '使用专有字段 payeeId / payeeName，新建默认开启可支出与可收入。',
+        subtitle: '记录常用商家或往来对象，新建后默认可用于支出与收入记账。',
         surfaces: surfaces,
       );
     }
@@ -769,7 +765,7 @@ class _DictionariesGovernanceViewState
               key: ValueKey<String>('payee_card_${payee.payeeId}'),
               decoration: BoxDecoration(
                 color: surfaces.cardPrimary,
-                borderRadius: BorderRadius.circular(14.0),
+                borderRadius: BorderRadius.circular(20.0),
                 border: Border.all(color: surfaces.cardDivider),
               ),
               child: Padding(
@@ -913,7 +909,7 @@ class _DictionariesGovernanceViewState
           child: Padding(
             padding: const EdgeInsets.all(12.0),
             child: Text(
-              '空值兜底契约：未指定家庭或协作成员的历史与新增流水，在账单明细、导入回执与统计筛选中全局统一恒显为「$kUnassignedMemberLabelZh」。',
+              '未指定成员的账单流水，在明细列表、导入记录与统计报表中将统一归入「$kUnassignedMemberLabelZh」。',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -937,7 +933,7 @@ class _DictionariesGovernanceViewState
                 key: ValueKey<String>('member_card_${member.memberId}'),
                 decoration: BoxDecoration(
                   color: surfaces.cardPrimary,
-                  borderRadius: BorderRadius.circular(14.0),
+                  borderRadius: BorderRadius.circular(20.0),
                   border: Border.all(color: surfaces.cardDivider),
                 ),
                 child: Padding(
@@ -1042,7 +1038,7 @@ class _DictionariesGovernanceViewState
         DecoratedBox(
           decoration: BoxDecoration(
             color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(14.0),
+            borderRadius: BorderRadius.circular(20.0),
             border: Border.all(color: surfaces.cardDivider),
           ),
           child: Padding(
@@ -1051,7 +1047,7 @@ class _DictionariesGovernanceViewState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '6 类主数据回收站全域切换（树形域采用扁平 getListPage + L1→L2→L3 串行 putBack）',
+                  '分类、标签、商户与账本账户回收站',
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,
@@ -1106,9 +1102,9 @@ class _DictionariesGovernanceViewState
               surfaces: surfaces,
             ),
           MasterRecycleBinDomain.books => _buildGroupScopedRecycleRedirectCard(
-              title: '分组级账本回收站（View 2.3）',
+              title: '账本回收站',
               description:
-                  '账本回收站归属当前财务分组治理域：支持 ACTOR/OWNER 恢复（putBack）与本组 OWNER 彻底物理删除（remove）。',
+                  '可在分组与账本管理页恢复已移入回收站的账本，或由分组管理员彻底删除空账本。',
               buttonKey: const ValueKey<String>('jump_books_recycle_btn'),
               buttonLabel: '前往分组账本回收站',
               onTap: widget.onNavigateToBooksRecycleBin,
@@ -1116,9 +1112,9 @@ class _DictionariesGovernanceViewState
             ),
           MasterRecycleBinDomain.accounts =>
             _buildGroupScopedRecycleRedirectCard(
-              title: '分组级资金账户回收站（View 4.1）',
+              title: '资金账户回收站',
               description:
-                  '资金账户（活期/信用/资产/贷款）回收站归属分组资产域：支持恢复（putBack）与无流水彻底删除（remove）。',
+                  '可在资金账户页面恢复已归档回收的账户，或彻底清理无关联流水的空账户。',
               buttonKey: const ValueKey<String>('jump_accounts_recycle_btn'),
               buttonLabel: '前往资金账户回收站',
               onTap: widget.onNavigateToAccountsRecycleBin,
@@ -1140,7 +1136,7 @@ class _DictionariesGovernanceViewState
       return _buildEmptyCard(
         title: emptyTitle,
         subtitle:
-            '通过扁平分页 getListPage(recycleBin=true, pageSize=500) 查询，即使上级父节点正常在用，孤立回收子节点也 100% 可见。',
+            '移入回收站的分类或标签不会影响历史流水，随时可在此恢复。',
         surfaces: surfaces,
       );
     }
@@ -1157,7 +1153,7 @@ class _DictionariesGovernanceViewState
               ),
               decoration: BoxDecoration(
                 color: surfaces.cardPrimary,
-                borderRadius: BorderRadius.circular(14.0),
+                borderRadius: BorderRadius.circular(20.0),
                 border: Border.all(color: surfaces.cardDivider),
               ),
               child: Padding(
@@ -1324,7 +1320,7 @@ class _DictionariesGovernanceViewState
       key: ValueKey<String>('recycled_flat_card_${domain.name}_$recordId'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1393,7 +1389,7 @@ class _DictionariesGovernanceViewState
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1436,7 +1432,7 @@ class _DictionariesGovernanceViewState
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(14.0),
+        borderRadius: BorderRadius.circular(20.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(

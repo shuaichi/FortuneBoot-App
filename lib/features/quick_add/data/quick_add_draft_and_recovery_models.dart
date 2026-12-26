@@ -892,7 +892,7 @@ final class QuickAddHomingPreflightEvaluator {
               dimension: HomingPrecheckDimension.orderV2StatusOrAction,
               invalidOrderId: draft.orderId,
               reasonZh:
-                  '关联单据 #${draft.orderId} 已归档关闭 (status=${liveOrderContext.status})，禁止继续写入分录',
+                  '关联单据 #${draft.orderId} 已归档关闭，无法继续记入新明细',
             ),
           );
         } else if (liveOrderContext.reconciliationStatus != 'READY' ||
@@ -1014,8 +1014,8 @@ final class PendingWireOutcomeClassifier {
         kind: PendingWireOutcomeKind.replayDeferredRetry,
         bizCode: resp.httpStatus != 200 ? resp.httpStatus : null,
         errorMessage: resp.httpStatus != 200
-            ? '网络、网关或反向代理鉴权异常 (HTTP ${resp.httpStatus})，已保留原 requestId 未决锁待重新认证后安全重试'
-            : '收到 HTTP 200 但响应 JSON 损坏或非标准信封，无法确证入账状态，已保留原 requestId 未决锁',
+            ? '网络连接或登录验证暂时异常，已为您保留待确认记录，重新连接后可安全核对重试'
+            : '服务器返回信息不完整，暂无法确认是否已入账，已保留待核对保护以免重复记账',
       );
     }
 
@@ -1027,7 +1027,7 @@ final class PendingWireOutcomeClassifier {
         if (createdId == null || createdId <= 0) {
           return const PendingWireAttemptResult(
             kind: PendingWireOutcomeKind.replayDeferredRetry,
-            errorMessage: '新建流水返回 code=0 但缺少有效正整数 billId，已保留原未决锁核实',
+            errorMessage: '未能获取新账单编号，已保留待核对保护，请在流水列表中确认是否入账',
           );
         }
         return PendingWireAttemptResult(
@@ -1041,7 +1041,7 @@ final class PendingWireOutcomeClassifier {
       if (modBillId <= 0) {
         return const PendingWireAttemptResult(
           kind: PendingWireOutcomeKind.replayDeferredRetry,
-          errorMessage: '修改流水缺少有效目标 billId，已保留原未决锁',
+          errorMessage: '未找到要修改的账单记录，已保留当前草稿',
         );
       }
       return PendingWireAttemptResult(
@@ -1060,7 +1060,7 @@ final class PendingWireOutcomeClassifier {
         bizCode: code,
         errorMessage: resp.message.isNotEmpty
             ? resp.message
-            : '幂等请求号冲突 ($code)：相同 requestId 携带了不一致的账单或附件摘要',
+            : '检测到提交内容在重试期间发生变动，已暂停自动提交以免重复记账',
       );
     }
 
@@ -1070,7 +1070,7 @@ final class PendingWireOutcomeClassifier {
         kind: PendingWireOutcomeKind.orderCasConflict,
         bizCode: code,
         errorMessage:
-            resp.message.isNotEmpty ? resp.message : '关联单据版本已变更 (30011)',
+            resp.message.isNotEmpty ? resp.message : '关联单据已被其他设备更新',
       );
     }
 
@@ -1088,10 +1088,10 @@ final class PendingWireOutcomeClassifier {
         kind: PendingWireOutcomeKind.replayDeferredRetry,
         bizCode: code,
         errorMessage: isAuthPending
-            ? '当前会话需重新登录认证 ($code)，已保留原 requestId 未决锁，重新登录后将安全恢复'
+            ? '登录状态已过期，已为您保留待提交账单，重新登录后即可继续'
             : (resp.message.isNotEmpty
-                ? '服务端暂态错误 ($code)：${resp.message}（已保留原 requestId 未决锁）'
-                : '服务端内部暂态异常 ($code)，已保留原 requestId 未决锁'),
+                ? '服务器繁忙：${resp.message}（已保留待提交记录，可安全重试）'
+                : '服务器暂时繁忙，已保留待提交记录，稍后可安全重试'),
       );
     }
 
@@ -1101,7 +1101,7 @@ final class PendingWireOutcomeClassifier {
       bizCode: code,
       errorMessage: resp.message.isNotEmpty
           ? resp.message
-          : '业务校验未通过 (code=$code)，请修改后重新提交',
+          : '账单信息未通过核对，请检查后重新提交',
     );
   }
 
@@ -1122,14 +1122,14 @@ final class PendingWireOutcomeClassifier {
       return const PendingWireAttemptResult(
         kind: PendingWireOutcomeKind.replayDeferredRetry,
         bizCode: FortuneBizCodes.invalidToken,
-        errorMessage: '登录会话已失效 (107)，请重新登录认证后恢复重放（已保留原 requestId 未决锁）',
+        errorMessage: '登录状态已失效，请重新登录后继续确认入账',
       );
     }
     if (error is UnauthenticatedSessionException) {
       return const PendingWireAttemptResult(
         kind: PendingWireOutcomeKind.replayDeferredRetry,
         bizCode: FortuneBizCodes.noAuthorization,
-        errorMessage: '当前缺少活跃认证凭证，请先重新登录后恢复重放（已保留原 requestId 未决锁）',
+        errorMessage: '请先重新登录账号，随后即可继续确认该笔账单',
       );
     }
     if (error is FortuneBusinessException) {
@@ -1162,7 +1162,7 @@ final class PendingWireOutcomeClassifier {
           kind: PendingWireOutcomeKind.replayDeferredRetry,
           bizCode: code,
           errorMessage: isAuthPending
-              ? '当前会话需重新登录认证 ($code)：${error.message}（已保留原 requestId 未决锁）'
+              ? '登录状态已过期：${error.message}（重新登录后可继续）'
               : error.message,
         );
       }
@@ -1185,7 +1185,7 @@ final class PendingWireOutcomeClassifier {
         kind: PendingWireOutcomeKind.replayDeferredRetry,
         bizCode: status,
         errorMessage: status == 401 || status == 403
-            ? '反向代理或网关鉴权未通过 (HTTP $status)，已保留原 requestId 未决锁待重新认证后重试'
+            ? '网络网关连接未通过验证，已保留待提交账单，重新连接后可安全重试'
             : '弱网连接超时或响应中断，已加密锁定未决请求防止重复记账',
       );
     }

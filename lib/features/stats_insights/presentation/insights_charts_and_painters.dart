@@ -761,7 +761,7 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              '${gridSpec.year} 年 (${gridSpec.daysInYear} 天 · ${gridSpec.weekColumns}×7 ISO 矩阵)',
+              '${gridSpec.year} 年（全年 ${gridSpec.daysInYear} 天按周分布）',
               style: TextStyle(
                 fontSize: 11.0,
                 fontWeight: FontWeight.w600,

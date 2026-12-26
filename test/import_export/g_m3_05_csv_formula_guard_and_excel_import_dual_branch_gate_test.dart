@@ -1015,7 +1015,7 @@ void main() {
             expect(btnSize.width, greaterThanOrEqualTo(44.0));
             expect(btnSize.height, greaterThanOrEqualTo(44.0));
             expect(
-              find.bySemanticsLabel('导出当前筛选主流水双币种对账 CSV'),
+              find.bySemanticsLabel('导出当前筛选流水双币种对账 CSV'),
               findsOneWidget,
             );
             final InkWell inkWell = tester.widget<InkWell>(exportBtn);
@@ -1459,11 +1459,20 @@ void main() {
           );
           await _pumpSettledFrames(tester);
 
-          // 从主流水顶栏进入 View 5.2 导入导出中心
+          // 从极简顶栏右上角头像打开「设置与账本管理」面板进入导入导出中心
+          await tester.tap(
+            find.byKey(const ValueKey<String>('hig_header_avatar_settings_btn')),
+          );
+          await _pumpSettledFrames(tester);
+          await tester.ensureVisible(
+            find.byKey(
+              const ValueKey<String>('top_open_import_export_center_chip'),
+            ),
+          );
           await _tapAndWaitSocket(
             tester,
             find.byKey(
-              const ValueKey<String>('bills_open_import_export_center_chip'),
+              const ValueKey<String>('top_open_import_export_center_chip'),
             ),
           );
           expect(

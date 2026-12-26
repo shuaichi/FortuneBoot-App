@@ -62,7 +62,7 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '已拦截旧版明文 HTTP 节点连接',
+              '检测到旧版非加密连接，请升级为 HTTPS 安全连接',
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -71,8 +71,7 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '原地址 ${upgradeState.legacyHttpUrl} 未发送任何网络字节； '
-              '请升级至 ${upgradeState.suggestedHttpsUrl} 并完成 256-bit 证书指纹核验。',
+              '为保护账本隐私，好记已停止连接旧地址 ${upgradeState.legacyHttpUrl}，请切换至 ${upgradeState.suggestedHttpsUrl} 并核对服务器证书指纹。',
               style: TextStyle(
                 fontSize: 12.0,
                 height: 1.35,
