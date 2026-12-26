@@ -39,23 +39,19 @@ class BillImportExportState extends Equatable {
 
   final BillStreamFilterQuery exportFilter;
 
-  /// 功能 1：标准导入模板下载状态（`GET /fortune/bill/{bookId}/excelTemplate`）。
   final bool isDownloadingTemplate;
   final String? templateMessage;
   final bool templateIsError;
 
-  /// 功能 2：可回导 Excel 子集导出状态（`GET /fortune/bill/import/excel`，含 `5,000 / 10,000` 双阈值预检）。
   final bool isExportingReimportableExcel;
   final ReimportableExcelPreflightOutcome? lastExcelPreflightOutcome;
   final int? lastExcelPreflightTotal;
   final String? reimportableExcelMessage;
 
-  /// 联动快捷功能：双币种 `\uFEFF` UTF-8 BOM 防公式注入对账 CSV 导出状态。
   final bool isExportingReconcileCsv;
   final String? reconcileCsvMessage;
   final bool reconcileCsvIsError;
 
-  /// 功能 3：批量导入向导状态（`POST /fortune/bill/{bookId}/import`）。
   final PickedAttachmentDescriptor? selectedImportFile;
   final bool isUploadingImportExcel;
   final String? localValidationOrRbacError;
@@ -190,7 +186,7 @@ class BillImportExportState extends Equatable {
       ];
 }
 
-/// View 5.2 账单数据导入导出中心状态机（标准模板下载、可回导子集 `5,000 / 10,000` 双阈值预检导出、双 `Content-Type` 导入向导与 `#13 imported_bills_modal` 分块回查）。
+/// View 5.2 账单数据导入导出中心状态机。
 class BillImportExportCubit extends Cubit<BillImportExportState> {
   BillImportExportCubit({
     required BillImportExportApiService apiService,
@@ -236,7 +232,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     emit(BillImportExportState());
   }
 
-  /// 同步或调整用于可回导 Excel 子集与双币种对账 CSV 的筛选条件。
   void syncExportFilter(BillStreamFilterQuery filter) {
     emit(
       state.copyWith(
@@ -249,7 +244,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     );
   }
 
-  /// 在 View 5.2 直接设置分段导出的起止交易日期（方便遇到 `> 5,000` / `> 10,000` 预检拦截后原位缩小时间段重试）。
   void updateExportDateRange({
     String? startDate,
     String? endDate,
@@ -265,7 +259,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     syncExportFilter(updated);
   }
 
-  /// 功能 1：下载标准导入模板 `GET /fortune/bill/{bookId}/excelTemplate`（`OWNER/ACTOR/VISITOR` 三角色全开放）。
   Future<DocumentExportResult?> downloadStandardExcelTemplate() async {
     if (state.isDownloadingTemplate) {
       return null;
@@ -331,7 +324,7 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
           templateIsError: !res.isExported &&
               res.outcome != DocumentExportOutcome.canceled,
           templateMessage: res.isExported
-              ? '已下载并导出《账单导入模板.xlsx》（含当前账本账户、分类与标签主数据校验下拉项）。'
+              ? '已下载并导出《账单导入模板.xlsx》（含当前账本账户、分类与标签下拉选项）。'
               : (res.outcome == DocumentExportOutcome.canceled
                   ? null
                   : (res.errorMessage ?? '导出《账单导入模板.xlsx》失败')),
@@ -352,7 +345,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     }
   }
 
-  /// 功能 2：可回导 Excel 子集导出（`GET /fortune/bill/import/excel`，强制执行 `5,000 / 10,000` 双阈值前置预检，`OWNER/ACTOR/VISITOR` 三角色开放）。
   Future<DocumentExportResult?> exportReimportableExcelSubset() async {
     if (state.isExportingReimportableExcel) {
       return null;
@@ -453,7 +445,7 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
                   ReimportableExcelPreflightOutcome.exportedWorkbook,
               lastExcelPreflightTotal: result.totalCount,
               reimportableExcelMessage: exportRes.isExported
-                  ? '已通过双阈值预检（当前筛选匹配 ${result.totalCount} 笔 <= 5,000 上限）并导出可回导 Excel 子集。'
+                  ? '当前筛选共 ${result.totalCount} 笔，已导出可重新导入的 Excel 账单文件。'
                   : (exportRes.errorMessage ?? '导出可回导 Excel 子集已取消或失败'),
             ),
           );
@@ -472,7 +464,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     }
   }
 
-  /// 在 View 5.2 直接导出当前筛选双币种 `\uFEFF` UTF-8 BOM 防公式注入对账 CSV（`OWNER/ACTOR/VISITOR` 三角色开放）。
   Future<DocumentExportResult?> exportDualCurrencyReconcileCsv() async {
     if (state.isExportingReconcileCsv) {
       return null;
@@ -567,7 +558,7 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
           final Uint8List csvBytes = formatter.encodeBillsToUtf8BomCsv(
             dataset.rows,
             bookBaseCurrency: snap.baseCurrency,
-            fallbackBookName: '账本#$bookId',
+            fallbackBookName: '当前账本',
           );
           final DocumentExportResult res = await port.exportOrShareDocument(
             DocumentExportRequest(
@@ -605,7 +596,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     }
   }
 
-  /// 功能 3 Step A：通过系统 `FilePickerPort.pickImportExcelFile()` 选择并执行本地三重门禁预检（`VISITOR` 或违规文件 100% 零网络发包）。
   Future<bool> pickImportExcelFileFromSystem() async {
     final ActiveScopeState scopeState = _activeScopeCubit.state;
     if (!scopeState.bookCapabilities.canWriteBillsAndOrders) {
@@ -633,7 +623,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     return selectImportExcelFileDescriptor(picked);
   }
 
-  /// 直接注入或暂存待导入文件描述符并执行本地三重门禁预检（① 非空、② `.xls/.xlsx` 大小写不敏感、③ `<= 10MB`）。
   bool selectImportExcelFileDescriptor(PickedAttachmentDescriptor picked) {
     final ActiveScopeState scopeState = _activeScopeCubit.state;
     if (!scopeState.bookCapabilities.canWriteBillsAndOrders) {
@@ -672,10 +661,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     }
   }
 
-  /// 功能 3 Step B：提交当前选定的 Excel 工作簿执行 `POST /fortune/bill/{bookId}/import`：
-  /// - `VISITOR=3` 或违反本地三重校验（空文件 / 非 `.xls/.xlsx` / `> 10MB`）-> **100% 零网络发包**；
-  /// - 分支 A (`application/json`)：更新入账成功卡片，广播 `BillStreamCoordinationCubit` 刷新主流水与总览水位；
-  /// - 分支 B (`application/octet-stream` / `账单导入错误.xlsx`)：**零 JSON 解析崩溃**，暂存原始 `Uint8List` 供一键下载错误批注工作簿。
   Future<BillExcelImportWireResult?> submitImportExcel({
     PickedAttachmentDescriptor? fileOverride,
   }) async {
@@ -684,7 +669,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     }
     final ActiveScopeState scopeState = _activeScopeCubit.state;
     if (!scopeState.bookCapabilities.canWriteBillsAndOrders) {
-      // VISITOR=3 函数级硬阻断，确保 0 发包！
       emit(
         state.copyWith(
           localValidationOrRbacError: '当前访客只读角色无权上传导入账单工作簿',
@@ -704,7 +688,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
       return null;
     }
 
-    // 发包前再次执行本地三重门禁校验（确保 fileOverride 直传非法格式/超 10MB/0B 同样 0 发包拦截）
     try {
       LocalExcelImportFileValidator.validate(candidate);
     } on ValidationFailure catch (e) {
@@ -807,7 +790,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     }
   }
 
-  /// 分支 B 动作：通过 `DocumentExportPort` 将服务端返回的二进制错误批注工作簿以 `账单导入错误.xlsx` 逐字节无损导出。
   Future<DocumentExportResult?> downloadPendingErrorWorkbook() async {
     final Uint8List? bytes = state.pendingErrorWorkbookBytes;
     if (bytes == null || bytes.isEmpty) {
@@ -848,7 +830,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     return res;
   }
 
-  /// 重置导入向导，清空上一次回执或错误工作簿以便重新选择修正后的 Excel 文件上传。
   void resetImportWizard() {
     emit(
       state.copyWith(
@@ -864,9 +845,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
     );
   }
 
-  /// 功能 4：点击「查看本次入账明细」唤起 `#13 imported_bills_modal`：
-  /// - `>= 1.8.2` 节点按 `<= 500` 个 ID 分块串行调用 `GET /fortune/bill/getPage?bookId={B}&billIds=...&pageSize=500` 合并全量结果；
-  /// - `< 1.8.2` 旧节点执行 `<= 5 页 × 200` 有界扫描并透明披露未命中 `#billId` 胶囊。
   void openLastImportedBillsModal() {
     final FortuneBillImportResultVo? vo = state.lastImportSuccessVo;
     if (vo == null) {
@@ -886,7 +864,6 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
       BusinessModalKind.importedBillsModal,
       payload: ImportedBillsModalPayload(
         bookId: bookId,
-        bookName: '账本#$bookId',
         baseCurrency: snap.baseCurrency,
         importedBillIds: vo.billIdList,
         supportsBatchBillIdsFilter: supportsBatchBillIds,
@@ -912,8 +889,7 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
 
   static String _formatError(Object error) {
     return switch (error) {
-      final FortuneBusinessException ex =>
-        '${ex.message} (code=${ex.bizCode})',
+      final FortuneBusinessException ex => ex.message,
       final RbacPermissionDeniedException ex => ex.message,
       final ValidationFailure ex => ex.message,
       _ => error.toString(),

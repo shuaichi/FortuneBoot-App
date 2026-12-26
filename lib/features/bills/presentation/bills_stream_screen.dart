@@ -5,7 +5,12 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/bills/application/bills_stream_cubit.dart';
 
-/// `L2` 主流水时间轴与大额平铺分析台（13 项 `>= 44×44pt` 筛选控件映射 17 参数 + `apiXray` + 双同向键集分页 + `#billId` 青绿聚焦）。
+/// `L2` 主流水时间轴与大额平铺分析台（13 项 `>= 44×44pt` 筛选控件映射 17 参数 + 双同向键集分页 + `#billId` 青绿聚焦）。
+///
+/// 【UI-P2 重构不变量 / 防误报】
+/// 筛选抽屉内全部高基数集合（账户、12 类流水类型、三级收支分类、三级交易标签、记账成员、交易对象）
+/// 统一采用 `FbPickerSummaryRow` 按需唤起 `FbSearchablePickerSheet` / `FbHierarchicalPickerSheet`，
+/// 17 个查询与排序参数契约 100% 保持不变，彻底消灭抽屉内平铺百枚药丸墙。
 class BillsStreamScreen extends StatefulWidget {
   const BillsStreamScreen({
     required this.cubit,
@@ -186,7 +191,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
   }
 
   String _currencyPrefixFor(String code) {
-    return switch (code.trim().toUpperCase()) {
+    final String clean = FbCurrencyDisplayHelper.extractCleanIsoCode(code);
+    return switch (clean) {
       'CNY' || 'RMB' => '¥',
       'USD' => r'$',
       'EUR' => '€',
@@ -230,12 +236,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         builder: (BuildContext context, BillsStreamState state) {
           final ActiveScopeState scopeState =
               context.watch<ActiveScopeCubit>().state;
-          final bool canMutate = scopeState.bookCapabilities.canWriteBillsAndOrders;
+          final bool canMutate =
+              scopeState.bookCapabilities.canWriteBillsAndOrders;
 
           return SingleChildScrollView(
             key: const ValueKey<String>('bills_stream_stage_scroll'),
             controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
+            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 112.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -346,8 +353,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   _buildBannerCard(
                     key: const ValueKey<String>('bills_receipt_locate_banner'),
                     card: semantic.systemSuccessTeal,
-                    text: '入账回执定位：已锁定目标流水 #${state.highlightedBillId}',
-                    actionLabel: '定位至 #${state.highlightedBillId}',
+                    text: '入账回执定位：已定位到目标流水',
+                    actionLabel: '滚动至此笔',
                     onAction: () =>
                         _scrollToHighlightedBill(state.highlightedBillId!),
                   ),
@@ -357,7 +364,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                 if (state.isLoadingFirstPage)
                   const HigDecoupledPulseSkeleton(
                     key: ValueKey<String>('bills_loading_skeleton'),
-                    statusLabel: '正在读取账本一致性流水快照...',
+                    statusLabel: '正在加载账单流水...',
                     placeholderBarCount: 4,
                   )
                 else if (state.pageErrorMessage != null)
@@ -376,11 +383,10 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                             ? '当前筛选条件下暂无匹配流水'
                             : '当前账本暂无流水记录'),
                     subtitle: state.filter.hasAnyActiveFilter
-                        ? '可一键清空全部 13 项筛选条件查看全账本记录'
+                        ? '可清空筛选条件查看全账本记录'
                         : '点击新建记账即可录入第一笔账单',
-                    actionLabel: state.filter.hasAnyActiveFilter
-                        ? '清空全部 13 项筛选'
-                        : null,
+                    actionLabel:
+                        state.filter.hasAnyActiveFilter ? '清空全部筛选' : null,
                     onAction: state.filter.hasAnyActiveFilter
                         ? () => widget.cubit.clearAll13Filters()
                         : null,
@@ -616,7 +622,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                   Icon(
                                     Icons.download_outlined,
                                     size: 16.0,
-                                    color: semantic.systemSuccessTeal.foreground,
+                                    color:
+                                        semantic.systemSuccessTeal.foreground,
                                   ),
                                   const SizedBox(width: 6.0),
                                   BalancedCjkLabel(
@@ -674,14 +681,15 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     );
   }
 
-  /// 全部 13 项 `>= 44×44pt` 筛选控件抽屉面板（完整覆盖 15 个查询字段 + 2 个排序字段 = 17 参数）。
+  /// 全部 13 项 `>= 44×44pt` 筛选控件抽屉面板（完整覆盖 15 个查询字段 + 2 个排序字段 = 17 参数，按需唤起可搜索选择器）。
   Widget _build13FiltersDrawerPanel({
     required BuildContext context,
     required BillsStreamState state,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
-        final String prefix = _currencyPrefixFor(state.baseCurrency);
+    final String prefix = _currencyPrefixFor(state.baseCurrency);
+    final int draftCount = _countDraftActiveFilters();
 
     return DecoratedBox(
       key: const ValueKey<String>('bills_13_filters_drawer_panel'),
@@ -695,18 +703,32 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            BalancedCjkLabel(
-              '筛选流水',
-              style: TextStyle(
-                fontSize: 14.0,
-                fontWeight: FontWeight.w700,
-                color: surfaces.primaryInk,
-              ),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8.0,
+              runSpacing: 6.0,
+              children: <Widget>[
+                BalancedCjkLabel(
+                  draftCount > 0 ? '筛选流水（已选 $draftCount 项）' : '筛选流水',
+                  style: TextStyle(
+                    fontSize: 14.0,
+                    fontWeight: FontWeight.w700,
+                    color: surfaces.primaryInk,
+                  ),
+                ),
+                HigActionChip(
+                  key: const ValueKey<String>('bills_drawer_header_reset_chip'),
+                  label: '重置',
+                  onTap: () async {
+                    await widget.cubit.clearAll13Filters();
+                  },
+                ),
+              ],
             ),
             const SizedBox(height: 12.0),
 
-            // ① 起止交易日期 (tradeTimeStartTime / tradeTimeEndTime)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '① 起止交易日期'),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '起止交易日期'),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -736,8 +758,10 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             ),
             const SizedBox(height: 12.0),
 
-            // ② 账单原币金额区间 (amountMin / amountMax，接入 SensitiveAmountField 支持负数筛退款)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '② 账单原币金额区间（支持负数筛退款）'),
+            _buildFilterSectionLabel(
+              surfaces: surfaces,
+              normal: '金额区间（支持负数筛退款）',
+            ),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -767,152 +791,102 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             ),
             const SizedBox(height: 12.0),
 
-            // ③ 资金账户 (accountId)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '③ 资金账户'),
-            const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('bills_filter_3_account_all'),
-                  label: '全部账户',
-                  selected: _draftAccountId == null,
-                  onTap: () => setState(() => _draftAccountId = null),
-                ),
-                for (final EnabledAccountOptionDto acc
-                    in state.enabledAccounts)
-                  HigActionChip(
-                    key: ValueKey<String>(
-                      'bills_filter_3_account_${acc.accountId}',
-                    ),
-                    label: '${acc.accountName} (${acc.currencyCode})',
-                    selected: _draftAccountId == acc.accountId,
-                    onTap: () => setState(() {
-                      _draftAccountId = _draftAccountId == acc.accountId
-                          ? null
-                          : acc.accountId;
-                    }),
-                  ),
-              ],
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('bills_filter_3_account_picker'),
+              leadingIcon: Icons.account_balance_wallet_outlined,
+              label: '资金账户',
+              summaryText: _resolveDraftAccountSummary(state.enabledAccounts),
+              isPlaceholder: _draftAccountId == null,
+              onTap: () => _openFilterAccountSheet(context, state),
+            ),
+            const SizedBox(height: 8.0),
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('bills_filter_4_bill_types_picker'),
+              leadingIcon: Icons.swap_vert_rounded,
+              label: '流水类型',
+              summaryText: _resolveDraftBillTypesSummary(),
+              isPlaceholder: _draftBillTypes.isEmpty,
+              onTap: () => _openFilterBillTypesSheet(context),
+            ),
+            const SizedBox(height: 8.0),
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('bills_filter_5_category_picker'),
+              leadingIcon: Icons.category_outlined,
+              label: '收支分类',
+              summaryText: _resolveMultiDictSummary(
+                options: state.dictionaries.categories,
+                selectedIds: _draftCategoryIds,
+                allLabel: '全部分类',
+              ),
+              isPlaceholder: _draftCategoryIds.isEmpty,
+              onTap: () => _openFilterHierarchySheet(
+                context: context,
+                title: '筛选收支分类',
+                searchHint: '搜索分类名称或上级路径',
+                options: state.dictionaries.categories,
+                selectedIds: _draftCategoryIds,
+                keyPrefix: 'bills_filter_5_category',
+                onApplied: (Set<int> next) => setState(() {
+                  _draftCategoryIds
+                    ..clear()
+                    ..addAll(next);
+                }),
+              ),
+            ),
+            const SizedBox(height: 8.0),
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('bills_filter_6_tag_picker'),
+              leadingIcon: Icons.sell_outlined,
+              label: '交易标签',
+              summaryText: _resolveMultiDictSummary(
+                options: state.dictionaries.tags,
+                selectedIds: _draftTagIds,
+                allLabel: '全部标签',
+                prefixHash: true,
+              ),
+              isPlaceholder: _draftTagIds.isEmpty,
+              onTap: () => _openFilterHierarchySheet(
+                context: context,
+                title: '筛选交易标签',
+                searchHint: '搜索标签名称',
+                options: state.dictionaries.tags,
+                selectedIds: _draftTagIds,
+                keyPrefix: 'bills_filter_6_tag',
+                onApplied: (Set<int> next) => setState(() {
+                  _draftTagIds
+                    ..clear()
+                    ..addAll(next);
+                }),
+              ),
+            ),
+            const SizedBox(height: 8.0),
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('bills_filter_7_member_picker'),
+              leadingIcon: Icons.people_outline_rounded,
+              label: '记账成员',
+              summaryText: _resolveMultiDictSummary(
+                options: state.dictionaries.members,
+                selectedIds: _draftMemberIds,
+                allLabel: '全部成员',
+              ),
+              isPlaceholder: _draftMemberIds.isEmpty,
+              onTap: () => _openFilterMembersSheet(context, state),
+            ),
+            const SizedBox(height: 8.0),
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('bills_filter_8_payee_picker'),
+              leadingIcon: Icons.storefront_outlined,
+              label: '交易对象',
+              summaryText: _resolveDraftPayeeSummary(state.dictionaries.payees),
+              isPlaceholder: _draftPayeeId == null,
+              onTap: () => _openFilterPayeeSheet(context, state),
             ),
             const SizedBox(height: 12.0),
 
-            // ④ 流水类型多选 (billTypes 覆盖全 12 类枚举 1..12)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '④ 流水类型多选（全 12 类）'),
-            const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                for (final BillTypeCapability cap
-                    in BillTypeCapability.registry.values)
-                  HigActionChip(
-                    key: ValueKey<String>(
-                      'bills_filter_4_bill_type_${cap.billType}',
-                    ),
-                    label: cap.labelZh,
-                    selected: _draftBillTypes.contains(cap.billType),
-                    onTap: () => setState(() {
-                      if (_draftBillTypes.contains(cap.billType)) {
-                        _draftBillTypes.remove(cap.billType);
-                      } else {
-                        _draftBillTypes.add(cap.billType);
-                      }
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12.0),
-
-            // ⑤ 分类 ID 集合 (categoryIds)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑤ 收支分类多选'),
-            const SizedBox(height: 6.0),
-            _buildMultiDictionaryChips(
-              keyPrefix: 'bills_filter_5_category',
-              options: state.dictionaries.categories,
-              selectedSet: _draftCategoryIds,
-              emptyHint: '当前账本暂无分类选项',
+            _buildFilterSectionLabel(
               surfaces: surfaces,
-              onToggle: (int id) => setState(() {
-                if (_draftCategoryIds.contains(id)) {
-                  _draftCategoryIds.remove(id);
-                } else {
-                  _draftCategoryIds.add(id);
-                }
-              }),
+              normal: '标题与备注关键字',
             ),
-            const SizedBox(height: 12.0),
-
-            // ⑥ 标签 ID 集合 (tagIds)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑥ 交易标签多选'),
-            const SizedBox(height: 6.0),
-            _buildMultiDictionaryChips(
-              keyPrefix: 'bills_filter_6_tag',
-              options: state.dictionaries.tags,
-              selectedSet: _draftTagIds,
-              emptyHint: '当前账本暂无标签选项',
-              prefixHash: true,
-              surfaces: surfaces,
-              onToggle: (int id) => setState(() {
-                if (_draftTagIds.contains(id)) {
-                  _draftTagIds.remove(id);
-                } else {
-                  _draftTagIds.add(id);
-                }
-              }),
-            ),
-            const SizedBox(height: 12.0),
-
-            // ⑦ 记账成员 ID 集合 (memberIds)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑦ 记账成员多选'),
-            const SizedBox(height: 6.0),
-            _buildMultiDictionaryChips(
-              keyPrefix: 'bills_filter_7_member',
-              options: state.dictionaries.members,
-              selectedSet: _draftMemberIds,
-              emptyHint: '当前账本暂无预设成员',
-              surfaces: surfaces,
-              onToggle: (int id) => setState(() {
-                if (_draftMemberIds.contains(id)) {
-                  _draftMemberIds.remove(id);
-                } else {
-                  _draftMemberIds.add(id);
-                }
-              }),
-            ),
-            const SizedBox(height: 12.0),
-
-            // ⑧ 交易对象商户 (payeeId)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑧ 交易对象商户'),
-            const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('bills_filter_8_payee_all'),
-                  label: '全部商户',
-                  selected: _draftPayeeId == null,
-                  onTap: () => setState(() => _draftPayeeId = null),
-                ),
-                for (final FilterDictionaryOptionDto payee
-                    in state.dictionaries.payees)
-                  HigActionChip(
-                    key: ValueKey<String>('bills_filter_8_payee_${payee.id}'),
-                    label: payee.name,
-                    selected: _draftPayeeId == payee.id,
-                    onTap: () => setState(() {
-                      _draftPayeeId =
-                          _draftPayeeId == payee.id ? null : payee.id;
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12.0),
-
-            // ⑨ 标题关键字 (title) & ⑩ 独立备注关键字 (remark) —— 严格物理分离！
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑨ 标题关键字 & ⑩ 独立备注关键字'),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -942,8 +916,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             ),
             const SizedBox(height: 12.0),
 
-            // ⑪ 确认状态 (confirm)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑪ 确认状态'),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '确认状态'),
             const SizedBox(height: 6.0),
             HigSegmentedControl<bool?>(
               selectedValue: _draftConfirm,
@@ -968,8 +941,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             ),
             const SizedBox(height: 12.0),
 
-            // ⑫ 计入统计状态 (include)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑫ 计入统计状态'),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: '统计状态'),
             const SizedBox(height: 6.0),
             HigSegmentedControl<bool?>(
               selectedValue: _draftInclude,
@@ -994,8 +966,10 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             ),
             const SizedBox(height: 12.0),
 
-            // ⑬ 关联单据 ID (orderId) 及可选票据附件过滤 (fileInclude)
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '⑬ 关联报销/借贷单据与票据附件'),
+            _buildFilterSectionLabel(
+              surfaces: surfaces,
+              normal: '关联报销/借贷单据与附件',
+            ),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
@@ -1031,7 +1005,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               children: <Widget>[
                 HigButton(
                   key: const ValueKey<String>('bills_apply_13_filters_btn'),
-                  label: '应用全部筛选',
+                  label: '应用筛选',
                   leadingIcon: Icons.check_outlined,
                   onPressed: _submitDraft13Filters,
                 ),
@@ -1039,7 +1013,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   key: const ValueKey<String>(
                     'bills_drawer_reset_13_filters_btn',
                   ),
-                  label: '重置 13 项条件',
+                  label: '重置全部条件',
                   variant: HigButtonVariant.secondary,
                   onPressed: () async {
                     await widget.cubit.clearAll13Filters();
@@ -1053,7 +1027,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     );
   }
 
-  /// 按日分组时间轴渲染（`orderColumn == BillSortColumn.tradeTime`）。
   Widget _buildDayGroupedTimeline({
     required BuildContext context,
     required BillsStreamState state,
@@ -1165,9 +1138,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     );
   }
 
-  /// 弱网超时两步严格状态分离的人工核对横幅（对齐《卷 A-02 §6.1》与门禁 `G-M3-04`）：
-  /// - `timeoutFlatVerifyMode == false`：严格渲染不透明琥珀卡（`#FFFBEB / #241A08`）「第一步待执行：检测到弱网超时未决提交（当前流水筛选尚未清空）」，绝不提前出现“已清空全部 13 项筛选”文案！
-  /// - `timeoutFlatVerifyMode == true`：切换渲染「第二步人工核对：已清空全部 13 项筛选（含金额区间）并按最新交易时间纯平铺」与双 `>= 44x44pt` 终态出口。
+  /// 弱网超时两步严格状态分离的人工核对横幅（对齐门禁 `G-M3-04`）。
   Widget _buildWeakNetTwoStepReconciliationBanner({
     required BuildContext context,
     required BillsStreamState state,
@@ -1186,7 +1157,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         );
 
         if (!state.timeoutFlatVerifyMode) {
-          // ── 第一步（筛选未清待执行态）：亮 #FFFBEB / 暗 #241A08 琥珀卡 ──
           return DecoratedBox(
             key: const ValueKey<String>('weaknet_step1_pending_amber_banner'),
             decoration: BoxDecoration(
@@ -1212,7 +1182,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   ),
                   const SizedBox(height: 6.0),
                   Text(
-                    '待核对记录：${pending.title} · $maskedAmt ${pending.currencyCode}（账本 #${pending.slotKey.bookId}）',
+                    '待核对记录：${pending.title} · $maskedAmt ${pending.currencyCode}',
                     style: TextStyle(
                       fontSize: 12.0,
                       color: surfaces.primaryInk,
@@ -1234,7 +1204,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
           );
         }
 
-        // ── 第二步（已清筛选时间纯平铺核对态） ──
         final bool unlockEnabled = !pending.requiresLegacyDuplicateRiskAck ||
             state.legacyDuplicateRiskAckChecked;
 
@@ -1350,7 +1319,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     );
   }
 
-  /// 核对完成后高对比实心恢复条（`>= 6.85:1`），支持一键从 `preVerifyFilterSnapshot` 恢复原 13 项筛选快照。
   Widget _buildPreVerifyFilterSnapshotRestoreBar({
     required BillsStreamState state,
     required FortuneSurfacePalette surfaces,
@@ -1371,7 +1339,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              '弱网人工对账已完成，可一键还原核对前的 13 项筛选与排序条件',
+              '人工核对已完成，可一键还原核对前的筛选与排序条件',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w700,
@@ -1386,7 +1354,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   key: const ValueKey<String>(
                     'weaknet_restore_pre_verify_filters_btn',
                   ),
-                  label: '恢复原 13 项筛选快照',
+                  label: '恢复原筛选条件',
                   onPressed: () =>
                       widget.cubit.restorePreVerifyFilterSnapshot(),
                 ),
@@ -1407,7 +1375,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     );
   }
 
-  /// 弱网第二步时间纯平铺核对列表（收起全部按日分组头，按 `tradeTime DESC` 严格平铺）。
   Widget _buildTimeoutFlatVerifyList({
     required BuildContext context,
     required BillsStreamState state,
@@ -1435,7 +1402,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     );
   }
 
-    /// 大额平铺分析列表（`orderColumn == BillSortColumn.convertedAmount`：收起按日分组头，每行主金额显式绑定 `bookConvertedAmount` 保证视觉严格单调！）。
   Widget _buildLargeAmountFlatList({
     required BuildContext context,
     required BillsStreamState state,
@@ -1484,7 +1450,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     final DecimalMoney? effectiveBookConverted =
         bill.resolveEffectiveBookConvertedAmount(bookBaseCurrency: baseCurr);
 
-    // 在「大额平铺」模式下，主金额严格取自账本本位币折算额 bookConvertedAmount（保证与 (book_converted_amount, bill_id) 全序游标 100% 视觉单调一致！）
     final DecimalMoney primaryMoneyRaw = isFlatAmountMode
         ? (effectiveBookConverted ?? bill.amount)
         : bill.amount;
@@ -1500,7 +1465,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       AccountingFlowDirection.neutral => AmountSemanticTone.neutral,
     };
 
-    // #billId 入账回执高亮：严格使用 58 色青绿语义底（亮 #F0FDFA / #0F766E，暗 #082421 / #2DD4BF）
     final Color cardBg = isHighlighted
         ? semantic.systemSuccessTeal.tintSurface
         : surfaces.cardPrimary;
@@ -1534,8 +1498,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   children: <Widget>[
                     Text(
                       state.detailSheetBillId == bill.billId
-                          ? '✓ 入账回执直达详情 #${bill.billId}'
-                          : '✓ 回执定位焦点 #${bill.billId}',
+                          ? '✓ 入账回执直达详情'
+                          : '✓ 已定位此笔流水',
                       key: ValueKey<String>(
                         'bill_row_highlighted_${bill.billId}',
                       ),
@@ -1658,8 +1622,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                             ),
                           ],
                         ),
-
-                      // 副行跨币种流向：全部通过 SensitiveAmountText 渲染，确保 hideAmounts 100% 零原值泄漏！
                       if (bill.hasCrossCurrencyDetail(
                         bookBaseCurrency: baseCurr,
                       )) ...<Widget>[
@@ -1687,7 +1649,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                               ),
                             ),
                             if (bill.convertedAmount != null &&
-                                (bill.toCurrencyCode ?? '').isNotEmpty) ...<Widget>[
+                                (bill.toCurrencyCode ?? '').isNotEmpty) ...<
+                                Widget>[
                               Text(
                                 '→',
                                 style: TextStyle(
@@ -1768,7 +1731,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         color: semantic.orderIndigo.foreground,
                       ),
                     ),
-                  for (final BillTagItemDto tag in bill.tagList)
+                  for (final BillTagItemDto tag in bill.tagList.take(8))
                     Text(
                       '#${tag.tagName}',
                       style: TextStyle(
@@ -1822,7 +1785,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               ],
 
               const SizedBox(height: 10.0),
-              // 行级高频动作条（全部 >= 44x44pt，VISITOR=3 灰态禁用且 0 发包，ADJUST=4 隐藏确认/计入开关）
               Wrap(
                 spacing: 8.0,
                 runSpacing: 8.0,
@@ -1986,34 +1948,302 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     );
   }
 
-  Widget _buildMultiDictionaryChips({
-    required String keyPrefix,
+  int _countDraftActiveFilters() {
+    int c = 0;
+    if (_startDateController.text.trim().isNotEmpty ||
+        _endDateController.text.trim().isNotEmpty) {
+      c++;
+    }
+    if (_amountMinController.text.trim().isNotEmpty ||
+        _amountMaxController.text.trim().isNotEmpty) {
+      c++;
+    }
+    if (_draftAccountId != null) c++;
+    if (_draftBillTypes.isNotEmpty) c++;
+    if (_draftCategoryIds.isNotEmpty) c++;
+    if (_draftTagIds.isNotEmpty) c++;
+    if (_draftMemberIds.isNotEmpty) c++;
+    if (_draftPayeeId != null) c++;
+    if (_drawerTitleController.text.trim().isNotEmpty) c++;
+    if (_drawerRemarkController.text.trim().isNotEmpty) c++;
+    if (_draftConfirm != null) c++;
+    if (_draftInclude != null) c++;
+    if (_orderIdController.text.trim().isNotEmpty ||
+        _draftFileInclude == true) {
+      c++;
+    }
+    return c;
+  }
+
+  String _resolveDraftAccountSummary(List<EnabledAccountOptionDto> accounts) {
+    if (_draftAccountId == null) {
+      return '全部账户';
+    }
+    for (final EnabledAccountOptionDto acc in accounts) {
+      if (acc.accountId == _draftAccountId) {
+        final String iso =
+            FbCurrencyDisplayHelper.extractCleanIsoCode(acc.currencyCode);
+        return '${acc.accountName} ($iso)';
+      }
+    }
+    return '已选账户';
+  }
+
+  String _resolveDraftBillTypesSummary() {
+    if (_draftBillTypes.isEmpty) {
+      return '全部类型';
+    }
+    final List<String> names = <String>[];
+    for (final int bt in _draftBillTypes) {
+      final BillTypeCapability? cap = BillTypeCapability.registry[bt];
+      if (cap != null) {
+        names.add(cap.labelZh);
+      }
+    }
+    if (names.length <= 2) {
+      return names.join('、');
+    }
+    return '${names.first} 等 ${names.length} 类';
+  }
+
+  String _resolveMultiDictSummary({
     required List<FilterDictionaryOptionDto> options,
-    required Set<int> selectedSet,
-    required String emptyHint,
-    required FortuneSurfacePalette surfaces,
-    required ValueChanged<int> onToggle,
+    required Set<int> selectedIds,
+    required String allLabel,
     bool prefixHash = false,
   }) {
-    if (options.isEmpty) {
-      return Text(
-        emptyHint,
-        style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
+    if (selectedIds.isEmpty) {
+      return allLabel;
+    }
+    final List<String> names = <String>[];
+    for (final FilterDictionaryOptionDto opt in options) {
+      if (selectedIds.contains(opt.id)) {
+        names.add('${prefixHash ? "#" : ""}${opt.name}');
+      }
+    }
+    if (names.isEmpty) {
+      return '已选 ${selectedIds.length} 项';
+    }
+    if (names.length <= 2) {
+      return names.join('、');
+    }
+    return '${names.first} 等 ${names.length} 项';
+  }
+
+  String _resolveDraftPayeeSummary(List<FilterDictionaryOptionDto> payees) {
+    if (_draftPayeeId == null) {
+      return '全部交易对象';
+    }
+    for (final FilterDictionaryOptionDto p in payees) {
+      if (p.id == _draftPayeeId) {
+        return p.name;
+      }
+    }
+    return '已选交易对象';
+  }
+
+  List<FbTreePickerNode<int>> _buildDictTreeNodes({
+    required List<FilterDictionaryOptionDto> options,
+    required String keyPrefix,
+  }) {
+    final Map<int, FilterDictionaryOptionDto> byId =
+        <int, FilterDictionaryOptionDto>{
+      for (final FilterDictionaryOptionDto item in options) item.id: item,
+    };
+    final Map<int, List<FilterDictionaryOptionDto>> childrenByParent =
+        <int, List<FilterDictionaryOptionDto>>{};
+    final List<FilterDictionaryOptionDto> roots = <FilterDictionaryOptionDto>[];
+    for (final FilterDictionaryOptionDto item in options) {
+      if (item.parentId <= 0 || !byId.containsKey(item.parentId)) {
+        roots.add(item);
+      } else {
+        (childrenByParent[item.parentId] ??= <FilterDictionaryOptionDto>[])
+            .add(item);
+      }
+    }
+    FbTreePickerNode<int> mapNode(FilterDictionaryOptionDto item, int depth) {
+      final List<FilterDictionaryOptionDto> kids =
+          childrenByParent[item.id] ?? const <FilterDictionaryOptionDto>[];
+      return FbTreePickerNode<int>(
+        value: item.id,
+        label: item.name,
+        nodeKey: ValueKey<String>('${keyPrefix}_${item.id}'),
+        searchKeywords: <String>[item.name, item.breadcrumbPath],
+        children: depth >= 3
+            ? const <FbTreePickerNode<int>>[]
+            : <FbTreePickerNode<int>>[
+                for (final FilterDictionaryOptionDto child in kids)
+                  mapNode(child, depth + 1),
+              ],
       );
     }
-    return Wrap(
-      spacing: 8.0,
-      runSpacing: 8.0,
-      children: <Widget>[
-        for (final FilterDictionaryOptionDto opt in options)
-          HigActionChip(
-            key: ValueKey<String>('${keyPrefix}_${opt.id}'),
-            label: '${prefixHash ? "#" : ""}${opt.displayLabel}',
-            selected: selectedSet.contains(opt.id),
-            onTap: () => onToggle(opt.id),
+
+    return <FbTreePickerNode<int>>[
+      for (final FilterDictionaryOptionDto root in roots) mapNode(root, 1),
+    ];
+  }
+
+  Future<void> _openFilterAccountSheet(
+    BuildContext context,
+    BillsStreamState state,
+  ) async {
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      const FbPickerOption<int>(
+        value: 0,
+        label: '全部账户',
+        subtitle: '不限资金账户',
+        optionKey: ValueKey<String>('bills_filter_3_account_all'),
+      ),
+      for (final EnabledAccountOptionDto acc in state.enabledAccounts)
+        FbPickerOption<int>(
+          value: acc.accountId,
+          label: acc.accountName,
+          subtitle: FbCurrencyDisplayHelper.formatDisplayLabel(
+            rawCode: acc.currencyCode,
           ),
-      ],
+          searchKeywords: <String>[
+            acc.accountName,
+            ...FbCurrencyDisplayHelper.buildSearchKeywords(
+              rawCode: acc.currencyCode,
+            ),
+          ],
+          optionKey: ValueKey<String>(
+            'bills_filter_3_account_${acc.accountId}',
+          ),
+        ),
+    ];
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: '选择筛选账户',
+      searchHint: '搜索账户名称或币种',
+      options: options,
+      initialSelected: <int>{_draftAccountId ?? 0},
     );
+    if (picked == null || !mounted) {
+      return;
+    }
+    final int val = picked.isEmpty ? 0 : picked.first;
+    setState(() {
+      _draftAccountId = val <= 0 ? null : val;
+    });
+  }
+
+  Future<void> _openFilterBillTypesSheet(BuildContext context) async {
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      for (final BillTypeCapability cap in BillTypeCapability.registry.values)
+        FbPickerOption<int>(
+          value: cap.billType,
+          label: cap.labelZh,
+          searchKeywords: <String>[cap.labelZh],
+          optionKey: ValueKey<String>(
+            'bills_filter_4_bill_type_${cap.billType}',
+          ),
+        ),
+    ];
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: '选择流水类型',
+      searchHint: '搜索流水类型名称',
+      options: options,
+      initialSelected: Set<int>.of(_draftBillTypes),
+      multiSelect: true,
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _draftBillTypes
+        ..clear()
+        ..addAll(picked);
+    });
+  }
+
+  Future<void> _openFilterHierarchySheet({
+    required BuildContext context,
+    required String title,
+    required String searchHint,
+    required List<FilterDictionaryOptionDto> options,
+    required Set<int> selectedIds,
+    required String keyPrefix,
+    required ValueChanged<Set<int>> onApplied,
+  }) async {
+    final Set<int>? picked = await FbHierarchicalPickerSheet.show<int>(
+      context: context,
+      title: title,
+      searchHint: searchHint,
+      roots: _buildDictTreeNodes(options: options, keyPrefix: keyPrefix),
+      initialSelected: Set<int>.of(selectedIds),
+      multiSelect: true,
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    onApplied(picked);
+  }
+
+  Future<void> _openFilterMembersSheet(
+    BuildContext context,
+    BillsStreamState state,
+  ) async {
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      for (final FilterDictionaryOptionDto m in state.dictionaries.members)
+        FbPickerOption<int>(
+          value: m.id,
+          label: m.name,
+          searchKeywords: <String>[m.name],
+          optionKey: ValueKey<String>('bills_filter_7_member_${m.id}'),
+        ),
+    ];
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: '选择记账成员',
+      searchHint: '搜索成员名称',
+      options: options,
+      initialSelected: Set<int>.of(_draftMemberIds),
+      multiSelect: true,
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _draftMemberIds
+        ..clear()
+        ..addAll(picked);
+    });
+  }
+
+  Future<void> _openFilterPayeeSheet(
+    BuildContext context,
+    BillsStreamState state,
+  ) async {
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      const FbPickerOption<int>(
+        value: 0,
+        label: '全部交易对象',
+        optionKey: ValueKey<String>('bills_filter_8_payee_all'),
+      ),
+      for (final FilterDictionaryOptionDto p in state.dictionaries.payees)
+        FbPickerOption<int>(
+          value: p.id,
+          label: p.name,
+          searchKeywords: <String>[p.name],
+          optionKey: ValueKey<String>('bills_filter_8_payee_${p.id}'),
+        ),
+    ];
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: '选择交易对象',
+      searchHint: '搜索商户或往来方名称',
+      options: options,
+      initialSelected: <int>{_draftPayeeId ?? 0},
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    final int val = picked.isEmpty ? 0 : picked.first;
+    setState(() {
+      _draftPayeeId = val <= 0 ? null : val;
+    });
   }
 
   Widget _buildBannerCard({

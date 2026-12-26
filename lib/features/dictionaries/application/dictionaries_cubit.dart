@@ -7,12 +7,12 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/dictionaries/data/dictionaries_models_and_service.dart';
 import 'package:meta/meta.dart';
 
-/// 四类字典与回收站治理中心顶层页签枚举。
+/// 四类字典与回收站顶层页签枚举。
 enum DictionariesCenterTab {
-  categories('分类树'),
-  tags('标签树'),
+  categories('分类'),
+  tags('标签'),
   payees('交易对象'),
-  members('账本成员'),
+  members('成员'),
   recycleBin('回收站');
 
   const DictionariesCenterTab(this.labelZh);
@@ -198,7 +198,7 @@ class DictionariesState extends Equatable {
       ];
 }
 
-/// `L2` 四类主数据字典与父→子串行回收站状态控制器（Views 3.1 ~ 3.4）。
+/// `L2` 分类、标签、商户、成员与父→子串行回收站状态控制器（Views 3.1 ~ 3.4）。
 class DictionariesCubit extends Cubit<DictionariesState> {
   DictionariesCubit({
     required DictionariesApiService apiService,
@@ -278,6 +278,49 @@ class DictionariesCubit extends Cubit<DictionariesState> {
     }
   }
 
+  /// 一键展开或折叠当前树形页签下的全部有子节点条目。
+  void toggleExpandOrCollapseAll(DictionaryDomainKind domain) {
+    if (domain == DictionaryDomainKind.category) {
+      if (state.collapsedCategoryIds.isNotEmpty) {
+        emit(state.copyWith(collapsedCategoryIds: const <int>{}));
+      } else {
+        final Set<int> parentIds = <int>{};
+        void collectParents(DictionaryTreeNode<FortuneCategoryVo> n) {
+          if (n.hasChildren) {
+            parentIds.add(n.nodeId);
+            for (final DictionaryTreeNode<FortuneCategoryVo> c in n.children) {
+              collectParents(c);
+            }
+          }
+        }
+        for (final DictionaryTreeNode<FortuneCategoryVo> r
+            in state.currentCategoryForest) {
+          collectParents(r);
+        }
+        emit(state.copyWith(collapsedCategoryIds: parentIds));
+      }
+    } else if (domain == DictionaryDomainKind.tag) {
+      if (state.collapsedTagIds.isNotEmpty) {
+        emit(state.copyWith(collapsedTagIds: const <int>{}));
+      } else {
+        final Set<int> parentIds = <int>{};
+        void collectParents(DictionaryTreeNode<FortuneTagVo> n) {
+          if (n.hasChildren) {
+            parentIds.add(n.nodeId);
+            for (final DictionaryTreeNode<FortuneTagVo> c in n.children) {
+              collectParents(c);
+            }
+          }
+        }
+        for (final DictionaryTreeNode<FortuneTagVo> r
+            in state.currentTagForest) {
+          collectParents(r);
+        }
+        emit(state.copyWith(collapsedTagIds: parentIds));
+      }
+    }
+  }
+
   /// 全量刷新当前账本的四类活跃字典与四类扁平回收站（带 `sessionEpoch + scopeRevision` CAS 防串账本保护）。
   Future<void> loadAllForActiveBook({int? explicitBookId}) async {
     final RequestScopeSnapshot captured = _activeScopeCubit.state.snapshot;
@@ -325,7 +368,7 @@ class DictionariesCubit extends Cubit<DictionariesState> {
         targetGroupRole: activeGroupRole,
       );
 
-      // 回收站严格调用扁平 getListPage(recycleBin: true, pageSize: 500)，确保孤立 L2/L3 回收子树 100% 可见！
+      // 回收站严格调用扁平 getListPage(recycleBin: true, pageSize: 500)，确保孤立回收子树 100% 可见！
       final List<FortuneCategoryVo> recycledCatsFlat =
           await _apiService.fetchAllFlatCategories(
         bookId: targetBookId,
@@ -440,7 +483,7 @@ class DictionariesCubit extends Cubit<DictionariesState> {
     if (parentDepth >= kMaxDictionaryTreeDepth) {
       emit(
         state.copyWith(
-          feedbackMessage: 'L3 三级节点已达最大层级上限，禁止继续创建第 4 级子项',
+          feedbackMessage: '已达最大 3 级层级上限，不可继续新建下级子项',
           isErrorFeedback: true,
         ),
       );
@@ -810,7 +853,7 @@ class DictionariesCubit extends Cubit<DictionariesState> {
     }
   }
 
-  /// 执行树形分类/标签回收站 `L1 -> L2 -> L3` 父到子串行恢复（中途失败立即停止并如实刷新双列表，绝不虚报全成功！）。
+  /// 执行树形分类/标签回收站父到子串行恢复（中途失败立即停止并如实刷新双列表，绝不虚报全成功！）。
   Future<SerialPutBackReport> restoreRecycledTreeEntrySerial(
     RecycledTreeEntryVo entry,
   ) async {
@@ -1163,7 +1206,7 @@ class DictionariesCubit extends Cubit<DictionariesState> {
     return switch (error) {
       final RbacPermissionDeniedException e => e.message,
       final ValidationFailure e => e.message,
-      final FortuneBusinessException e => '${e.message} (code=${e.bizCode})',
+      final FortuneBusinessException e => e.message,
       final UnauthenticatedSessionException e => e.message,
       _ => error.toString(),
     };

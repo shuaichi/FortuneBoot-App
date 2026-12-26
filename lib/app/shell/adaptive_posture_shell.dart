@@ -516,6 +516,11 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }
 
   void openEditorSheet() {
+    final State<StatefulWidget>? hostState =
+        controllers.stableEditorHostKey.currentState;
+    if (hostState is StableEditorHostState) {
+      hostState.expandKeypadIfNoTextFocus();
+    }
     setState(() {
       _isQuickActionMenuOpen = false;
       _isModalEditorOpen = true;
@@ -1094,8 +1099,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     final Size vp = posture.viewportSize;
     switch (posture.shellSlot) {
       case ShellPostureSlot.p01CompactPortrait:
-        final double ratio =
-            (_isSheetExpanded93 || expandedScale) ? 0.90 : 0.64;
+        // 【UI-P2 重构 3.1】手机竖屏极速记账抽屉统一升级为 90% 高屏视口（88%~92% 黄金区间）
+        const double ratio = 0.90;
         final double h = vp.height * ratio;
         return Rect.fromLTWH(0.0, vp.height - h, vp.width, h);
 
@@ -1186,28 +1191,33 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 l10n: l10n,
               ),
             ),
-            Positioned(
-              left: 16.0,
-              right: 16.0,
-              bottom: dockBottomOffset,
-              child: HigFloatingGlassDock(
-                selectedNavIndex: _selectedNavIndex,
-                onSelectNav: _selectNav,
-                hasUnconfirmedBills: hasUnconfirmedBills,
-                hasPendingAssetReview: hasPendingAssetReview,
-                includeActionOrb: true,
-                isVisitorReadOnly: isVisitor,
-                leftHandedMode: prefsState.leftHandedMode,
-                onOrbTap: () => _handleQuickAddOrbPrimaryTap(
-                  context: context,
+            // 【UI-P2 重构 1】底部四栏悬浮主导航胶囊与 52pt 记账球仅在四大一级主舞台根视图渲染；
+            // 一旦进入任何带返回动作的二级子页（_activeSubView != none），立即自动收起以防遮挡底部列表与按钮。
+            if (_activeSubView == ShellSecondarySubView.none)
+              Positioned(
+                left: 16.0,
+                right: 16.0,
+                bottom: dockBottomOffset,
+                child: HigFloatingGlassDock(
+                  selectedNavIndex: _selectedNavIndex,
+                  onSelectNav: _selectNav,
+                  hasUnconfirmedBills: hasUnconfirmedBills,
+                  hasPendingAssetReview: hasPendingAssetReview,
+                  includeActionOrb: true,
                   isVisitorReadOnly: isVisitor,
-                  posture: posture,
+                  leftHandedMode: prefsState.leftHandedMode,
+                  onOrbTap: () => _handleQuickAddOrbPrimaryTap(
+                    context: context,
+                    isVisitorReadOnly: isVisitor,
+                    posture: posture,
+                  ),
+                  onOrbLongPressOrSecondaryTap: toggleQuickActionMenu,
+                  navLabels: navLabels,
                 ),
-                onOrbLongPressOrSecondaryTap: toggleQuickActionMenu,
-                navLabels: navLabels,
               ),
-            ),
-            if (_isQuickActionMenuOpen && !isVisitor)
+            if (_activeSubView == ShellSecondarySubView.none &&
+                _isQuickActionMenuOpen &&
+                !isVisitor)
               Positioned.fill(
                 child: HigQuickActionMenuOverlay(
                   leftHandedMode: prefsState.leftHandedMode,
@@ -1277,23 +1287,24 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     l10n: l10n,
                   ),
                 ),
-                Positioned(
-                  left: 12.0,
-                  right: 12.0,
-                  bottom: dockBottomOffset,
-                  child: HigFloatingGlassDock(
-                    selectedNavIndex: _selectedNavIndex,
-                    onSelectNav: _selectNav,
-                    hasUnconfirmedBills: hasUnconfirmedBills,
-                    hasPendingAssetReview: hasPendingAssetReview,
-                    includeActionOrb: false,
-                    isVisitorReadOnly: isVisitor,
-                    leftHandedMode: false,
-                    onOrbTap: () {},
-                    onOrbLongPressOrSecondaryTap: () {},
-                    navLabels: navLabels,
+                if (_activeSubView == ShellSecondarySubView.none)
+                  Positioned(
+                    left: 12.0,
+                    right: 12.0,
+                    bottom: dockBottomOffset,
+                    child: HigFloatingGlassDock(
+                      selectedNavIndex: _selectedNavIndex,
+                      onSelectNav: _selectNav,
+                      hasUnconfirmedBills: hasUnconfirmedBills,
+                      hasPendingAssetReview: hasPendingAssetReview,
+                      includeActionOrb: false,
+                      isVisitorReadOnly: isVisitor,
+                      leftHandedMode: false,
+                      onOrbTap: () {},
+                      onOrbLongPressOrSecondaryTap: () {},
+                      navLabels: navLabels,
+                    ),
                   ),
-                ),
               ],
             ),
           ),

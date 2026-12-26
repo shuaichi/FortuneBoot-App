@@ -15,7 +15,7 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 ///    ③ 切换目标校准账户 `accountId`；
 ///    目标实盘余额输入框一律 100% 重置为空字符串 `""` 并禁用提交按钮！
 /// 4. 全基线前置长度校验：`title <= 50` 字符（`M0-S6`）、`remark <= 512` 字符（`952d1dd`），越界 `0` 网络包拦截；
-/// 5. 当前账面余额、目标实盘余额输入框 `.value` 与 `ADJUST=4` 调平差额 100% 接入 `AmountMaskCubit` (`hideAmounts`) 掩码。
+/// 5. 当前账面余额、账户选择器余额副标题、目标实盘余额输入框 `.value` 与 `ADJUST=4` 调平差额 100% 接入 `AmountMaskCubit` (`hideAmounts`) 掩码。
 class BalanceAdjustModal extends StatefulWidget {
   const BalanceAdjustModal({
     required this.payload,
@@ -275,9 +275,16 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
         return BlocBuilder<AmountMaskCubit, AmountMaskState>(
           builder: (BuildContext context, AmountMaskState maskState) {
             final EnabledAccountOptionDto? currentAcc = _selectedAccount;
-            final String currencyPrefix = currentAcc?.currencyCode ?? 'CNY';
+            final String cleanedCurrentPrefix =
+                FbCurrencyDisplayHelper.extractCleanIsoCode(
+              currentAcc?.currencyCode ?? 'CNY',
+            );
+            final String currencyPrefix =
+                cleanedCurrentPrefix.isEmpty ? 'CNY' : cleanedCurrentPrefix;
             final DecimalMoney? delta = _adjustGuard.computedDelta;
             final int? bookId = widget.payload.bookId;
+            final AmountPrivacyMasker masker =
+                AmountPrivacyMasker(hideAmounts: maskState.hideAmounts);
 
             final bool canPressSubmit = !_isSubmitting &&
                 _hasBookActorPermission &&
@@ -361,25 +368,85 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                     '该分类下暂无可校准的启用账户',
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   )
-                else
-                  Wrap(
-                    key: const ValueKey<String>('balance_adjust_account_wrap'),
-                    spacing: 8.0,
-                    runSpacing: 8.0,
-                    children:
-                        _filteredCandidates.map((EnabledAccountOptionDto acc) {
-                      return HigActionChip(
-                        key: ValueKey<String>(
-                          'balance_adjust_account_chip_${acc.accountId}',
-                        ),
-                        label: '${acc.accountName} (${acc.currencyCode})',
-                        selected: _adjustGuard.accountId == acc.accountId,
-                        onTap: _isSubmitting
-                            ? null
-                            : () => _handleSwitchTargetAccount(acc),
-                      );
-                    }).toList(growable: false),
+                else ...<Widget>[
+                  FbPickerSummaryRow(
+                    key: const ValueKey<String>(
+                      'balance_adjust_account_picker_row',
+                    ),
+                    label: '目标账户',
+                    summaryText: currentAcc == null
+                        ? '请选择账户'
+                        : '${currentAcc.accountName} · $currencyPrefix',
+                    onTap: _isSubmitting
+                        ? null
+                        : () async {
+                            final FbPickerOption<EnabledAccountOptionDto>?
+                                picked = await FbSearchablePickerSheet
+                                    .showSingle<EnabledAccountOptionDto>(
+                              context: context,
+                              title: '选择校准账户',
+                              initialSelectedValue: currentAcc,
+                              options: _filteredCandidates.map(
+                                (EnabledAccountOptionDto acc) {
+                                  final String cleanIso =
+                                      FbCurrencyDisplayHelper
+                                          .extractCleanIsoCode(
+                                    acc.currencyCode,
+                                  );
+                                  final String effIso =
+                                      cleanIso.isEmpty ? 'CNY' : cleanIso;
+                                  final String balanceShown =
+                                      maskState.hideAmounts
+                                          ? AmountPrivacyMasker.maskedToken
+                                          : '$effIso ${acc.balance.toWireFixed2()}';
+                                  return FbPickerOption<
+                                      EnabledAccountOptionDto>(
+                                    value: acc,
+                                    label: acc.accountName,
+                                    groupLabel: acc.accountType.labelZh,
+                                    trailingBadgeText: effIso,
+                                    subtitleWidget: SensitiveAmountText(
+                                      money: acc.balance,
+                                      currencyPrefix: effIso,
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                    semanticsLabel: masker.formatSemanticsLabel(
+                                      visibleLabel:
+                                          '${acc.accountName}，余额 $balanceShown',
+                                    ),
+                                  );
+                                },
+                              ).toList(growable: false),
+                              searchHintText: '搜索账户名称或币种...',
+                            );
+                            if (picked != null && mounted) {
+                              _handleSwitchTargetAccount(picked.value);
+                            }
+                          },
                   ),
+                  if (_filteredCandidates.length <= 6) ...<Widget>[
+                    const SizedBox(height: 8.0),
+                    Wrap(
+                      key: const ValueKey<String>('balance_adjust_account_wrap'),
+                      spacing: 8.0,
+                      runSpacing: 8.0,
+                      children: _filteredCandidates
+                          .map((EnabledAccountOptionDto acc) {
+                        return HigActionChip(
+                          key: ValueKey<String>(
+                            'balance_adjust_account_chip_${acc.accountId}',
+                          ),
+                          label:
+                              '${acc.accountName} (${FbCurrencyDisplayHelper.extractCleanIsoCode(acc.currencyCode)})',
+                          selected: _adjustGuard.accountId == acc.accountId,
+                          onTap: _isSubmitting
+                              ? null
+                              : () => _handleSwitchTargetAccount(acc),
+                        );
+                      }).toList(growable: false),
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 12.0),
                 DecoratedBox(
                   key: const ValueKey<String>('balance_adjust_preview_card'),
@@ -504,7 +571,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                   enabled: !_isSubmitting && _hasBookActorPermission,
                   style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
                   decoration: InputDecoration(
-                    labelText: '校准标题（选填，<= 50 字）',
+                    labelText: '校准标题（选填）',
                     hintText: '输入校准流水标题，留空使用系统默认标题',
                     hintMaxLines: 2,
                     filled: true,
@@ -523,7 +590,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                   maxLines: 2,
                   style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
                   decoration: InputDecoration(
-                    labelText: '校准备注（选填，<= 512 字）',
+                    labelText: '校准备注（选填）',
                     hintText: '输入盘点差异原因备注',
                     hintMaxLines: 2,
                     filled: true,

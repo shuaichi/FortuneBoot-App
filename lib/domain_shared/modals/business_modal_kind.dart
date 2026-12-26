@@ -41,7 +41,7 @@ enum BusinessModalKind {
     5,
     'group_modify',
     'View 2.1',
-    '编辑分组治理',
+    '编辑财务分组',
   ),
   groupDeleteConfirm(
     6,
@@ -65,13 +65,13 @@ enum BusinessModalKind {
     9,
     'dict_form',
     'Views 3.1~3.4',
-    '主数据字典新增与编辑',
+    '新建支出分类',
   ),
   dictHardDelete(
     10,
     'dict_hard_delete',
     'Views 3.1~3.4',
-    '字典回收站彻底删除确认',
+    '彻底删除确认',
   ),
   balanceAdjust(
     11,
@@ -95,7 +95,7 @@ enum BusinessModalKind {
     14,
     'log_detail',
     'View 6.3',
-    '审计日志完整详情',
+    '操作日志详情',
   ),
   calendarDayDrawer(
     15,

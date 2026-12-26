@@ -285,10 +285,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     final String stepSubtitle = switch (state.viewStep) {
       AuthOnboardingViewStep.serverConnection =>
         '支持自托管私有 HTTPS 服务器连接与 TLS 证书 SHA-256 指纹安全核对',
-      AuthOnboardingViewStep.login =>
-        '密码全程加密传输，保护个人与家庭账本隐私',
-      AuthOnboardingViewStep.register =>
-        '创建账号后将自动为您准备好默认分组与账本',
+      AuthOnboardingViewStep.login => '密码全程加密传输，保护个人与家庭账本隐私',
+      AuthOnboardingViewStep.register => '创建账号后将自动为您准备好默认分组与账本',
     };
 
     return Column(
@@ -921,7 +919,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           enabled: !isSubmitting,
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '昵称（必填，<= 32 字）',
+            labelText: '昵称（必填）',
             hintText: '输入显示昵称',
             hintMaxLines: 2,
             filled: true,
@@ -942,30 +940,74 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           ),
         ),
         const SizedBox(height: 6.0),
-        Wrap(
-          key: const ValueKey<String>('reg_role_selector_wrap'),
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: state.allowRegisterRoles.isEmpty
-              ? <Widget>[
-                  Text(
-                    '暂无可选角色或正在加载角色选项',
-                    style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-                  ),
-                ]
-              : state.allowRegisterRoles
-                  .map(
-                    (RoleDto r) => HigActionChip(
-                      key: ValueKey<String>('reg_role_chip_${r.roleId}'),
-                      label: r.roleName.isEmpty ? '角色 ${r.roleId}' : r.roleName,
-                      selected: state.selectedRegisterRoleId == r.roleId,
-                      onTap: isSubmitting
-                          ? null
-                          : () => cubit.selectRegisterRole(r.roleId),
+        if (state.allowRegisterRoles.length <= 6)
+          Wrap(
+            key: const ValueKey<String>('reg_role_selector_wrap'),
+            spacing: 8.0,
+            runSpacing: 8.0,
+            children: state.allowRegisterRoles.isEmpty
+                ? <Widget>[
+                    Text(
+                      '暂无可选角色或正在加载角色选项',
+                      style:
+                          TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                     ),
-                  )
-                  .toList(growable: false),
-        ),
+                  ]
+                : state.allowRegisterRoles
+                    .map(
+                      (RoleDto r) => HigActionChip(
+                        key: ValueKey<String>('reg_role_chip_${r.roleId}'),
+                        label: r.roleName.isEmpty ? '默认角色' : r.roleName,
+                        selected: state.selectedRegisterRoleId == r.roleId,
+                        onTap: isSubmitting
+                            ? null
+                            : () => cubit.selectRegisterRole(r.roleId),
+                      ),
+                    )
+                    .toList(growable: false),
+          )
+        else
+          FbPickerSummaryRow(
+            key: const ValueKey<String>('reg_role_picker_row'),
+            leadingIcon: Icons.badge_outlined,
+            label: '选择角色',
+            summaryText: () {
+              for (final RoleDto r in state.allowRegisterRoles) {
+                if (r.roleId == state.selectedRegisterRoleId) {
+                  return r.roleName.isEmpty ? '已选角色' : r.roleName;
+                }
+              }
+              return '请选择账号角色';
+            }(),
+            isPlaceholder: state.selectedRegisterRoleId == null,
+            enabled: !isSubmitting,
+            onTap: isSubmitting
+                ? null
+                : () async {
+                    final Set<int>? picked =
+                        await FbSearchablePickerSheet.show<int>(
+                      context: context,
+                      title: '选择账号角色',
+                      searchHint: '搜索角色名称',
+                      options: <FbPickerOption<int>>[
+                        for (final RoleDto r in state.allowRegisterRoles)
+                          FbPickerOption<int>(
+                            value: r.roleId,
+                            label: r.roleName.isEmpty ? '默认角色' : r.roleName,
+                            searchKeywords: <String>[r.roleName],
+                            optionKey:
+                                ValueKey<String>('reg_role_chip_${r.roleId}'),
+                          ),
+                      ],
+                      initialSelected: state.selectedRegisterRoleId == null
+                          ? const <int>{}
+                          : <int>{state.selectedRegisterRoleId!},
+                    );
+                    if (picked != null && picked.isNotEmpty) {
+                      cubit.selectRegisterRole(picked.first);
+                    }
+                  },
+          ),
         const SizedBox(height: 10.0),
         TextField(
           key: const ValueKey<String>('reg_password_field'),
@@ -1016,7 +1058,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           enabled: !isSubmitting,
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '手机号码（选填，<= 18 位）',
+            labelText: '手机号码（选填）',
             hintText: '选填手机号',
             hintMaxLines: 2,
             filled: true,
@@ -1035,7 +1077,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           enabled: !isSubmitting,
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '电子邮箱（选填，<= 128 字）',
+            labelText: '电子邮箱（选填）',
             hintText: '选填邮箱，例如 user@example.com',
             hintMaxLines: 2,
             filled: true,
@@ -1172,9 +1214,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                       )
                     : Center(
                         child: Text(
-                          state.captcha == null
-                              ? '待拉取验证码'
-                              : '验证码已加载',
+                          state.captcha == null ? '待拉取验证码' : '验证码已加载',
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,

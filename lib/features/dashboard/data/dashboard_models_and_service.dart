@@ -287,8 +287,8 @@ class DashboardOverviewDto extends Equatable {
       }
     }
 
-    final int topFx =
-        _parseDashInt(json['fxQuarantinedCount']) ?? periodStats.fxQuarantinedCount;
+    final int topFx = _parseDashInt(json['fxQuarantinedCount']) ??
+        periodStats.fxQuarantinedCount;
     final bool topIncomplete = _parseDashBool(
           json['conversionIncomplete'],
           fallback: periodStats.conversionIncomplete,
@@ -431,19 +431,19 @@ class FinanceOrderSummaryDto extends Equatable {
       ];
 }
 
-/// 右胶囊「就绪单内待确认」双基线分级保真等级（对齐《卷 A-02 §4.1》）。
+/// 右胶囊「报销/借贷待确认」双基线分级保真等级（对齐《卷 A-02 §4.1》）。
 enum OrderPendingBaselineGrade {
-  /// `>= 1.8.2` 或 `>= 839f0b2` 已含 `order_ledger_version = 1` 精确过滤，直显互斥去重合计。
+  /// `>= 1.8.2` 或 `>= 839f0b2` 已含 `order_ledger_version = 1` 精确过滤。
   exactModernNode,
 
   /// 旧 `db214a9` 节点经 1 次 `order/v2/page?pageSize=100`（`total <= 100`）累加 `READY` 行精确还原 V2 待确认数。
   exactLegacyBounded100,
 
-  /// 旧 `db214a9` 节点且账本总单数 `total > 100`：显式标注「就绪单待确认 · 旧节点未分账版」，不作伪精确去重合并。
+  /// 旧 `db214a9` 节点且账本总单数 `total > 100`：标注含历史单据待确认，不作伪精确去重合并。
   degradedLegacyUnversionedOver100,
 }
 
-/// 右胶囊「就绪单内待确认」分级保真裁决结果。
+/// 右胶囊「报销/借贷待确认」分级保真裁决结果。
 @immutable
 class OrderPendingResolutionDto extends Equatable {
   const OrderPendingResolutionDto({
@@ -458,17 +458,17 @@ class OrderPendingResolutionDto extends Equatable {
   final FinanceOrderSummaryDto summary;
   final int? legacyTotalOrdersScanned;
 
-  /// 是否具备 100% 精确互斥去重资格（可展示「普通待确认 + 就绪单待确认 = 合计」条）。
+  /// 是否具备 100% 精确互斥去重资格。
   bool get supportsExactMutuallyExclusiveSum =>
       grade != OrderPendingBaselineGrade.degradedLegacyUnversionedOver100;
 
-  /// 右胶囊展示标题文案。
+  /// 右胶囊消费级展示标题文案（零工程黑话）。
   String get capsuleTitleZh => switch (grade) {
         OrderPendingBaselineGrade.degradedLegacyUnversionedOver100 =>
-          '就绪单待确认 · 旧节点未分账版',
+          '报销/借贷待确认（含历史单据）',
         OrderPendingBaselineGrade.exactModernNode ||
         OrderPendingBaselineGrade.exactLegacyBounded100 =>
-          '就绪单内待确认',
+          '报销/借贷待确认',
       };
 
   @override
@@ -541,7 +541,6 @@ class DashboardLayoutConfig extends Equatable {
   })  : order = List<DashboardCardId>.unmodifiable(_normalizeOrder(order)),
         hidden = Set<DashboardCardId>.unmodifiable(hidden);
 
-  /// 从持久化 JSON 字符串幂等解析并归一化（缺省时应用 `defaultHidden = {'quickAdd'}`；损坏/未知 ID 自动清洗补齐，绝不丢卡或重卡）。
   factory DashboardLayoutConfig.fromJsonString(String? rawJson) {
     if (rawJson == null || rawJson.trim().isEmpty) {
       return DashboardCardCatalog.defaultConfig;
@@ -600,7 +599,6 @@ class DashboardLayoutConfig extends Equatable {
 
   bool isCardVisible(DashboardCardId id) => !hidden.contains(id);
 
-  /// 移动可见卡片（长按拖拽重排）：严格原位保留已隐藏卡片在 `order` 中的相对槽位（对齐《卷 A-02 §5.6 #4》）。
   DashboardLayoutConfig reorderVisibleCards(
     int oldVisibleIndex,
     int newVisibleIndex,
@@ -611,7 +609,6 @@ class DashboardLayoutConfig extends Equatable {
         vis.length <= 1) {
       return this;
     }
-    // Flutter 3.41+ ReorderableListView.onReorderItem 已针对移除 oldIndex 预调过 newIndex，不再重复 -1。
     final int adjustedNew = newVisibleIndex.clamp(0, vis.length - 1);
     if (adjustedNew == oldVisibleIndex) {
       return this;
@@ -621,7 +618,6 @@ class DashboardLayoutConfig extends Equatable {
     return _rebuildPreservingHiddenSlots(vis);
   }
 
-  /// 无障碍显式按钮：将指定可见卡片向上移动 1 位。
   DashboardLayoutConfig moveVisibleCardUp(DashboardCardId cardId) {
     final List<DashboardCardId> vis = List<DashboardCardId>.of(visibleCards);
     final int idx = vis.indexOf(cardId);
@@ -634,7 +630,6 @@ class DashboardLayoutConfig extends Equatable {
     return _rebuildPreservingHiddenSlots(vis);
   }
 
-  /// 无障碍显式按钮：将指定可见卡片向下移动 1 位。
   DashboardLayoutConfig moveVisibleCardDown(DashboardCardId cardId) {
     final List<DashboardCardId> vis = List<DashboardCardId>.of(visibleCards);
     final int idx = vis.indexOf(cardId);
@@ -647,7 +642,6 @@ class DashboardLayoutConfig extends Equatable {
     return _rebuildPreservingHiddenSlots(vis);
   }
 
-  /// 将可见卡片移入隐藏托盘（保底至少保留 1 张可见卡片防整屏空白）。
   DashboardLayoutConfig hideCard(DashboardCardId cardId) {
     if (hidden.contains(cardId) || visibleCards.length <= 1) {
       return this;
@@ -658,7 +652,6 @@ class DashboardLayoutConfig extends Equatable {
     );
   }
 
-  /// 从隐藏托盘一键放回看板可见区。
   DashboardLayoutConfig restoreHiddenCard(DashboardCardId cardId) {
     if (!hidden.contains(cardId)) {
       return this;
@@ -810,7 +803,6 @@ class DashboardApiService {
     return client;
   }
 
-  /// [接口 1/3] `GET /fortune/include/dashboard`（`monthStartDay != 1` 时必传 `periodType=3&startDate=...&endDate=...`）。
   Future<DashboardOverviewDto> fetchDashboardOverview({
     required int bookId,
     int? groupId,
@@ -834,8 +826,6 @@ class DashboardApiService {
         : DashboardOverviewDto.fromJson(map);
   }
 
-  /// [接口 2/3] `GET /fortune/bill/getPage?bookId={B}&confirm=false&recycleBin=false&pageNum=1&pageSize=1`
-  /// 左胶囊「普通待确认 (不含单)」唯一权威数据源（100% 绑定 `PageDTO.total`，与穿透主流水列表 1:1 严格吻合）。
   Future<int> fetchNormalUnconfirmedBillCount({
     required int bookId,
     required OrthogonalRbacAuthorizer authorizer,
@@ -853,7 +843,7 @@ class DashboardApiService {
         'pageSize': 1,
       },
     );
-    _ensureOk(resp, '读取普通待确认流水笔数失败');
+    _ensureOk(resp, '读取待确认流水笔数失败');
     final Map<String, Object?>? map = _asDashMap(resp.data);
     if (map == null) {
       return 0;
@@ -862,7 +852,6 @@ class DashboardApiService {
     return page.total;
   }
 
-  /// [接口 3/3] `GET /fortune/finance/order/v2/{bookId}/summary`（含旧 `db214a9` 节点单页 `pageSize=100` 有界分级保真回退）。
   Future<OrderPendingResolutionDto> fetchOrderSummaryWithBaselineFidelity({
     required int bookId,
     required ServerNodeBaselineInfo nodeBaseline,
@@ -882,7 +871,6 @@ class DashboardApiService {
         ? FinanceOrderSummaryDto()
         : FinanceOrderSummaryDto.fromJson(summaryMap);
 
-    // 主路径：>= 1.8.2 或 >= 839f0b2 已在 SQL 精确过滤 order_ledger_version = 1，或待确认本就为 0
     if (nodeBaseline.supportsOrderV2SummaryExactLedgerFilter ||
         summary.pendingEntryCount <= 0) {
       return OrderPendingResolutionDto(
@@ -892,7 +880,6 @@ class DashboardApiService {
       );
     }
 
-    // 旧 db214a9 节点且 pendingEntryCount > 0：补发 1 次单页有界请求 order/v2/page?pageNum=1&pageSize=100
     final FortuneApiResponse<Object?> pageResp = await client.getJson(
       '/fortune/finance/order/v2/page',
       queryParameters: <String, Object?>{
@@ -942,7 +929,6 @@ class DashboardApiService {
       );
     }
 
-    // total > 100：零额外翻页扇出，显式降级标注「就绪单待确认 · 旧节点未分账版」，不作伪精确去重合并
     return OrderPendingResolutionDto(
       displayPendingCount: summary.pendingEntryCount,
       grade: OrderPendingBaselineGrade.degradedLegacyUnversionedOver100,
@@ -951,7 +937,6 @@ class DashboardApiService {
     );
   }
 
-  /// 总览第 5 卡 `recentBills`：拉取当前账本最新 5 笔入账流水。
   Future<List<FortuneBillDto>> fetchRecentFiveBills({
     required int bookId,
     required String baseCurrency,
@@ -982,7 +967,6 @@ class DashboardApiService {
     ).rows;
   }
 
-  /// 总览第 6 卡 `categoryTop`：`GET /fortune/include/getCategoryExpense` 拉取本账期支出分类构成。
   Future<List<DashboardCategoryShareDto>> fetchPeriodCategoryExpenseTop({
     required int bookId,
     required CustomBillingPeriodWindow periodWindow,
@@ -1015,7 +999,6 @@ class DashboardApiService {
     return shares;
   }
 
-  /// `#16 include_policy` 统计口径说明弹窗实时读取器。
   Future<IncludePolicySnapshotDto> fetchIncludePolicySnapshot() async {
     final FortuneApiClient client = _requireClient();
     final List<FortuneApiResponse<Object?>> responses =

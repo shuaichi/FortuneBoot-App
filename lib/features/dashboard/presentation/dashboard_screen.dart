@@ -7,7 +7,13 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/dashboard/application/dashboard_cubit.dart';
 import 'package:fortuneboot/features/dashboard/data/dashboard_models_and_service.dart';
 
-/// `L2` 高频核心总览工作台（三接口并行互斥去重聚合 + `monthStartDay` 自定义账期 + 7 卡拖拽与按钮双通道布局自定义）。
+/// `L2` 消费级理财总览工作台（三接口并行互斥去重聚合 + `monthStartDay` 自定义账期 + 7 卡双通道布局自定义）。
+///
+/// 【UI-P2 重构不变量 / 防误报】
+/// 1. 顶部收窄为单行紧凑账期胶囊（如 `2026年12月 ▾` 或 `12.05 - 01.04 ▾`）+ 右侧轻量图标按钮（统计口径、看板布局、刷新），消除多排工具栏挤压；
+/// 2. 首张可见卡片（默认即黑曜深海渐变净资产主卡 `dashboard_card_netWorth`）始终作为首屏第一视觉焦点置顶，内嵌本账期收入/支出/结余快览；
+/// 3. 待确认提示条（`_buildMutuallyExclusivePendingCapsules`）严格保持 `DashboardCubit` 三接口互斥去重契约；
+///    当待确认笔数均为 `0` 且无对账告警时自动返回 `SizedBox.shrink()`（`0px` 高度），绝不展示 `0` 计数占位卡或 `不含单 / 就绪单 / 互斥待办去重合计` 工程黑话。
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     required this.cubit,
@@ -42,7 +48,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   String _currencyPrefixFor(String code) {
-    return switch (code.trim().toUpperCase()) {
+    final String clean = FbCurrencyDisplayHelper.extractCleanIsoCode(code);
+    return switch (clean) {
       'CNY' || 'RMB' => '¥',
       'USD' => r'$',
       'EUR' => '€',
@@ -53,6 +60,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'JPY' => 'JPY',
       final String other => other.isEmpty ? '¥' : other,
     };
+  }
+
+  String _formatCompactPeriodLabel(CustomBillingPeriodWindow? win) {
+    if (win == null || win.startDate.length < 7) {
+      return '本月账期 ▾';
+    }
+    if (!win.usesCustomPeriodType3) {
+      final String year = win.startDate.substring(0, 4);
+      final int month = int.tryParse(win.startDate.substring(5, 7)) ?? 1;
+      return '$year年$month月 ▾';
+    }
+    String shortMd(String ymd) {
+      if (ymd.length >= 10) {
+        return '${ymd.substring(5, 7)}.${ymd.substring(8, 10)}';
+      }
+      return ymd;
+    }
+
+    return '${shortMd(win.startDate)} - ${shortMd(win.endDate)} ▾';
+  }
+
+  bool _hasVisiblePendingOrWarning(DashboardState state) {
+    if (state.normalUnconfirmedError != null ||
+        state.orderSummaryError != null) {
+      return true;
+    }
+    if (state.normalUnconfirmedCount > 0 || state.readyOrderPendingCount > 0) {
+      return true;
+    }
+    final FinanceOrderSummaryDto? summary = state.orderResolution?.summary;
+    return summary != null && summary.hasReconciliationOrOrphanWarning;
   }
 
   @override
@@ -70,29 +108,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: BlocBuilder<DashboardCubit, DashboardState>(
         builder: (BuildContext context, DashboardState state) {
           final String prefix = _currencyPrefixFor(state.baseCurrency);
+          final bool showPendingStrip = _hasVisiblePendingOrWarning(state);
 
           return SingleChildScrollView(
             key: const ValueKey<String>('main_dashboard_stage_scroll'),
-            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
+            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 112.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 if (widget.topHeaderSlot != null) ...<Widget>[
                   widget.topHeaderSlot!,
-                  const SizedBox(height: 12.0),
+                  const SizedBox(height: 10.0),
                 ],
                 _buildToolbarAndPeriodBar(
                   context: context,
                   state: state,
                   semantic: semantic,
                   surfaces: surfaces,
+                  expandedScale: expandedScale,
                 ),
-                const SizedBox(height: 12.0),
+                const SizedBox(height: 10.0),
 
                 if (state.isInitialLoading) ...<Widget>[
                   const HigDecoupledPulseSkeleton(
                     key: ValueKey<String>('dashboard_loading_skeleton'),
-                    statusLabel: '正在并行同步总览净资产与待办快照...',
+                    statusLabel: '正在同步总览资产与账期数据...',
                     placeholderBarCount: 4,
                   ),
                 ] else if (state.isNetworkDisconnected) ...<Widget>[
@@ -100,9 +140,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     key: const ValueKey<String>(
                       'dashboard_network_disconnected_card',
                     ),
-                    title: '总览工作台暂未连通服务端',
-                    message: state.overviewError ?? '请检查服务器网络连接后重试',
-                    retryLabel: '重新同步总览',
+                    title: '总览暂未连接至服务器',
+                    message: state.overviewError ?? '请检查网络连接后重试',
+                    retryLabel: '重新同步',
                     isNetworkDisconnected: true,
                     onRetry: () => widget.cubit.refreshAllParallel(),
                   ),
@@ -114,17 +154,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       semantic: semantic,
                       surfaces: surfaces,
                     ),
-                    const SizedBox(height: 12.0),
+                    const SizedBox(height: 10.0),
                   ],
-                  _buildMutuallyExclusivePendingCapsules(
-                    context: context,
-                    state: state,
-                    semantic: semantic,
-                    surfaces: surfaces,
-                    expandedScale: expandedScale,
-                  ),
-                  const SizedBox(height: 12.0),
-                  if (state.isEditingLayout)
+                  if (state.isEditingLayout) ...<Widget>[
+                    if (showPendingStrip) ...<Widget>[
+                      _buildMutuallyExclusivePendingCapsules(
+                        context: context,
+                        state: state,
+                        semantic: semantic,
+                        surfaces: surfaces,
+                        expandedScale: expandedScale,
+                      ),
+                      const SizedBox(height: 10.0),
+                    ],
                     _buildDualChannelLayoutEditor(
                       context: context,
                       state: state,
@@ -132,9 +174,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       surfaces: surfaces,
                       textStyles: textStyles,
                       expandedScale: expandedScale,
-                    )
-                  else
-                    ..._buildOrderedVisibleCards(
+                    ),
+                  ] else
+                    ..._buildHeroFirstOrderedCards(
                       context: context,
                       state: state,
                       semantic: semantic,
@@ -142,6 +184,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       textStyles: textStyles,
                       currencyPrefix: prefix,
                       expandedScale: expandedScale,
+                      showPendingStrip: showPendingStrip,
                     ),
                 ],
               ],
@@ -152,65 +195,111 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  /// 单行紧凑账期胶囊 + 右侧轻量图标操作栏。
   Widget _buildToolbarAndPeriodBar({
     required BuildContext context,
     required DashboardState state,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
   }) {
-    final CustomBillingPeriodWindow? win = state.periodWindow;
-    final String periodBadge = win == null
-        ? '自然月账期（每月 1 日起）'
-        : (win.usesCustomPeriodType3
-            ? '自定义账期（${win.monthStartDay} 日起）：${win.startDate} ~ ${win.endDate}'
-            : '自然月账期：${win.startDate} ~ ${win.endDate}');
+    final String periodLabel = _formatCompactPeriodLabel(state.periodWindow);
 
-    return Wrap(
-      spacing: 8.0,
-      runSpacing: 8.0,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: <Widget>[
-        DecoratedBox(
-          key: const ValueKey<String>('dashboard_billing_period_badge'),
-          decoration: BoxDecoration(
-            color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(12.0),
-            border: Border.all(color: surfaces.cardDivider),
-          ),
-          child: Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-            child: Text(
-              periodBadge,
-              style: TextStyle(
-                fontSize: 12.0,
-                fontWeight: FontWeight.w600,
-                color: surfaces.secondaryInk,
+    final Widget periodPill = HigTouchTarget(
+      key: const ValueKey<String>('dashboard_billing_period_badge'),
+      semanticsLabel: '当前统计账期 $periodLabel，点击查看统计口径',
+      onTap: () => widget.cubit.openIncludePolicyModal(),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: surfaces.cardPrimary,
+          borderRadius: BorderRadius.circular(14.0),
+          border: Border.all(color: surfaces.cardDivider),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 9.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 14.0,
+                color: semantic.focusBlue.foreground,
               ),
-            ),
+              const SizedBox(width: 6.0),
+              Flexible(
+                child: Text(
+                  periodLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: surfaces.primaryInk,
+                    fontFeatures: HigTextStyles.tabularFigureFeatures,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        HigActionChip(
-          key: const ValueKey<String>('dashboard_open_include_policy_btn'),
-          label: '统计口径',
-          leadingIcon: Icons.policy_outlined,
-          onTap: () => widget.cubit.openIncludePolicyModal(),
-        ),
+      ),
+    );
+
+    final List<Widget> rightControls = <Widget>[
+      HigIconButton(
+        key: const ValueKey<String>('dashboard_open_include_policy_btn'),
+        icon: Icons.tune_rounded,
+        semanticsLabel: '统计口径',
+        onPressed: () => widget.cubit.openIncludePolicyModal(),
+      ),
+      if (state.isEditingLayout)
         HigActionChip(
           key: const ValueKey<String>('dashboard_toggle_layout_edit_btn'),
-          label: state.isEditingLayout ? '完成布局编辑' : '编辑看板布局',
-          leadingIcon: state.isEditingLayout
-              ? Icons.check_circle_outline
-              : Icons.tune_outlined,
-          selected: state.isEditingLayout,
+          label: '完成布局',
+          leadingIcon: Icons.check_circle_outline,
+          selected: true,
           onTap: () => widget.cubit.toggleLayoutEditingMode(),
-        ),
+        )
+      else
         HigIconButton(
-          key: const ValueKey<String>('dashboard_refresh_all_btn'),
-          icon: Icons.refresh_outlined,
-          semanticsLabel: '刷新总览看板',
-          onPressed: () => widget.cubit.refreshAllParallel(),
+          key: const ValueKey<String>('dashboard_toggle_layout_edit_btn'),
+          icon: Icons.dashboard_customize_outlined,
+          semanticsLabel: '看板布局',
+          onPressed: () => widget.cubit.toggleLayoutEditingMode(),
         ),
+      HigIconButton(
+        key: const ValueKey<String>('dashboard_refresh_all_btn'),
+        icon: Icons.refresh_outlined,
+        semanticsLabel: '刷新总览看板',
+        onPressed: () => widget.cubit.refreshAllParallel(),
+      ),
+    ];
+
+    if (expandedScale) {
+      return Wrap(
+        spacing: 6.0,
+        runSpacing: 6.0,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          periodPill,
+          ...rightControls,
+        ],
+      );
+    }
+
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: periodPill,
+          ),
+        ),
+        for (int i = 0; i < rightControls.length; i++) ...<Widget>[
+          if (i > 0) const SizedBox(width: 4.0),
+          rightControls[i],
+        ],
       ],
     );
   }
@@ -225,15 +314,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
       key: const ValueKey<String>('dashboard_fx_quarantine_banner'),
       decoration: BoxDecoration(
         color: semantic.pendingAmber.tintSurface,
-        borderRadius: BorderRadius.circular(20.0),
+        borderRadius: BorderRadius.circular(16.0),
         border: Border.all(color: semantic.pendingAmber.foreground),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12.0),
         child: Text(
           count > 0
-              ? '汇率折算提示：当前账本存在 $count 笔未配置汇率的外币历史流水，已安全隔离未混入本位币汇总。'
-              : '汇率折算提示：当前账本存在未配置汇率的外币历史流水，已安全隔离未混入本位币汇总。',
+              ? '汇率提示：当前账本有 $count 笔未配置汇率的外币流水，暂未折算计入本位币汇总。'
+              : '汇率提示：当前账本存在未配置汇率的外币流水，暂未折算计入本位币汇总。',
           style: TextStyle(
             fontSize: 12.0,
             fontWeight: FontWeight.w600,
@@ -244,7 +333,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// 左胶囊「普通待确认 (不含单)」+ 右胶囊「就绪单内待确认」严格互斥双胶囊与核对/遗留告警徽章。
+  /// 消费级待确认智能提醒胶囊条：
+  /// - 底层 100% 保持 `DashboardCubit` 三接口互斥去重契约；
+  /// - 当待确认笔数为 `0` 且无异常时返回 `SizedBox.shrink()`（`0px` 高度）；
+  /// - 仅在 `> 0` 时渲染单行紧凑琥珀/靛蓝提醒胶囊，彻底消灭 `不含单` / `就绪单` / `互斥待办去重合计` 黑话。
   Widget _buildMutuallyExclusivePendingCapsules({
     required BuildContext context,
     required DashboardState state,
@@ -256,7 +348,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         state.orderSummaryError != null) {
       return HigModuleInlineRetryCard(
         key: const ValueKey<String>('dashboard_pending_capsules_retry_card'),
-        title: '待确认双胶囊局部加载失败',
+        title: '待确认提醒加载失败',
         message:
             state.normalUnconfirmedError ?? state.orderSummaryError ?? '请重试',
         onRetry: () => widget.cubit.retryPendingCapsulesSlice(),
@@ -264,159 +356,198 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     final OrderPendingResolutionDto? orderRes = state.orderResolution;
-    final String rightTitle = orderRes?.capsuleTitleZh ?? '就绪单内待确认';
     final int leftCount = state.normalUnconfirmedCount;
     final int rightCount = state.readyOrderPendingCount;
     final FinanceOrderSummaryDto? summary = orderRes?.summary;
+    final bool hasWarning =
+        summary != null && summary.hasReconciliationOrOrphanWarning;
 
-    final Widget leftCapsule = HigTouchTarget(
-      key: const ValueKey<String>('dashboard_left_normal_unconfirmed_capsule'),
-      semanticsLabel: '普通待确认不含单 $leftCount 笔，点击穿透主流水',
-      onTap: () {
-        widget.cubit.penetrateToUnconfirmedNormalBills();
-        widget.onNavigateToBillsTab?.call();
-      },
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(20.0),
-          border: Border.all(
-            color: leftCount > 0
-                ? semantic.pendingAmber.foreground
-                : surfaces.cardDivider,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(12.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              BalancedCjkLabel(
-                '普通待确认 (不含单)',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
-                ),
-              ),
-              const SizedBox(height: 4.0),
-              Text(
-                '$leftCount',
-                key: const ValueKey<String>(
-                  'dashboard_left_normal_unconfirmed_count',
-                ),
-                style: TextStyle(
-                  fontSize: 20.0,
-                  fontWeight: FontWeight.w700,
-                  color: leftCount > 0
-                      ? semantic.pendingAmber.foreground
-                      : surfaces.primaryInk,
-                  fontFeatures: HigTextStyles.tabularFigureFeatures,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    if (leftCount <= 0 && rightCount <= 0 && !hasWarning) {
+      return const SizedBox.shrink();
+    }
 
-    final Widget rightCapsule = HigTouchTarget(
-      key: const ValueKey<String>('dashboard_right_order_pending_capsule'),
-      semanticsLabel: '$rightTitle $rightCount 笔，点击进入报销与借贷单据工作台',
-      onTap: () => widget.cubit.penetrateToFinanceOrdersWorkbench(),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(20.0),
-          border: Border.all(
-            color: rightCount > 0
-                ? semantic.orderIndigo.foreground
-                : surfaces.cardDivider,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(12.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              BalancedCjkLabel(
-                rightTitle,
-                key: const ValueKey<String>(
-                  'dashboard_right_order_pending_label',
-                ),
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
-                ),
-              ),
-              const SizedBox(height: 4.0),
-              Text(
-                '$rightCount',
-                key: const ValueKey<String>(
-                  'dashboard_right_order_pending_count',
-                ),
-                style: TextStyle(
-                  fontSize: 20.0,
-                  fontWeight: FontWeight.w700,
-                  color: rightCount > 0
-                      ? semantic.orderIndigo.foreground
-                      : surfaces.primaryInk,
-                  fontFeatures: HigTextStyles.tabularFigureFeatures,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final String rightTitle = orderRes?.capsuleTitleZh ?? '报销/借贷待确认';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (expandedScale) ...<Widget>[
-          leftCapsule,
-          const SizedBox(height: 8.0),
-          rightCapsule,
-        ] else
-          Row(
-            children: <Widget>[
-              Expanded(child: leftCapsule),
-              const SizedBox(width: 10.0),
-              Expanded(child: rightCapsule),
-            ],
-          ),
-        const SizedBox(height: 8.0),
-        DecoratedBox(
-          key: const ValueKey<String>('dashboard_pending_dedup_summary_bar'),
+    Widget? leftCapsule;
+    if (leftCount > 0) {
+      leftCapsule = HigTouchTarget(
+        key: const ValueKey<String>('dashboard_left_normal_unconfirmed_capsule'),
+        semanticsLabel: '有 $leftCount 笔账单待确认，点击前往核对',
+        onTap: () {
+          widget.cubit.penetrateToUnconfirmedNormalBills();
+          widget.onNavigateToBillsTab?.call();
+        },
+        child: DecoratedBox(
           decoration: BoxDecoration(
-            color: surfaces.insetSurface,
-            borderRadius: BorderRadius.circular(10.0),
-            border: Border.all(color: surfaces.cardDivider),
+            color: semantic.pendingAmber.tintSurface,
+            borderRadius: BorderRadius.circular(14.0),
+            border: Border.all(color: semantic.pendingAmber.foreground),
           ),
           child: Padding(
             padding:
-                const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
-            child: Text(
-              state.supportsMutuallyExclusiveDeduplicatedTotal
-                  ? '互斥待办去重合计：${state.mutuallyExclusivePendingTotal} 笔（普通待确认 $leftCount + 就绪单待确认 $rightCount）'
-                  : '旧版节点总单数超过 100 笔，单据待确认按旧节点未分账口径独立展示，不作跨源去重合并',
-              style: TextStyle(
-                fontSize: 12.0,
-                fontWeight: FontWeight.w600,
-                color: surfaces.mutedInk,
-              ),
+                const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.notifications_active_outlined,
+                  size: 16.0,
+                  color: semantic.pendingAmber.foreground,
+                ),
+                const SizedBox(width: 8.0),
+                Expanded(
+                  child: Wrap(
+                    spacing: 4.0,
+                    runSpacing: 2.0,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        '待确认账单',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                      Text(
+                        '$leftCount',
+                        key: const ValueKey<String>(
+                          'dashboard_left_normal_unconfirmed_count',
+                        ),
+                        style: TextStyle(
+                          fontSize: 14.0,
+                          fontWeight: FontWeight.w800,
+                          color: semantic.pendingAmber.foreground,
+                          fontFeatures: HigTextStyles.tabularFigureFeatures,
+                        ),
+                      ),
+                      Text(
+                        '笔 · 去核对',
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.w600,
+                          color: semantic.pendingAmber.foreground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18.0,
+                  color: semantic.pendingAmber.foreground,
+                ),
+              ],
             ),
           ),
         ),
-        if (summary != null && summary.hasReconciliationOrOrphanWarning) ...<Widget>[
-          const SizedBox(height: 8.0),
+      );
+    }
+
+    Widget? rightCapsule;
+    if (rightCount > 0) {
+      rightCapsule = HigTouchTarget(
+        key: const ValueKey<String>('dashboard_right_order_pending_capsule'),
+        semanticsLabel: '有 $rightCount 笔$rightTitle，点击去处理',
+        onTap: () => widget.cubit.penetrateToFinanceOrdersWorkbench(),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: semantic.orderIndigo.tintSurface,
+            borderRadius: BorderRadius.circular(14.0),
+            border: Border.all(color: semantic.orderIndigo.foreground),
+          ),
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.receipt_long_outlined,
+                  size: 16.0,
+                  color: semantic.orderIndigo.foreground,
+                ),
+                const SizedBox(width: 8.0),
+                Expanded(
+                  child: Wrap(
+                    spacing: 4.0,
+                    runSpacing: 2.0,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      BalancedCjkLabel(
+                        rightTitle,
+                        key: const ValueKey<String>(
+                          'dashboard_right_order_pending_label',
+                        ),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                      Text(
+                        '$rightCount',
+                        key: const ValueKey<String>(
+                          'dashboard_right_order_pending_count',
+                        ),
+                        style: TextStyle(
+                          fontSize: 14.0,
+                          fontWeight: FontWeight.w800,
+                          color: semantic.orderIndigo.foreground,
+                          fontFeatures: HigTextStyles.tabularFigureFeatures,
+                        ),
+                      ),
+                      Text(
+                        '笔 · 去处理',
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.w600,
+                          color: semantic.orderIndigo.foreground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18.0,
+                  color: semantic.orderIndigo.foreground,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      key: const ValueKey<String>('dashboard_pending_reminder_strip'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (leftCapsule != null && rightCapsule != null)
+          if (expandedScale) ...<Widget>[
+            leftCapsule,
+            const SizedBox(height: 8.0),
+            rightCapsule,
+          ] else
+            Row(
+              children: <Widget>[
+                Expanded(child: leftCapsule),
+                const SizedBox(width: 8.0),
+                Expanded(child: rightCapsule),
+              ],
+            )
+        else ...<Widget>[
+          ?leftCapsule,
+          ?rightCapsule,
+        ],
+        if (hasWarning) ...<Widget>[
+          if (leftCapsule != null || rightCapsule != null)
+            const SizedBox(height: 8.0),
           HigTouchTarget(
             key: const ValueKey<String>(
               'dashboard_reconciliation_orphan_warning_badge',
             ),
             semanticsLabel:
-                '账务核对提醒：待核对单据 ${summary.reviewRequiredCount} 份，孤立历史遗留流水 ${summary.orphanLegacyBillCount} 笔，点击打开账务核对工作台',
+                '账务核对提醒：待核对单据 ${summary.reviewRequiredCount} 份，历史待归属流水 ${summary.orphanLegacyBillCount} 笔，点击核对',
             onTap: () => widget.cubit.openOrderReconciliationWorkbench(),
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -425,15 +556,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 border: Border.all(color: semantic.pendingAmber.foreground),
               ),
               child: Padding(
-                padding: const EdgeInsets.all(12.0),
-                child: Text(
-                  '账务核对提醒：待核对单据 ${summary.reviewRequiredCount} 份 · '
-                  '孤立历史遗留流水 ${summary.orphanLegacyBillCount} 笔（点击核对）',
-                  style: TextStyle(
-                    fontSize: 12.0,
-                    fontWeight: FontWeight.w700,
-                    color: semantic.pendingAmber.foreground,
-                  ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        '账务核对提醒：${summary.reviewRequiredCount} 份单据待核对 · '
+                        '${summary.orphanLegacyBillCount} 笔历史流水待归属',
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.w600,
+                          color: semantic.pendingAmber.foreground,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18.0,
+                      color: semantic.pendingAmber.foreground,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -441,6 +584,66 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ],
     );
+  }
+
+  /// 首张可见卡片（默认即深海净资产主卡 `netWorth`）置顶，紧跟非空待确认提示胶囊条，再按序渲染其余可见卡片。
+  List<Widget> _buildHeroFirstOrderedCards({
+    required BuildContext context,
+    required DashboardState state,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required HigTextStyles textStyles,
+    required String currencyPrefix,
+    required bool expandedScale,
+    required bool showPendingStrip,
+  }) {
+    final List<Widget> widgets = <Widget>[];
+    final List<DashboardCardId> visible = state.layoutConfig.visibleCards;
+    if (visible.isEmpty) {
+      if (showPendingStrip) {
+        widgets.add(
+          _buildMutuallyExclusivePendingCapsules(
+            context: context,
+            state: state,
+            semantic: semantic,
+            surfaces: surfaces,
+            expandedScale: expandedScale,
+          ),
+        );
+      }
+      return widgets;
+    }
+
+    for (int i = 0; i < visible.length; i++) {
+      if (i > 0) {
+        widgets.add(const SizedBox(height: 12.0));
+      }
+      widgets.add(
+        _buildSingleDashboardCard(
+          context: context,
+          cardId: visible[i],
+          state: state,
+          semantic: semantic,
+          surfaces: surfaces,
+          textStyles: textStyles,
+          currencyPrefix: currencyPrefix,
+          expandedScale: expandedScale,
+        ),
+      );
+      if (i == 0 && showPendingStrip) {
+        widgets.add(const SizedBox(height: 10.0));
+        widgets.add(
+          _buildMutuallyExclusivePendingCapsules(
+            context: context,
+            state: state,
+            semantic: semantic,
+            surfaces: surfaces,
+            expandedScale: expandedScale,
+          ),
+        );
+      }
+    }
+    return widgets;
   }
 
   /// 7 卡双通道自定义布局面板（同时提供 `ReorderableListView` 拖拽手柄与无障碍 `>= 44×44pt` 上下移/显隐/恢复按钮）。
@@ -474,14 +677,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '总览 7 卡布局管理（拖拽手柄或点按上下移）',
+                  '总览卡片显示与顺序',
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 HigButton(
                   key: const ValueKey<String>(
                     'dashboard_layout_reset_default_btn',
                   ),
-                  label: '恢复默认 7 卡布局',
+                  label: '恢复默认布局',
                   variant: HigButtonVariant.secondary,
                   onPressed: () =>
                       widget.cubit.resetLayoutToCanonicalDefault(),
@@ -582,7 +785,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             key: ValueKey<String>(
                               'dashboard_card_hide_${cardId.wireId}',
                             ),
-                            label: '移入隐藏托盘',
+                            label: '隐藏',
                             onTap: canHide
                                 ? () =>
                                     widget.cubit.moveCardToHiddenTray(cardId)
@@ -597,7 +800,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const SizedBox(height: 12.0),
             BalancedCjkLabel(
-              '隐藏卡片托盘（${hidden.length}）',
+              '已隐藏卡片（${hidden.length}）',
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -607,7 +810,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 8.0),
             if (hidden.isEmpty)
               Text(
-                '当前全部 7 张总览卡片均已展示在看板中',
+                '当前全部卡片均已显示在首页',
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               )
             else
@@ -641,7 +844,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           key: ValueKey<String>(
                             'dashboard_card_restore_${hiddenId.wireId}',
                           ),
-                          label: '放回看板',
+                          label: '显示在首页',
                           semanticCard: semantic.systemSuccessTeal,
                           onTap: () => widget.cubit
                               .restoreCardFromHiddenTray(hiddenId),
@@ -656,37 +859,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     );
-  }
-
-  List<Widget> _buildOrderedVisibleCards({
-    required BuildContext context,
-    required DashboardState state,
-    required FortuneSemanticTheme semantic,
-    required FortuneSurfacePalette surfaces,
-    required HigTextStyles textStyles,
-    required String currencyPrefix,
-    required bool expandedScale,
-  }) {
-    final List<Widget> widgets = <Widget>[];
-    final List<DashboardCardId> visible = state.layoutConfig.visibleCards;
-    for (int i = 0; i < visible.length; i++) {
-      if (i > 0) {
-        widgets.add(const SizedBox(height: 12.0));
-      }
-      widgets.add(
-        _buildSingleDashboardCard(
-          context: context,
-          cardId: visible[i],
-          state: state,
-          semantic: semantic,
-          surfaces: surfaces,
-          textStyles: textStyles,
-          currencyPrefix: currencyPrefix,
-          expandedScale: expandedScale,
-        ),
-      );
-    }
-    return widgets;
   }
 
   Widget _buildSingleDashboardCard({
@@ -787,13 +959,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  /// 第 1 卡 `netWorth`：分组净资产黑曜深海渐变主卡（严格使用 58 色白名单 `heroNavyGradientStops`）。
+  /// 第 1 卡 `netWorth`：黑曜深海渐变净资产主卡（严格使用 58 色白名单 `heroNavyGradientStops`，首屏第一视觉焦点）。
   Widget _buildNetWorthHeroCard({
     required DashboardState state,
     required FortuneSurfacePalette surfaces,
     required HigTextStyles textStyles,
     required String currencyPrefix,
   }) {
+    final Color dividerColor = surfaces.heroNavyGradientStops.length > 1
+        ? surfaces.heroNavyGradientStops[1]
+        : surfaces.heroNavyGradientStops.first;
+
     return DecoratedBox(
       key: const ValueKey<String>('dashboard_card_netWorth'),
       decoration: BoxDecoration(
@@ -803,7 +979,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         borderRadius: BorderRadius.circular(22.0),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(18.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -822,66 +998,90 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 color: HigColorTokens.cardPrimaryLight,
               ),
             ),
+            const SizedBox(height: 12.0),
+            Wrap(
+              spacing: 18.0,
+              runSpacing: 6.0,
+              children: <Widget>[
+                _buildHeroMetricPair(
+                  label: '总资产',
+                  amountKey: const ValueKey<String>('hero_total_assets_amount'),
+                  money: state.overview.totalAssets,
+                  currencyPrefix: currencyPrefix,
+                ),
+                _buildHeroMetricPair(
+                  label: '总负债',
+                  amountKey: const ValueKey<String>(
+                    'hero_total_liabilities_amount',
+                  ),
+                  money: state.overview.totalLiabilities,
+                  currencyPrefix: currencyPrefix,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12.0),
+            SizedBox(
+              height: 1.0,
+              width: double.infinity,
+              child: ColoredBox(color: dividerColor),
+            ),
             const SizedBox(height: 10.0),
             Wrap(
               spacing: 16.0,
-              runSpacing: 8.0,
+              runSpacing: 6.0,
               children: <Widget>[
-                Wrap(
-                  spacing: 4.0,
-                  runSpacing: 2.0,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    const Text(
-                      '总资产',
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        color: HigColorTokens.cardPrimaryLight,
-                      ),
-                    ),
-                    SensitiveAmountText(
-                      key: const ValueKey<String>('hero_total_assets_amount'),
-                      money: state.overview.totalAssets,
-                      currencyPrefix: currencyPrefix,
-                      style: const TextStyle(
-                        fontSize: 13.0,
-                        fontWeight: FontWeight.w600,
-                        color: HigColorTokens.cardPrimaryLight,
-                      ),
-                    ),
-                  ],
+                _buildHeroMetricPair(
+                  label: '本期收入',
+                  money: state.overview.period.income,
+                  currencyPrefix: currencyPrefix,
                 ),
-                Wrap(
-                  spacing: 4.0,
-                  runSpacing: 2.0,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    const Text(
-                      '总负债',
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        color: HigColorTokens.cardPrimaryLight,
-                      ),
-                    ),
-                    SensitiveAmountText(
-                      key: const ValueKey<String>(
-                        'hero_total_liabilities_amount',
-                      ),
-                      money: state.overview.totalLiabilities,
-                      currencyPrefix: currencyPrefix,
-                      style: const TextStyle(
-                        fontSize: 13.0,
-                        fontWeight: FontWeight.w600,
-                        color: HigColorTokens.cardPrimaryLight,
-                      ),
-                    ),
-                  ],
+                _buildHeroMetricPair(
+                  label: '本期支出',
+                  money: state.overview.period.expense,
+                  currencyPrefix: currencyPrefix,
+                ),
+                _buildHeroMetricPair(
+                  label: '本期结余',
+                  money: state.overview.period.surplus,
+                  currencyPrefix: currencyPrefix,
                 ),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildHeroMetricPair({
+    required String label,
+    required DecimalMoney money,
+    required String currencyPrefix,
+    Key? amountKey,
+  }) {
+    return Wrap(
+      spacing: 4.0,
+      runSpacing: 2.0,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12.0,
+            color: HigColorTokens.cardPrimaryLight,
+          ),
+        ),
+        SensitiveAmountText(
+          key: amountKey,
+          money: money,
+          currencyPrefix: currencyPrefix,
+          style: const TextStyle(
+            fontSize: 13.0,
+            fontWeight: FontWeight.w600,
+            color: HigColorTokens.cardPrimaryLight,
+          ),
+        ),
+      ],
     );
   }
 
@@ -1030,7 +1230,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 10.0),
                 if (points.isEmpty)
                   Text(
-                    '当前账期暂无趋势采样点',
+                    '当前账期暂无趋势记录',
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   )
                 else
@@ -1116,7 +1316,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (state.recentBillsError != null) {
       return HigModuleInlineRetryCard(
         key: const ValueKey<String>('dashboard_card_error_recentBills'),
-        title: '近期入账流水加载失败',
+        title: '近期流水加载失败',
         message: state.recentBillsError!,
         onRetry: () => widget.cubit.retryCompanionCardsSlice(),
       );
@@ -1241,8 +1441,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               key: const ValueKey<String>('stage_filter_min_amount_field'),
               controller: _quickThresholdController,
               currencyPrefix: currencyPrefix,
-              labelText: '最低筛选金额',
-              hintText: '输入最低金额快筛流水',
+              labelText: '大额流水快捷筛选',
+              hintText: '输入最低金额查看大额流水',
             ),
             const SizedBox(height: 8.0),
             Align(
@@ -1251,7 +1451,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 key: const ValueKey<String>(
                   'dashboard_apply_min_threshold_chip',
                 ),
-                label: '按最低金额穿透流水',
+                label: '查看大额流水',
                 onTap: () {
                   final DecimalMoney? parsed =
                       DecimalMoney.tryParse(_quickThresholdController.text);
@@ -1308,7 +1508,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 10.0),
                 if (shares.isEmpty)
                   Text(
-                    '本账期暂无计入统计的支出分类明细',
+                    '本账期暂无支出分类记录',
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   )
                 else
@@ -1405,12 +1605,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             BalancedCjkLabel(
-              '快捷记账入口卡',
+              '快捷记账',
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 8.0),
             Text(
-              '一键唤起极速记账工作台，支持支出、收入、转账与理财收益。',
+              '一键打开极速记账台，支持支出、收入、转账与理财收益。',
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
             const SizedBox(height: 10.0),

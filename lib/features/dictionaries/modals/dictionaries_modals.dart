@@ -4,12 +4,13 @@ import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 
-/// 专属业务弹窗 `#9 dict_form`（四类主数据字典新增与全量合并回传编辑 · 对齐《卷 B-02 §4.2 & §6.4 #9》）。
+/// 专属业务弹窗 `#9 dict_form`（分类、标签、交易对象与账本成员新建/编辑表单 · 对齐《卷 B-02 §4.2 & §6.4 #9》与 `UI-P2`）。
 ///
 /// 【工程约束 / 防误报】
-/// 1. 顶级根节点 `parentId` 恒为 `-1`（`kDictionaryRootParentId`），绝不传 `0` 或 `null`；
-/// 2. 父节点选择器仅展示同类型且满足 `depth + 1 + subtreeRelDepth <= 3` 的 `L1 / L2` 节点，根绝产生第 4 级；
-/// 3. 编辑模式全量预载并原样回传 `icon (<=64) / sort / enable / remark (<=512) / parentId / categoryType / 方向布尔值`，
+/// 1. 顶级根节点提交给后端的 `parentId` 恒为 `-1`（`kDictionaryRootParentId`），绝不传 `0` 或 `null`；
+///    但面向用户的展示文案统一采用自然语义「无（作为一级分类）」/「无（作为一级标签）」，彻底屏蔽 `(-1)` 与 `L1/L2` 黑话；
+/// 2. 父节点选择器采用按需展开的 `FbHierarchicalPickerSheet`，仅收录满足 `depth + 1 + subtreeRelDepth <= 3` 的同类型一/二级节点，根绝产生第 4 级；
+/// 3. 编辑模式全量预载并原样回传 `icon / sort / enable / remark / parentId / categoryType / 方向布尔值`，
 ///    确保仅修改名称绝不会将已配置的 `icon` 覆盖清空为 `null`；
 /// 4. 每次唤起随 `openNonce` 创建全新空白控制器（新建态 100% 零历史残值；名称空白时提交按钮硬禁用）。
 class DictFormModal extends StatefulWidget {
@@ -19,6 +20,19 @@ class DictFormModal extends StatefulWidget {
   });
 
   final DictFormModalPayload payload;
+
+  /// 根据当前载荷动态生成自然中文弹窗标题（如「新建支出分类」「编辑标签」「新建交易对象」）。
+  static String resolveNaturalModalTitle(DictFormModalPayload payload) {
+    final bool isEdit = payload.isEditMode;
+    final String action = isEdit ? '编辑' : '新建';
+    return switch (payload.domain) {
+      DictionaryDomainKind.category =>
+        '$action${(payload.editingItem?.categoryType ?? payload.initialCategoryType).labelZh}',
+      DictionaryDomainKind.tag => '$action标签',
+      DictionaryDomainKind.payee => '$action交易对象',
+      DictionaryDomainKind.member => '$action成员',
+    };
+  }
 
   @override
   State<DictFormModal> createState() => _DictFormModalState();
@@ -36,6 +50,7 @@ class _DictFormModalState extends State<DictFormModal> {
   late bool _canExpense;
   late bool _canIncome;
   late bool _canTransfer;
+  bool _showAdvancedFields = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -72,6 +87,8 @@ class _DictFormModalState extends State<DictFormModal> {
     _canExpense = editing?.canExpense ?? true;
     _canIncome = editing?.canIncome ?? true;
     _canTransfer = editing?.canTransfer ?? true;
+    _showAdvancedFields = (editing?.remark.trim().isNotEmpty ?? false) ||
+        ((editing?.sort ?? 0) != 0);
   }
 
   void _onFieldChanged() {
@@ -88,6 +105,18 @@ class _DictFormModalState extends State<DictFormModal> {
     _remarkCtrl.dispose();
     super.dispose();
   }
+
+  String get _shortNoun => switch (widget.payload.domain) {
+        DictionaryDomainKind.category => '分类',
+        DictionaryDomainKind.tag => '标签',
+        DictionaryDomainKind.payee => '交易对象',
+        DictionaryDomainKind.member => '成员',
+      };
+
+  String get _rootParentSummaryLabel =>
+      widget.payload.domain == DictionaryDomainKind.category
+          ? '无（作为一级分类）'
+          : '无（作为一级标签）';
 
   ParentSelectorCandidateDto? _findParentCandidate(int parentId) {
     if (parentId == kDictionaryRootParentId) {
@@ -118,30 +147,78 @@ class _DictFormModalState extends State<DictFormModal> {
     return false;
   }
 
-  String _computeLiveBreadcrumbPreview() {
-    final String typedName = _nameCtrl.text.trim().isEmpty
-        ? '（待输入${widget.payload.domain.labelZh}名称）'
-        : _nameCtrl.text.trim();
-    if (!widget.payload.domain.isTreeStructured ||
-        _selectedParentId == kDictionaryRootParentId) {
-      return typedName;
+  List<FbTreePickerNode<int>> _buildParentTreeNodes(
+    List<ParentSelectorCandidateDto> candidates,
+  ) {
+    if (candidates.isEmpty) {
+      return const <FbTreePickerNode<int>>[];
     }
-    final ParentSelectorCandidateDto? parent =
-        _findParentCandidate(_selectedParentId);
-    if (parent == null) {
-      return '上级 #$_selectedParentId / $typedName';
+    final Map<int, ParentSelectorCandidateDto> byId =
+        <int, ParentSelectorCandidateDto>{
+      for (final ParentSelectorCandidateDto c in candidates) c.nodeId: c,
+    };
+    final Map<int, List<ParentSelectorCandidateDto>> childrenByParent =
+        <int, List<ParentSelectorCandidateDto>>{};
+    final List<ParentSelectorCandidateDto> roots =
+        <ParentSelectorCandidateDto>[];
+
+    for (final ParentSelectorCandidateDto c in candidates) {
+      if (c.parentId <= 0 || !byId.containsKey(c.parentId)) {
+        roots.add(c);
+      } else {
+        (childrenByParent[c.parentId] ??= <ParentSelectorCandidateDto>[]).add(c);
+      }
     }
-    return '${parent.breadcrumbPath} / $typedName';
+
+    FbTreePickerNode<int> mapNode(ParentSelectorCandidateDto dto) {
+      final List<ParentSelectorCandidateDto> childDtos =
+          childrenByParent[dto.nodeId] ?? const <ParentSelectorCandidateDto>[];
+      return FbTreePickerNode<int>(
+        value: dto.nodeId,
+        label: dto.name,
+        nodeKey: ValueKey<String>('dict_form_parent_chip_${dto.nodeId}'),
+        searchKeywords: <String>[
+          if (dto.breadcrumbPath.isNotEmpty) dto.breadcrumbPath,
+        ],
+        children: childDtos.map(mapNode).toList(growable: false),
+      );
+    }
+
+    return roots.map(mapNode).toList(growable: false);
   }
 
-  int _computeTargetLevel() {
-    if (!widget.payload.domain.isTreeStructured ||
-        _selectedParentId == kDictionaryRootParentId) {
-      return 1;
+  Future<void> _openParentPickerSheet(
+    BuildContext context,
+    List<ParentSelectorCandidateDto> filteredCandidates,
+  ) async {
+    final DictionaryDomainKind domain = widget.payload.domain;
+    final int? pickedParentId = await FbHierarchicalPickerSheet.showSingle<int>(
+      context: context,
+      title: '选择所属上级$_shortNoun',
+      roots: _buildParentTreeNodes(filteredCandidates),
+      initialSelectedValue: _selectedParentId,
+      rootSentinelOption: FbPickerOption<int>(
+        value: kDictionaryRootParentId,
+        label: _rootParentSummaryLabel,
+        optionKey: const ValueKey<String>('dict_form_parent_root_chip'),
+      ),
+      searchHintText: '搜索上级$_shortNoun名称...',
+      emptyResultText: '暂无可选上级$_shortNoun',
+    );
+    if (pickedParentId == null || !mounted) {
+      return;
     }
-    final ParentSelectorCandidateDto? parent =
-        _findParentCandidate(_selectedParentId);
-    return ((parent?.depth ?? 1) + 1).clamp(1, kMaxDictionaryTreeDepth);
+    setState(() {
+      _selectedParentId = pickedParentId;
+      if (domain == DictionaryDomainKind.category &&
+          pickedParentId != kDictionaryRootParentId) {
+        final ParentSelectorCandidateDto? cand =
+            _findParentCandidate(pickedParentId);
+        if (cand?.categoryType != null) {
+          _selectedCategoryType = cand!.categoryType!;
+        }
+      }
+    });
   }
 
   Future<void> _handleSubmit(OrthogonalRbacAuthorizer authorizer) async {
@@ -156,12 +233,12 @@ class _DictFormModalState extends State<DictFormModal> {
 
     final String cleanName = _nameCtrl.text.trim();
     if (cleanName.isEmpty) {
-      setState(() => _errorMessage = '${widget.payload.domain.labelZh}名称不能为空');
+      setState(() => _errorMessage = '请输入$_shortNoun名称');
       return;
     }
     if (cleanName.runes.length > 50) {
       setState(
-        () => _errorMessage = '${widget.payload.domain.labelZh}名称长度不能超过 50 个字符',
+        () => _errorMessage = '$_shortNoun名称请控制在 50 个字以内',
       );
       return;
     }
@@ -177,7 +254,7 @@ class _DictFormModalState extends State<DictFormModal> {
 
     final String cleanRemark = _remarkCtrl.text.trim();
     if (cleanRemark.runes.length > 512) {
-      setState(() => _errorMessage = '备注长度不能超过 512 个字符');
+      setState(() => _errorMessage = '备注内容过长，请精简后再试');
       return;
     }
     final int parsedSort = int.tryParse(_sortCtrl.text.trim()) ??
@@ -242,8 +319,7 @@ class _DictFormModalState extends State<DictFormModal> {
         _errorMessage = switch (e) {
           final RbacPermissionDeniedException ex => ex.message,
           final ValidationFailure ex => ex.message,
-          final FortuneBusinessException ex =>
-            '${ex.message} (code=${ex.bizCode})',
+          final FortuneBusinessException ex => ex.message,
           _ => e.toString(),
         };
       });
@@ -263,20 +339,26 @@ class _DictFormModalState extends State<DictFormModal> {
         .bookActorPermission;
 
     final DictionaryDomainKind domain = widget.payload.domain;
-    final bool isEdit = widget.payload.isEditMode;
     final bool nameNonEmpty = _nameCtrl.text.trim().isNotEmpty;
     final bool canSubmit = hasActorPerm && nameNonEmpty && !_isSubmitting;
 
-    final List<ParentSelectorCandidateDto> filteredCandidates = domain ==
-            DictionaryDomainKind.category
-        ? widget.payload.parentCandidates
-            .where(
-              (ParentSelectorCandidateDto c) =>
-                  c.categoryType == null ||
-                  c.categoryType == _selectedCategoryType,
-            )
-            .toList(growable: false)
-        : widget.payload.parentCandidates;
+    final List<ParentSelectorCandidateDto> filteredCandidates =
+        domain == DictionaryDomainKind.category
+            ? widget.payload.parentCandidates
+                .where(
+                  (ParentSelectorCandidateDto c) =>
+                      c.categoryType == null ||
+                      c.categoryType == _selectedCategoryType,
+                )
+                .toList(growable: false)
+            : widget.payload.parentCandidates;
+
+    final ParentSelectorCandidateDto? selectedParent =
+        _findParentCandidate(_selectedParentId);
+    final String parentSummaryText =
+        _selectedParentId == kDictionaryRootParentId
+            ? _rootParentSummaryLabel
+            : (selectedParent?.breadcrumbPath ?? '已选上级');
 
     return DecoratedBox(
       key: const ValueKey<String>('modal_dict_form_root'),
@@ -291,31 +373,20 @@ class _DictFormModalState extends State<DictFormModal> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            // 顶部领域与模式徽标
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 6.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                _buildSemanticBadge(
-                  label: '${isEdit ? '编辑' : '新建'}${domain.labelZh}',
-                  card: semantic.focusBlue,
+            if (!hasActorPerm)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10.0),
+                child: Text(
+                  '当前为访客只读模式，无法新增或修改$_shortNoun',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w600,
+                    color: surfaces.mutedInk,
+                  ),
                 ),
-                if (domain.isTreeStructured)
-                  _buildSemanticBadge(
-                    label: '第 ${_computeTargetLevel()} 级${domain.labelZh}',
-                    card: semantic.orderIndigo,
-                  ),
-                if (!hasActorPerm)
-                  _buildSemanticBadge(
-                    label: '访客只读',
-                    card: semantic.neutralGraphite,
-                  ),
-              ],
-            ),
+              ),
 
             if (_errorMessage != null) ...<Widget>[
-              const SizedBox(height: 10.0),
               DecoratedBox(
                 key: const ValueKey<String>('dict_form_error_banner'),
                 decoration: BoxDecoration(
@@ -335,22 +406,24 @@ class _DictFormModalState extends State<DictFormModal> {
                   ),
                 ),
               ),
+              const SizedBox(height: 10.0),
             ],
 
-            // View 3.1 分类类型选择器（父子一致性锁定）
-            if (domain == DictionaryDomainKind.category) ...<Widget>[
-              const SizedBox(height: 12.0),
-              BalancedCjkLabel(
-                _isCategoryTypeLocked
-                    ? '分类收支方向（受父子层级一致性只读锁定）'
-                    : '分类收支方向',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
-                ),
-              ),
-              const SizedBox(height: 6.0),
+            // 第一行：名称输入框（聚焦核心操作，零协议字段名与 <=50 字样）
+            _buildLabeledTextField(
+              key: const ValueKey<String>('dict_form_name_field'),
+              controller: _nameCtrl,
+              enabled: hasActorPerm,
+              labelText: '$_shortNoun名称',
+              hintText: '请输入$_shortNoun名称',
+              surfaces: surfaces,
+              semantic: semantic,
+            ),
+
+            // 分类收支类型切换（仅未锁定时开放）
+            if (domain == DictionaryDomainKind.category &&
+                !_isCategoryTypeLocked) ...<Widget>[
+              const SizedBox(height: 10.0),
               Wrap(
                 spacing: 8.0,
                 runSpacing: 8.0,
@@ -362,7 +435,7 @@ class _DictFormModalState extends State<DictFormModal> {
                       ),
                       label: ct.labelZh,
                       selected: _selectedCategoryType == ct,
-                      onTap: (_isCategoryTypeLocked || !hasActorPerm)
+                      onTap: !hasActorPerm
                           ? null
                           : () {
                               setState(() {
@@ -379,143 +452,30 @@ class _DictFormModalState extends State<DictFormModal> {
               ),
             ],
 
-            // 树形字典（分类 / 标签）上级父节点选择与完整祖先面包屑实时预览
+            // 第二行（树形分类 / 标签）：紧凑单行「所属上级」按需展开选择器
             if (domain.isTreeStructured) ...<Widget>[
-              const SizedBox(height: 12.0),
-              BalancedCjkLabel(
-                '上级父节点（仅开放 L1/L2，严格封顶 3 级）',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
-                ),
-              ),
-              const SizedBox(height: 6.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>('dict_form_parent_root_chip'),
-                    label: '顶级根节点 (-1)',
-                    selected: _selectedParentId == kDictionaryRootParentId,
-                    onTap: hasActorPerm
-                        ? () {
-                            setState(() {
-                              _selectedParentId = kDictionaryRootParentId;
-                            });
-                          }
-                        : null,
-                  ),
-                  for (final ParentSelectorCandidateDto cand
-                      in filteredCandidates)
-                    HigActionChip(
-                      key: ValueKey<String>(
-                        'dict_form_parent_chip_${cand.nodeId}',
-                      ),
-                      label: 'L${cand.depth} ${cand.breadcrumbPath}',
-                      selected: _selectedParentId == cand.nodeId,
-                      onTap: hasActorPerm
-                          ? () {
-                              setState(() {
-                                _selectedParentId = cand.nodeId;
-                                if (domain == DictionaryDomainKind.category &&
-                                    cand.categoryType != null) {
-                                  _selectedCategoryType = cand.categoryType!;
-                                }
-                              });
-                            }
-                          : null,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8.0),
-              DecoratedBox(
-                key: const ValueKey<String>('dict_form_breadcrumb_preview'),
-                decoration: BoxDecoration(
-                  color: semantic.focusBlue.tintSurface,
-                  borderRadius: BorderRadius.circular(10.0),
-                  border: Border.all(color: semantic.focusBlue.foreground),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10.0,
-                    vertical: 8.0,
-                  ),
-                  child: Text(
-                    '完整路径预览：${_computeLiveBreadcrumbPreview()}',
-                    style: TextStyle(
-                      fontSize: 12.0,
-                      fontWeight: FontWeight.w600,
-                      color: semantic.focusBlue.foreground,
-                    ),
-                  ),
-                ),
+              const SizedBox(height: 10.0),
+              FbPickerSummaryRow(
+                key: const ValueKey<String>('dict_form_parent_picker_row'),
+                label: '所属上级',
+                leadingIcon: Icons.account_tree_outlined,
+                summaryText: parentSummaryText,
+                onTap: hasActorPerm
+                    ? () => _openParentPickerSheet(context, filteredCandidates)
+                    : null,
               ),
             ],
 
-            // 专有名称输入框（<= 50 字符）
-            const SizedBox(height: 12.0),
-            _buildLabeledTextField(
-              key: const ValueKey<String>('dict_form_name_field'),
-              controller: _nameCtrl,
-              enabled: hasActorPerm,
-              labelText: '${domain.labelZh}名称（${domain.nameJsonKey}，必填 <= 50 字）',
-              hintText: '输入${domain.labelZh}名称',
-              surfaces: surfaces,
-              semantic: semantic,
-            ),
-
-            // 图标键输入框与预设（编辑时 100% 保留既有 icon <= 64）
-            const SizedBox(height: 12.0),
-            _buildLabeledTextField(
-              key: const ValueKey<String>('dict_form_icon_field'),
-              controller: _iconCtrl,
-              enabled: hasActorPerm,
-              labelText: '图标标识（选填）',
-              hintText: '可点选下方常用图标',
-              surfaces: surfaces,
-              semantic: semantic,
-            ),
-            const SizedBox(height: 8.0),
-            Wrap(
-              spacing: 6.0,
-              runSpacing: 6.0,
-              children: <Widget>[
-                for (final (String iconKey, String shortZh)
-                    in DictionaryIconPresetCatalog.presets.take(5))
-                  HigActionChip(
-                    key: ValueKey<String>('dict_form_icon_preset_$iconKey'),
-                    label: shortZh,
-                    selected: _iconCtrl.text.trim() == iconKey,
-                    onTap: hasActorPerm
-                        ? () => setState(() => _iconCtrl.text = iconKey)
-                        : null,
-                  ),
-              ],
-            ),
-
-            // 交易方向权限与启用状态胶囊开关
-            const SizedBox(height: 12.0),
+            // 第三行：交易方向与启用状态紧凑胶囊开关
+            const SizedBox(height: 10.0),
             Wrap(
               spacing: 8.0,
               runSpacing: 8.0,
               children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('dict_form_enable_toggle'),
-                  label: _enable ? '状态：已启用' : '状态：已停用',
-                  selected: _enable,
-                  semanticCard: _enable
-                      ? semantic.systemSuccessTeal
-                      : semantic.neutralGraphite,
-                  onTap: hasActorPerm
-                      ? () => setState(() => _enable = !_enable)
-                      : null,
-                ),
                 if (domain.supportsExpenseSwitch)
                   HigActionChip(
                     key: const ValueKey<String>('dict_form_can_expense_toggle'),
-                    label: _canExpense ? '可支出：开启' : '可支出：关闭',
+                    label: '可用于支出',
                     selected: _canExpense,
                     onTap: hasActorPerm
                         ? () => setState(() => _canExpense = !_canExpense)
@@ -524,7 +484,7 @@ class _DictFormModalState extends State<DictFormModal> {
                 if (domain.supportsIncomeSwitch)
                   HigActionChip(
                     key: const ValueKey<String>('dict_form_can_income_toggle'),
-                    label: _canIncome ? '可收入：开启' : '可收入：关闭',
+                    label: '可用于收入',
                     selected: _canIncome,
                     onTap: hasActorPerm
                         ? () => setState(() => _canIncome = !_canIncome)
@@ -535,38 +495,85 @@ class _DictFormModalState extends State<DictFormModal> {
                     key: const ValueKey<String>(
                       'dict_form_can_transfer_toggle',
                     ),
-                    label: _canTransfer ? '可转账：开启' : '可转账：关闭',
+                    label: '可用于转账',
                     selected: _canTransfer,
                     onTap: hasActorPerm
                         ? () => setState(() => _canTransfer = !_canTransfer)
                         : null,
                   ),
+                HigActionChip(
+                  key: const ValueKey<String>('dict_form_enable_toggle'),
+                  label: _enable ? '启用中' : '已停用',
+                  selected: _enable,
+                  semanticCard: _enable
+                      ? semantic.systemSuccessTeal
+                      : semantic.neutralGraphite,
+                  onTap: hasActorPerm
+                      ? () => setState(() => _enable = !_enable)
+                      : null,
+                ),
+                FbQuickTriggerChip(
+                  key: const ValueKey<String>('dict_form_toggle_more_btn'),
+                  label: _showAdvancedFields ? '收起更多选项' : '图标、排序与备注',
+                  active: _showAdvancedFields,
+                  onTap: () => setState(
+                    () => _showAdvancedFields = !_showAdvancedFields,
+                  ),
+                ),
               ],
             ),
 
-            // 排序权重与备注（<= 512）
-            const SizedBox(height: 12.0),
-            _buildLabeledTextField(
-              key: const ValueKey<String>('dict_form_sort_field'),
-              controller: _sortCtrl,
-              enabled: hasActorPerm,
-              keyboardType: TextInputType.number,
-              labelText: '显示顺序',
-              hintText: '0',
-              surfaces: surfaces,
-              semantic: semantic,
-            ),
-            const SizedBox(height: 10.0),
-            _buildLabeledTextField(
-              key: const ValueKey<String>('dict_form_remark_field'),
-              controller: _remarkCtrl,
-              enabled: hasActorPerm,
-              maxLines: 2,
-              labelText: '备注说明（选填 <= 512 字）',
-              hintText: '输入备注',
-              surfaces: surfaces,
-              semantic: semantic,
-            ),
+            if (_showAdvancedFields) ...<Widget>[
+              const SizedBox(height: 10.0),
+              Wrap(
+                spacing: 6.0,
+                runSpacing: 6.0,
+                children: <Widget>[
+                  for (final (String iconKey, String shortZh)
+                      in DictionaryIconPresetCatalog.presets.take(6))
+                    HigActionChip(
+                      key: ValueKey<String>('dict_form_icon_preset_$iconKey'),
+                      label: shortZh,
+                      selected: _iconCtrl.text.trim() == iconKey,
+                      onTap: hasActorPerm
+                          ? () => setState(() => _iconCtrl.text = iconKey)
+                          : null,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8.0),
+              _buildLabeledTextField(
+                key: const ValueKey<String>('dict_form_icon_field'),
+                controller: _iconCtrl,
+                enabled: hasActorPerm,
+                labelText: '图标代号（选填）',
+                hintText: '可点选上方预设图标',
+                surfaces: surfaces,
+                semantic: semantic,
+              ),
+              const SizedBox(height: 8.0),
+              _buildLabeledTextField(
+                key: const ValueKey<String>('dict_form_sort_field'),
+                controller: _sortCtrl,
+                enabled: hasActorPerm,
+                keyboardType: TextInputType.number,
+                labelText: '排序序号',
+                hintText: '数字越小越靠前，默认为 0',
+                surfaces: surfaces,
+                semantic: semantic,
+              ),
+              const SizedBox(height: 8.0),
+              _buildLabeledTextField(
+                key: const ValueKey<String>('dict_form_remark_field'),
+                controller: _remarkCtrl,
+                enabled: hasActorPerm,
+                maxLines: 2,
+                labelText: '备注（选填）',
+                hintText: '补充备注说明',
+                surfaces: surfaces,
+                semantic: semantic,
+              ),
+            ],
 
             if (domain == DictionaryDomainKind.member) ...<Widget>[
               const SizedBox(height: 10.0),
@@ -582,37 +589,12 @@ class _DictFormModalState extends State<DictFormModal> {
             const SizedBox(height: 14.0),
             HigButton(
               key: const ValueKey<String>('dict_form_submit_btn'),
-              label: _isSubmitting
-                  ? '正在提交...'
-                  : (isEdit ? '保存${domain.labelZh}修改' : '确认新建${domain.labelZh}'),
+              label: _isSubmitting ? '保存中...' : '保存',
+              isBlindHighFrequency: true,
               expandFullWidth: true,
               onPressed: canSubmit ? () => _handleSubmit(authorizer) : null,
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSemanticBadge({
-    required String label,
-    required SemanticColorCard card,
-  }) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: card.tintSurface,
-        borderRadius: BorderRadius.circular(8.0),
-        border: Border.all(color: card.foreground),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.0,
-            fontWeight: FontWeight.w600,
-            color: card.foreground,
-          ),
         ),
       ),
     );
@@ -648,12 +630,13 @@ class _DictFormModalState extends State<DictFormModal> {
           labelText: labelText,
           labelStyle: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
           hintText: hintText,
+          hintMaxLines: 2,
           hintStyle: TextStyle(fontSize: 13.0, color: surfaces.placeholderInk),
           filled: true,
           fillColor: surfaces.insetSurface,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 12.0,
-            vertical: 12.0,
+            vertical: 11.0,
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12.0),
@@ -676,7 +659,7 @@ class _DictFormModalState extends State<DictFormModal> {
   }
 }
 
-/// 专属业务弹窗 `#10 dict_hard_delete`（四类主数据字典回收站彻底物理删除高危二次确认 · 对齐《卷 B-02 §4.2 & §6.4 #10》）。
+/// 专属业务弹窗 `#10 dict_hard_delete`（回收站彻底删除高危二次确认 · 对齐《卷 B-02 §4.2 & §6.4 #10》）。
 class DictHardDeleteModal extends StatefulWidget {
   const DictHardDeleteModal({
     required this.payload,
@@ -734,8 +717,7 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
         _isDeleting = false;
         _errorMessage = switch (e) {
           final RbacPermissionDeniedException ex => ex.message,
-          final FortuneBusinessException ex =>
-            '无法删除：${ex.message}',
+          final FortuneBusinessException ex => '无法删除：${ex.message}',
           _ => e.toString(),
         };
       });
@@ -755,9 +737,10 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
         .bookActorPermission;
 
     final DictionaryDomainKind domain = widget.payload.domain;
-    final String targetDisplay = widget.payload.breadcrumbPath.trim().isNotEmpty
-        ? widget.payload.breadcrumbPath.trim()
-        : widget.payload.recordName;
+    final String targetDisplay =
+        widget.payload.breadcrumbPath.trim().isNotEmpty
+            ? widget.payload.breadcrumbPath.trim()
+            : widget.payload.recordName;
 
     return DecoratedBox(
       key: const ValueKey<String>('modal_dict_hard_delete_root'),
@@ -782,7 +765,7 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
             ),
             const SizedBox(height: 8.0),
             Text(
-              '将彻底删除：$targetDisplay（删除后不可恢复）',
+              '将永久删除：$targetDisplay（删除后不可恢复）',
               style: TextStyle(
                 fontSize: 12.0,
                 color: surfaces.primaryInk,
@@ -799,7 +782,7 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(10.0),
                   child: Text(
-                    '级联影响提示：该节点下仍有 ${widget.payload.recycledDescendantCount} 个回收站子孙项，物理删除后不可逆转。',
+                    '同时影响：该节点下仍有 ${widget.payload.recycledDescendantCount} 个回收站子项，删除后无法恢复。',
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -811,7 +794,7 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
             ],
             const SizedBox(height: 8.0),
             Text(
-              '历史引用保护：若该${domain.labelZh}已被历史账单、周期记账模板或归物条目关联引用，服务端将自动拒绝物理删除以保护账务完整性。',
+              '安全保护：若该${domain.labelZh}已被历史账单、周期记账或物品记录关联，系统将自动阻止删除以保护历史账目完整。',
               style: TextStyle(
                 fontSize: 12.0,
                 color: surfaces.secondaryInk,
@@ -838,12 +821,11 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
                   key: const ValueKey<String>('dict_hard_delete_cancel_btn'),
                   label: '保留在回收站',
                   variant: HigButtonVariant.secondary,
-                  onPressed:
-                      _isDeleting ? null : widget.payload.onCompleted,
+                  onPressed: _isDeleting ? null : widget.payload.onCompleted,
                 ),
                 HigButton(
                   key: const ValueKey<String>('dict_hard_delete_confirm_btn'),
-                  label: _isDeleting ? '正在彻底删除...' : '彻底物理删除',
+                  label: _isDeleting ? '正在删除...' : '彻底删除',
                   variant: HigButtonVariant.danger,
                   onPressed: (hasActorPerm && !_isDeleting)
                       ? () => _handleConfirm(authorizer)

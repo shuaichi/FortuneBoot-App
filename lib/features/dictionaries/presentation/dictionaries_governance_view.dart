@@ -5,12 +5,14 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/dictionaries/application/dictionaries_cubit.dart';
 import 'package:fortuneboot/features/dictionaries/data/dictionaries_models_and_service.dart';
 
-/// 四类账本主数据字典（Views 3.1~3.4）与 6 类回收站统一治理中心视图。
+/// 分类、标签、交易对象、账本成员与回收站高密度消费级列表视图（`UI-P2` 深度瘦身重构）。
 ///
 /// 【工程约束 / 防误报】
-/// 1. 分类树与标签树采用「L1 主题色边框分组卡 + `2px` 纵向导轨 + `├─ / └─` 分支转角 + 完整祖先面包屑」可视化三级树；
-/// 2. `2.0x / 3.0x` 大字阶下自动收窄导轨缩进（`18pt -> 8pt`）并切换纵向流式 `Wrap` 动作条，确保 `360pt` 窄屏零横向溢出、零单字竖排；
-/// 3. `VISITOR=3` 只读角色下全部写按钮呈现 58 色不透明禁用灰且不绑定写回调，前置零发包。
+/// 1. 彻底移除顶部冗余工程横幅卡，改为紧凑工具栏图标刷新 + 下拉刷新；
+/// 2. 分类树与标签树采用 `52~60pt` 高密度可折叠树列表行（`0pt / 20pt / 40pt` 缩进 + `2px` 树形导轨线），
+///    常态隐藏冗余路径文本与「已启用」绿牌，一屏可清晰浏览 9~11 项，点击行直接打开编辑弹窗，右侧仅保留 `+`（新增子项）与 `⋯`（更多操作）；
+/// 3. `2.0x / 3.0x` 大字阶下自动收窄每级缩进至 `8pt` 并弹性换行，确保 `360pt~390pt` 窄屏零横向溢出、零单字竖排；
+/// 4. `VISITOR=3` 只读角色下全部写入口呈现 58 色不透明禁用灰且不绑定写回调，前置零发包。
 class DictionariesGovernanceView extends StatefulWidget {
   const DictionariesGovernanceView({
     required this.cubit,
@@ -55,6 +57,368 @@ class _DictionariesGovernanceViewState
     super.dispose();
   }
 
+  Future<void> _openTreeNodeActionSheet<T extends TreeStructuredDictionaryVo>({
+    required BuildContext context,
+    required DictionaryDomainKind domain,
+    required DictionaryTreeNode<T> node,
+    required bool canWrite,
+  }) async {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        node.vo.displayName,
+                        style: TextStyle(
+                          fontSize: 16.0,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                    ),
+                    HigIconButton(
+                      icon: Icons.close,
+                      semanticsLabel: '关闭操作菜单',
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                    ),
+                  ],
+                ),
+                if (node.breadcrumbPath.contains(' / ')) ...<Widget>[
+                  const SizedBox(height: 4.0),
+                  Text(
+                    node.breadcrumbPath,
+                    style: TextStyle(
+                      fontSize: 12.0,
+                      color: surfaces.mutedInk,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12.0),
+                if (domain == DictionaryDomainKind.tag) ...<Widget>[
+                  Wrap(
+                    spacing: 8.0,
+                    runSpacing: 8.0,
+                    children: <Widget>[
+                      HigActionChip(
+                        key: ValueKey<String>(
+                          'tag_${node.nodeId}_expense_switch',
+                        ),
+                        label: '可用于支出',
+                        selected: node.vo.canExpense,
+                        onTap: canWrite
+                            ? () {
+                                Navigator.of(sheetCtx).pop();
+                                widget.cubit.toggleDirectionFlag(
+                                  domain: DictionaryDomainKind.tag,
+                                  bookId: node.vo.bookId,
+                                  recordId: node.nodeId,
+                                  flagKind: 'expense',
+                                  nextAllowed: !node.vo.canExpense,
+                                );
+                              }
+                            : null,
+                      ),
+                      HigActionChip(
+                        key: ValueKey<String>(
+                          'tag_${node.nodeId}_income_switch',
+                        ),
+                        label: '可用于收入',
+                        selected: node.vo.canIncome,
+                        onTap: canWrite
+                            ? () {
+                                Navigator.of(sheetCtx).pop();
+                                widget.cubit.toggleDirectionFlag(
+                                  domain: DictionaryDomainKind.tag,
+                                  bookId: node.vo.bookId,
+                                  recordId: node.nodeId,
+                                  flagKind: 'income',
+                                  nextAllowed: !node.vo.canIncome,
+                                );
+                              }
+                            : null,
+                      ),
+                      HigActionChip(
+                        key: ValueKey<String>(
+                          'tag_${node.nodeId}_transfer_switch',
+                        ),
+                        label: '可用于转账',
+                        selected: node.vo.canTransfer,
+                        onTap: canWrite
+                            ? () {
+                                Navigator.of(sheetCtx).pop();
+                                widget.cubit.toggleDirectionFlag(
+                                  domain: DictionaryDomainKind.tag,
+                                  bookId: node.vo.bookId,
+                                  recordId: node.nodeId,
+                                  flagKind: 'transfer',
+                                  nextAllowed: !node.vo.canTransfer,
+                                );
+                              }
+                            : null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12.0),
+                ],
+                HigButton(
+                  key: ValueKey<String>(
+                    'tree_edit_${domain.name}_${node.nodeId}',
+                  ),
+                  label: '编辑',
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canWrite
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          widget.cubit.openEditModal(
+                            snapshot: node.toSnapshotDto(domain),
+                            descendantIds: node.descendantIds,
+                          );
+                        }
+                      : null,
+                ),
+                if (node.canAddChild) ...<Widget>[
+                  const SizedBox(height: 8.0),
+                  HigButton(
+                    label: '新增子项',
+                    variant: HigButtonVariant.secondary,
+                    expandFullWidth: true,
+                    onPressed: canWrite
+                        ? () {
+                            Navigator.of(sheetCtx).pop();
+                            widget.cubit.openCreateChildModal(
+                              domain: domain,
+                              parentNodeId: node.nodeId,
+                              parentDepth: node.depth,
+                              inheritedCategoryType:
+                                  node.vo.effectiveCategoryType,
+                              bookIdOverride: node.vo.bookId,
+                            );
+                          }
+                        : null,
+                  ),
+                ],
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>(
+                    'tree_toggle_enable_${domain.name}_${node.nodeId}',
+                  ),
+                  label: node.vo.enable ? '停用' : '启用',
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canWrite
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          widget.cubit.toggleEntryEnable(
+                            domain: domain,
+                            bookId: node.vo.bookId,
+                            recordId: node.nodeId,
+                            nextEnabled: !node.vo.enable,
+                          );
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>(
+                    'tree_recycle_${domain.name}_${node.nodeId}',
+                  ),
+                  label: '移入回收站',
+                  variant: HigButtonVariant.danger,
+                  expandFullWidth: true,
+                  onPressed: canWrite
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          widget.cubit.moveEntryToRecycleBin(
+                            domain: domain,
+                            bookId: node.vo.bookId,
+                            recordId: node.nodeId,
+                            displayName: node.vo.displayName,
+                          );
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 4.0),
+                Text(
+                  '移入回收站后随时可恢复，不影响历史流水记录。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11.0,
+                    color: semantic.surfaces.mutedInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openFlatItemActionSheet({
+    required BuildContext context,
+    required DictionaryDomainKind domain,
+    required int bookId,
+    required int recordId,
+    required String displayName,
+    required bool enabled,
+    required DictionaryItemSnapshotDto snapshot,
+    required bool canWrite,
+    bool? canExpense,
+    bool? canIncome,
+  }) async {
+    final FortuneSurfacePalette surfaces =
+        FortuneSemanticTheme.of(context).surfaces;
+    final String prefix =
+        domain == DictionaryDomainKind.payee ? 'payee' : 'member';
+
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        displayName,
+                        style: TextStyle(
+                          fontSize: 16.0,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                    ),
+                    HigIconButton(
+                      icon: Icons.close,
+                      semanticsLabel: '关闭操作菜单',
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12.0),
+                if (domain == DictionaryDomainKind.payee &&
+                    canExpense != null &&
+                    canIncome != null) ...<Widget>[
+                  Wrap(
+                    spacing: 8.0,
+                    runSpacing: 8.0,
+                    children: <Widget>[
+                      HigActionChip(
+                        key: ValueKey<String>(
+                          'payee_${recordId}_expense_switch',
+                        ),
+                        label: '可用于支出',
+                        selected: canExpense,
+                        onTap: canWrite
+                            ? () {
+                                Navigator.of(sheetCtx).pop();
+                                widget.cubit.toggleDirectionFlag(
+                                  domain: DictionaryDomainKind.payee,
+                                  bookId: bookId,
+                                  recordId: recordId,
+                                  flagKind: 'expense',
+                                  nextAllowed: !canExpense,
+                                );
+                              }
+                            : null,
+                      ),
+                      HigActionChip(
+                        key: ValueKey<String>(
+                          'payee_${recordId}_income_switch',
+                        ),
+                        label: '可用于收入',
+                        selected: canIncome,
+                        onTap: canWrite
+                            ? () {
+                                Navigator.of(sheetCtx).pop();
+                                widget.cubit.toggleDirectionFlag(
+                                  domain: DictionaryDomainKind.payee,
+                                  bookId: bookId,
+                                  recordId: recordId,
+                                  flagKind: 'income',
+                                  nextAllowed: !canIncome,
+                                );
+                              }
+                            : null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12.0),
+                ],
+                HigButton(
+                  key: ValueKey<String>('${prefix}_edit_$recordId'),
+                  label: '编辑',
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canWrite
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          widget.cubit.openEditModal(snapshot: snapshot);
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>('${prefix}_toggle_enable_$recordId'),
+                  label: enabled ? '停用' : '启用',
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canWrite
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          widget.cubit.toggleEntryEnable(
+                            domain: domain,
+                            bookId: bookId,
+                            recordId: recordId,
+                            nextEnabled: !enabled,
+                          );
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>('${prefix}_recycle_$recordId'),
+                  label: '移入回收站',
+                  variant: HigButtonVariant.danger,
+                  expandFullWidth: true,
+                  onPressed: canWrite
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          widget.cubit.moveEntryToRecycleBin(
+                            domain: domain,
+                            bookId: bookId,
+                            recordId: recordId,
+                            displayName: displayName,
+                          );
+                        }
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
@@ -73,156 +437,126 @@ class _DictionariesGovernanceViewState
 
           return BlocBuilder<DictionariesCubit, DictionariesState>(
             builder: (BuildContext context, DictionariesState state) {
-              return SingleChildScrollView(
-                key: const ValueKey<String>('dictionaries_governance_scroll'),
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    _buildHeaderCard(
-                      semantic: semantic,
-                      surfaces: surfaces,
-                      activeBookId: activeBookId,
-                      groupRole: scopeState.groupRole,
-                      canWrite: canWrite,
-                      state: state,
-                    ),
-                    const SizedBox(height: 12.0),
-                    _buildTopDomainTabs(
-                      state: state,
-                      semantic: semantic,
-                    ),
-                    if (state.feedbackMessage != null) ...<Widget>[
-                      const SizedBox(height: 10.0),
-                      _buildFeedbackBanner(
-                        message: state.feedbackMessage!,
-                        isError: state.isErrorFeedback,
-                        semantic: semantic,
-                      ),
-                    ],
-                    if (state.activeTab !=
-                        DictionariesCenterTab.recycleBin) ...<Widget>[
-                      const SizedBox(height: 12.0),
-                      _buildSearchAndCreateToolbar(
+              return RefreshIndicator(
+                onRefresh: () => widget.cubit.loadAllForActiveBook(),
+                child: SingleChildScrollView(
+                  key: const ValueKey<String>('dictionaries_governance_scroll'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 28.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _buildTopDomainTabs(
                         state: state,
-                        canWrite: canWrite && activeBookId != null,
-                        activeBookId: activeBookId,
                         semantic: semantic,
-                        surfaces: surfaces,
                       ),
+                      if (!canWrite) ...<Widget>[
+                        const SizedBox(height: 8.0),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: surfaces.insetSurface,
+                            borderRadius: BorderRadius.circular(10.0),
+                            border: Border.all(color: surfaces.cardDivider),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12.0,
+                              vertical: 7.0,
+                            ),
+                            child: Text(
+                              '当前为访客只读模式，仅供浏览分类、标签与成员。',
+                              style: TextStyle(
+                                fontSize: 12.0,
+                                color: surfaces.secondaryInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (state.feedbackMessage != null) ...<Widget>[
+                        const SizedBox(height: 8.0),
+                        _buildFeedbackBanner(
+                          message: state.feedbackMessage!,
+                          isError: state.isErrorFeedback,
+                          semantic: semantic,
+                        ),
+                      ],
+                      if (state.activeTab !=
+                          DictionariesCenterTab.recycleBin) ...<Widget>[
+                        const SizedBox(height: 10.0),
+                        _buildCompactToolbar(
+                          state: state,
+                          canWrite: canWrite && activeBookId != null,
+                          activeBookId: activeBookId,
+                          semantic: semantic,
+                          surfaces: surfaces,
+                          expandedScale: compactIndentForLargeScale,
+                        ),
+                      ] else ...<Widget>[
+                        const SizedBox(height: 10.0),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: HigIconButton(
+                            key: const ValueKey<String>('dict_refresh_all_btn'),
+                            icon: Icons.refresh,
+                            semanticsLabel: '刷新数据',
+                            onPressed: (activeBookId != null && !state.isLoading)
+                                ? () => widget.cubit.loadAllForActiveBook()
+                                : null,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10.0),
+                      switch (state.activeTab) {
+                        DictionariesCenterTab.categories =>
+                          _buildCategoriesTreeSection(
+                            context: context,
+                            state: state,
+                            canWrite: canWrite,
+                            compactIndent: compactIndentForLargeScale,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                          ),
+                        DictionariesCenterTab.tags => _buildTagsTreeSection(
+                            context: context,
+                            state: state,
+                            canWrite: canWrite,
+                            compactIndent: compactIndentForLargeScale,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                          ),
+                        DictionariesCenterTab.payees => _buildPayeesFlatSection(
+                            context: context,
+                            state: state,
+                            canWrite: canWrite,
+                            compactIndent: compactIndentForLargeScale,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                          ),
+                        DictionariesCenterTab.members =>
+                          _buildMembersFlatSection(
+                            context: context,
+                            state: state,
+                            canWrite: canWrite,
+                            compactIndent: compactIndentForLargeScale,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                          ),
+                        DictionariesCenterTab.recycleBin =>
+                          _buildUnifiedSixRecycleBinsSection(
+                            state: state,
+                            canWrite: canWrite,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                          ),
+                      },
                     ],
-                    const SizedBox(height: 12.0),
-                    switch (state.activeTab) {
-                      DictionariesCenterTab.categories =>
-                        _buildCategoriesTreeSection(
-                          state: state,
-                          canWrite: canWrite,
-                          compactIndent: compactIndentForLargeScale,
-                          semantic: semantic,
-                          surfaces: surfaces,
-                        ),
-                      DictionariesCenterTab.tags => _buildTagsTreeSection(
-                          state: state,
-                          canWrite: canWrite,
-                          compactIndent: compactIndentForLargeScale,
-                          semantic: semantic,
-                          surfaces: surfaces,
-                        ),
-                      DictionariesCenterTab.payees => _buildPayeesFlatSection(
-                          state: state,
-                          canWrite: canWrite,
-                          semantic: semantic,
-                          surfaces: surfaces,
-                        ),
-                      DictionariesCenterTab.members => _buildMembersFlatSection(
-                          state: state,
-                          canWrite: canWrite,
-                          semantic: semantic,
-                          surfaces: surfaces,
-                        ),
-                      DictionariesCenterTab.recycleBin =>
-                        _buildUnifiedSixRecycleBinsSection(
-                          state: state,
-                          canWrite: canWrite,
-                          semantic: semantic,
-                          surfaces: surfaces,
-                        ),
-                    },
-                  ],
+                  ),
                 ),
               );
             },
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildHeaderCard({
-    required FortuneSemanticTheme semantic,
-    required FortuneSurfacePalette surfaces,
-    required int? activeBookId,
-    required GroupRole? groupRole,
-    required bool canWrite,
-    required DictionariesState state,
-  }) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 6.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                BalancedCjkLabel(
-                  '主数据字典与三级树治理中心',
-                  style: TextStyle(
-                    fontSize: 16.0,
-                    fontWeight: FontWeight.w700,
-                    color: surfaces.primaryInk,
-                  ),
-                ),
-                _buildPillBadge(
-                  text: activeBookId == null
-                      ? '未选定活跃账本'
-                      : '当前账本 #$activeBookId',
-                  card: semantic.focusBlue,
-                ),
-                _buildPillBadge(
-                  text: canWrite
-                      ? '可写权限 (${groupRole?.labelZh ?? '协作者'})'
-                      : '访客只读 (${groupRole?.labelZh ?? '未授权'})',
-                  card: canWrite
-                      ? semantic.systemSuccessTeal
-                      : semantic.neutralGraphite,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8.0),
-            Wrap(
-              spacing: 10.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigButton(
-                  key: const ValueKey<String>('dict_refresh_all_btn'),
-                  label: state.isLoading ? '正在同步字典...' : '刷新账本字典',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: (activeBookId != null && !state.isLoading)
-                      ? () => widget.cubit.loadAllForActiveBook()
-                      : null,
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -263,11 +597,11 @@ class _DictionariesGovernanceViewState
         border: Border.all(color: tone.foreground),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12.0),
+        padding: const EdgeInsets.all(10.0),
         child: Text(
           message,
           style: TextStyle(
-            fontSize: 13.0,
+            fontSize: 12.5,
             fontWeight: FontWeight.w600,
             color: tone.foreground,
           ),
@@ -276,12 +610,13 @@ class _DictionariesGovernanceViewState
     );
   }
 
-  Widget _buildSearchAndCreateToolbar({
+  Widget _buildCompactToolbar({
     required DictionariesState state,
     required bool canWrite,
     required int? activeBookId,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
   }) {
     final DictionaryDomainKind domain = switch (state.activeTab) {
       DictionariesCenterTab.categories => DictionaryDomainKind.category,
@@ -291,91 +626,131 @@ class _DictionariesGovernanceViewState
       DictionariesCenterTab.recycleBin => DictionaryDomainKind.category,
     };
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
+    final String shortSearchLabel = switch (domain) {
+      DictionaryDomainKind.category => '搜索分类...',
+      DictionaryDomainKind.tag => '搜索标签...',
+      DictionaryDomainKind.payee => '搜索交易对象...',
+      DictionaryDomainKind.member => '搜索成员...',
+    };
+
+    final bool hasCollapsedNodes = domain == DictionaryDomainKind.category
+        ? state.collapsedCategoryIds.isNotEmpty
+        : state.collapsedTagIds.isNotEmpty;
+
+    final Widget searchBox = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: 140.0,
+        minHeight: HigTouchTargets.minInteractiveDimension,
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(12.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: HigTouchTargets.minInteractiveDimension,
-                minHeight: HigTouchTargets.minInteractiveDimension,
-              ),
-              child: TextField(
-                key: const ValueKey<String>('dict_search_field'),
-                controller: _searchCtrl,
-                onChanged: widget.cubit.updateSearchQuery,
-                style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-                decoration: InputDecoration(
-                  labelText: domain.isTreeStructured
-                      ? '搜索${domain.labelZh}（命中子孙自动保留完整祖先链）'
-                      : '搜索${domain.labelZh}名称或备注',
-                  labelStyle:
-                      TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-                  filled: true,
-                  fillColor: surfaces.insetSurface,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12.0,
-                    vertical: 10.0,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12.0),
-                    borderSide: BorderSide(color: surfaces.inputBorder),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12.0),
-                    borderSide: BorderSide(
-                      color: semantic.focusBlue.foreground,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
+      child: TextField(
+        key: const ValueKey<String>('dict_search_field'),
+        controller: _searchCtrl,
+        onChanged: widget.cubit.updateSearchQuery,
+        style: TextStyle(fontSize: 13.5, color: surfaces.primaryInk),
+        decoration: InputDecoration(
+          hintText: shortSearchLabel,
+          hintMaxLines: 2,
+          isDense: true,
+          filled: true,
+          fillColor: surfaces.cardPrimary,
+          prefixIcon: Icon(
+            Icons.search,
+            size: 18.0,
+            color: surfaces.mutedInk,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 10.0,
+            vertical: 11.0,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12.0),
+            borderSide: BorderSide(color: surfaces.inputBorder),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12.0),
+            borderSide: BorderSide(
+              color: semantic.focusBlue.foreground,
+              width: 1.5,
             ),
-            const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                if (domain == DictionaryDomainKind.category) ...<Widget>[
-                  for (final CategoryTypeEnum ct in CategoryTypeEnum.values)
-                    HigActionChip(
-                      key: ValueKey<String>('dict_cat_type_tab_${ct.code}'),
-                      label: ct.labelZh,
-                      selected: state.activeCategoryType == ct,
-                      onTap: () => widget.cubit.selectCategoryType(ct),
-                    ),
-                ],
-                HigButton(
-                  key: ValueKey<String>('dict_create_root_${domain.name}_btn'),
-                  label: domain.isTreeStructured
-                      ? '新建一级${domain.labelZh}'
-                      : '新建${domain.labelZh}',
-                  onPressed: canWrite
-                      ? () => widget.cubit.openCreateRootModal(
-                            domain: domain,
-                            bookIdOverride: activeBookId,
-                          )
-                      : null,
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
+
+    final List<Widget> trailingActions = <Widget>[
+      if (domain.isTreeStructured)
+        HigIconButton(
+          key: const ValueKey<String>('dict_toggle_expand_all_btn'),
+          icon: hasCollapsedNodes ? Icons.unfold_more : Icons.unfold_less,
+          semanticsLabel: hasCollapsedNodes ? '全部展开' : '全部折叠',
+          onPressed: () => widget.cubit.toggleExpandOrCollapseAll(domain),
+        ),
+      HigIconButton(
+        key: const ValueKey<String>('dict_refresh_all_btn'),
+        icon: Icons.refresh,
+        semanticsLabel: '刷新',
+        onPressed: (activeBookId != null && !state.isLoading)
+            ? () => widget.cubit.loadAllForActiveBook()
+            : null,
+      ),
+      HigButton(
+        key: ValueKey<String>('dict_create_root_${domain.name}_btn'),
+        label: '+ 新建',
+        onPressed: canWrite
+            ? () => widget.cubit.openCreateRootModal(
+                  domain: domain,
+                  bookIdOverride: activeBookId,
+                )
+            : null,
+      ),
+    ];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (expandedScale) ...<Widget>[
+          searchBox,
+          const SizedBox(height: 8.0),
+          Wrap(
+            spacing: 8.0,
+            runSpacing: 8.0,
+            children: trailingActions,
+          ),
+        ] else
+          Row(
+            children: <Widget>[
+              Expanded(child: searchBox),
+              for (final Widget action in trailingActions) ...<Widget>[
+                const SizedBox(width: 6.0),
+                action,
+              ],
+            ],
+          ),
+        if (domain == DictionaryDomainKind.category) ...<Widget>[
+          const SizedBox(height: 8.0),
+          Wrap(
+            spacing: 8.0,
+            runSpacing: 6.0,
+            children: <Widget>[
+              for (final CategoryTypeEnum ct in CategoryTypeEnum.values)
+                HigActionChip(
+                  key: ValueKey<String>('dict_cat_type_tab_${ct.code}'),
+                  label: ct.labelZh,
+                  selected: state.activeCategoryType == ct,
+                  onTap: () => widget.cubit.selectCategoryType(ct),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 
-  // ── View 3.1：收支分类三级导轨树 ──
+  // ── View 3.1：收支分类高密度三级树（52~60pt/行） ──
 
   Widget _buildCategoriesTreeSection({
+    required BuildContext context,
     required DictionariesState state,
     required bool canWrite,
     required bool compactIndent,
@@ -386,8 +761,8 @@ class _DictionariesGovernanceViewState
         state.visibleCategoryRows;
     if (rows.isEmpty) {
       return _buildEmptyCard(
-        title: '暂无${state.activeCategoryType.labelZh}数据',
-        subtitle: '支持按一、二、三级树形分类灵活管理日常收支。',
+        title: '暂无${state.activeCategoryType.labelZh}',
+        subtitle: '点击右上角「+ 新建」即可创建常用收支分类。',
         surfaces: surfaces,
       );
     }
@@ -396,6 +771,7 @@ class _DictionariesGovernanceViewState
         state.activeCategoryType == CategoryTypeEnum.expense
             ? semantic.negativeOutflow
             : semantic.positiveInflow;
+    final bool isSearching = state.searchQuery.trim().isNotEmpty;
 
     return Column(
       key: const ValueKey<String>('dict_category_tree_list'),
@@ -403,36 +779,28 @@ class _DictionariesGovernanceViewState
       children: <Widget>[
         for (final DictionaryTreeRenderRow<FortuneCategoryVo> row in rows)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8.0),
-            child: _buildTreeRowCard<FortuneCategoryVo>(
+            padding: const EdgeInsets.only(bottom: 4.0),
+            child: _buildCompactTreeRow<FortuneCategoryVo>(
+              context: context,
               domain: DictionaryDomainKind.category,
               row: row,
               accentCard: accent,
               canWrite: canWrite,
               compactIndent: compactIndent,
+              showSearchBreadcrumb: isSearching,
+              directionMicroTag: null,
               semantic: semantic,
               surfaces: surfaces,
-              extraBadges: <Widget>[
-                _buildPillBadge(
-                  text: row.node.vo.categoryType.labelZh,
-                  card: accent,
-                ),
-                if (row.node.vo.icon != null)
-                  _buildPillBadge(
-                    text: 'icon: ${row.node.vo.icon}',
-                    card: semantic.editingSlate,
-                  ),
-              ],
-              directionChips: const <Widget>[],
             ),
           ),
       ],
     );
   }
 
-  // ── View 3.2：交易标签三级导轨树 + 三向原子开关 ──
+  // ── View 3.2：交易标签高密度三级树（52~60pt/行） ──
 
   Widget _buildTagsTreeSection({
+    required BuildContext context,
     required DictionariesState state,
     required bool canWrite,
     required bool compactIndent,
@@ -443,11 +811,13 @@ class _DictionariesGovernanceViewState
         state.visibleTagRows;
     if (rows.isEmpty) {
       return _buildEmptyCard(
-        title: '暂无交易标签数据',
-        subtitle: '新建标签默认开启可支出/可收入/可转账三向权限，支持 L1 -> L2 -> L3 三级嵌套树。',
+        title: '暂无标签',
+        subtitle: '点击右上角「+ 新建」添加日常记账标签，支持多级分组管理。',
         surfaces: surfaces,
       );
     }
+
+    final bool isSearching = state.searchQuery.trim().isNotEmpty;
 
     return Column(
       key: const ValueKey<String>('dict_tag_tree_list'),
@@ -455,266 +825,247 @@ class _DictionariesGovernanceViewState
       children: <Widget>[
         for (final DictionaryTreeRenderRow<FortuneTagVo> row in rows)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8.0),
-            child: _buildTreeRowCard<FortuneTagVo>(
+            padding: const EdgeInsets.only(bottom: 4.0),
+            child: _buildCompactTreeRow<FortuneTagVo>(
+              context: context,
               domain: DictionaryDomainKind.tag,
               row: row,
               accentCard: semantic.transferPurple,
               canWrite: canWrite,
               compactIndent: compactIndent,
+              showSearchBreadcrumb: isSearching,
+              directionMicroTag: _formatTagDirectionMicroTag(row.node.vo),
               semantic: semantic,
               surfaces: surfaces,
-              extraBadges: <Widget>[
-                if (row.node.vo.icon != null)
-                  _buildPillBadge(
-                    text: 'icon: ${row.node.vo.icon}',
-                    card: semantic.editingSlate,
-                  ),
-              ],
-              directionChips: <Widget>[
-                HigActionChip(
-                  key: ValueKey<String>(
-                    'tag_${row.node.nodeId}_expense_switch',
-                  ),
-                  label: row.node.vo.canExpense ? '可支出' : '禁支出',
-                  selected: row.node.vo.canExpense,
-                  onTap: canWrite
-                      ? () => widget.cubit.toggleDirectionFlag(
-                            domain: DictionaryDomainKind.tag,
-                            bookId: row.node.vo.bookId,
-                            recordId: row.node.nodeId,
-                            flagKind: 'expense',
-                            nextAllowed: !row.node.vo.canExpense,
-                          )
-                      : null,
-                ),
-                HigActionChip(
-                  key: ValueKey<String>(
-                    'tag_${row.node.nodeId}_income_switch',
-                  ),
-                  label: row.node.vo.canIncome ? '可收入' : '禁收入',
-                  selected: row.node.vo.canIncome,
-                  onTap: canWrite
-                      ? () => widget.cubit.toggleDirectionFlag(
-                            domain: DictionaryDomainKind.tag,
-                            bookId: row.node.vo.bookId,
-                            recordId: row.node.nodeId,
-                            flagKind: 'income',
-                            nextAllowed: !row.node.vo.canIncome,
-                          )
-                      : null,
-                ),
-                HigActionChip(
-                  key: ValueKey<String>(
-                    'tag_${row.node.nodeId}_transfer_switch',
-                  ),
-                  label: row.node.vo.canTransfer ? '可转账' : '禁转账',
-                  selected: row.node.vo.canTransfer,
-                  onTap: canWrite
-                      ? () => widget.cubit.toggleDirectionFlag(
-                            domain: DictionaryDomainKind.tag,
-                            bookId: row.node.vo.bookId,
-                            recordId: row.node.nodeId,
-                            flagKind: 'transfer',
-                            nextAllowed: !row.node.vo.canTransfer,
-                          )
-                      : null,
-                ),
-              ],
             ),
           ),
       ],
     );
   }
 
-  /// 渲染带 `L1` 主题色边框、`2px` 纵向导轨、`├─ / └─` 分支转角与完整面包屑的三级树节点卡。
-  Widget _buildTreeRowCard<T extends TreeStructuredDictionaryVo>({
+  String? _formatTagDirectionMicroTag(FortuneTagVo vo) {
+    if (vo.canExpense && vo.canIncome && vo.canTransfer) {
+      return null;
+    }
+    final List<String> dirs = <String>[
+      if (vo.canExpense) '支',
+      if (vo.canIncome) '收',
+      if (vo.canTransfer) '转',
+    ];
+    return dirs.isEmpty ? '已禁记账' : '仅${dirs.join('·')}';
+  }
+
+  /// 高密度 52~60pt 三级树节点行（0pt / 20pt / 40pt 缩进 + 2px 树形导轨线，零紫框巨卡）。
+  Widget _buildCompactTreeRow<T extends TreeStructuredDictionaryVo>({
+    required BuildContext context,
     required DictionaryDomainKind domain,
     required DictionaryTreeRenderRow<T> row,
     required SemanticColorCard accentCard,
     required bool canWrite,
     required bool compactIndent,
+    required bool showSearchBreadcrumb,
+    required String? directionMicroTag,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
-    required List<Widget> extraBadges,
-    required List<Widget> directionChips,
   }) {
     final DictionaryTreeNode<T> node = row.node;
     final int depth = node.depth;
-    final bool isRootL1 = depth == 1;
-    // 2.0x / 3.0x 字阶下自动收窄每级缩进至 8pt，根绝 360pt 窄屏横向裁切与单字竖排！
-    final double perLevelIndent = compactIndent ? 8.0 : 18.0;
+    final bool isRoot = depth == 1;
+    final double perLevelIndent = compactIndent ? 8.0 : 20.0;
     final double leftIndent = (depth - 1) * perLevelIndent;
 
-    final Color borderColor =
-        isRootL1 ? accentCard.foreground : surfaces.cardDivider;
-    final Color cardBg =
-        isRootL1 ? surfaces.cardPrimary : surfaces.subtleRowSurface;
+    final Widget expandOrLeafSlot = node.hasChildren
+        ? HigTouchTarget(
+            key: ValueKey<String>(
+              'tree_toggle_expand_${domain.name}_${node.nodeId}',
+            ),
+            semanticsLabel: row.isExpanded
+                ? '收起 ${node.vo.displayName}'
+                : '展开 ${node.vo.displayName}',
+            onTap: () => widget.cubit.toggleNodeExpanded(
+              domain: domain,
+              nodeId: node.nodeId,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(
+                  row.isExpanded
+                      ? Icons.keyboard_arrow_down
+                      : Icons.keyboard_arrow_right,
+                  size: 18.0,
+                  color: surfaces.secondaryInk,
+                ),
+                Text(
+                  '${node.children.length}',
+                  style: TextStyle(
+                    fontSize: 11.0,
+                    fontWeight: FontWeight.w600,
+                    color: surfaces.mutedInk,
+                  ),
+                ),
+              ],
+            ),
+          )
+        : SizedBox(
+            width: 30.0,
+            height: 44.0,
+            child: Center(
+              child: Icon(
+                domain == DictionaryDomainKind.category
+                    ? Icons.category_outlined
+                    : Icons.sell_outlined,
+                size: 15.0,
+                color: node.vo.enable
+                    ? accentCard.foreground
+                    : surfaces.mutedInk,
+              ),
+            ),
+          );
+
+    final Widget nameAndMeta = HigTouchTarget(
+      semanticsLabel: '编辑 ${node.vo.displayName}',
+      onTap: canWrite
+          ? () => widget.cubit.openEditModal(
+                snapshot: node.toSnapshotDto(domain),
+                descendantIds: node.descendantIds,
+              )
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Wrap(
+              spacing: 6.0,
+              runSpacing: 4.0,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                BalancedCjkLabel(
+                  node.vo.displayName,
+                  style: TextStyle(
+                    fontSize: isRoot ? 14.5 : 14.0,
+                    fontWeight: isRoot ? FontWeight.w700 : FontWeight.w600,
+                    color: node.vo.enable
+                        ? surfaces.primaryInk
+                        : surfaces.mutedInk,
+                  ),
+                ),
+                if (!node.vo.enable)
+                  _buildSubtleMicroBadge(
+                    text: '已停用',
+                    card: semantic.neutralGraphite,
+                  ),
+                if (directionMicroTag != null)
+                  _buildSubtleMicroBadge(
+                    text: directionMicroTag,
+                    card: semantic.editingSlate,
+                  ),
+              ],
+            ),
+            if (showSearchBreadcrumb && node.breadcrumbPath.contains(' / '))
+              Padding(
+                padding: const EdgeInsets.only(top: 2.0),
+                child: Text(
+                  node.breadcrumbPath,
+                  key: ValueKey<String>(
+                    'tree_breadcrumb_${domain.name}_${node.nodeId}',
+                  ),
+                  style: TextStyle(
+                    fontSize: 11.0,
+                    color: surfaces.mutedInk,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    final List<Widget> actionIcons = <Widget>[
+      if (node.canAddChild)
+        HigIconButton(
+          key: ValueKey<String>(
+            'tree_add_child_${domain.name}_${node.nodeId}',
+          ),
+          icon: Icons.add,
+          semanticsLabel: '新增子项',
+          onPressed: canWrite
+              ? () => widget.cubit.openCreateChildModal(
+                    domain: domain,
+                    parentNodeId: node.nodeId,
+                    parentDepth: node.depth,
+                    inheritedCategoryType: node.vo.effectiveCategoryType,
+                    bookIdOverride: node.vo.bookId,
+                  )
+              : null,
+        ),
+      HigIconButton(
+        key: ValueKey<String>(
+          'tree_more_${domain.name}_${node.nodeId}',
+        ),
+        icon: Icons.more_horiz,
+        semanticsLabel: '更多操作',
+        onPressed: () => _openTreeNodeActionSheet<T>(
+          context: context,
+          domain: domain,
+          node: node,
+          canWrite: canWrite,
+        ),
+      ),
+    ];
 
     final Widget nodeCard = DecoratedBox(
-                key: ValueKey<String>(
-                  'tree_node_card_${domain.name}_${node.nodeId}',
-                ),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(20.0),
-                  border: Border.all(
-                    color: borderColor,
-                    width: isRootL1 ? 1.5 : 1.0,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      key: ValueKey<String>(
+        'tree_node_card_${domain.name}_${node.nodeId}',
+      ),
+      decoration: BoxDecoration(
+        color: isRoot ? surfaces.cardPrimary : surfaces.subtleRowSurface,
+        borderRadius: BorderRadius.circular(12.0),
+        border: Border.all(color: surfaces.cardDivider),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+        child: compactIndent
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
                     children: <Widget>[
-                      Wrap(
-                        spacing: 8.0,
-                        runSpacing: 6.0,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                          if (row.branchConnectorGlyph.isNotEmpty)
-                            Text(
-                              row.branchConnectorGlyph,
-                              style: TextStyle(
-                                fontSize: 13.0,
-                                fontWeight: FontWeight.w700,
-                                color: accentCard.foreground,
-                              ),
-                            ),
-                          _buildPillBadge(
-                            text: 'L$depth',
-                            card: isRootL1 ? accentCard : semantic.orderIndigo,
-                          ),
-                          Text(
-                            node.vo.displayName,
-                            style: TextStyle(
-                              fontSize: isRootL1 ? 15.0 : 14.0,
-                              fontWeight: FontWeight.w700,
-                              color: surfaces.primaryInk,
-                            ),
-                          ),
-                          _buildPillBadge(
-                            text: node.vo.enable ? '已启用' : '已停用',
-                            card: node.vo.enable
-                                ? semantic.systemSuccessTeal
-                                : semantic.neutralGraphite,
-                          ),
-                          if (!node.canAddChild)
-                            _buildPillBadge(
-                              text: 'L3 三级封顶',
-                              card: semantic.pendingAmber,
-                            ),
-                          ...extraBadges,
-                        ],
-                      ),
-                      const SizedBox(height: 6.0),
-                      Text(
-                        '路径：${node.breadcrumbPath}',
-                        key: ValueKey<String>(
-                          'tree_breadcrumb_${domain.name}_${node.nodeId}',
-                        ),
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          color: surfaces.mutedInk,
-                        ),
-                      ),
-                      if (directionChips.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 8.0),
-                        Wrap(
-                          spacing: 6.0,
-                          runSpacing: 6.0,
-                          children: directionChips,
-                        ),
-                      ],
-                      const SizedBox(height: 8.0),
-                      Wrap(
-                        spacing: 8.0,
-                        runSpacing: 8.0,
-                        children: <Widget>[
-                          if (node.hasChildren)
-                            HigActionChip(
-                              key: ValueKey<String>(
-                                'tree_toggle_expand_${domain.name}_${node.nodeId}',
-                              ),
-                              label: row.isExpanded
-                                  ? '收起子项 (${node.children.length})'
-                                  : '展开子项 (${node.children.length})',
-                              onTap: () => widget.cubit.toggleNodeExpanded(
-                                domain: domain,
-                                nodeId: node.nodeId,
-                              ),
-                            ),
-                          // 严格三级封顶：L3 节点绝不开放“新增子项”入口！
-                          if (node.canAddChild)
-                            HigActionChip(
-                              key: ValueKey<String>(
-                                'tree_add_child_${domain.name}_${node.nodeId}',
-                              ),
-                              label: '新增 L${depth + 1} 子项',
-                              semanticCard: semantic.focusBlue,
-                              onTap: canWrite
-                                  ? () => widget.cubit.openCreateChildModal(
-                                        domain: domain,
-                                        parentNodeId: node.nodeId,
-                                        parentDepth: node.depth,
-                                        inheritedCategoryType:
-                                            node.vo.effectiveCategoryType,
-                                        bookIdOverride: node.vo.bookId,
-                                      )
-                                  : null,
-                            ),
-                          HigActionChip(
-                            key: ValueKey<String>(
-                              'tree_edit_${domain.name}_${node.nodeId}',
-                            ),
-                            label: '编辑',
-                            onTap: canWrite
-                                ? () => widget.cubit.openEditModal(
-                                      snapshot: node.toSnapshotDto(domain),
-                                      descendantIds: node.descendantIds,
-                                    )
-                                : null,
-                          ),
-                          HigActionChip(
-                            key: ValueKey<String>(
-                              'tree_toggle_enable_${domain.name}_${node.nodeId}',
-                            ),
-                            label: node.vo.enable ? '停用' : '启用',
-                            onTap: canWrite
-                                ? () => widget.cubit.toggleEntryEnable(
-                                      domain: domain,
-                                      bookId: node.vo.bookId,
-                                      recordId: node.nodeId,
-                                      nextEnabled: !node.vo.enable,
-                                    )
-                                : null,
-                          ),
-                          HigActionChip(
-                            key: ValueKey<String>(
-                              'tree_recycle_${domain.name}_${node.nodeId}',
-                            ),
-                            label: '移入回收站',
-                            semanticCard: semantic.dangerCrimson,
-                            onTap: canWrite
-                                ? () => widget.cubit.moveEntryToRecycleBin(
-                                      domain: domain,
-                                      bookId: node.vo.bookId,
-                                      recordId: node.nodeId,
-                                      displayName: node.vo.displayName,
-                                    )
-                                : null,
-                          ),
-                        ],
-                      ),
+                      expandOrLeafSlot,
+                      const SizedBox(width: 4.0),
+                      Expanded(child: nameAndMeta),
                     ],
                   ),
-                ),
-              );
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 6.0,
+                    runSpacing: 6.0,
+                    children: actionIcons,
+                  ),
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  expandOrLeafSlot,
+                  const SizedBox(width: 4.0),
+                  Expanded(child: nameAndMeta),
+                  for (final Widget btn in actionIcons) ...<Widget>[
+                    const SizedBox(width: 4.0),
+                    btn,
+                  ],
+                ],
+              ),
+      ),
+    );
 
     return Padding(
       padding: EdgeInsets.only(left: leftIndent),
-      child: isRootL1
+      child: isRoot
           ? nodeCard
           : DecoratedBox(
               // 【工程约束 / 防误报】子层级 2px 纵向导轨采用左边框容器渲染，严禁使用 IntrinsicHeight 包裹含 LayoutBuilder 的 BalancedCjkLabel 组件。
@@ -724,32 +1075,34 @@ class _DictionariesGovernanceViewState
               decoration: BoxDecoration(
                 border: Border(
                   left: BorderSide(
-                    color: accentCard.foreground,
+                    color: surfaces.inputBorder,
                     width: 2.0,
                   ),
                 ),
               ),
               child: Padding(
-                padding: const EdgeInsets.only(left: 10.0),
+                padding: const EdgeInsets.only(left: 8.0),
                 child: nodeCard,
               ),
             ),
     );
   }
 
-  // ── View 3.3：交易对象（商户）列表 + 双向开关 ──
+  // ── View 3.3：交易对象（商户）56~60pt 高密度单行列表 ──
 
   Widget _buildPayeesFlatSection({
+    required BuildContext context,
     required DictionariesState state,
     required bool canWrite,
+    required bool compactIndent,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
     final List<FortunePayeeVo> list = state.visiblePayees;
     if (list.isEmpty) {
       return _buildEmptyCard(
-        title: '暂无交易对象（商户）',
-        subtitle: '记录常用商家或往来对象，新建后默认可用于支出与收入记账。',
+        title: '暂无交易对象',
+        subtitle: '记录常用商家或往来对象，方便记账时快速关联。',
         surfaces: surfaces,
       );
     }
@@ -760,121 +1113,88 @@ class _DictionariesGovernanceViewState
       children: <Widget>[
         for (final FortunePayeeVo payee in list)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8.0),
+            padding: const EdgeInsets.only(bottom: 6.0),
             child: DecoratedBox(
               key: ValueKey<String>('payee_card_${payee.payeeId}'),
               decoration: BoxDecoration(
                 color: surfaces.cardPrimary,
-                borderRadius: BorderRadius.circular(20.0),
+                borderRadius: BorderRadius.circular(12.0),
                 border: Border.all(color: surfaces.cardDivider),
               ),
               child: Padding(
-                padding: const EdgeInsets.all(12.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12.0,
+                  vertical: 6.0,
+                ),
+                child: Row(
                   children: <Widget>[
-                    Wrap(
-                      spacing: 8.0,
-                      runSpacing: 6.0,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        Text(
-                          payee.payeeName,
-                          style: TextStyle(
-                            fontSize: 15.0,
-                            fontWeight: FontWeight.w700,
-                            color: surfaces.primaryInk,
-                          ),
-                        ),
-                        _buildPillBadge(
-                          text: payee.enable ? '已启用' : '已停用',
-                          card: payee.enable
-                              ? semantic.systemSuccessTeal
-                              : semantic.neutralGraphite,
-                        ),
-                        if (payee.icon != null)
-                          _buildPillBadge(
-                            text: 'icon: ${payee.icon}',
-                            card: semantic.editingSlate,
-                          ),
-                      ],
+                    Icon(
+                      Icons.storefront_outlined,
+                      size: 18.0,
+                      color: payee.enable
+                          ? surfaces.secondaryInk
+                          : surfaces.mutedInk,
                     ),
-                    const SizedBox(height: 8.0),
-                    Wrap(
-                      spacing: 8.0,
-                      runSpacing: 8.0,
-                      children: <Widget>[
-                        HigActionChip(
-                          key: ValueKey<String>(
-                            'payee_${payee.payeeId}_expense_switch',
+                    const SizedBox(width: 10.0),
+                    Expanded(
+                      child: HigTouchTarget(
+                                          semanticsLabel: '编辑 ${payee.payeeName}',
+                        onTap: canWrite
+                            ? () => widget.cubit.openEditModal(
+                                  snapshot: payee.toSnapshotDto(),
+                                )
+                            : null,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Wrap(
+                            spacing: 6.0,
+                            runSpacing: 4.0,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: <Widget>[
+                              BalancedCjkLabel(
+                                payee.payeeName,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: payee.enable
+                                      ? surfaces.primaryInk
+                                      : surfaces.mutedInk,
+                                ),
+                              ),
+                              if (!payee.enable)
+                                _buildSubtleMicroBadge(
+                                  text: '已停用',
+                                  card: semantic.neutralGraphite,
+                                ),
+                              if (!payee.canExpense || !payee.canIncome)
+                                _buildSubtleMicroBadge(
+                                  text: (!payee.canExpense && !payee.canIncome)
+                                      ? '已禁记账'
+                                      : (payee.canExpense ? '仅支出' : '仅收入'),
+                                  card: semantic.editingSlate,
+                                ),
+                            ],
                           ),
-                          label: payee.canExpense ? '可支出' : '禁支出',
-                          selected: payee.canExpense,
-                          onTap: canWrite
-                              ? () => widget.cubit.toggleDirectionFlag(
-                                    domain: DictionaryDomainKind.payee,
-                                    bookId: payee.bookId,
-                                    recordId: payee.payeeId,
-                                    flagKind: 'expense',
-                                    nextAllowed: !payee.canExpense,
-                                  )
-                              : null,
                         ),
-                        HigActionChip(
-                          key: ValueKey<String>(
-                            'payee_${payee.payeeId}_income_switch',
-                          ),
-                          label: payee.canIncome ? '可收入' : '禁收入',
-                          selected: payee.canIncome,
-                          onTap: canWrite
-                              ? () => widget.cubit.toggleDirectionFlag(
-                                    domain: DictionaryDomainKind.payee,
-                                    bookId: payee.bookId,
-                                    recordId: payee.payeeId,
-                                    flagKind: 'income',
-                                    nextAllowed: !payee.canIncome,
-                                  )
-                              : null,
-                        ),
-                        HigActionChip(
-                          key: ValueKey<String>('payee_edit_${payee.payeeId}'),
-                          label: '编辑',
-                          onTap: canWrite
-                              ? () => widget.cubit.openEditModal(
-                                    snapshot: payee.toSnapshotDto(),
-                                  )
-                              : null,
-                        ),
-                        HigActionChip(
-                          key: ValueKey<String>(
-                            'payee_toggle_enable_${payee.payeeId}',
-                          ),
-                          label: payee.enable ? '停用' : '启用',
-                          onTap: canWrite
-                              ? () => widget.cubit.toggleEntryEnable(
-                                    domain: DictionaryDomainKind.payee,
-                                    bookId: payee.bookId,
-                                    recordId: payee.payeeId,
-                                    nextEnabled: !payee.enable,
-                                  )
-                              : null,
-                        ),
-                        HigActionChip(
-                          key: ValueKey<String>(
-                            'payee_recycle_${payee.payeeId}',
-                          ),
-                          label: '移入回收站',
-                          semanticCard: semantic.dangerCrimson,
-                          onTap: canWrite
-                              ? () => widget.cubit.moveEntryToRecycleBin(
-                                    domain: DictionaryDomainKind.payee,
-                                    bookId: payee.bookId,
-                                    recordId: payee.payeeId,
-                                    displayName: payee.payeeName,
-                                  )
-                              : null,
-                        ),
-                      ],
+                      ),
+                    ),
+                    const SizedBox(width: 6.0),
+                    HigIconButton(
+                      key: ValueKey<String>('payee_more_${payee.payeeId}'),
+                      icon: Icons.more_horiz,
+                      semanticsLabel: '更多操作',
+                      onPressed: () => _openFlatItemActionSheet(
+                        context: context,
+                        domain: DictionaryDomainKind.payee,
+                        bookId: payee.bookId,
+                        recordId: payee.payeeId,
+                        displayName: payee.payeeName,
+                        enabled: payee.enable,
+                        snapshot: payee.toSnapshotDto(),
+                        canWrite: canWrite,
+                        canExpense: payee.canExpense,
+                        canIncome: payee.canIncome,
+                      ),
                     ),
                   ],
                 ),
@@ -885,11 +1205,13 @@ class _DictionariesGovernanceViewState
     );
   }
 
-  // ── View 3.4：账本成员列表 + 空值恒显「未指定」权威契约提示 ──
+  // ── View 3.4：账本成员 56~60pt 高密度单行列表 + 「未指定」提示 ──
 
   Widget _buildMembersFlatSection({
+    required BuildContext context,
     required DictionariesState state,
     required bool canWrite,
+    required bool compactIndent,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
@@ -907,7 +1229,7 @@ class _DictionariesGovernanceViewState
             border: Border.all(color: semantic.focusBlue.foreground),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(12.0),
+            padding: const EdgeInsets.all(10.0),
             child: Text(
               '未指定成员的账单流水，在明细列表、导入记录与统计报表中将统一归入「$kUnassignedMemberLabelZh」。',
               style: TextStyle(
@@ -921,98 +1243,86 @@ class _DictionariesGovernanceViewState
         const SizedBox(height: 10.0),
         if (list.isEmpty)
           _buildEmptyCard(
-            title: '暂无自定义账本成员',
+            title: '暂无账本成员',
             subtitle: '未绑定成员的账单自动归入「$kUnassignedMemberLabelZh」。',
             surfaces: surfaces,
           )
         else
           for (final FortuneMemberVo member in list)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
+              padding: const EdgeInsets.only(bottom: 6.0),
               child: DecoratedBox(
                 key: ValueKey<String>('member_card_${member.memberId}'),
                 decoration: BoxDecoration(
                   color: surfaces.cardPrimary,
-                  borderRadius: BorderRadius.circular(20.0),
+                  borderRadius: BorderRadius.circular(12.0),
                   border: Border.all(color: surfaces.cardDivider),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12.0,
+                    vertical: 6.0,
+                  ),
+                  child: Row(
                     children: <Widget>[
-                      Wrap(
-                        spacing: 8.0,
-                        runSpacing: 6.0,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                          Text(
-                            member.memberName,
-                            style: TextStyle(
-                              fontSize: 15.0,
-                              fontWeight: FontWeight.w700,
-                              color: surfaces.primaryInk,
-                            ),
-                          ),
-                          _buildPillBadge(
-                            text: member.enable ? '已启用' : '已停用',
-                            card: member.enable
-                                ? semantic.systemSuccessTeal
-                                : semantic.neutralGraphite,
-                          ),
-                          if (member.icon != null)
-                            _buildPillBadge(
-                              text: 'icon: ${member.icon}',
-                              card: semantic.editingSlate,
-                            ),
-                        ],
+                      Icon(
+                        Icons.person_outline,
+                        size: 18.0,
+                        color: member.enable
+                            ? surfaces.secondaryInk
+                            : surfaces.mutedInk,
                       ),
-                      const SizedBox(height: 8.0),
-                      Wrap(
-                        spacing: 8.0,
-                        runSpacing: 8.0,
-                        children: <Widget>[
-                          HigActionChip(
-                            key: ValueKey<String>(
-                              'member_edit_${member.memberId}',
+                      const SizedBox(width: 10.0),
+                      Expanded(
+                        child: HigTouchTarget(
+                                              semanticsLabel: '编辑 ${member.memberName}',
+                          onTap: canWrite
+                              ? () => widget.cubit.openEditModal(
+                                    snapshot: member.toSnapshotDto(),
+                                  )
+                              : null,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Wrap(
+                              spacing: 6.0,
+                              runSpacing: 4.0,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                BalancedCjkLabel(
+                                  member.memberName,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: member.enable
+                                        ? surfaces.primaryInk
+                                        : surfaces.mutedInk,
+                                  ),
+                                ),
+                                if (!member.enable)
+                                  _buildSubtleMicroBadge(
+                                    text: '已停用',
+                                    card: semantic.neutralGraphite,
+                                  ),
+                              ],
                             ),
-                            label: '编辑',
-                            onTap: canWrite
-                                ? () => widget.cubit.openEditModal(
-                                      snapshot: member.toSnapshotDto(),
-                                    )
-                                : null,
                           ),
-                          HigActionChip(
-                            key: ValueKey<String>(
-                              'member_toggle_enable_${member.memberId}',
-                            ),
-                            label: member.enable ? '停用' : '启用',
-                            onTap: canWrite
-                                ? () => widget.cubit.toggleEntryEnable(
-                                      domain: DictionaryDomainKind.member,
-                                      bookId: member.bookId,
-                                      recordId: member.memberId,
-                                      nextEnabled: !member.enable,
-                                    )
-                                : null,
-                          ),
-                          HigActionChip(
-                            key: ValueKey<String>(
-                              'member_recycle_${member.memberId}',
-                            ),
-                            label: '移入回收站',
-                            semanticCard: semantic.dangerCrimson,
-                            onTap: canWrite
-                                ? () => widget.cubit.moveEntryToRecycleBin(
-                                      domain: DictionaryDomainKind.member,
-                                      bookId: member.bookId,
-                                      recordId: member.memberId,
-                                      displayName: member.memberName,
-                                    )
-                                : null,
-                          ),
-                        ],
+                        ),
+                      ),
+                      const SizedBox(width: 6.0),
+                      HigIconButton(
+                        key: ValueKey<String>('member_more_${member.memberId}'),
+                        icon: Icons.more_horiz,
+                        semanticsLabel: '更多操作',
+                        onPressed: () => _openFlatItemActionSheet(
+                          context: context,
+                          domain: DictionaryDomainKind.member,
+                          bookId: member.bookId,
+                          recordId: member.memberId,
+                          displayName: member.memberName,
+                          enabled: member.enable,
+                          snapshot: member.toSnapshotDto(),
+                          canWrite: canWrite,
+                        ),
                       ),
                     ],
                   ),
@@ -1023,7 +1333,7 @@ class _DictionariesGovernanceViewState
     );
   }
 
-  // ── 6 类主数据回收站统一治理中心与 `L1 -> L2 -> L3` 父到子串行恢复 ──
+  // ── 6 类回收站统一列表与按层级恢复 ──
 
   Widget _buildUnifiedSixRecycleBinsSection({
     required DictionariesState state,
@@ -1035,43 +1345,19 @@ class _DictionariesGovernanceViewState
       key: const ValueKey<String>('dict_unified_recycle_hub'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(20.0),
-            border: Border.all(color: surfaces.cardDivider),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(12.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                BalancedCjkLabel(
-                  '分类、标签、商户与账本账户回收站',
-                  style: TextStyle(
-                    fontSize: 13.0,
-                    fontWeight: FontWeight.w700,
-                    color: surfaces.primaryInk,
-                  ),
-                ),
-                const SizedBox(height: 8.0),
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: <Widget>[
-                    for (final MasterRecycleBinDomain dom
-                        in MasterRecycleBinDomain.values)
-                      HigActionChip(
-                        key: ValueKey<String>('recycle_domain_tab_${dom.name}'),
-                        label: dom.labelZh,
-                        selected: state.activeRecycleDomain == dom,
-                        onTap: () => widget.cubit.selectRecycleDomain(dom),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        Wrap(
+          spacing: 8.0,
+          runSpacing: 8.0,
+          children: <Widget>[
+            for (final MasterRecycleBinDomain dom
+                in MasterRecycleBinDomain.values)
+              HigActionChip(
+                key: ValueKey<String>('recycle_domain_tab_${dom.name}'),
+                label: dom.labelZh,
+                selected: state.activeRecycleDomain == dom,
+                onTap: () => widget.cubit.selectRecycleDomain(dom),
+              ),
+          ],
         ),
         const SizedBox(height: 12.0),
         switch (state.activeRecycleDomain) {
@@ -1103,20 +1389,18 @@ class _DictionariesGovernanceViewState
             ),
           MasterRecycleBinDomain.books => _buildGroupScopedRecycleRedirectCard(
               title: '账本回收站',
-              description:
-                  '可在分组与账本管理页恢复已移入回收站的账本，或由分组管理员彻底删除空账本。',
+              description: '可在分组与账本页面恢复已移入回收站的账本，或由分组管理员彻底删除空账本。',
               buttonKey: const ValueKey<String>('jump_books_recycle_btn'),
-              buttonLabel: '前往分组账本回收站',
+              buttonLabel: '前往账本回收站',
               onTap: widget.onNavigateToBooksRecycleBin,
               surfaces: surfaces,
             ),
           MasterRecycleBinDomain.accounts =>
             _buildGroupScopedRecycleRedirectCard(
-              title: '资金账户回收站',
-              description:
-                  '可在资金账户页面恢复已归档回收的账户，或彻底清理无关联流水的空账户。',
+              title: '账户回收站',
+              description: '可在资金账户页面恢复已回收的账户，或清理无关联流水的空账户。',
               buttonKey: const ValueKey<String>('jump_accounts_recycle_btn'),
-              buttonLabel: '前往资金账户回收站',
+              buttonLabel: '前往账户回收站',
               onTap: widget.onNavigateToAccountsRecycleBin,
               surfaces: surfaces,
             ),
@@ -1135,8 +1419,7 @@ class _DictionariesGovernanceViewState
     if (entries.isEmpty) {
       return _buildEmptyCard(
         title: emptyTitle,
-        subtitle:
-            '移入回收站的分类或标签不会影响历史流水，随时可在此恢复。',
+        subtitle: '移入回收站的分类或标签不会影响历史流水，随时可在此恢复。',
         surfaces: surfaces,
       );
     }
@@ -1153,7 +1436,7 @@ class _DictionariesGovernanceViewState
               ),
               decoration: BoxDecoration(
                 color: surfaces.cardPrimary,
-                borderRadius: BorderRadius.circular(20.0),
+                borderRadius: BorderRadius.circular(14.0),
                 border: Border.all(color: surfaces.cardDivider),
               ),
               child: Padding(
@@ -1166,33 +1449,24 @@ class _DictionariesGovernanceViewState
                       runSpacing: 6.0,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
-                        _buildPillBadge(
-                          text: 'L${entry.depth}',
-                          card: semantic.orderIndigo,
-                        ),
                         Text(
                           entry.name,
                           style: TextStyle(
-                            fontSize: 15.0,
+                            fontSize: 14.5,
                             fontWeight: FontWeight.w700,
                             color: surfaces.primaryInk,
                           ),
                         ),
-                        if (entry.isIsolatedRecycledSubtreeNode)
-                          _buildPillBadge(
-                            text: '孤立回收子节点',
-                            card: semantic.pendingAmber,
-                          ),
                         if (entry.serialRestoreTotalCount > 1)
-                          _buildPillBadge(
-                            text: '需父→子串行恢复 ${entry.serialRestoreTotalCount} 级',
+                          _buildSubtleMicroBadge(
+                            text: '含上级共恢复 ${entry.serialRestoreTotalCount} 级',
                             card: semantic.focusBlue,
                           ),
                       ],
                     ),
-                    const SizedBox(height: 6.0),
+                    const SizedBox(height: 4.0),
                     Text(
-                      '完整路径：${entry.breadcrumbPath}\n${entry.ancestorSummaryNote}',
+                      entry.breadcrumbPath,
                       style: TextStyle(
                         fontSize: 12.0,
                         color: surfaces.secondaryInk,
@@ -1208,8 +1482,8 @@ class _DictionariesGovernanceViewState
                             'recycle_serial_restore_${entry.domain.name}_${entry.recordId}',
                           ),
                           label: entry.serialRestoreTotalCount > 1
-                              ? '父→子串行恢复 (${entry.serialRestoreTotalCount} 级)'
-                              : '恢复该节点',
+                              ? '连同上级一起恢复 (${entry.serialRestoreTotalCount})'
+                              : '恢复',
                           onPressed: canWrite
                               ? () => widget.cubit
                                   .restoreRecycledTreeEntrySerial(entry)
@@ -1253,7 +1527,7 @@ class _DictionariesGovernanceViewState
     if (items.isEmpty) {
       return _buildEmptyCard(
         title: '交易对象回收站为空',
-        subtitle: '移入回收站的商户可随时恢复或二次确认物理删除。',
+        subtitle: '移入回收站的商户可随时恢复或彻底删除。',
         surfaces: surfaces,
       );
     }
@@ -1284,7 +1558,7 @@ class _DictionariesGovernanceViewState
   }) {
     if (items.isEmpty) {
       return _buildEmptyCard(
-        title: '账本成员回收站为空',
+        title: '成员回收站为空',
         subtitle: '移入回收站的成员恢复后即可重新用于记账归属。',
         surfaces: surfaces,
       );
@@ -1320,23 +1594,25 @@ class _DictionariesGovernanceViewState
       key: ValueKey<String>('recycled_flat_card_${domain.name}_$recordId'),
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
+        borderRadius: BorderRadius.circular(14.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+        child: Wrap(
+          spacing: 10.0,
+          runSpacing: 8.0,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
               name,
               style: TextStyle(
-                fontSize: 15.0,
-                fontWeight: FontWeight.w700,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
                 color: surfaces.primaryInk,
               ),
             ),
-            const SizedBox(height: 8.0),
             Wrap(
               spacing: 8.0,
               runSpacing: 8.0,
@@ -1345,7 +1621,8 @@ class _DictionariesGovernanceViewState
                   key: ValueKey<String>(
                     'recycle_flat_restore_${domain.name}_$recordId',
                   ),
-                  label: '恢复${domain.labelZh}',
+                  label: '恢复',
+                  variant: HigButtonVariant.secondary,
                   onPressed: canWrite
                       ? () => widget.cubit.restoreFlatRecycledItem(
                             domain: domain,
@@ -1389,7 +1666,7 @@ class _DictionariesGovernanceViewState
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
+        borderRadius: BorderRadius.circular(16.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1432,7 +1709,7 @@ class _DictionariesGovernanceViewState
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
+        borderRadius: BorderRadius.circular(16.0),
         border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
@@ -1459,22 +1736,22 @@ class _DictionariesGovernanceViewState
     );
   }
 
-  Widget _buildPillBadge({
+  Widget _buildSubtleMicroBadge({
     required String text,
     required SemanticColorCard card,
   }) {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: card.tintSurface,
-        borderRadius: BorderRadius.circular(8.0),
+        borderRadius: BorderRadius.circular(6.0),
         border: Border.all(color: card.foreground),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+        padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.5),
         child: Text(
           text,
           style: TextStyle(
-            fontSize: 11.0,
+            fontSize: 10.5,
             fontWeight: FontWeight.w600,
             color: card.foreground,
           ),

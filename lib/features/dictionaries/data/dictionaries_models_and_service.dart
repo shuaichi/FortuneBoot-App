@@ -308,7 +308,7 @@ class FortuneCategoryModifyCommand extends Equatable {
     _validatePositiveId(categoryId, '分类 ID');
     _validatePositiveId(bookId, '账本 ID');
     if (parentId == categoryId || forbiddenDescendantIds.contains(parentId)) {
-      throw const ValidationFailure('禁止将分类挂载到自身或其子孙分类下（防环保护）');
+      throw const ValidationFailure('禁止将分类挂载到自身或其子孙分类下');
     }
     final int cleanParentId = _validateTreeParentIdAndDepth(
       parentId: parentId,
@@ -626,7 +626,7 @@ class FortuneTagModifyCommand extends Equatable {
     _validatePositiveId(tagId, '标签 ID');
     _validatePositiveId(bookId, '账本 ID');
     if (parentId == tagId || forbiddenDescendantIds.contains(parentId)) {
-      throw const ValidationFailure('禁止将标签挂载到自身或其子孙标签下（防环保护）');
+      throw const ValidationFailure('禁止将标签挂载到自身或其子孙标签下');
     }
     final int cleanParentId = _validateTreeParentIdAndDepth(
       parentId: parentId,
@@ -1170,7 +1170,7 @@ class DictionaryTreeRenderRow<T extends TreeStructuredDictionaryVo>
       ];
 }
 
-/// 分类/标签回收站扁平条目（支持孤立 `L2 / L3` 回收子树 100% 可见性与祖先链状态标注）。
+/// 分类/标签回收站扁平条目（支持孤立回收子树 100% 可见性与上级状态标注）。
 @immutable
 class RecycledTreeEntryVo extends Equatable {
   const RecycledTreeEntryVo({
@@ -1197,15 +1197,15 @@ class RecycledTreeEntryVo extends Equatable {
   final String breadcrumbPath;
   final String ancestorSummaryNote;
 
-  /// 当前同样处于回收站中的祖先节点有序队列（严格自顶向下 `L1 -> L2`，不含当前节点自身）。
+  /// 当前同样处于回收站中的上级节点有序队列（严格自顶向下，不含当前节点自身）。
   final List<(int, String, int)> recycledAncestorsTopDown;
 
-  /// 当前同样处于回收站中的子孙节点 ID 列表（供 `#10 dict_hard_delete` 风险披露）。
+  /// 当前同样处于回收站中的下级节点 ID 列表（供 `#10 dict_hard_delete` 风险披露）。
   final Set<int> recycledDescendantIds;
   final CategoryTypeEnum? categoryType;
   final String? icon;
 
-  /// 点击恢复本节点时需执行的完整串行队列长度（含待连带恢复的回收站祖先 + 自身）。
+  /// 点击恢复本节点时需执行的完整串行队列长度（含待连带恢复的回收站上级 + 自身）。
   int get serialRestoreTotalCount => recycledAncestorsTopDown.length + 1;
 
   /// 是否为父级正常启用、仅子/孙级被移入回收站的孤立回收子树节点（`G-M2-04` 关键验收场景）。
@@ -1229,7 +1229,7 @@ class RecycledTreeEntryVo extends Equatable {
       ];
 }
 
-/// `L1 -> L2 -> L3` 父到子串行 `putBack` 队列单步快照。
+/// 父到子串行 `putBack` 队列单步快照。
 @immutable
 class SerialPutBackStep extends Equatable {
   const SerialPutBackStep({
@@ -1242,13 +1242,17 @@ class SerialPutBackStep extends Equatable {
   final String name;
   final int depth;
 
-  String get levelBadge => 'L$depth';
+  String get levelBadge => switch (depth) {
+        1 => '一级',
+        2 => '二级',
+        _ => '三级',
+      };
 
   @override
   List<Object?> get props => <Object?>[recordId, name, depth];
 }
 
-/// `L1 -> L2 -> L3` 父到子串行 `putBack` 执行回执（中途失败立即停止，零伪造全成功，精确报告已恢复与阻塞层级）。
+/// 父到子串行 `putBack` 执行回执（中途失败立即停止，零伪造全成功，精确报告已恢复与阻塞节点）。
 @immutable
 class SerialPutBackReport extends Equatable {
   const SerialPutBackReport({
@@ -1280,18 +1284,18 @@ class SerialPutBackReport extends Equatable {
   String buildUserSummaryMessage() {
     if (allSucceeded) {
       final String chain = plannedQueue
-          .map((SerialPutBackStep s) => '${s.levelBadge}「${s.name}」')
+          .map((SerialPutBackStep s) => '「${s.name}」')
           .join(' → ');
       return '已按层级顺序恢复：$chain';
     }
     final SerialPutBackStep blocked = failedStep!;
     final String restoredPart = restoredSteps.isEmpty
-        ? '尚无前置层级被恢复'
-        : '已成功恢复 ${restoredSteps.map((SerialPutBackStep s) => '${s.levelBadge}「${s.name}」').join(' → ')}';
+        ? '尚无前置上级被恢复'
+        : '已成功恢复 ${restoredSteps.map((SerialPutBackStep s) => '「${s.name}」').join(' → ')}';
     final String skippedPart = skippedSteps.isEmpty
         ? ''
-        : '，已立即中止后续 ${skippedSteps.map((SerialPutBackStep s) => '${s.levelBadge}「${s.name}」').join('、')} 恢复请求';
-    return '$restoredPart；在恢复 ${blocked.levelBadge}「${blocked.name}」时受阻（${failureReason ?? '服务端拒绝'}）$skippedPart';
+        : '，已中止后续 ${skippedSteps.map((SerialPutBackStep s) => '「${s.name}」').join('、')} 恢复请求';
+    return '$restoredPart；在恢复「${blocked.name}」时受阻（${failureReason ?? '服务器拒绝'}）$skippedPart';
   }
 
   @override
@@ -1307,7 +1311,7 @@ class SerialPutBackReport extends Equatable {
       ];
 }
 
-/// 纯函数三级树构建、祖先链保留搜索与孤立回收站子树解析引擎（无 UI 耦合，可直接单测断言）。
+/// 纯函数三级树构建、上级路径保留搜索与孤立回收站子树解析引擎（无 UI 耦合，可直接单测断言）。
 @immutable
 final class DictionaryHierarchyEngine {
   const DictionaryHierarchyEngine._();
@@ -1405,7 +1409,7 @@ final class DictionaryHierarchyEngine {
         .toList(growable: false);
   }
 
-  /// 生成可视化导轨树渲染列表：支持子树折叠与**保留完整祖先链（`L1 -> L2 -> L3`）**的关键词过滤。
+  /// 生成可视化导轨树渲染列表：支持子树折叠与保留完整上级层级的关键词过滤。
   static List<DictionaryTreeRenderRow<T>>
       flattenForDisplay<T extends TreeStructuredDictionaryVo>({
     required List<DictionaryTreeNode<T>> forest,
@@ -1436,7 +1440,6 @@ final class DictionaryHierarchyEngine {
               depth: node.depth,
               maxSubtreeRelativeDepth: node.maxSubtreeRelativeDepth,
               breadcrumbNames: node.breadcrumbNames,
-              // 若祖先自身命中关键词且无特定子孙命中，保留原完整子树；若有子孙命中则精准展开命中分支。
               children: filteredKids.isNotEmpty ? filteredKids : node.children,
               descendantIds: node.descendantIds,
             ),
@@ -1488,7 +1491,7 @@ final class DictionaryHierarchyEngine {
     return rows;
   }
 
-  /// 为 `#9 dict_form` 生成严格合法的父节点候选列表（仅 `L1 / L2` 节点，自动排除自身、自身子孙以及会撑破 `L3` 的父级）。
+  /// 为 `#9 dict_form` 生成严格合法的父节点候选列表（仅一、二级节点，自动排除自身、自身子孙以及会超过 3 级的父级）。
   static List<ParentSelectorCandidateDto>
       buildParentCandidates<T extends TreeStructuredDictionaryVo>({
     required List<DictionaryTreeNode<T>> forest,
@@ -1510,12 +1513,11 @@ final class DictionaryHierarchyEngine {
         }
         final bool matchesType = requiredCategoryType == null ||
             node.vo.effectiveCategoryType == requiredCategoryType;
-        // 新挂入后的最大总深度 = node.depth + 1 + editingSubtreeRelativeDepth <= 3
-        final bool fitsWithinL3 =
+        final bool fitsWithinMaxDepth =
             (node.depth + 1 + editingSubtreeRelativeDepth) <=
             kMaxDictionaryTreeDepth;
 
-        if (matchesType && fitsWithinL3) {
+        if (matchesType && fitsWithinMaxDepth) {
           candidates.add(
             ParentSelectorCandidateDto(
               nodeId: node.nodeId,
@@ -1538,7 +1540,7 @@ final class DictionaryHierarchyEngine {
     return candidates;
   }
 
-  /// 合并扁平 `getListPage(recycleBin: true)` 与活跃树节点表，构建 100% 保留孤立 `L2/L3` 回收子树与串行恢复计划的回收站列表。
+  /// 合并扁平 `getListPage(recycleBin: true)` 与活跃树节点表，构建 100% 保留孤立回收子树与串行恢复计划的回收站列表。
   static List<RecycledTreeEntryVo>
       buildRecycledEntries<T extends TreeStructuredDictionaryVo>({
     required DictionaryDomainKind domain,
@@ -1555,7 +1557,6 @@ final class DictionaryHierarchyEngine {
       ...recycledMap,
     };
 
-    // 预索引回收站内部的父->子映射，用于计算硬删除影响子孙数
     final Map<int, List<int>> recycledChildrenByParent = <int, List<int>>{};
     for (final T r in recycledMap.values) {
       recycledChildrenByParent
@@ -1580,7 +1581,6 @@ final class DictionaryHierarchyEngine {
     final List<RecycledTreeEntryVo> entries = <RecycledTreeEntryVo>[];
 
     for (final T item in recycledMap.values) {
-      // 沿 parentId 向上追溯直至 -1，构建完整祖先链（自顶向下）
       final List<T> ancestorsBottomUp = <T>[];
       final Set<int> visited = <int>{item.recordId};
       int cursorParentId = item.parentId;
@@ -1606,7 +1606,7 @@ final class DictionaryHierarchyEngine {
       ];
       if (ancestorsTopDown.isEmpty &&
           item.parentId != kDictionaryRootParentId) {
-        breadcrumbParts.insert(0, '上级 #${item.parentId}');
+        breadcrumbParts.insert(0, '已归档上级');
       }
 
       final List<(int, String, int)> recycledAncestors =
@@ -1620,14 +1620,14 @@ final class DictionaryHierarchyEngine {
 
       late final String ancestorNote;
       if (item.parentId == kDictionaryRootParentId) {
-        ancestorNote = '顶级节点';
+        ancestorNote = '一级${domain.labelZh}';
       } else if (recycledAncestors.isEmpty) {
-        ancestorNote = '孤立回收子节点（上级父节点正常在用，可直接单步恢复）';
+        ancestorNote = '上级正常启用中，可直接恢复';
       } else {
         final String chainNames = recycledAncestors
-            .map(((int, String, int) e) => 'L${e.$3}「${e.$2}」')
+            .map(((int, String, int) e) => '「${e.$2}」')
             .join(' → ');
-        ancestorNote = '恢复时将按父→子顺序自动串行先恢复：$chainNames';
+        ancestorNote = '恢复时将按顺序一并恢复上级：$chainNames';
       }
 
       entries.add(
@@ -1672,13 +1672,13 @@ final class DictionaryHierarchyEngine {
   }
 }
 
-/// 四类主数据字典全量 **50 个服务端端点** 网关与父→子串行恢复执行器（`FortuneCategoryRest` 11 + `FortuneTagRest` 17 + `FortunePayeeRest` 13 + `FortuneMemberRest` 9）。
+/// 四类字典全量 **50 个服务端端点** 网关与父→子串行恢复执行器（`FortuneCategoryRest` 11 + `FortuneTagRest` 17 + `FortunePayeeRest` 13 + `FortuneMemberRest` 9）。
 ///
 /// 【工程约束 / 防误报】
 /// 1. 全部读端点前置执行 `authorizer.requireBookVisitor`，全部写端点前置执行 `authorizer.requireBookActor`（`VISITOR=3` 零发包抛出 `RbacPermissionDeniedException`）；
 /// 2. 全部 `getPage` / `getList` / `getListPage` 查询均显式携带 `bookId` 与布尔 `recycleBin`；
-/// 3. 分类/标签回收站查询统一调用扁平分页 `getListPage(recycleBin: true, pageSize: 500)` 自动翻页拉齐，确保父级未入回收站的孤立 `L2/L3` 子树 100% 可见；
-/// 4. [restoreTreeNodeWithSerialAncestors] 严格按 `L1 -> L2 -> L3` 顺序逐条 `await` 串行 `putBack`，任一中间节点失败立即中止后续发包。
+/// 3. 分类/标签回收站查询统一调用扁平分页 `getListPage(recycleBin: true, pageSize: 500)` 自动翻页拉齐，确保父级未入回收站的孤立子树 100% 可见；
+/// 4. [restoreTreeEntryWithSerialAncestors] 严格按父到子顺序逐条 `await` 串行 `putBack`，任一中间节点失败立即中止后续发包。
 class DictionariesApiService implements BookFilterDictionariesLookupPort {
   DictionariesApiService({
     required FortuneApiClient? Function() apiClientProvider,
@@ -1766,7 +1766,7 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
     );
   }
 
-  /// [3/50] `GET /fortune/category/getListPage`（扁平列表分页，不过 `TreeUtil` 根节点裁剪，保障孤立 `L2/L3` 回收子树 100% 可见！）。
+  /// [3/50] `GET /fortune/category/getListPage`（扁平列表分页，不过 `TreeUtil` 根节点裁剪，保障孤立回收子树 100% 可见！）。
   Future<DictionaryPageDto<FortuneCategoryVo>> getCategoriesFlatListPage({
     required int bookId,
     required bool recycleBin,
@@ -2049,7 +2049,7 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
     );
   }
 
-  /// [14/50] `GET /fortune/tag/getListPage`（扁平列表分页，保障孤立 `L2/L3` 回收标签子树 100% 可见！）。
+  /// [14/50] `GET /fortune/tag/getListPage`（扁平列表分页，保障孤立回收标签子树 100% 可见！）。
   Future<DictionaryPageDto<FortuneTagVo>> getTagsFlatListPage({
     required int bookId,
     required bool recycleBin,
@@ -2645,14 +2645,14 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // 五、`L1 -> L2 -> L3` 父到子串行 `putBack` 队列状态机（`G-M2-04` 最核心门禁！）
+  // 五、父到子串行 `putBack` 队列状态机（`G-M2-04` 核心门禁）
   // ══════════════════════════════════════════════════════════════════════════
 
-  /// 按 `L1 -> L2 -> L3` 顺序逐跳串行恢复目标回收站分类或标签节点及其全部在回收站中的祖先。
+  /// 按父到子顺序逐跳串行恢复目标回收站分类或标签节点及其全部在回收站中的上级。
   ///
   /// 【工程约束 / 防误报】
   /// - 绝对禁止 `Future.wait` 并发调用！必须严格 `for` 循环逐条 `await` 确认 `code == 0`；
-  /// - 任一中间层级（如 `L2` 报 `24005` 重名或网关错误）失败，**立即停止循环**，后续 `L3` 请求发包数恒为 **`0`**，
+  /// - 任一中间层级（如二级报 `24005` 重名或网关错误）失败，**立即停止循环**，后续请求发包数恒为 **`0`**，
   ///   并如实返回 `restoredSteps`、`failedStep` 与 `skippedSteps` 供 UI 局部刷新。
   Future<SerialPutBackReport> restoreTreeEntryWithSerialAncestors({
     required RecycledTreeEntryVo targetEntry,
@@ -2713,7 +2713,7 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
           failedStep: step,
           skippedSteps: plannedQueue.sublist(i + 1),
           failureBizCode: e.bizCode,
-          failureReason: '${e.message} (code=${e.bizCode})',
+          failureReason: e.message,
         );
       } on Object catch (e) {
         return SerialPutBackReport(
@@ -2736,7 +2736,7 @@ class DictionariesApiService implements BookFilterDictionariesLookupPort {
     );
   }
 
-  /// 实现 `L3 BookFilterDictionariesLookupPort`：并行预热当前账本筛选字典（分类树、标签树、启用商户、启用成员，对齐 UML 图 7B）。
+  /// 实现 `L3 BookFilterDictionariesLookupPort`：并行预热当前账本筛选字典（分类树、标签树、启用商户、启用成员）。
   @override
   Future<BookFilterDictionariesSnapshot> fetchBookFilterDictionaries({
     required int bookId,
@@ -2977,7 +2977,7 @@ void _validatePositiveId(int value, String label) {
   }
 }
 
-/// 严格校验树形 `parentId`（根节点唯一合法值 `-1`，传 `0` 或 `< -1` 立即拦截！）与 `<= L3` 三级深度封顶。
+/// 严格校验树形 `parentId`（根节点唯一合法值 `-1`，传 `0` 或 `< -1` 立即拦截！）与三级深度封顶。
 int _validateTreeParentIdAndDepth({
   required int parentId,
   required int? parentDepth,
@@ -2997,7 +2997,7 @@ int _validateTreeParentIdAndDepth({
   }
   if (targetDepth + subtreeRelativeDepth > kMaxDictionaryTreeDepth) {
     throw const ValidationFailure(
-      '移动后子树总深度将超过 3 级（L1 -> L2 -> L3）上限，操作已拦截',
+      '移动后层级将超过 3 级上限，操作已拦截',
     );
   }
   return parentId;

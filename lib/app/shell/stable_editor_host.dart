@@ -12,18 +12,22 @@ import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
-/// 根级唯一常驻极速记账编辑宿主（`StableEditorHost` · 对齐《卷 C-01 §5 UML 图 4 / §8.1 图 8A》与门禁 `G-M1-02` & `G-M3-02`）。
+/// 根级唯一常驻极速记账编辑宿主（`StableEditorHost` · 对齐《卷 C-01 §5 UML 图 4 / §8.1 图 8A》、门禁 `G-M1-02`、`G-M3-02` 与 `UI-P2`）。
 ///
 /// 【工程约束 / 防误报】
 /// 1. 整个组件树内部从根容器 `DecoratedBox(key: ValueKey('stable_editor_host_surface'))`
-///    到算式框 `TextField(key: ValueKey('stable_editor_amount_textfield'))` 与备注框
-///    `TextField(key: ValueKey('stable_editor_note_textfield'))` 的 Widget 层级深度在全部 6 组布局 Profile
-///    与 `1.0x ~ 3.0x` 全字阶下保持 **100% 恒定**（仅切换外层/内层 `ScrollPhysics` 与 `maxHeight` 约束），
-///    绝不因竖屏 `64%` 上滚下固与横屏/大字阶整舱滚动切换而触发 `EditableTextState` 卸载重建；
+///    到算式框 `TextField(key: ValueKey('stable_editor_amount_textfield'))`（锚定于顶部常驻区）与备注框
+///    `TextField(key: ValueKey('stable_editor_note_textfield'))`（锚定于中部可滚动表单区）的 Widget 层级路径在全部 6 组布局 Profile、
+///    `1.0x ~ 3.0x` 全字阶以及数字键盘展开/收起两种交互态下保持 **100% 恒定**，
+///    确保 `EditableTextState` 重建次数恒为 `0`（`G-M1-02`）；
 /// 2. 控制器同步采用 `controllerSyncNonce` 单向脉冲机制：用户键盘输入算式或中文备注处于 IME 未上屏 `composing` 组合期时，
 ///    仅向 `QuickAddCubit` 同步字符串快照而绝不反向重写 `TextEditingValue`，确保光标选区与 `composing` `0` 丢失；
-/// 3. 开启 `AmountMaskCubit.hideAmounts == true` 时，主算式输入槽自动切换绑定只读掩码控制器 `••••`，
-///    关闭隐藏后无损切回 `controllers.amountCtrl`。
+/// 3. 智能数字键盘退让状态机（`_isKeypadExpanded`）：
+///    - 初次打开或主动点击顶部金额/算式栏及附加费算式槽时展开数字键盘（并自动释放文本焦点，杜绝双键盘叠罗汉）；
+///    - 点击中部表单任意非金额控件、聚焦备注等文本框、用户在纵向轴真实拖拽滚动中部表单（`Axis.vertical && dragDetails != null`）
+///      或点击「收起键盘 ▾」时立即收起数字键盘，并在底部露出 `56pt` 紧凑常驻提交栏（「再记一笔」+「完成入账 / 保存修改」，按钮高度均 `>= 48pt`）；
+///    - 横向滑动模式条/快捷胶囊或布局尺寸变化引发的程序化滚动通知绝不误触发数字键盘收折或闪烁；
+///    - 「收起键盘 ▾」把手严格独立于 `HigNumericKeypad` 外部渲染，确保 `HigNumericKeypad` 内部恒保持精确 16 枚 `HigTouchTarget`（`G-M1-02`）。
 class StableEditorHost extends StatefulWidget {
   const StableEditorHost({
     required this.controllers,
@@ -59,6 +63,10 @@ class StableEditorHostState extends State<StableEditorHost> {
   ActiveScopeCubit? _fallbackOwnedScopeCubit;
   QuickAddCubit? _fallbackOwnedQuickAddCubit;
   bool _isApplyingProgrammaticSync = false;
+  bool _isKeypadExpanded = true;
+
+  /// 当前底部数字键盘是否处于展开态（供 `UI-P2` 门禁与外壳读取）。
+  bool get isKeypadExpanded => _isKeypadExpanded;
 
   QuickAddCubit get quickAddCubit =>
       widget.quickAddCubit ?? _ensureFallbackQuickAddCubit();
@@ -140,18 +148,61 @@ class StableEditorHostState extends State<StableEditorHost> {
   void _attachControllerListeners(EditorControllerRegistry reg) {
     reg.amountCtrl.addListener(_onAmountCtrlChanged);
     reg.noteCtrl.addListener(_onNoteCtrlChanged);
+    reg.noteFocusNode.addListener(_onNoteFocusChanged);
   }
 
   void _detachControllerListeners(EditorControllerRegistry reg) {
     reg.amountCtrl.removeListener(_onAmountCtrlChanged);
     reg.noteCtrl.removeListener(_onNoteCtrlChanged);
+    reg.noteFocusNode.removeListener(_onNoteFocusChanged);
+  }
+
+  void _onNoteFocusChanged() {
+    if (!mounted) {
+      return;
+    }
+    if (widget.controllers.noteFocusNode.hasFocus && _isKeypadExpanded) {
+      setState(() => _isKeypadExpanded = false);
+    }
+  }
+
+  /// 当重新唤起记账抽屉且当前没有活跃的备注文本焦点时，恢复默认展开数字键盘待输金额（不打断既有 IME 焦点）。
+  void expandKeypadIfNoTextFocus() {
+    if (!mounted || widget.controllers.noteFocusNode.hasFocus) {
+      return;
+    }
+    if (!_isKeypadExpanded) {
+      setState(() => _isKeypadExpanded = true);
+    }
+  }
+
+  /// 用户点击顶部金额框/等式栏或算式聚焦槽位时，收起文本输入焦点并恢复展开底部数字键盘。
+  void expandKeypadForAmountInput([QuickAddKeypadFocusSlot? targetSlot]) {
+    if (widget.controllers.noteFocusNode.hasFocus) {
+      widget.controllers.noteFocusNode.unfocus();
+    }
+    if (targetSlot != null &&
+        quickAddCubit.state.keypadFocusSlot != targetSlot) {
+      quickAddCubit.setKeypadFocusSlot(targetSlot);
+    }
+    if (mounted && !_isKeypadExpanded) {
+      setState(() => _isKeypadExpanded = true);
+    }
+  }
+
+  /// 用户点选分类/账户/标签/日期/商户/成员等非金额控件、向下滚动表单或点击「收起键盘 ▾」时立即收起数字键盘。
+  void collapseKeypad() {
+    if (mounted && _isKeypadExpanded) {
+      setState(() => _isKeypadExpanded = false);
+    }
   }
 
   void _onAmountCtrlChanged() {
     if (_isApplyingProgrammaticSync || !mounted) {
       return;
     }
-    quickAddCubit.onUserEditedMainExpression(widget.controllers.amountCtrl.text);
+    quickAddCubit
+        .onUserEditedMainExpression(widget.controllers.amountCtrl.text);
   }
 
   void _onNoteCtrlChanged() {
@@ -221,6 +272,23 @@ class StableEditorHostState extends State<StableEditorHost> {
     );
   }
 
+  Future<void> _handleRecordAnother() async {
+    final QuickAddCommitOutcome? outcome = await quickAddCubit.submit(
+      unauthenticatedDemoFallback: widget.onCommitSubmitted,
+    );
+    if (!mounted) {
+      return;
+    }
+    if (outcome != null || quickAddCubit.state.inlineValidationError == null) {
+      if (widget.controllers.noteFocusNode.hasFocus) {
+        widget.controllers.noteFocusNode.unfocus();
+      }
+      if (!_isKeypadExpanded) {
+        setState(() => _isKeypadExpanded = true);
+      }
+    }
+  }
+
   void _handleCollapseTap() {
     quickAddCubit.onEditorHostCollapsed();
     widget.onCollapseRequested?.call();
@@ -238,6 +306,8 @@ class StableEditorHostState extends State<StableEditorHost> {
     final bool expandedScale = scaler is HigTypographyScale
         ? scaler.isExpandedAccessibilityLayout
         : (scaler.scale(10.0) / 10.0) >= 1.35;
+    final double bottomSystemKeyboardInset =
+        MediaQuery.viewInsetsOf(context).bottom;
 
     return BlocListener<QuickAddCubit, QuickAddState>(
       bloc: cubit,
@@ -257,23 +327,43 @@ class StableEditorHostState extends State<StableEditorHost> {
         ),
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints box) {
-            // 仅在手机竖屏 1.0x 64% 紧凑档启用「上舱独立可滚 + 下舱 15 键键盘固定锚定免首滚」；
-            // 932×430 横屏、93% 展开档、半折悬停 >=1.35x 及全姿态 >=1.35x~3.0x 自动切为整舱纵向平滑滚动。
-            final bool useSplitDockedKeypad = !expandedScale &&
-                widget.posture.shellSlot ==
-                    ShellPostureSlot.p01CompactPortrait &&
-                !widget.isExpandedSheet &&
+            // 在 1.0x 标准字阶且抽屉可用高度 >= 540pt（含手机竖屏 90% 高屏、折叠双屏右翼、平板 Slide-Over 与三栏右工作台）下，
+            // 锁定顶部标题/模式滑轨/实时金额栏常驻不随中部表单滚出视口，底部锚定数字键盘或 56pt 提交栏；
+            // 在 932×430 矮横屏、半折下半屏或 >=1.35x~3.0x 大字阶下自动平滑退化为整舱纵滚，且保持完全一致的 Widget 树深度（0 重建）。
+            final bool usePinnedTopAndBottom = !expandedScale &&
                 box.maxHeight.isFinite &&
-                box.maxHeight >= 460.0;
+                box.maxHeight >= 540.0;
 
-            final double upperFormMaxHeight = useSplitDockedKeypad
-                ? math.max(120.0, box.maxHeight - 310.0)
+            final QuickAddState snap = cubit.state;
+            final bool hasFocusBar = !snap.isOrderV2Mode &&
+                snap.capability.extrasPolicy != ExtrasSupportPolicy.forbidden &&
+                (snap.discountEnabled || snap.feeEnabled);
+            final bool hasFxBox =
+                snap.liveEquationSummary.isCrossCurrencyAccount ||
+                    (!snap.accountsLoaded &&
+                        !QuickAddLiveEquationAndFxPanel
+                            .activeScopeCubitHasSession(context));
+            final double estimatedPinnedTopHeight = 204.0 +
+                (hasFocusBar ? 48.0 : 0.0) +
+                (hasFxBox ? 48.0 : 0.0);
+            final double estimatedBottomHeight = _isKeypadExpanded
+                ? 334.0
+                : (bottomSystemKeyboardInset > 100.0 ? 8.0 : 66.0);
+
+            final double middleFormMaxHeight = usePinnedTopAndBottom
+                ? math.max(
+                    124.0,
+                    box.maxHeight -
+                        24.0 -
+                        estimatedPinnedTopHeight -
+                        estimatedBottomHeight,
+                  )
                 : double.infinity;
 
             return SingleChildScrollView(
               key: const ValueKey<String>('stable_editor_outer_scroll'),
               controller: widget.controllers.wholePaneScrollCtrl,
-              physics: useSplitDockedKeypad
+              physics: usePinnedTopAndBottom
                   ? const NeverScrollableScrollPhysics()
                   : const ClampingScrollPhysics(),
               padding: const EdgeInsets.all(12.0),
@@ -281,101 +371,154 @@ class StableEditorHostState extends State<StableEditorHost> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: upperFormMaxHeight),
-                    child: SingleChildScrollView(
-                      key: const ValueKey<String>('stable_editor_form_scroll'),
-                      controller: widget.controllers.formScrollCtrl,
-                      physics: useSplitDockedKeypad
-                          ? const ClampingScrollPhysics()
-                          : const NeverScrollableScrollPhysics(),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          _buildHeaderBar(
-                            cubit: cubit,
-                            l10n: l10n,
-                            semantic: semantic,
-                            surfaces: surfaces,
-                            textStyles: textStyles,
+                  // ── 顶部常驻锁定区（拖拽指示条 + 标题/关闭 + 四模式滑轨 + 实时金额与等式栏） ──
+                  Column(
+                    key: const ValueKey<String>('stable_editor_pinned_top_zone'),
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      if (!widget.posture.isEditorAlwaysResident)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6.0),
+                          child: Center(
+                            child: Container(
+                              width: 36.0,
+                              height: 4.0,
+                              decoration: BoxDecoration(
+                                color: surfaces.inputBorder,
+                                borderRadius: BorderRadius.circular(999.0),
+                              ),
+                            ),
                           ),
-                          BlocBuilder<QuickAddCubit, QuickAddState>(
-                            bloc: cubit,
-                            builder: (BuildContext context, QuickAddState s) {
-                              final bool hasSessionBanner = s.isCopyMode ||
-                                  s.isEditMode ||
-                                  s.isOrderV2Mode;
-                              return Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: <Widget>[
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 8.0),
-                                    child: QuickAddDraftAndRecoveryPanel(
+                        ),
+                      _buildHeaderBar(
+                        cubit: cubit,
+                        l10n: l10n,
+                        semantic: semantic,
+                        surfaces: surfaces,
+                        textStyles: textStyles,
+                      ),
+                      const SizedBox(height: 8.0),
+                      BlocBuilder<QuickAddCubit, QuickAddState>(
+                        bloc: cubit,
+                        buildWhen: (QuickAddState p, QuickAddState c) =>
+                            p.billType != c.billType ||
+                            p.sessionMode != c.sessionMode ||
+                            p.orderContext != c.orderContext,
+                        builder: (BuildContext context, QuickAddState s) {
+                          return _buildPublicBillTypeTabs(
+                            cubit: cubit,
+                            state: s,
+                            semantic: semantic,
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 8.0),
+                      // 【零断焦铁律】算式输入框恒定锚定于此节点路径！
+                      _buildAmountAndFxInputSection(
+                        cubit: cubit,
+                        semantic: semantic,
+                        surfaces: surfaces,
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 8.0),
+
+                  // ── 中部独立滚动表单区（仅用户真实手指纵向拖拽下滑浏览更多字段时自动收起数字键盘） ──
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: middleFormMaxHeight),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (ScrollNotification notification) {
+                        // 【工程约束 / 防误报】严格限定仅当用户真实手指在纵向轴拖拽滚动表单时才自动收起数字键盘；
+                        // 横向滑动胶囊/滑轨或因键盘收折引发布局高度变化产生的程序化滚动通知绝不误触发收折或闪烁。
+                        if (_isKeypadExpanded &&
+                            notification.metrics.axis == Axis.vertical &&
+                            notification is ScrollUpdateNotification &&
+                            notification.dragDetails != null &&
+                            (notification.scrollDelta ?? 0.0) > 2.0) {
+                          collapseKeypad();
+                        }
+                        return false;
+                      },
+                      child: SingleChildScrollView(
+                        key: const ValueKey<String>('stable_editor_form_scroll'),
+                        controller: widget.controllers.formScrollCtrl,
+                        physics: usePinnedTopAndBottom
+                            ? const ClampingScrollPhysics()
+                            : const NeverScrollableScrollPhysics(),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            BlocBuilder<QuickAddCubit, QuickAddState>(
+                              bloc: cubit,
+                              builder: (BuildContext context, QuickAddState s) {
+                                final bool hasSessionBanner = s.isCopyMode ||
+                                    s.isEditMode ||
+                                    s.isOrderV2Mode;
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    QuickAddDraftAndRecoveryPanel(
                                       state: s,
                                       cubit: cubit,
                                     ),
-                                  ),
-                                  if (hasSessionBanner)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 8.0),
-                                      child: QuickAddSessionModeBanner(
-                                        state: s,
-                                        cubit: cubit,
-                                        onDiscardCopyFallback:
-                                            widget.onDiscardCopyRequested,
+                                    if (hasSessionBanner)
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 8.0),
+                                        child: QuickAddSessionModeBanner(
+                                          state: s,
+                                          cubit: cubit,
+                                          onDiscardCopyFallback:
+                                              widget.onDiscardCopyRequested,
+                                        ),
                                       ),
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 8.0),
-                          BlocBuilder<QuickAddCubit, QuickAddState>(
-                            bloc: cubit,
-                            buildWhen: (QuickAddState p, QuickAddState c) =>
-                                p.billType != c.billType ||
-                                p.sessionMode != c.sessionMode ||
-                                p.orderContext != c.orderContext,
-                            builder: (BuildContext context, QuickAddState s) {
-                              return _buildPublicBillTypeTabs(
-                                cubit: cubit,
-                                state: s,
-                                semantic: semantic,
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 8.0),
-                          // 【零断焦铁律】算式输入框与备注输入框在表单 Column 内的节点深度恒定不变！
-                          _buildAmountAndFxInputSection(
-                            cubit: cubit,
-                            semantic: semantic,
-                            surfaces: surfaces,
-                          ),
-                          const SizedBox(height: 8.0),
-                          _buildNoteField(
-                            cubit: cubit,
-                            semantic: semantic,
-                            surfaces: surfaces,
-                          ),
-                          const SizedBox(height: 8.0),
-                          BlocBuilder<QuickAddCubit, QuickAddState>(
-                            bloc: cubit,
-                            builder: (BuildContext context, QuickAddState s) {
-                              return QuickAddStructuredFormSections(
-                                state: s,
-                                cubit: cubit,
-                                onDiscardCopyFallback:
-                                    widget.onDiscardCopyRequested,
-                              );
-                            },
-                          ),
-                        ],
+                                  ],
+                                );
+                              },
+                            ),
+                            BlocBuilder<QuickAddCubit, QuickAddState>(
+                              bloc: cubit,
+                              builder: (BuildContext context, QuickAddState s) {
+                                return QuickAddStructuredFormSections(
+                                  state: s,
+                                  cubit: cubit,
+                                  onDiscardCopyFallback:
+                                      widget.onDiscardCopyRequested,
+                                  onNonAmountControlInteract: collapseKeypad,
+                                  onAmountSlotInteract: () {
+                                    if (widget
+                                        .controllers.noteFocusNode.hasFocus) {
+                                      widget.controllers.noteFocusNode
+                                          .unfocus();
+                                    }
+                                    if (!_isKeypadExpanded) {
+                                      setState(() => _isKeypadExpanded = true);
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 8.0),
+                            // 【零断焦铁律】备注输入框恒定锚定于此节点路径！
+                            _buildNoteField(
+                              cubit: cubit,
+                              semantic: semantic,
+                              surfaces: surfaces,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
+
                   const SizedBox(height: 8.0),
+
+                  // ── 底部算式数字键盘 vs 56pt 紧凑常驻提交栏 ──
                   BlocBuilder<QuickAddCubit, QuickAddState>(
                     bloc: cubit,
                     builder: (BuildContext context, QuickAddState s) {
@@ -384,14 +527,79 @@ class StableEditorHostState extends State<StableEditorHost> {
                       final String commitBtnLabel = s.isEditMode
                           ? '保存修改'
                           : (s.isSubmitting ? '提交中' : '完成入账');
-                      return HigNumericKeypad(
-                        expressionPreview: rawExpr,
-                        evaluatedPreview: evalPreview,
-                        commitLabel: commitBtnLabel,
-                        commitEnabled: !s.isCommitHardDisabled,
-                        onKeyTap: _handleKeypadKey,
-                        onEvaluateTap: _handleEvaluateEquals,
-                        onCommitTap: _handleCommit,
+
+                      if (_isKeypadExpanded) {
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: HigTouchTarget(
+                                key: const ValueKey<String>(
+                                  'quick_add_collapse_keypad_btn',
+                                ),
+                                semanticsLabel: '收起数字键盘',
+                                onTap: collapseKeypad,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: surfaces.insetSurface,
+                                    borderRadius: BorderRadius.circular(10.0),
+                                    border: Border.all(
+                                      color: surfaces.cardDivider,
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10.0,
+                                      vertical: 6.0,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        BalancedCjkLabel(
+                                          '收起键盘',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: surfaces.secondaryInk,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2.0),
+                                        Icon(
+                                          Icons.keyboard_arrow_down,
+                                          size: 16.0,
+                                          color: surfaces.secondaryInk,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4.0),
+                            HigNumericKeypad(
+                              expressionPreview: rawExpr,
+                              evaluatedPreview: evalPreview,
+                              commitLabel: commitBtnLabel,
+                              commitEnabled: !s.isCommitHardDisabled,
+                              onKeyTap: _handleKeypadKey,
+                              onEvaluateTap: _handleEvaluateEquals,
+                              onCommitTap: _handleCommit,
+                            ),
+                          ],
+                        );
+                      }
+
+                      if (bottomSystemKeyboardInset > 100.0) {
+                        return const SizedBox.shrink();
+                      }
+
+                      return _buildCollapsedStickyActionBar(
+                        state: s,
+                        commitBtnLabel: commitBtnLabel,
+                        surfaces: surfaces,
+                        expandedScale: expandedScale,
                       );
                     },
                   ),
@@ -399,6 +607,90 @@ class StableEditorHostState extends State<StableEditorHost> {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCollapsedStickyActionBar({
+    required QuickAddState state,
+    required String commitBtnLabel,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+  }) {
+    final bool canCommit = !state.isCommitHardDisabled;
+    final bool showRecordAnother = !state.isEditMode;
+
+    return ConstrainedBox(
+      key: const ValueKey<String>('quick_add_collapsed_sticky_action_bar'),
+      constraints: const BoxConstraints(minHeight: 56.0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: surfaces.cardPrimary,
+          borderRadius: BorderRadius.circular(14.0),
+          border: Border.all(color: surfaces.cardDivider),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+          child: (!showRecordAnother || expandedScale)
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (showRecordAnother) ...<Widget>[
+                      HigButton(
+                        key: const ValueKey<String>(
+                          'quick_add_record_another_btn',
+                        ),
+                        label: '再记一笔',
+                        variant: HigButtonVariant.secondary,
+                        isBlindHighFrequency: true,
+                        expandFullWidth: true,
+                        onPressed: canCommit ? _handleRecordAnother : null,
+                      ),
+                      const SizedBox(height: 6.0),
+                    ],
+                    HigButton(
+                      key: const ValueKey<String>(
+                        'quick_add_collapsed_commit_btn',
+                      ),
+                      label: commitBtnLabel,
+                      isBlindHighFrequency: true,
+                      expandFullWidth: true,
+                      onPressed: canCommit ? _handleCommit : null,
+                    ),
+                  ],
+                )
+              : Row(
+                  children: <Widget>[
+                    Expanded(
+                      flex: 2,
+                      child: HigButton(
+                        key: const ValueKey<String>(
+                          'quick_add_record_another_btn',
+                        ),
+                        label: '再记一笔',
+                        variant: HigButtonVariant.secondary,
+                        isBlindHighFrequency: true,
+                        expandFullWidth: true,
+                        onPressed: canCommit ? _handleRecordAnother : null,
+                      ),
+                    ),
+                    const SizedBox(width: 10.0),
+                    Expanded(
+                      flex: 3,
+                      child: HigButton(
+                        key: const ValueKey<String>(
+                          'quick_add_collapsed_commit_btn',
+                        ),
+                        label: commitBtnLabel,
+                        isBlindHighFrequency: true,
+                        expandFullWidth: true,
+                        onPressed: canCommit ? _handleCommit : null,
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -424,7 +716,7 @@ class StableEditorHostState extends State<StableEditorHost> {
         if (widget.showCollapseButton)
           HigIconButton(
             key: const ValueKey<String>('stable_editor_collapse_btn'),
-            icon: Icons.keyboard_arrow_down,
+            icon: Icons.close,
             semanticsLabel: '收起记账台',
             minDimension: HigTouchTargets.minBlindControlDimension,
             onPressed: _handleCollapseTap,
@@ -481,7 +773,7 @@ class StableEditorHostState extends State<StableEditorHost> {
         final Widget amountInput = ConstrainedBox(
           constraints: const BoxConstraints(
             minWidth: HigTouchTargets.minInteractiveDimension,
-            minHeight: HigTouchTargets.minInteractiveDimension,
+            minHeight: HigTouchTargets.minBlindControlDimension,
           ),
           child: TextField(
             key: const ValueKey<String>('stable_editor_amount_textfield'),
@@ -491,14 +783,11 @@ class StableEditorHostState extends State<StableEditorHost> {
             focusNode: widget.controllers.amountFocusNode,
             readOnly: hidden,
             keyboardType: TextInputType.text,
-            onTap: () {
-              if (cubit.state.keypadFocusSlot !=
-                  QuickAddKeypadFocusSlot.mainAmount) {
-                cubit.setKeypadFocusSlot(QuickAddKeypadFocusSlot.mainAmount);
-              }
-            },
+            onTap: () => expandKeypadForAmountInput(
+              QuickAddKeypadFocusSlot.mainAmount,
+            ),
             style: TextStyle(
-              fontSize: 16.0,
+              fontSize: 18.0,
               fontWeight: FontWeight.w700,
               color: surfaces.primaryInk,
               fontFeatures: HigTextStyles.tabularFigureFeatures,
@@ -506,21 +795,25 @@ class StableEditorHostState extends State<StableEditorHost> {
             decoration: InputDecoration(
               hintText: hidden
                   ? AmountPrivacyMasker.maskedToken
-                  : '输入金额或算式（支持负数冲正）',
+                  : '输入金额或算式（如 36+12）',
               hintMaxLines: 2,
               hintStyle: TextStyle(
                 fontSize: 13.0,
                 color: surfaces.placeholderInk,
               ),
               filled: true,
-              fillColor: surfaces.insetSurface,
+              fillColor: surfaces.cardPrimary,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 12.0,
                 vertical: 12.0,
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12.0),
-                borderSide: BorderSide(color: surfaces.inputBorder),
+                borderSide: BorderSide(
+                  color: _isKeypadExpanded
+                      ? semantic.focusBlue.foreground
+                      : surfaces.inputBorder,
+                ),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12.0),
@@ -553,6 +846,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                   state: s,
                   cubit: cubit,
                   posture: widget.posture,
+                  onTapEquationOrFocusSlot: expandKeypadForAmountInput,
                 );
               },
             ),
@@ -567,46 +861,56 @@ class StableEditorHostState extends State<StableEditorHost> {
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: HigTouchTargets.minInteractiveDimension,
-        minHeight: HigTouchTargets.minInteractiveDimension,
-      ),
-      child: TextField(
-        key: const ValueKey<String>('stable_editor_note_textfield'),
-        controller: widget.controllers.noteCtrl,
-        focusNode: widget.controllers.noteFocusNode,
-        keyboardType: TextInputType.text,
-        style: TextStyle(
-          fontSize: 14.0,
-          color: surfaces.primaryInk,
-        ),
-        decoration: InputDecoration(
-          hintText: '添加备注（核销分录必填原因，最多 512 字）',
-          hintMaxLines: 2,
-          hintStyle: TextStyle(
-            fontSize: 13.0,
-            color: surfaces.placeholderInk,
+    return BlocBuilder<QuickAddCubit, QuickAddState>(
+      bloc: cubit,
+      buildWhen: (QuickAddState p, QuickAddState c) =>
+          p.orderAction != c.orderAction,
+      builder: (BuildContext context, QuickAddState s) {
+        return ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: HigTouchTargets.minInteractiveDimension,
+            minHeight: HigTouchTargets.minInteractiveDimension,
           ),
-          filled: true,
-          fillColor: surfaces.insetSurface,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12.0,
-            vertical: 12.0,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.inputBorder),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(
-              color: semantic.focusBlue.foreground,
-              width: 1.5,
+          child: TextField(
+            key: const ValueKey<String>('stable_editor_note_textfield'),
+            controller: widget.controllers.noteCtrl,
+            focusNode: widget.controllers.noteFocusNode,
+            keyboardType: TextInputType.text,
+            onTap: collapseKeypad,
+            style: TextStyle(
+              fontSize: 14.0,
+              color: surfaces.primaryInk,
+            ),
+            decoration: InputDecoration(
+              hintText: s.isWriteOffAction
+                  ? '请填写核销或债务豁免原因（必填）'
+                  : '添加备注...',
+              hintMaxLines: 2,
+              hintStyle: TextStyle(
+                fontSize: 13.0,
+                color: surfaces.placeholderInk,
+              ),
+              filled: true,
+              fillColor: surfaces.insetSurface,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12.0,
+                vertical: 11.0,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.0),
+                borderSide: BorderSide(color: surfaces.inputBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.0),
+                borderSide: BorderSide(
+                  color: semantic.focusBlue.foreground,
+                  width: 1.5,
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

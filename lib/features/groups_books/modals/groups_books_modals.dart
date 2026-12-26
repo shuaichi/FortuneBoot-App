@@ -8,12 +8,67 @@ const List<SelectOptionDto> _kFallbackCurrencyOptions = <SelectOptionDto>[
   SelectOptionDto(rawValue: '2', label: 'USD', intValue: 2),
   SelectOptionDto(rawValue: '3', label: 'EUR', intValue: 3),
   SelectOptionDto(rawValue: '4', label: 'HKD', intValue: 4),
+  SelectOptionDto(rawValue: '5', label: 'JPY', intValue: 5),
+  SelectOptionDto(rawValue: '6', label: 'SGD', intValue: 6),
 ];
 
-/// 专属业务弹窗 `#4 group_create`（新建财务分组 · 对全部已登录用户开放，对齐《卷 B-02 §4.1 & §6.4 #4》）。
+Future<SelectOptionDto?> _showSearchableCurrencyTemplatePicker({
+  required BuildContext context,
+  required String title,
+  required List<SelectOptionDto> allCurrencies,
+  required String selectedWireCode,
+}) async {
+  final List<SelectOptionDto> sorted =
+      FbCurrencyDisplayHelper.sortOptionsCommonFirst<SelectOptionDto>(
+    options: allCurrencies,
+    wireCodeOf: (SelectOptionDto opt) => opt.currencyCode,
+  );
+  final List<FbPickerOption<SelectOptionDto>> pickerOptions = sorted
+      .map(
+        (SelectOptionDto opt) => FbPickerOption<SelectOptionDto>(
+          value: opt,
+          label: FbCurrencyDisplayHelper.formatDisplayLabel(
+            rawCode: opt.currencyCode,
+            rawLabel: opt.label,
+          ),
+          groupLabel: FbCurrencyDisplayHelper.isCommonCurrency(opt.currencyCode)
+              ? '常用币种'
+              : '更多币种',
+          trailingBadgeText:
+              FbCurrencyDisplayHelper.extractCleanIsoCode(opt.currencyCode),
+          searchKeywords: FbCurrencyDisplayHelper.buildSearchKeywords(
+            rawCode: opt.currencyCode,
+            rawLabel: opt.label,
+          ),
+        ),
+      )
+      .toList(growable: false);
+
+  SelectOptionDto? initialMatch;
+  for (final SelectOptionDto opt in sorted) {
+    if (opt.currencyCode == selectedWireCode) {
+      initialMatch = opt;
+      break;
+    }
+  }
+
+  final FbPickerOption<SelectOptionDto>? picked =
+      await FbSearchablePickerSheet.showSingle<SelectOptionDto>(
+    context: context,
+    title: title,
+    options: pickerOptions,
+    initialSelectedValue: initialMatch,
+    searchHintText: '搜索货币代码或中文名（如 CNY、美元、印尼盾）...',
+    emptyResultText: '未找到匹配的币种',
+  );
+  return picked?.value;
+}
+
+/// 专属业务弹窗 `#4 group_create`（新建财务分组 · 对全部已登录用户开放，对齐《卷 B-02 §4.1 & §6.4 #4》与 `UI-P2`）。
 ///
 /// 【工程约束 / 防误报】
-/// - `defaultCurrency` 严格取 `/getCurrencyTemplate` 的 `SelectOptionDto.currencyCode`（即 `label` 如 `"CNY"` / `"USD"`，绝不误传数字 `value`）；
+/// - `defaultCurrency` 严格取 `/getCurrencyTemplate` 的原始 `SelectOptionDto.currencyCode`（绝不误传数字 `value`，亦不篡改原始编码串）；
+/// - 新建顶层分组无上级币种上下文，默认值通过 `FbCurrencyDisplayHelper.resolveSmartDefaultWireCode` 固定优先选中 `CNY`，彻底消灭默认选中 `AED` 且不受其他外币分组干扰；
 /// - `bookTemplate` 严格取 `/getBookTemplate` 的整型 `SelectOptionDto.intValue`（`value`）。
 class GroupCreateModal extends StatefulWidget {
   const GroupCreateModal({
@@ -34,6 +89,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
   List<SelectOptionDto> _currencies = const <SelectOptionDto>[];
   List<SelectOptionDto> _templates = const <SelectOptionDto>[];
   String _selectedCurrencyCode = 'CNY';
+  bool _userManuallyPickedCurrency = false;
   int? _selectedTemplateId;
   String? _templateRemark;
   bool _enable = true;
@@ -50,7 +106,12 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
         ? widget.payload.currencyOptions
         : _kFallbackCurrencyOptions;
     _templates = widget.payload.bookTemplateOptions;
-    _selectedCurrencyCode = _currencies.first.currencyCode;
+    _selectedCurrencyCode =
+        FbCurrencyDisplayHelper.resolveSmartDefaultWireCode(
+      availableWireCodes: _currencies
+          .map((SelectOptionDto c) => c.currencyCode)
+          .toList(growable: false),
+    );
     _selectedTemplateId =
         _templates.isNotEmpty ? _templates.first.intValue : null;
     _templateRemark = widget.payload.initialTemplateRemark;
@@ -78,17 +139,22 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
       }
       final List<SelectOptionDto> effectiveCurrs =
           currs.isNotEmpty ? currs : _currencies;
-      final bool hasExistingCurr = effectiveCurrs.any(
-        (SelectOptionDto c) => c.currencyCode == _selectedCurrencyCode,
-      );
+      final List<String> wireCodes = effectiveCurrs
+          .map((SelectOptionDto c) => c.currencyCode)
+          .toList(growable: false);
+      final bool hasExistingCurr = wireCodes.contains(_selectedCurrencyCode);
       final int? nextTemplateId = _selectedTemplateId ??
           (tmpls.isNotEmpty ? tmpls.first.intValue : null);
       setState(() {
         _isLoadingOptions = false;
         _currencies = effectiveCurrs;
         _templates = tmpls;
-        if (!hasExistingCurr && effectiveCurrs.isNotEmpty) {
-          _selectedCurrencyCode = effectiveCurrs.first.currencyCode;
+        if (!_userManuallyPickedCurrency || !hasExistingCurr) {
+          // 新建分组无上级币种上下文，固定优先默认选中 CNY（不读取其他活跃外币组）。
+          _selectedCurrencyCode =
+              FbCurrencyDisplayHelper.resolveSmartDefaultWireCode(
+            availableWireCodes: wireCodes,
+          );
         }
         _selectedTemplateId = nextTemplateId;
       });
@@ -189,10 +255,24 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
     }
   }
 
+  String _resolveSelectedTemplateLabel() {
+    for (final SelectOptionDto opt in _templates) {
+      if (opt.intValue == _selectedTemplateId) {
+        return opt.label;
+      }
+    }
+    return _templates.isEmpty ? '默认分类模板' : _templates.first.label;
+  }
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final List<SelectOptionDto> quickCurrencies =
+        FbCurrencyDisplayHelper.pickTopQuickOptions<SelectOptionDto>(
+      allOptions: _currencies,
+      wireCodeOf: (SelectOptionDto opt) => opt.currencyCode,
+    );
 
     return Column(
       key: const ValueKey<String>('modal_group_create_root'),
@@ -200,7 +280,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          '新建独立财务分组后，您将自动成为该分组的管理员。',
+          '创建独立财务分组后，您将自动成为该分组管理员。',
           style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
         ),
         const SizedBox(height: 12.0),
@@ -210,8 +290,8 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
           enabled: !_isSubmitting,
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '分组名称（必填，<= 50 字）',
-            hintText: '输入分组名称，例如 家庭总账组',
+            labelText: '分组名称',
+            hintText: '例如：家庭账本、个人日常',
             hintMaxLines: 2,
             filled: true,
             fillColor: surfaces.insetSurface,
@@ -222,60 +302,104 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
           ),
         ),
         const SizedBox(height: 12.0),
-        Text(
-          '分组默认币种（创建后锁定不可更改）',
-          style: TextStyle(
-            fontSize: 12.0,
-            fontWeight: FontWeight.w700,
-            color: surfaces.primaryInk,
+        FbPickerSummaryRow(
+          key: const ValueKey<String>('group_create_currency_picker_row'),
+          label: '默认币种',
+          leadingIcon: Icons.currency_exchange,
+          summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
+            rawCode: _selectedCurrencyCode,
           ),
+          onTap: _isSubmitting
+              ? null
+              : () async {
+                  final SelectOptionDto? picked =
+                      await _showSearchableCurrencyTemplatePicker(
+                    context: context,
+                    title: '选择分组默认币种（创建后不可更改）',
+                    allCurrencies: _currencies,
+                    selectedWireCode: _selectedCurrencyCode,
+                  );
+                  if (picked != null && mounted) {
+                    setState(() {
+                      _userManuallyPickedCurrency = true;
+                      _selectedCurrencyCode = picked.currencyCode;
+                    });
+                  }
+                },
         ),
-        const SizedBox(height: 6.0),
-        Wrap(
-          key: const ValueKey<String>('group_create_currency_wrap'),
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: _currencies.map((SelectOptionDto opt) {
-            final String code = opt.currencyCode;
-            return HigActionChip(
-              key: ValueKey<String>('group_create_currency_chip_$code'),
-              label: code,
-              selected: _selectedCurrencyCode == code,
-              onTap: _isSubmitting
-                  ? null
-                  : () => setState(() => _selectedCurrencyCode = code),
-            );
-          }).toList(growable: false),
-        ),
-        if (_templates.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 12.0),
-          Text(
-            '初始账本分类模板',
-            style: TextStyle(
-              fontSize: 12.0,
-              fontWeight: FontWeight.w700,
-              color: surfaces.primaryInk,
-            ),
-          ),
-          const SizedBox(height: 6.0),
+        if (quickCurrencies.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 8.0),
           Wrap(
-            key: const ValueKey<String>('group_create_template_wrap'),
-            spacing: 8.0,
-            runSpacing: 8.0,
-            children: _templates.map((SelectOptionDto opt) {
-              final int? tid = opt.intValue;
+            key: const ValueKey<String>('group_create_currency_wrap'),
+            spacing: 6.0,
+            runSpacing: 6.0,
+            children: quickCurrencies.map((SelectOptionDto opt) {
+              final String code = opt.currencyCode;
               return HigActionChip(
-                key: ValueKey<String>('group_create_template_chip_${tid ?? opt.rawValue}'),
-                label: opt.label,
-                selected: _selectedTemplateId == tid,
-                onTap: (_isSubmitting || tid == null)
+                key: ValueKey<String>('group_create_currency_chip_$code'),
+                label: FbCurrencyDisplayHelper.formatQuickChipLabel(
+                  rawCode: code,
+                  rawLabel: opt.label,
+                ),
+                selected: _selectedCurrencyCode == code,
+                onTap: _isSubmitting
                     ? null
-                    : () {
-                        setState(() => _selectedTemplateId = tid);
-                        _loadTemplateRemark(tid);
-                      },
+                    : () => setState(() {
+                          _userManuallyPickedCurrency = true;
+                          _selectedCurrencyCode = code;
+                        }),
               );
             }).toList(growable: false),
+          ),
+        ],
+        if (_templates.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 12.0),
+          FbPickerSummaryRow(
+            key: const ValueKey<String>('group_create_template_picker_row'),
+            label: '初始账本模板',
+            leadingIcon: Icons.auto_stories_outlined,
+            summaryText: _resolveSelectedTemplateLabel(),
+            onTap: _isSubmitting
+                ? null
+                : () async {
+                    final List<FbPickerOption<SelectOptionDto>> tmplOpts =
+                        _templates
+                            .where((SelectOptionDto o) => o.intValue != null)
+                            .map(
+                              (SelectOptionDto o) =>
+                                  FbPickerOption<SelectOptionDto>(
+                                value: o,
+                                label: o.label,
+                                optionKey: ValueKey<String>(
+                                  'group_create_template_chip_${o.intValue}',
+                                ),
+                              ),
+                            )
+                            .toList(growable: false);
+                    SelectOptionDto? currentTmpl;
+                    for (final SelectOptionDto o in _templates) {
+                      if (o.intValue == _selectedTemplateId) {
+                        currentTmpl = o;
+                        break;
+                      }
+                    }
+                    final FbPickerOption<SelectOptionDto>? picked =
+                        await FbSearchablePickerSheet.showSingle<
+                            SelectOptionDto>(
+                      context: context,
+                      title: '选择初始账本模板',
+                      options: tmplOpts,
+                      initialSelectedValue: currentTmpl,
+                      searchHintText: '搜索模板名称...',
+                    );
+                    if (picked != null &&
+                        picked.value.intValue != null &&
+                        mounted) {
+                      final int tid = picked.value.intValue!;
+                      setState(() => _selectedTemplateId = tid);
+                      await _loadTemplateRemark(tid);
+                    }
+                  },
           ),
         ],
         if (_templateRemark != null && _templateRemark!.isNotEmpty) ...<Widget>[
@@ -314,7 +438,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
             ),
             if (_isLoadingOptions)
               Text(
-                '正在同步币种与模板...',
+                '正在加载币种与模板...',
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               ),
           ],
@@ -327,8 +451,8 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
           maxLines: 2,
           style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '分组备注（选填，<= 512 字）',
-            hintText: '输入分组用途备注',
+            labelText: '分组备注（选填）',
+            hintText: '补充分组用途说明',
             hintMaxLines: 2,
             filled: true,
             fillColor: surfaces.insetSurface,
@@ -349,7 +473,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('group_create_submit_btn'),
-          label: _isSubmitting ? '正在创建分组' : '确认新建分组',
+          label: _isSubmitting ? '正在创建...' : '创建分组',
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: _canSubmit ? _handleSubmit : null,
@@ -359,7 +483,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
   }
 }
 
-/// 专属业务弹窗 `#5 group_modify`（编辑分组治理 · `G-M2-03` 双基线只读锁定并原样回传 `defaultCurrency` 红线！）。
+/// 专属业务弹窗 `#5 group_modify`（编辑财务分组 · `G-M2-03` 双基线只读锁定并原样回传 `defaultCurrency` 红线！）。
 class GroupModifyModal extends StatefulWidget {
   const GroupModifyModal({
     required this.payload,
@@ -474,8 +598,23 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final List<FortuneBookSummaryDto> books =
-        widget.payload.enabledBooksInGroup;
+    final List<FortuneBookSummaryDto> enabledBooks = widget
+        .payload.enabledBooksInGroup
+        .where((FortuneBookSummaryDto b) => b.enable)
+        .toList(growable: false);
+
+    String selectedBookSummary = '请选择默认账本';
+    for (final FortuneBookSummaryDto b in enabledBooks) {
+      if (b.bookId == _selectedDefaultBookId) {
+        selectedBookSummary =
+            '${b.bookName} · ${FbCurrencyDisplayHelper.extractCleanIsoCode(b.defaultCurrency)}';
+        break;
+      }
+    }
+
+    final String cleanLockedIso = FbCurrencyDisplayHelper.extractCleanIsoCode(
+      widget.payload.lockedDefaultCurrency,
+    );
 
     return Column(
       key: const ValueKey<String>('modal_group_modify_root'),
@@ -496,7 +635,7 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '默认币种（只读锁定）：${widget.payload.lockedDefaultCurrency}',
+                  '默认币种（只读锁定）：$cleanLockedIso',
                   key: const ValueKey<String>(
                     'group_modify_locked_currency_value',
                   ),
@@ -508,7 +647,7 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  '分组创建后默认本位币固定不变，以保证历史净资产折算口径一致。',
+                  '分组创建后默认本位币保持固定，以确保净资产汇总口径一致。',
                   style: TextStyle(
                     fontSize: 11.0,
                     color: surfaces.secondaryInk,
@@ -525,8 +664,8 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
           enabled: !_isSubmitting && _isOwnerAllowed,
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '分组名称（必填，<= 50 字）',
-            hintText: '修改财务分组名称',
+            labelText: '分组名称',
+            hintText: '输入财务分组名称',
             hintMaxLines: 2,
             filled: true,
             fillColor: surfaces.insetSurface,
@@ -536,33 +675,43 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
             ),
           ),
         ),
-        if (books.isNotEmpty) ...<Widget>[
+        if (enabledBooks.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12.0),
-          Text(
-            '本组默认账本（仅展示本分组已启用非回收站账本）',
-            style: TextStyle(
-              fontSize: 12.0,
-              fontWeight: FontWeight.w700,
-              color: surfaces.primaryInk,
-            ),
-          ),
-          const SizedBox(height: 6.0),
-          Wrap(
-            key: const ValueKey<String>('group_modify_default_book_wrap'),
-            spacing: 8.0,
-            runSpacing: 8.0,
-            children: books
-                .where((FortuneBookSummaryDto b) => b.enable)
-                .map((FortuneBookSummaryDto b) {
-              return HigActionChip(
-                key: ValueKey<String>('group_modify_book_chip_${b.bookId}'),
-                label: '${b.bookName} (${b.defaultCurrency})',
-                selected: _selectedDefaultBookId == b.bookId,
-                onTap: (_isSubmitting || !_isOwnerAllowed)
-                    ? null
-                    : () => setState(() => _selectedDefaultBookId = b.bookId),
-              );
-            }).toList(growable: false),
+          FbPickerSummaryRow(
+            key: const ValueKey<String>('group_modify_default_book_picker_row'),
+            label: '本组默认账本',
+            leadingIcon: Icons.book_outlined,
+            placeholder: _selectedDefaultBookId == null,
+            summaryText: selectedBookSummary,
+            onTap: (_isSubmitting || !_isOwnerAllowed)
+                ? null
+                : () async {
+                    final FbPickerOption<int>? picked =
+                        await FbSearchablePickerSheet.showSingle<int>(
+                      context: context,
+                      title: '选择本组默认账本',
+                      initialSelectedValue: _selectedDefaultBookId,
+                      options: enabledBooks
+                          .map(
+                            (FortuneBookSummaryDto b) => FbPickerOption<int>(
+                              value: b.bookId,
+                              label: b.bookName,
+                              trailingBadgeText:
+                                  FbCurrencyDisplayHelper.extractCleanIsoCode(
+                                b.defaultCurrency,
+                              ),
+                              optionKey: ValueKey<String>(
+                                'group_modify_book_chip_${b.bookId}',
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
+                      searchHintText: '搜索账本名称...',
+                    );
+                    if (picked != null && mounted) {
+                      setState(() => _selectedDefaultBookId = picked.value);
+                    }
+                  },
           ),
         ],
         const SizedBox(height: 12.0),
@@ -584,8 +733,8 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
           maxLines: 2,
           style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '分组备注（选填，<= 512 字）',
-            hintText: '输入分组备注说明',
+            labelText: '分组备注（选填）',
+            hintText: '补充分组说明',
             hintMaxLines: 2,
             filled: true,
             fillColor: surfaces.insetSurface,
@@ -606,7 +755,7 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('group_modify_submit_btn'),
-          label: _isSubmitting ? '正在保存修改' : '保存分组设置',
+          label: _isSubmitting ? '正在保存...' : '保存设置',
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: _canSubmit ? _handleSubmit : null,
@@ -690,7 +839,7 @@ class _GroupDeleteConfirmModalState extends State<GroupDeleteConfirmModal> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '高危操作：确认永久删除分组「${widget.payload.groupName}」？',
+                  '确认永久删除分组「${widget.payload.groupName}」？',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -700,7 +849,7 @@ class _GroupDeleteConfirmModalState extends State<GroupDeleteConfirmModal> {
                 const SizedBox(height: 6.0),
                 Text(
                   widget.payload.isPersonalDefaultGroup
-                      ? '已锁止：当前分组是您的个人默认分组，请先将其他分组设为个人默认分组后再执行删除。'
+                      ? '当前分组是您的个人默认分组，请先将其他分组设为个人默认分组后再删除。'
                       : '删除后该分组下的全部账本、资金账户与流水记录将不可恢复；若仍有协作成员将其设为默认分组，需先切换默认分组后才能删除。',
                   style: TextStyle(
                     fontSize: 12.0,
@@ -723,7 +872,7 @@ class _GroupDeleteConfirmModalState extends State<GroupDeleteConfirmModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('group_delete_confirm_btn'),
-          label: _isDeleting ? '正在执行删除' : '确认永久删除分组',
+          label: _isDeleting ? '正在删除...' : '确认永久删除',
           variant: HigButtonVariant.danger,
           isBlindHighFrequency: true,
           expandFullWidth: true,
@@ -734,7 +883,7 @@ class _GroupDeleteConfirmModalState extends State<GroupDeleteConfirmModal> {
   }
 }
 
-/// 专属业务弹窗 `#7 member_remove_fallback`（移除分组成员与 `switchDefaultGroupAtomic` 安全回退确认 · 对齐《卷 B-02 §4.1 & §6.4 #7》）。
+/// 专属业务弹窗 `#7 member_remove_fallback`（移除分组成员与默认组安全切换确认 · 对齐《卷 B-02 §4.1 & §6.4 #7》）。
 class MemberRemoveFallbackModal extends StatefulWidget {
   const MemberRemoveFallbackModal({
     required this.payload,
@@ -819,7 +968,7 @@ class _MemberRemoveFallbackModalState extends State<MemberRemoveFallbackModal> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  '默认分组自动切换保护：若本分组是该成员当前的个人默认分组，移除后系统将自动为其切换至其他可用分组。',
+                  '若本分组是该成员当前的个人默认分组，移除后系统将自动为其切换至其他可用分组。',
                   key: const ValueKey<String>(
                     'member_remove_atomic_fallback_explanation',
                   ),
@@ -844,7 +993,7 @@ class _MemberRemoveFallbackModalState extends State<MemberRemoveFallbackModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('member_remove_confirm_btn'),
-          label: _isRemoving ? '正在移除成员' : '确认移除并自动回退默认组',
+          label: _isRemoving ? '正在移除...' : '确认移除成员',
           variant: HigButtonVariant.danger,
           isBlindHighFrequency: true,
           expandFullWidth: true,
@@ -878,6 +1027,7 @@ class _BookCreateModalState extends State<BookCreateModal> {
   List<EnabledAccountOptionDto> _accounts = const <EnabledAccountOptionDto>[];
 
   late String _selectedCurrencyCode;
+  bool _userManuallyPickedCurrency = false;
   int? _selectedTemplateId;
   String? _templateRemark;
   int? _defaultExpenseAccId;
@@ -898,11 +1048,19 @@ class _BookCreateModalState extends State<BookCreateModal> {
         : _kFallbackCurrencyOptions;
     _templates = widget.payload.bookTemplateOptions;
     _accounts = widget.payload.enabledAccounts;
-    final String inherited =
-        widget.payload.inheritedGroupCurrency.trim().toUpperCase();
-    _selectedCurrencyCode = inherited.isNotEmpty
-        ? inherited
-        : _currencies.first.currencyCode;
+    final String inherited = widget.payload.inheritedGroupCurrency.trim();
+    if (widget.payload.currencyOptions.isNotEmpty) {
+      _selectedCurrencyCode =
+          FbCurrencyDisplayHelper.resolveSmartDefaultWireCode(
+        availableWireCodes: _currencies
+            .map((SelectOptionDto c) => c.currencyCode)
+            .toList(growable: false),
+        activeGroupDefaultCurrency: inherited,
+      );
+    } else {
+      _selectedCurrencyCode =
+          inherited.isNotEmpty ? inherited.toUpperCase() : 'CNY';
+    }
     _selectedTemplateId =
         _templates.isNotEmpty ? _templates.first.intValue : null;
     _loadOptionsIfProvided();
@@ -936,6 +1094,15 @@ class _BookCreateModalState extends State<BookCreateModal> {
       setState(() {
         if (currs.isNotEmpty) {
           _currencies = currs;
+          if (!_userManuallyPickedCurrency) {
+            _selectedCurrencyCode =
+                FbCurrencyDisplayHelper.resolveSmartDefaultWireCode(
+              availableWireCodes: currs
+                  .map((SelectOptionDto c) => c.currencyCode)
+                  .toList(growable: false),
+              activeGroupDefaultCurrency: widget.payload.inheritedGroupCurrency,
+            );
+          }
         }
         _templates = tmpls;
         _accounts = accs;
@@ -943,8 +1110,8 @@ class _BookCreateModalState extends State<BookCreateModal> {
             tmpls.isNotEmpty ? tmpls.first.intValue : null;
       });
       if (_selectedTemplateId != null) {
-        final String? remark =
-            await widget.payload.onLoadTemplateRemark?.call(_selectedTemplateId!);
+        final String? remark = await widget.payload.onLoadTemplateRemark
+            ?.call(_selectedTemplateId!);
         if (mounted) {
           setState(() => _templateRemark = remark);
         }
@@ -1048,10 +1215,24 @@ class _BookCreateModalState extends State<BookCreateModal> {
     }
   }
 
+  String _resolveSelectedTemplateLabel() {
+    for (final SelectOptionDto opt in _templates) {
+      if (opt.intValue == _selectedTemplateId) {
+        return opt.label;
+      }
+    }
+    return _templates.isEmpty ? '默认分类模板' : _templates.first.label;
+  }
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final List<SelectOptionDto> quickCurrencies =
+        FbCurrencyDisplayHelper.pickTopQuickOptions<SelectOptionDto>(
+      allOptions: _currencies,
+      wireCodeOf: (SelectOptionDto opt) => opt.currencyCode,
+    );
 
     return Column(
       key: const ValueKey<String>('modal_book_create_root'),
@@ -1069,7 +1250,7 @@ class _BookCreateModalState extends State<BookCreateModal> {
           child: Padding(
             padding: const EdgeInsets.all(10.0),
             child: Text(
-              '新建账本将默认启用；后续如需停用归档，可在账本管理中由分组管理员操作。',
+              '新建账本默认启用；后续如需停用归档，可在账本管理中由分组管理员设置。',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -1085,8 +1266,8 @@ class _BookCreateModalState extends State<BookCreateModal> {
           enabled: !_isSubmitting && _isActorAllowed,
           style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '账本名称（必填，<= 50 字）',
-            hintText: '输入账本名称，例如 育儿专项账本',
+            labelText: '账本名称',
+            hintText: '例如：家庭日常、旅行专项',
             hintMaxLines: 2,
             filled: true,
             fillColor: surfaces.insetSurface,
@@ -1097,67 +1278,108 @@ class _BookCreateModalState extends State<BookCreateModal> {
           ),
         ),
         const SizedBox(height: 12.0),
-        Text(
-          '账本本位币（默认继承分组币种 ${widget.payload.inheritedGroupCurrency}）',
-          style: TextStyle(
-            fontSize: 12.0,
-            fontWeight: FontWeight.w700,
-            color: surfaces.primaryInk,
+        FbPickerSummaryRow(
+          key: const ValueKey<String>('book_create_currency_picker_row'),
+          label: '账本本位币',
+          leadingIcon: Icons.currency_exchange,
+          summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
+            rawCode: _selectedCurrencyCode,
           ),
+          onTap: (_isSubmitting || !_isActorAllowed)
+              ? null
+              : () async {
+                  final SelectOptionDto? picked =
+                      await _showSearchableCurrencyTemplatePicker(
+                    context: context,
+                    title: '选择账本本位币',
+                    allCurrencies: _currencies,
+                    selectedWireCode: _selectedCurrencyCode,
+                  );
+                  if (picked != null && mounted) {
+                    setState(() {
+                      _userManuallyPickedCurrency = true;
+                      _selectedCurrencyCode = picked.currencyCode;
+                    });
+                  }
+                },
         ),
-        const SizedBox(height: 6.0),
-        Wrap(
-          key: const ValueKey<String>('book_create_currency_wrap'),
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: _currencies.map((SelectOptionDto opt) {
-            final String code = opt.currencyCode;
-            return HigActionChip(
-              key: ValueKey<String>('book_create_currency_chip_$code'),
-              label: code,
-              selected: _selectedCurrencyCode == code,
-              onTap: (_isSubmitting || !_isActorAllowed)
-                  ? null
-                  : () => setState(() => _selectedCurrencyCode = code),
-            );
-          }).toList(growable: false),
-        ),
-        if (_templates.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 12.0),
-          Text(
-            '账本分类模板',
-            style: TextStyle(
-              fontSize: 12.0,
-              fontWeight: FontWeight.w700,
-              color: surfaces.primaryInk,
-            ),
-          ),
-          const SizedBox(height: 6.0),
+        if (quickCurrencies.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 8.0),
           Wrap(
-            key: const ValueKey<String>('book_create_template_wrap'),
-            spacing: 8.0,
-            runSpacing: 8.0,
-            children: _templates.map((SelectOptionDto opt) {
-              final int? tid = opt.intValue;
+            key: const ValueKey<String>('book_create_currency_wrap'),
+            spacing: 6.0,
+            runSpacing: 6.0,
+            children: quickCurrencies.map((SelectOptionDto opt) {
+              final String code = opt.currencyCode;
               return HigActionChip(
-                key: ValueKey<String>(
-                  'book_create_template_chip_${tid ?? opt.rawValue}',
+                key: ValueKey<String>('book_create_currency_chip_$code'),
+                label: FbCurrencyDisplayHelper.formatQuickChipLabel(
+                  rawCode: code,
+                  rawLabel: opt.label,
                 ),
-                label: opt.label,
-                selected: _selectedTemplateId == tid,
-                onTap: (_isSubmitting || !_isActorAllowed || tid == null)
+                selected: _selectedCurrencyCode == code,
+                onTap: (_isSubmitting || !_isActorAllowed)
                     ? null
-                    : () async {
-                        setState(() => _selectedTemplateId = tid);
-                        final String? r = await widget
-                            .payload.onLoadTemplateRemark
-                            ?.call(tid);
-                        if (mounted && _selectedTemplateId == tid) {
-                          setState(() => _templateRemark = r);
-                        }
-                      },
+                    : () => setState(() {
+                          _userManuallyPickedCurrency = true;
+                          _selectedCurrencyCode = code;
+                        }),
               );
             }).toList(growable: false),
+          ),
+        ],
+        if (_templates.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 12.0),
+          FbPickerSummaryRow(
+            key: const ValueKey<String>('book_create_template_picker_row'),
+            label: '分类模板',
+            leadingIcon: Icons.auto_stories_outlined,
+            summaryText: _resolveSelectedTemplateLabel(),
+            onTap: (_isSubmitting || !_isActorAllowed)
+                ? null
+                : () async {
+                    final List<FbPickerOption<SelectOptionDto>> tmplOpts =
+                        _templates
+                            .where((SelectOptionDto o) => o.intValue != null)
+                            .map(
+                              (SelectOptionDto o) =>
+                                  FbPickerOption<SelectOptionDto>(
+                                value: o,
+                                label: o.label,
+                                optionKey: ValueKey<String>(
+                                  'book_create_template_chip_${o.intValue}',
+                                ),
+                              ),
+                            )
+                            .toList(growable: false);
+                    SelectOptionDto? currentTmpl;
+                    for (final SelectOptionDto o in _templates) {
+                      if (o.intValue == _selectedTemplateId) {
+                        currentTmpl = o;
+                        break;
+                      }
+                    }
+                    final FbPickerOption<SelectOptionDto>? picked =
+                        await FbSearchablePickerSheet.showSingle<
+                            SelectOptionDto>(
+                      context: context,
+                      title: '选择账本分类模板',
+                      options: tmplOpts,
+                      initialSelectedValue: currentTmpl,
+                      searchHintText: '搜索模板名称...',
+                    );
+                    if (picked != null &&
+                        picked.value.intValue != null &&
+                        mounted) {
+                      final int tid = picked.value.intValue!;
+                      setState(() => _selectedTemplateId = tid);
+                      final String? r =
+                          await widget.payload.onLoadTemplateRemark?.call(tid);
+                      if (mounted && _selectedTemplateId == tid) {
+                        setState(() => _templateRemark = r);
+                      }
+                    }
+                  },
           ),
         ],
         if (_templateRemark != null && _templateRemark!.isNotEmpty) ...<Widget>[
@@ -1176,7 +1398,6 @@ class _BookCreateModalState extends State<BookCreateModal> {
             enabled: !_isSubmitting && _isActorAllowed,
             onChanged: (int? next) =>
                 setState(() => _defaultExpenseAccId = next),
-            surfaces: surfaces,
           ),
           const SizedBox(height: 8.0),
           _OptionalDefaultAccountSelector(
@@ -1186,7 +1407,6 @@ class _BookCreateModalState extends State<BookCreateModal> {
             enabled: !_isSubmitting && _isActorAllowed,
             onChanged: (int? next) =>
                 setState(() => _defaultIncomeAccId = next),
-            surfaces: surfaces,
           ),
           const SizedBox(height: 8.0),
           _OptionalDefaultAccountSelector(
@@ -1196,7 +1416,6 @@ class _BookCreateModalState extends State<BookCreateModal> {
             enabled: !_isSubmitting && _isActorAllowed,
             onChanged: (int? next) =>
                 setState(() => _defaultTransferOutAccId = next),
-            surfaces: surfaces,
           ),
           const SizedBox(height: 8.0),
           _OptionalDefaultAccountSelector(
@@ -1206,7 +1425,6 @@ class _BookCreateModalState extends State<BookCreateModal> {
             enabled: !_isSubmitting && _isActorAllowed,
             onChanged: (int? next) =>
                 setState(() => _defaultTransferInAccId = next),
-            surfaces: surfaces,
           ),
         ],
         const SizedBox(height: 12.0),
@@ -1217,8 +1435,8 @@ class _BookCreateModalState extends State<BookCreateModal> {
           keyboardType: TextInputType.number,
           style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '排序权重（选填整数）',
-            hintText: '输入整数排序号，例如 10',
+            labelText: '排序序号（选填）',
+            hintText: '数字越小越靠前，例如 10',
             hintMaxLines: 2,
             filled: true,
             fillColor: surfaces.insetSurface,
@@ -1236,8 +1454,8 @@ class _BookCreateModalState extends State<BookCreateModal> {
           maxLines: 2,
           style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
           decoration: InputDecoration(
-            labelText: '账本备注（选填，<= 512 字）',
-            hintText: '输入账本备注说明',
+            labelText: '账本备注（选填）',
+            hintText: '补充账本用途说明',
             hintMaxLines: 2,
             filled: true,
             fillColor: surfaces.insetSurface,
@@ -1258,7 +1476,7 @@ class _BookCreateModalState extends State<BookCreateModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('book_create_submit_btn'),
-          label: _isSubmitting ? '正在创建账本' : '确认新建账本',
+          label: _isSubmitting ? '正在创建...' : '创建账本',
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: _canSubmit ? _handleSubmit : null,
@@ -1275,7 +1493,6 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
     required this.selectedAccountId,
     required this.enabled,
     required this.onChanged,
-    required this.surfaces,
   });
 
   final DefaultBookAccountSlot slot;
@@ -1283,7 +1500,6 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
   final int? selectedAccountId;
   final bool enabled;
   final ValueChanged<int?> onChanged;
-  final FortuneSurfacePalette surfaces;
 
   @override
   Widget build(BuildContext context) {
@@ -1291,40 +1507,55 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
         .where((EnabledAccountOptionDto a) => a.enable && a.supportsSlot(slot))
         .toList(growable: false);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          '${slot.labelZh}（可选）',
-          style: TextStyle(
-            fontSize: 12.0,
-            fontWeight: FontWeight.w600,
-            color: surfaces.secondaryInk,
-          ),
-        ),
-        const SizedBox(height: 4.0),
-        Wrap(
-          spacing: 6.0,
-          runSpacing: 6.0,
-          children: <Widget>[
-            HigActionChip(
-              key: ValueKey<String>('book_create_${slot.name}_none'),
-              label: '未指定',
-              selected: selectedAccountId == null,
-              onTap: enabled ? () => onChanged(null) : null,
-            ),
-            for (final EnabledAccountOptionDto acc in eligible)
-              HigActionChip(
-                key: ValueKey<String>(
-                  'book_create_${slot.name}_acc_${acc.accountId}',
-                ),
-                label: '${acc.accountName} (${acc.currencyCode})',
-                selected: selectedAccountId == acc.accountId,
-                onTap: enabled ? () => onChanged(acc.accountId) : null,
-              ),
-          ],
-        ),
-      ],
+    String summary = '未指定';
+    if (selectedAccountId != null) {
+      for (final EnabledAccountOptionDto acc in eligible) {
+        if (acc.accountId == selectedAccountId) {
+          summary =
+              '${acc.accountName} · ${FbCurrencyDisplayHelper.extractCleanIsoCode(acc.currencyCode)}';
+          break;
+        }
+      }
+    }
+
+    return FbPickerSummaryRow(
+      key: ValueKey<String>('book_create_${slot.name}_picker_row'),
+      label: slot.labelZh,
+      placeholder: selectedAccountId == null,
+      summaryText: summary,
+      onTap: !enabled
+          ? null
+          : () async {
+              final FbPickerOption<int>? picked =
+                  await FbSearchablePickerSheet.showSingle<int>(
+                context: context,
+                title: '选择${slot.labelZh}',
+                initialSelectedValue: selectedAccountId,
+                allowClear: true,
+                clearLabel: '未指定',
+                onCleared: () => onChanged(null),
+                options: eligible
+                    .map(
+                      (EnabledAccountOptionDto acc) => FbPickerOption<int>(
+                        value: acc.accountId,
+                        label: acc.accountName,
+                        groupLabel: acc.accountType.labelZh,
+                        trailingBadgeText:
+                            FbCurrencyDisplayHelper.extractCleanIsoCode(
+                          acc.currencyCode,
+                        ),
+                        optionKey: ValueKey<String>(
+                          'book_create_${slot.name}_acc_${acc.accountId}',
+                        ),
+                      ),
+                    )
+                    .toList(growable: false),
+                searchHintText: '搜索账户名称或币种...',
+              );
+              if (picked != null) {
+                onChanged(picked.value);
+              }
+            },
     );
   }
 }

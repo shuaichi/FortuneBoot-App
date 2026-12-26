@@ -2292,6 +2292,38 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     emit(next);
   }
 
+  /// 一键互换转账模式下的转出账户与转入目标账户（同步重算跨币种侧锁与参考汇率）。
+  void swapTransferAccounts() {
+    if (state.billType != 3) {
+      return;
+    }
+    final int? prevFrom = state.selectedAccountId;
+    final String prevFromName = state.fallbackAccountName;
+    final String prevFromCurr = state.fallbackAccountCurrency;
+    final int? prevTo = state.selectedToAccountId;
+    final String prevToName = state.fallbackToAccountName;
+    final String prevToCurr = state.fallbackToAccountCurrency;
+
+    QuickAddState next = state.copyWith(
+      sessionMode: _nextSessionModeOnUserEdit,
+      modifiedSinceCopy: _nextModifiedSinceCopy,
+      selectedAccountId: prevTo,
+      fallbackAccountName: prevToName,
+      fallbackAccountCurrency: prevToCurr,
+      selectedToAccountId: prevFrom,
+      fallbackToAccountName: prevFromName,
+      fallbackToAccountCurrency: prevFromCurr,
+      inlineValidationError: null,
+    );
+    if (next.isCrossCurrencyTransferSideLocked &&
+        next.transferExtraAccountSide != 1) {
+      next = next.copyWith(transferExtraAccountSide: 1);
+    }
+    next = _recheckHomingFailuresAfterUserFix(next);
+    emit(next);
+    unawaited(_refreshFxRateIfNeeded());
+  }
+
   void updateTransferConvertedAmountExpression(String expr) {
     emit(
       state.copyWith(

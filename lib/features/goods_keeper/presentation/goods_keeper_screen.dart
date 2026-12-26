@@ -7,13 +7,6 @@ import 'package:fortuneboot/features/goods_keeper/application/goods_keeper_cubit
 import 'package:fortuneboot/features/goods_keeper/data/goods_keeper_models_and_service.dart';
 
 /// `L2` View 4.4 归物与折旧资产管理全姿态工作台（严格对齐《卷 A-02 §4.1 #3》《卷 B-02 §5 第三段》与门禁 `G-M5-01`）。
-///
-/// 【核心契约与无障碍不变量】
-/// 1. 顶部四项统计汇总、卡片购入价/日均或次均折旧/售价/净成本及新建编辑表单实时折旧预览 100% 走 `SensitiveAmountText`；
-/// 2. 表单「购入价格 (`price`)」与「二手出售价格 (`soldPrice`)」100% 使用 `SensitiveAmountField`（`hideAmounts` 下 `.value.text` 零原值残留）；
-/// 3. `已退役 (RETIRED=2)` 严格隐藏出售价格输入框，提交时强制置 `soldPrice = null`；非在役态本地硬校 `retiredDate >= purchaseDate`；
-/// 4. 在役按次物品 `+1 次使用`：现代基线走单卡串行原子 `PATCH /incrementUsage`，旧 `db214a9` 节点渲染 58 色不透明禁用灰锁止 + 引导提示（`0` 写请求）；
-/// 5. 全部交互热区 `>= 44×44pt`，`360pt × 3.0x` AX5 极限字阶零横溢，100% 58 色白名单令牌。
 class GoodsKeeperScreen extends StatefulWidget {
   const GoodsKeeperScreen({
     required this.cubit,
@@ -154,7 +147,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                           key: const ValueKey<String>(
                             'goods_keeper_left_list_scroll',
                           ),
-                          padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
+                          padding:
+                              const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 112.0),
                           child: _buildListColumnContent(
                             context: context,
                             state: state,
@@ -198,7 +192,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
 
                 return SingleChildScrollView(
                   key: const ValueKey<String>('goods_keeper_single_scroll'),
-                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
+                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 112.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -266,6 +260,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
         ],
         const SizedBox(height: 12.0),
         _buildSearchAndLocalFilterCard(
+          context: context,
           state: state,
           semantic: semantic,
           surfaces: surfaces,
@@ -367,7 +362,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   money: stats.allPrice,
                   currencyPrefix: currencyPrefix,
                   surfaces: surfaces,
-                                  ),
+                ),
                 _buildStatMetricTile(
                   tileKey: 'goods_stat_tile_all_daily',
                   amountKey: 'goods_stat_all_daily_price',
@@ -384,7 +379,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   money: stats.activePrice,
                   currencyPrefix: currencyPrefix,
                   surfaces: surfaces,
-                                  ),
+                ),
                 _buildStatMetricTile(
                   tileKey: 'goods_stat_tile_active_daily',
                   amountKey: 'goods_stat_active_daily_price',
@@ -452,6 +447,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
   }
 
   Widget _buildSearchAndLocalFilterCard({
+    required BuildContext context,
     required GoodsKeeperState state,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
@@ -522,55 +518,65 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             ],
             if (state.expenseCategories.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>('goods_filter_cat_all'),
-                    label: '全部分类',
-                    selected: state.categoryIdFilter == null,
-                    onTap: () => widget.cubit.updateLocalFilters(
-                      clearCategoryIdFilter: true,
-                    ),
-                  ),
-                  for (final FilterDictionaryOptionDto cat
-                      in state.expenseCategories)
-                    HigActionChip(
-                      key: ValueKey<String>('goods_filter_cat_${cat.id}'),
-                      label: cat.name,
-                      selected: state.categoryIdFilter == cat.id,
-                      onTap: () => widget.cubit.updateLocalFilters(
-                        categoryIdFilter: cat.id,
-                      ),
-                    ),
-                ],
+              FbPickerSummaryRow(
+                key: const ValueKey<String>('goods_filter_category_picker'),
+                leadingIcon: Icons.category_outlined,
+                label: '筛选分类',
+                summaryText: _resolveGoodsDictName(
+                  state.expenseCategories,
+                  state.categoryIdFilter,
+                  fallback: '全部分类',
+                ),
+                isPlaceholder: state.categoryIdFilter == null,
+                onTap: () => _openGoodsSingleDictPicker(
+                  context: context,
+                  title: '按分类筛选物品',
+                  searchHint: '搜索分类名称',
+                  allLabel: '全部分类',
+                  options: state.expenseCategories,
+                  currentId: state.categoryIdFilter,
+                  keyPrefix: 'goods_filter_cat',
+                  onPicked: (int? id) {
+                    if (id == null) {
+                      widget.cubit.updateLocalFilters(
+                        clearCategoryIdFilter: true,
+                      );
+                    } else {
+                      widget.cubit.updateLocalFilters(categoryIdFilter: id);
+                    }
+                  },
+                ),
               ),
             ],
             if (state.enabledTags.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>('goods_filter_tag_all'),
-                    label: '全部标签',
-                    selected: state.tagIdFilter == null,
-                    onTap: () => widget.cubit.updateLocalFilters(
-                      clearTagIdFilter: true,
-                    ),
-                  ),
-                  for (final FilterDictionaryOptionDto tag in state.enabledTags)
-                    HigActionChip(
-                      key: ValueKey<String>('goods_filter_tag_${tag.id}'),
-                      label: '#${tag.name}',
-                      selected: state.tagIdFilter == tag.id,
-                      onTap: () => widget.cubit.updateLocalFilters(
-                        tagIdFilter: tag.id,
-                      ),
-                    ),
-                ],
+              FbPickerSummaryRow(
+                key: const ValueKey<String>('goods_filter_tag_picker'),
+                leadingIcon: Icons.sell_outlined,
+                label: '筛选标签',
+                summaryText: _resolveGoodsDictName(
+                  state.enabledTags,
+                  state.tagIdFilter,
+                  fallback: '全部标签',
+                  prefixHash: true,
+                ),
+                isPlaceholder: state.tagIdFilter == null,
+                onTap: () => _openGoodsSingleDictPicker(
+                  context: context,
+                  title: '按标签筛选物品',
+                  searchHint: '搜索标签名称',
+                  allLabel: '全部标签',
+                  options: state.enabledTags,
+                  currentId: state.tagIdFilter,
+                  keyPrefix: 'goods_filter_tag',
+                  onPicked: (int? id) {
+                    if (id == null) {
+                      widget.cubit.updateLocalFilters(clearTagIdFilter: true);
+                    } else {
+                      widget.cubit.updateLocalFilters(tagIdFilter: id);
+                    }
+                  },
+                ),
               ),
             ],
             if (state.hasActiveLocalFilter) ...<Widget>[
@@ -587,6 +593,114 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
         ),
       ),
     );
+  }
+
+  String _resolveGoodsDictName(
+    List<FilterDictionaryOptionDto> options,
+    int? targetId, {
+    required String fallback,
+    bool prefixHash = false,
+  }) {
+    if (targetId == null) {
+      return fallback;
+    }
+    for (final FilterDictionaryOptionDto opt in options) {
+      if (opt.id == targetId) {
+        return '${prefixHash ? "#" : ""}${opt.displayLabel}';
+      }
+    }
+    return fallback;
+  }
+
+  Future<void> _openGoodsSingleDictPicker({
+    required BuildContext context,
+    required String title,
+    required String searchHint,
+    required String allLabel,
+    required List<FilterDictionaryOptionDto> options,
+    required int? currentId,
+    required String keyPrefix,
+    required ValueChanged<int?> onPicked,
+  }) async {
+    final List<FbPickerOption<int>> pickerOptions = <FbPickerOption<int>>[
+      FbPickerOption<int>(
+        value: 0,
+        label: allLabel,
+        optionKey: ValueKey<String>('${keyPrefix}_all'),
+      ),
+      for (final FilterDictionaryOptionDto opt in options)
+        FbPickerOption<int>(
+          value: opt.id,
+          label: opt.displayLabel,
+          searchKeywords: <String>[opt.name, opt.breadcrumbPath],
+          optionKey: ValueKey<String>('${keyPrefix}_${opt.id}'),
+        ),
+    ];
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: title,
+      searchHint: searchHint,
+      options: pickerOptions,
+      initialSelected: <int>{currentId ?? 0},
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    final int val = picked.isEmpty ? 0 : picked.first;
+    onPicked(val <= 0 ? null : val);
+  }
+
+  Future<void> _openGoodsFormCategoryTreePicker({
+    required BuildContext context,
+    required List<FilterDictionaryOptionDto> categories,
+    required int? currentId,
+  }) async {
+    final Map<int, FilterDictionaryOptionDto> byId =
+        <int, FilterDictionaryOptionDto>{
+      for (final FilterDictionaryOptionDto item in categories) item.id: item,
+    };
+    final Map<int, List<FilterDictionaryOptionDto>> childrenByParent =
+        <int, List<FilterDictionaryOptionDto>>{};
+    final List<FilterDictionaryOptionDto> roots = <FilterDictionaryOptionDto>[];
+    for (final FilterDictionaryOptionDto item in categories) {
+      if (item.parentId <= 0 || !byId.containsKey(item.parentId)) {
+        roots.add(item);
+      } else {
+        (childrenByParent[item.parentId] ??= <FilterDictionaryOptionDto>[])
+            .add(item);
+      }
+    }
+    FbTreePickerNode<int> mapNode(FilterDictionaryOptionDto item, int depth) {
+      final List<FilterDictionaryOptionDto> kids =
+          childrenByParent[item.id] ?? const <FilterDictionaryOptionDto>[];
+      return FbTreePickerNode<int>(
+        value: item.id,
+        label: item.name,
+        nodeKey: ValueKey<String>('goods_form_cat_chip_${item.id}'),
+        searchKeywords: <String>[item.name, item.breadcrumbPath],
+        children: depth >= 3
+            ? const <FbTreePickerNode<int>>[]
+            : <FbTreePickerNode<int>>[
+                for (final FilterDictionaryOptionDto child in kids)
+                  mapNode(child, depth + 1),
+              ],
+      );
+    }
+
+    final Set<int>? picked = await FbHierarchicalPickerSheet.show<int>(
+      context: context,
+      title: '选择所属分类',
+      searchHint: '搜索分类名称或层级路径',
+      roots: <FbTreePickerNode<int>>[
+        for (final FilterDictionaryOptionDto root in roots) mapNode(root, 1),
+      ],
+      initialSelected: currentId == null ? const <int>{} : <int>{currentId},
+      useSplitFirstLevelRail: roots.length >= 2,
+    );
+    if (picked == null || picked.isEmpty || !mounted) {
+      return;
+    }
+    widget.cubit.updateFormFields(categoryId: picked.first);
   }
 
   Widget _buildGoodsItemCard({
@@ -743,7 +857,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_card_lightbox_btn_${item.goodsKeeperId}',
                     ),
-                    label: '查看附件灯箱',
+                    label: '查看照片票据',
                     variant: HigButtonVariant.secondary,
                     onPressed: () =>
                         widget.cubit.openGoodsLightboxForCard(item),
@@ -752,7 +866,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   key: ValueKey<String>(
                     'goods_card_edit_btn_${item.goodsKeeperId}',
                   ),
-                  label: isVisitor ? '查看详情' : '编辑归物',
+                  label: isVisitor ? '查看详情' : '编辑',
                   variant: HigButtonVariant.secondary,
                   onPressed: isVisitor
                       ? null
@@ -763,7 +877,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_card_delete_btn_${item.goodsKeeperId}',
                     ),
-                    label: '删除归物',
+                    label: '删除',
                     variant: HigButtonVariant.danger,
                     onPressed: isVisitor
                         ? null
@@ -923,9 +1037,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  form.isModify
-                      ? '编辑归物全态档案 (#${form.editingGoodsKeeperId})'
-                      : '新建归物资产档案',
+                  form.isModify ? '编辑归物信息' : '新建归物档案',
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 HigButton(
@@ -963,7 +1075,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
 
             const SizedBox(height: 12.0),
             BalancedCjkLabel(
-              '生命周期状态',
+              '物品状态',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -994,7 +1106,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             _buildHigTextField(
               fieldKey: 'goods_form_name_field',
               controller: _goodsNameCtrl,
-              labelText: '物品名称（必填，<= 50 字符）',
+              labelText: '物品名称（必填）',
               hintText: '例如：MacBook Pro 14 / 专业滑雪板',
               enabled: !isVisitor,
               surfaces: surfaces,
@@ -1004,80 +1116,70 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             ),
 
             const SizedBox(height: 12.0),
-            BalancedCjkLabel(
-              '所属支出分类（必填）',
-              style: TextStyle(
-                fontSize: 12.0,
-                fontWeight: FontWeight.w600,
-                color: surfaces.secondaryInk,
-              ),
-            ),
-            const SizedBox(height: 6.0),
             if (state.expenseCategories.isEmpty)
               Text(
                 form.categoryId != null
-                    ? '已绑定支出分类 #${form.categoryId}'
-                    : '当前账本暂无可用支出分类，请先在分类字典创建',
+                    ? '已关联支出分类'
+                    : '当前账本暂无可用支出分类，请先在分类管理中创建',
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               )
             else
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  for (final FilterDictionaryOptionDto cat
-                      in state.expenseCategories)
-                    HigActionChip(
-                      key: ValueKey<String>('goods_form_cat_chip_${cat.id}'),
-                      label: cat.displayLabel,
-                      selected: form.categoryId == cat.id,
-                      onTap: isVisitor
-                          ? null
-                          : () =>
-                              widget.cubit.updateFormFields(categoryId: cat.id),
-                    ),
-                ],
+              FbPickerSummaryRow(
+                key: const ValueKey<String>('goods_form_category_picker'),
+                leadingIcon: Icons.category_outlined,
+                label: '所属分类',
+                summaryText: _resolveGoodsDictName(
+                  state.expenseCategories,
+                  form.categoryId,
+                  fallback: '请选择支出分类',
+                ),
+                isPlaceholder: form.categoryId == null,
+                enabled: !isVisitor,
+                onTap: isVisitor
+                    ? null
+                    : () => _openGoodsFormCategoryTreePicker(
+                          context: context,
+                          categories: state.expenseCategories,
+                          currentId: form.categoryId,
+                        ),
               ),
 
             if (state.enabledTags.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 12.0),
-              BalancedCjkLabel(
-                '关联单标签（可选）',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
+              const SizedBox(height: 10.0),
+              FbPickerSummaryRow(
+                key: const ValueKey<String>('goods_form_tag_picker'),
+                leadingIcon: Icons.sell_outlined,
+                label: '关联标签',
+                summaryText: _resolveGoodsDictName(
+                  state.enabledTags,
+                  form.tagId,
+                  fallback: '不关联标签（可选）',
+                  prefixHash: true,
                 ),
-              ),
-              const SizedBox(height: 6.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>('goods_form_tag_none_chip'),
-                    label: '不绑定标签',
-                    selected: form.tagId == null,
-                    onTap: isVisitor
-                        ? null
-                        : () =>
-                            widget.cubit.updateFormFields(clearTagId: true),
-                  ),
-                  for (final FilterDictionaryOptionDto tag in state.enabledTags)
-                    HigActionChip(
-                      key: ValueKey<String>('goods_form_tag_chip_${tag.id}'),
-                      label: '#${tag.name}',
-                      selected: form.tagId == tag.id,
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit.updateFormFields(tagId: tag.id),
-                    ),
-                ],
+                isPlaceholder: form.tagId == null,
+                enabled: !isVisitor,
+                onTap: isVisitor
+                    ? null
+                    : () => _openGoodsSingleDictPicker(
+                          context: context,
+                          title: '选择关联标签',
+                          searchHint: '搜索标签名称',
+                          allLabel: '不关联标签',
+                          options: state.enabledTags,
+                          currentId: form.tagId,
+                          keyPrefix: 'goods_form_tag_chip',
+                          onPicked: (int? id) {
+                            if (id == null) {
+                              widget.cubit.updateFormFields(clearTagId: true);
+                            } else {
+                              widget.cubit.updateFormFields(tagId: id);
+                            }
+                          },
+                        ),
               ),
             ],
 
             const SizedBox(height: 12.0),
-            // 购入价格必须使用 SensitiveAmountField（hideAmounts 下 .value 零泄漏）
             SensitiveAmountField(
               key: const ValueKey<String>('goods_form_price_field'),
               controller: _priceCtrl,
@@ -1139,7 +1241,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               _buildHigTextField(
                 fieldKey: 'goods_form_usage_num_field',
                 controller: _usageNumCtrl,
-                labelText: '初始/累计使用次数（>= 0 整数）',
+                labelText: '初始/累计使用次数',
                 hintText: '0',
                 enabled: !isVisitor,
                 keyboardType: TextInputType.number,
@@ -1150,7 +1252,6 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               ),
             ],
 
-            // 非在役态（RETIRED=2 / SOLD=3）：必填 retiredDate 且必须 >= purchaseDate
             if (form.status.requiresRetiredDate) ...<Widget>[
               const SizedBox(height: 12.0),
               DecoratedBox(
@@ -1197,14 +1298,13 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                       ],
                       if (form.status.allowsSoldPrice) ...<Widget>[
                         const SizedBox(height: 10.0),
-                        // 二手出售价格必须使用 SensitiveAmountField（hideAmounts 下 .value 零泄漏）
                         SensitiveAmountField(
                           key: const ValueKey<String>(
                             'goods_form_sold_price_field',
                           ),
                           controller: _soldPriceCtrl,
                           currencyPrefix: currencyPrefix,
-                          labelText: '二手出售价格（选填/可填）',
+                          labelText: '二手出售价格（选填）',
                           hintText: '0.00',
                           enabled: !isVisitor,
                           onChanged: (String val) =>
@@ -1221,7 +1321,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             _buildHigTextField(
               fieldKey: 'goods_form_remark_field',
               controller: _remarkCtrl,
-              labelText: '归物备注（选填，<= 512 字符）',
+              labelText: '归物备注（选填）',
               hintText: '记录序列号、渠道或退役残值说明',
               enabled: !isVisitor,
               surfaces: surfaces,
@@ -1231,9 +1331,10 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             ),
 
             const SizedBox(height: 12.0),
-            // 实时回血净成本与日均/次均折旧成本预览卡（全量接入 SensitiveAmountText，零明文泄漏）
             DecoratedBox(
-              key: const ValueKey<String>('goods_form_depreciation_preview_card'),
+              key: const ValueKey<String>(
+                'goods_form_depreciation_preview_card',
+              ),
               decoration: BoxDecoration(
                 color: semantic.systemSuccessTeal.tintSurface,
                 borderRadius: BorderRadius.circular(12.0),
@@ -1290,7 +1391,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               key: const ValueKey<String>('goods_form_submit_btn'),
               label: isVisitor
                   ? '访客只读不可保存'
-                  : (form.isModify ? '保存归物修改' : '保存新建归物'),
+                  : (form.isModify ? '保存修改' : '保存归物'),
               expandFullWidth: true,
               onPressed: (isVisitor || state.isSubmitting)
                   ? null
@@ -1327,7 +1428,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '票据与铭牌附件（${form.totalEffectiveAttachmentCount}/${AttachmentConstraints.maxAttachmentsPerOwner} 件 · 整组替换）',
+                  '照片与票据附件（${form.totalEffectiveAttachmentCount}/${AttachmentConstraints.maxAttachmentsPerOwner}）',
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,
@@ -1343,7 +1444,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                         key: const ValueKey<String>(
                           'goods_undo_all_removed_attachments_btn',
                         ),
-                        label: '撤销全部待删变更',
+                        label: '撤销待移除项',
                         variant: HigButtonVariant.secondary,
                         onPressed: isVisitor
                             ? null
@@ -1351,7 +1452,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                       ),
                     HigButton(
                       key: const ValueKey<String>('goods_pick_attachments_btn'),
-                      label: '添加凭证附件',
+                      label: '添加照片票据',
                       variant: HigButtonVariant.secondary,
                       onPressed: isVisitor
                           ? null
@@ -1452,7 +1553,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_existing_file_preview_btn_${vo.fileId}',
                     ),
-                    label: '灯箱预览',
+                    label: '预览',
                     variant: HigButtonVariant.secondary,
                     onPressed: widget.cubit.openGoodsLightboxFromForm,
                   ),
@@ -1494,7 +1595,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_existing_file_remove_btn_${vo.fileId}',
                     ),
-                    label: '移除此附件',
+                    label: '移除',
                     variant: HigButtonVariant.danger,
                     onPressed: isVisitor
                         ? null
@@ -1544,7 +1645,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               children: <Widget>[
                 HigButton(
                   key: ValueKey<String>('goods_new_file_preview_btn_$index'),
-                  label: '灯箱预览',
+                  label: '预览',
                   variant: HigButtonVariant.secondary,
                   onPressed: () => widget.cubit.openGoodsLightboxFromForm(
                     initialIndex: retainedOffset + index,
@@ -1552,7 +1653,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                 ),
                 HigButton(
                   key: ValueKey<String>('goods_new_file_remove_btn_$index'),
-                  label: '移除新增图',
+                  label: '移除',
                   variant: HigButtonVariant.danger,
                   onPressed: isVisitor
                       ? null

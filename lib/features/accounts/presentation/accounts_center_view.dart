@@ -1209,7 +1209,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
             BalancedCjkLabel(
               _isEditing
                   ? '编辑资金账户：${widget.editingAccount!.accountName}'
-                  : '新建资金账户（双写初始与当前余额）',
+                  : '新建资金账户',
               style: TextStyle(
                 fontSize: 15.0,
                 fontWeight: FontWeight.w700,
@@ -1280,7 +1280,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               enabled: !widget.isMutating && widget.canMutate,
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '账户名称（必填，<= 50 字）',
+                labelText: '账户名称',
                 hintText: '例如 招商银行储蓄卡 或 蚂蚁花呗',
                 hintMaxLines: 2,
                 filled: true,
@@ -1292,22 +1292,82 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               ),
             ),
             const SizedBox(height: 12.0),
-            TextField(
-              key: const ValueKey<String>('account_form_currency_field'),
-              controller: _currencyCtrl,
-              enabled: !widget.isMutating && widget.canMutate,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '账户币种代码（必填，<= 16 字）',
-                hintText: '例如 CNY、USD、HKD',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('account_form_currency_picker_row'),
+              label: '账户币种',
+              leadingIcon: Icons.currency_exchange,
+              summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
+                rawCode: currencyPrefix,
               ),
+              onTap: (widget.isMutating || !widget.canMutate)
+                  ? null
+                  : () async {
+                      final List<String> candidates = <String>{
+                        currencyPrefix,
+                        ...FbCurrencyDisplayHelper.commonPriorityIsoCodes,
+                        'AED',
+                        'IDR',
+                        'VND',
+                        'PHP',
+                        'INR',
+                        'RUB',
+                        'BRL',
+                        'ZAR',
+                        'SEK',
+                        'NOK',
+                        'DKK',
+                        'PLN',
+                        'TRY',
+                        'SAR',
+                        'MXN',
+                      }.toList(growable: false);
+                      final FbPickerOption<String>? picked =
+                          await FbSearchablePickerSheet.showSingle<String>(
+                        context: context,
+                        title: '选择账户币种',
+                        initialSelectedValue: currencyPrefix,
+                        options: candidates
+                            .map(
+                              (String c) => FbPickerOption<String>(
+                                value: c,
+                                label:
+                                    FbCurrencyDisplayHelper.formatDisplayLabel(
+                                  rawCode: c,
+                                ),
+                                groupLabel:
+                                    FbCurrencyDisplayHelper.isCommonCurrency(c)
+                                        ? '常用币种'
+                                        : '更多币种',
+                                searchKeywords: FbCurrencyDisplayHelper
+                                    .buildSearchKeywords(rawCode: c),
+                              ),
+                            )
+                            .toList(growable: false),
+                        searchHintText: '搜索货币代码或中文名...',
+                      );
+                      if (picked != null && mounted) {
+                        setState(() => _currencyCtrl.text = picked.value);
+                      }
+                    },
+            ),
+            const SizedBox(height: 8.0),
+            Wrap(
+              key: const ValueKey<String>('account_form_currency_quick_wrap'),
+              spacing: 6.0,
+              runSpacing: 6.0,
+              children: FbCurrencyDisplayHelper.defaultQuickIsoCodes
+                  .map((String code) {
+                return HigActionChip(
+                  key: ValueKey<String>('account_form_currency_chip_$code'),
+                  label: FbCurrencyDisplayHelper.formatQuickChipLabel(
+                    rawCode: code,
+                  ),
+                  selected: currencyPrefix == code,
+                  onTap: (widget.isMutating || !widget.canMutate)
+                      ? null
+                      : () => setState(() => _currencyCtrl.text = code),
+                );
+              }).toList(growable: false),
             ),
             const SizedBox(height: 12.0),
             // 【G-M2-04 核心门禁】期初余额输入框必须使用 SensitiveAmountField，hideAmounts 下底层 .value 100% 无明文残留！
@@ -1401,20 +1461,54 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               ),
             ],
             const SizedBox(height: 12.0),
-            Text(
-              '选择银行或支付渠道图标',
-              style: TextStyle(
-                fontSize: 12.0,
-                fontWeight: FontWeight.w700,
-                color: surfaces.primaryInk,
-              ),
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('account_form_bank_icon_picker_row'),
+              label: '银行或渠道图标',
+              placeholder: _iconCtrl.text.trim().isEmpty,
+              summaryText: _iconCtrl.text.trim().isEmpty
+                  ? '可自动匹配或点击选择'
+                  : (BankIconCatalog.findByIconKey(_iconCtrl.text.trim())
+                          ?.fullNameZh ??
+                      _iconCtrl.text.trim()),
+              onTap: (widget.isMutating || !widget.canMutate)
+                  ? null
+                  : () async {
+                      final FbPickerOption<BankIconDescriptor>? picked =
+                          await FbSearchablePickerSheet.showSingle<
+                              BankIconDescriptor>(
+                        context: context,
+                        title: '选择银行或支付渠道图标',
+                        options: BankIconCatalog.builtIn19BankIcons
+                            .map(
+                              (BankIconDescriptor desc) =>
+                                  FbPickerOption<BankIconDescriptor>(
+                                value: desc,
+                                label: desc.fullNameZh,
+                                trailingBadgeText: desc.shortLabelZh,
+                                searchKeywords: <String>[
+                                  desc.shortLabelZh,
+                                  desc.iconKey,
+                                ],
+                              ),
+                            )
+                            .toList(growable: false),
+                        searchHintText: '搜索银行或支付渠道名称...',
+                      );
+                      if (picked != null && mounted) {
+                        setState(() {
+                          _userManuallyEditedIcon = true;
+                          _iconCtrl.text = picked.value.iconKey;
+                        });
+                      }
+                    },
             ),
-            const SizedBox(height: 6.0),
+            const SizedBox(height: 8.0),
             Wrap(
               key: const ValueKey<String>('account_form_bank_icons_wrap'),
-              spacing: 8.0,
-              runSpacing: 8.0,
+              spacing: 6.0,
+              runSpacing: 6.0,
               children: BankIconCatalog.builtIn19BankIcons
+                  .take(6)
                   .map((BankIconDescriptor desc) {
                 final bool selected =
                     _iconCtrl.text.trim().toLowerCase() == desc.iconKey;
@@ -1540,7 +1634,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               maxLines: 2,
               style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '账户备注（选填，<= 512 字）',
+                labelText: '账户备注（选填）',
                 hintText: '输入账户用途或办卡信息备注',
                 hintMaxLines: 2,
                 filled: true,

@@ -94,7 +94,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
 
         return SingleChildScrollView(
           key: const ValueKey<String>('groups_books_governance_scroll'),
-          padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
+          padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 28.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -215,7 +215,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     BalancedCjkLabel(
-                      '财务分组与账本治理中心',
+                      '分组、成员与账本',
                       style: textStyles.cardTitle(color: surfaces.primaryInk),
                     ),
                     const SizedBox(height: 4.0),
@@ -258,25 +258,59 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
             ),
             if (state.groups.isNotEmpty) ...<Widget>[
               const SizedBox(height: 12.0),
-              Wrap(
-                key: const ValueKey<String>('groups_scope_switcher_wrap'),
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: state.groups.map((FortuneGroupDetailVo g) {
-                  final String roleTag = g.roleType?.labelZh ?? '';
-                  final bool isDefault =
-                      state.personalDefaultGroupId == g.groupId;
-                  final String chipText = isDefault
-                      ? '${g.groupName} · 默认 ($roleTag)'
-                      : '${g.groupName} ($roleTag)';
-                  return HigActionChip(
-                    key: ValueKey<String>('scope_switch_group_${g.groupId}'),
-                    label: chipText,
-                    selected: selectedGroup?.groupId == g.groupId,
-                    onTap: () => cubit.selectAndActivateGroup(g.groupId),
-                  );
-                }).toList(growable: false),
-              ),
+              if (state.groups.length <= 6)
+                Wrap(
+                  key: const ValueKey<String>('groups_scope_switcher_wrap'),
+                  spacing: 8.0,
+                  runSpacing: 8.0,
+                  children: state.groups.map((FortuneGroupDetailVo g) {
+                    final String roleTag = g.roleType?.labelZh ?? '';
+                    final bool isDefault =
+                        state.personalDefaultGroupId == g.groupId;
+                    final String chipText = isDefault
+                        ? '${g.groupName} · 默认 ($roleTag)'
+                        : '${g.groupName} ($roleTag)';
+                    return HigActionChip(
+                      key: ValueKey<String>('scope_switch_group_${g.groupId}'),
+                      label: chipText,
+                      selected: selectedGroup?.groupId == g.groupId,
+                      onTap: () => cubit.selectAndActivateGroup(g.groupId),
+                    );
+                  }).toList(growable: false),
+                )
+              else
+                FbPickerSummaryRow(
+                  key: const ValueKey<String>('groups_scope_switcher_picker'),
+                  label: '切换分组',
+                  summaryText: selectedGroup == null
+                      ? '请选择分组'
+                      : '${selectedGroup.groupName} (${FbCurrencyDisplayHelper.extractCleanIsoCode(selectedGroup.defaultCurrency)})',
+                  onTap: () async {
+                    final FbPickerOption<int>? picked =
+                        await FbSearchablePickerSheet.showSingle<int>(
+                      context: context,
+                      title: '切换财务分组',
+                      initialSelectedValue: selectedGroup?.groupId,
+                      options: state.groups
+                          .map(
+                            (FortuneGroupDetailVo g) => FbPickerOption<int>(
+                              value: g.groupId,
+                              label: g.groupName,
+                              subtitle: g.roleType?.labelZh,
+                              trailingBadgeText:
+                                  FbCurrencyDisplayHelper.extractCleanIsoCode(
+                                g.defaultCurrency,
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
+                      searchHintText: '搜索分组名称...',
+                    );
+                    if (picked != null) {
+                      cubit.selectAndActivateGroup(picked.value);
+                    }
+                  },
+                ),
             ],
           ],
         ),
@@ -290,7 +324,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
   ) {
     const List<(GroupsBooksManageTab, String)> tabs =
         <(GroupsBooksManageTab, String)>[
-      (GroupsBooksManageTab.groups, '分组治理'),
+      (GroupsBooksManageTab.groups, '财务分组'),
       (GroupsBooksManageTab.members, '成员协作'),
       (GroupsBooksManageTab.books, '正常账本'),
       (GroupsBooksManageTab.booksRecycleBin, '账本回收站'),
@@ -643,14 +677,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                                 ),
                             ],
                           ),
-                          const SizedBox(height: 4.0),
-                          Text(
-                            '成员关系主键 #${member.userGroupRelationId}',
-                            style: TextStyle(
-                              fontSize: 11.0,
-                              color: surfaces.mutedInk,
-                            ),
-                          ),
+
                         ],
                       ),
                       HigButton(
@@ -988,7 +1015,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
           return acc.accountName;
         }
       }
-      return voFallbackName.isNotEmpty ? voFallbackName : '#$id';
+      return voFallbackName.isNotEmpty ? voFallbackName : '已绑定账户';
     }
 
     return '默认支出：${labelFor(book.defaultExpenseAccountId, book.defaultExpenseAccountName)} · '
@@ -1178,7 +1205,7 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
               enabled: !widget.isMutating && widget.canEdit,
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '账本名称（必填，<= 50 字）',
+                labelText: '账本名称',
                 hintText: '输入账本名称',
                 hintMaxLines: 2,
                 filled: true,
@@ -1212,28 +1239,49 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
                 ),
               )
             else ...<Widget>[
-              Text(
-                '账本默认币种',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w700,
-                  color: surfaces.primaryInk,
+              FbPickerSummaryRow(
+                key: const ValueKey<String>('book_modify_currency_picker_row'),
+                label: '账本默认币种',
+                summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
+                  rawCode: _defaultCurrency,
                 ),
-              ),
-              const SizedBox(height: 6.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: currencyCandidates.map((String code) {
-                  return HigActionChip(
-                    key: ValueKey<String>('book_modify_currency_chip_$code'),
-                    label: code,
-                    selected: _defaultCurrency == code,
-                    onTap: widget.isMutating
-                        ? null
-                        : () => setState(() => _defaultCurrency = code),
-                  );
-                }).toList(growable: false),
+                onTap: widget.isMutating
+                    ? null
+                    : () async {
+                        final List<String> sortedCodes =
+                            FbCurrencyDisplayHelper.sortOptionsCommonFirst<
+                                String>(
+                          options: currencyCandidates,
+                          wireCodeOf: (String c) => c,
+                        );
+                        final FbPickerOption<String>? picked =
+                            await FbSearchablePickerSheet.showSingle<String>(
+                          context: context,
+                          title: '选择账本默认币种',
+                          initialSelectedValue: _defaultCurrency,
+                          options: sortedCodes
+                              .map(
+                                (String c) => FbPickerOption<String>(
+                                  value: c,
+                                  label:
+                                      FbCurrencyDisplayHelper.formatDisplayLabel(
+                                    rawCode: c,
+                                  ),
+                                  groupLabel: FbCurrencyDisplayHelper
+                                          .isCommonCurrency(c)
+                                      ? '常用币种'
+                                      : '更多币种',
+                                  searchKeywords: FbCurrencyDisplayHelper
+                                      .buildSearchKeywords(rawCode: c),
+                                ),
+                              )
+                              .toList(growable: false),
+                          searchHintText: '搜索货币代码或中文名...',
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => _defaultCurrency = picked.value);
+                        }
+                      },
               ),
             ],
             const SizedBox(height: 12.0),
@@ -1276,7 +1324,7 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
               maxLines: 2,
               style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
-                labelText: '账本备注（选填，<= 512 字）',
+                labelText: '账本备注（选填）',
                 hintText: '输入账本备注说明',
                 hintMaxLines: 2,
                 filled: true,
@@ -1325,44 +1373,52 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
         )
         .toList(growable: false);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          '${slot.labelZh}（同分组启用账户）',
-          style: TextStyle(
-            fontSize: 12.0,
-            fontWeight: FontWeight.w700,
-            color: surfaces.primaryInk,
-          ),
-        ),
-        const SizedBox(height: 6.0),
-        Wrap(
-          key: ValueKey<String>('book_modify_slot_${slot.jsonFieldKey}_wrap'),
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: <Widget>[
-            HigActionChip(
-              key: ValueKey<String>(
-                'book_modify_slot_${slot.jsonFieldKey}_none',
-              ),
-              label: '未绑定 (清空)',
-              selected: selectedAccountId == null,
-              onTap: widget.isMutating ? null : () => onSelect(null),
-            ),
-            for (final EnabledAccountOptionDto acc in eligible)
-              HigActionChip(
-                key: ValueKey<String>(
-                  'book_modify_slot_${slot.jsonFieldKey}_${acc.accountId}',
-                ),
-                label: '${acc.accountName} (${acc.currencyCode})',
-                selected: selectedAccountId == acc.accountId,
-                onTap:
-                    widget.isMutating ? null : () => onSelect(acc.accountId),
-              ),
-          ],
-        ),
-      ],
+    String summary = '未绑定';
+    if (selectedAccountId != null) {
+      for (final EnabledAccountOptionDto acc in eligible) {
+        if (acc.accountId == selectedAccountId) {
+          summary =
+              '${acc.accountName} · ${FbCurrencyDisplayHelper.extractCleanIsoCode(acc.currencyCode)}';
+          break;
+        }
+      }
+    }
+
+    return FbPickerSummaryRow(
+      key: ValueKey<String>('book_modify_slot_${slot.jsonFieldKey}_picker'),
+      label: slot.labelZh,
+      placeholder: selectedAccountId == null,
+      summaryText: summary,
+      onTap: widget.isMutating
+          ? null
+          : () async {
+              final FbPickerOption<int>? picked =
+                  await FbSearchablePickerSheet.showSingle<int>(
+                context: context,
+                title: '选择${slot.labelZh}',
+                initialSelectedValue: selectedAccountId,
+                allowClear: true,
+                clearLabel: '未绑定（清空）',
+                onCleared: () => onSelect(null),
+                options: eligible
+                    .map(
+                      (EnabledAccountOptionDto acc) => FbPickerOption<int>(
+                        value: acc.accountId,
+                        label: acc.accountName,
+                        groupLabel: acc.accountType.labelZh,
+                        trailingBadgeText:
+                            FbCurrencyDisplayHelper.extractCleanIsoCode(
+                          acc.currencyCode,
+                        ),
+                      ),
+                    )
+                    .toList(growable: false),
+                searchHintText: '搜索账户名称或币种...',
+              );
+              if (picked != null) {
+                onSelect(picked.value);
+              }
+            },
     );
   }
 }

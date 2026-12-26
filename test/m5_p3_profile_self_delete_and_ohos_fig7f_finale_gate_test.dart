@@ -1549,13 +1549,27 @@ void main() {
           findsOneWidget,
         );
 
-        // 1. 选择每月 31 日作为账期起始日：展示短月锚定说明并同步至总览 & 洞察
-        await tester.ensureVisible(
-          find.byKey(const ValueKey<String>('month_start_day_chip_31')),
+        // 1. 通过紧凑单行触发器唤起 1..31 分行选择面板，点选每月 31 日作为账期起始日：展示短月锚定说明并同步至总览 & 洞察
+        final Finder monthTrigger = find
+                .byKey(
+                  const ValueKey<String>('month_start_day_picker_trigger'),
+                )
+                .evaluate()
+                .isNotEmpty
+            ? find.byKey(
+                const ValueKey<String>('month_start_day_picker_trigger'),
+              )
+            : find.byType(FbPickerSummaryRow).first;
+        await tester.ensureVisible(monthTrigger);
+        await tester.pumpAndSettle();
+        await tester.tap(monthTrigger);
+        await tester.pumpAndSettle();
+        final Finder day31Chip = find.byKey(
+          const ValueKey<String>('month_start_day_chip_31'),
         );
-        await tester.tap(
-          find.byKey(const ValueKey<String>('month_start_day_chip_31')),
-        );
+        await tester.ensureVisible(day31Chip);
+        await tester.pumpAndSettle();
+        await tester.tap(day31Chip);
         await tester.pumpAndSettle();
 
         expect(appPrefsCubit.state.monthStartDay, 31);
@@ -1719,7 +1733,6 @@ void main() {
           initialCursors: <String, OhosWidgetCursorRecord>{
             '1001': const OhosWidgetCursorRecord(
               formId: '1001',
-
             ),
           },
         );

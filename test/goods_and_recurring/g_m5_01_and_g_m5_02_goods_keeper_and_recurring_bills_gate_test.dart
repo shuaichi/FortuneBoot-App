@@ -2492,10 +2492,10 @@ void main() {
           reason: '周期记账页在 360x780 @ 3.0x 下必须零溢出',
         );
 
-        // 验证三状态徽标存在（零「已跳过」等臆造第 4 状态）与 #98765 入账流水穿透协调器信号
-        expect(find.text('执行中 (1)'), findsOneWidget);
-        expect(find.text('成功 (2)'), findsOneWidget);
-        expect(find.text('失败 (3)'), findsOneWidget);
+        // 验证三状态消费级自然徽标存在（零裸露枚举数字、零「已跳过」等臆造第 4 状态）与 #98765 入账流水穿透协调器信号
+        expect(find.text('执行中'), findsWidgets);
+        expect(find.text('成功'), findsWidgets);
+        expect(find.text('失败'), findsWidgets);
         expect(find.textContaining('已跳过'), findsNothing);
 
         harness.recurringBillsCubit.penetrateToLoggedBill(98765);
@@ -2553,7 +2553,7 @@ void main() {
               locale: const Locale('zh'),
               theme: buildFortuneThemeData(
                 brightness: Brightness.light,
-                          ),
+              ),
               supportedLocales: AppLocalizations.supportedLocales,
               localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
                 AppLocalizations.delegate,

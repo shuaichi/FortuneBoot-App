@@ -83,6 +83,16 @@ class BusinessModalDispatcher extends StatelessWidget {
   final PostureMetrics posture;
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
 
+  static String _resolveModalDisplayTitle(BusinessModalRequest req) {
+    if (req.kind == BusinessModalKind.dictForm &&
+        req.payload is DictFormModalPayload) {
+      return DictFormModal.resolveNaturalModalTitle(
+        req.payload! as DictFormModalPayload,
+      );
+    }
+    return req.kind.titleZh;
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<BusinessModalHostCubit, BusinessModalHostState>(
@@ -99,7 +109,7 @@ class BusinessModalDispatcher extends StatelessWidget {
             'business_modal_container_${req.kind.wireKey}_${req.openNonce}',
           ),
           posture: posture,
-          title: req.kind.titleZh,
+          title: _resolveModalDisplayTitle(req),
           wideDialogMaxWidth: 480.0,
           fullScreenLightbox: req.kind.isFullScreenLightbox,
           tabletDualStyle: req.kind.prefersSlideOverOnTabletDual

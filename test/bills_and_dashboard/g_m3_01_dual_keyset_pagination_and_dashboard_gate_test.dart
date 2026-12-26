@@ -520,7 +520,7 @@ void main() {
     'G-M3-01 (Suite 1) 双模式同向键集游标分页、跨币种 bookConvertedAmount 视觉单调性与空尾页 total 保真门禁',
     () {
       testWidgets(
-        'tradeTime 按日分组同秒决胜 (108->105->102)：首页零 cursor、第 2 页仅传 cursorTradeTime+cursorBillId 禁 cursorAmount、空尾页 total=25 绝不归零 + 真实有符号会计语义',
+        'tradeTime 按日分组同秒决胜 (108->105->102)：首页零 cursor、第 2 页仅传 cursorTradeTime+cursorBillId 禁 cursorAmount、空尾页 total=25 绝不归零 + 真实有符号会计展示',
         (WidgetTester tester) async {
           int tailPageMode = 0;
           final _PinnedTlsHarness harness = await _runRealAsync(
@@ -1398,14 +1398,73 @@ void main() {
             await tester.pumpAndSettle();
           }
 
-          await tapDrawerChip('bills_filter_3_account_11');
-          await tapDrawerChip('bills_filter_4_bill_type_1');
-          await tapDrawerChip('bills_filter_4_bill_type_5');
-          await tapDrawerChip('bills_filter_4_bill_type_7');
-          await tapDrawerChip('bills_filter_5_category_501');
-          await tapDrawerChip('bills_filter_6_tag_601');
-          await tapDrawerChip('bills_filter_7_member_801');
-          await tapDrawerChip('bills_filter_8_payee_701');
+          Future<void> tapSheetOption(String optionKey) async {
+            final Finder opt = find.byKey(ValueKey<String>(optionKey));
+            if (opt.evaluate().isEmpty) {
+              final Finder sheetScroll = find.descendant(
+                of: find.byKey(
+                  const ValueKey<String>('fb_adaptive_picker_sheet_card'),
+                ),
+                matching: find.byType(Scrollable),
+              );
+              await tester.scrollUntilVisible(
+                opt,
+                120.0,
+                scrollable: sheetScroll.first,
+              );
+            }
+            await tester.ensureVisible(opt);
+            await tester.pumpAndSettle();
+            await tester.tap(opt);
+            await tester.pumpAndSettle();
+          }
+
+          Future<void> confirmMultiPickerSheet() async {
+            final Finder flatDone =
+                find.byKey(const ValueKey<String>('fb_picker_multi_done_btn'));
+            if (flatDone.evaluate().isNotEmpty) {
+              await tester.tap(flatDone);
+            } else {
+              final Finder treeDone = find.descendant(
+                of: find.byKey(
+                  const ValueKey<String>('fb_adaptive_picker_sheet_card'),
+                ),
+                matching: find.textContaining('完成'),
+              );
+              await tester.tap(treeDone.first);
+            }
+            await tester.pumpAndSettle();
+          }
+
+          // 3. 资金账户（单选面板）
+          await tapDrawerChip('bills_filter_3_account_picker');
+          await tapSheetOption('bills_filter_3_account_11');
+
+          // 4. 流水类型（多选面板：1 支出 / 5 理财收益 / 7 报销垫付）
+          await tapDrawerChip('bills_filter_4_bill_types_picker');
+          await tapSheetOption('bills_filter_4_bill_type_1');
+          await tapSheetOption('bills_filter_4_bill_type_5');
+          await tapSheetOption('bills_filter_4_bill_type_7');
+          await confirmMultiPickerSheet();
+
+          // 5. 收支分类（三级树多选面板）
+          await tapDrawerChip('bills_filter_5_category_picker');
+          await tapSheetOption('bills_filter_5_category_501');
+          await confirmMultiPickerSheet();
+
+          // 6. 交易标签（三级树多选面板）
+          await tapDrawerChip('bills_filter_6_tag_picker');
+          await tapSheetOption('bills_filter_6_tag_601');
+          await confirmMultiPickerSheet();
+
+          // 7. 记账成员（多选面板）
+          await tapDrawerChip('bills_filter_7_member_picker');
+          await tapSheetOption('bills_filter_7_member_801');
+          await confirmMultiPickerSheet();
+
+          // 8. 交易对象（单选面板）
+          await tapDrawerChip('bills_filter_8_payee_picker');
+          await tapSheetOption('bills_filter_8_payee_701');
 
           final Finder titleField =
               find.byKey(const ValueKey<String>('bills_filter_9_title'));
@@ -2086,7 +2145,8 @@ void main() {
                 .data,
             '3',
           );
-          expect(find.textContaining('互斥待办去重合计：10 笔'), findsOneWidget);
+          expect(cubit.state.mutuallyExclusivePendingTotal, 10);
+          expect(find.text('待确认账单'), findsOneWidget);
           expect(
             find.byKey(
               const ValueKey<String>(
@@ -2140,14 +2200,16 @@ void main() {
                 .data,
             '2',
           );
-          expect(find.textContaining('互斥待办去重合计：9 笔'), findsOneWidget);
+          expect(cubit.state.mutuallyExclusivePendingTotal, 9);
 
           legacyOrderTotal = 135;
           await _runRealVoid(tester, cubit.refreshAllParallel);
           await tester.pumpAndSettle();
 
           expect(
-            find.textContaining('就绪单待确认 · 旧节点未分账版'),
+            find.byKey(
+              const ValueKey<String>('dashboard_right_order_pending_label'),
+            ),
             findsOneWidget,
           );
           expect(

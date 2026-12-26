@@ -9,7 +9,7 @@ import 'package:fortuneboot/features/stats_insights/data/stats_card_catalog.dart
 import 'package:fortuneboot/features/stats_insights/data/stats_insights_models_and_service.dart';
 import 'package:fortuneboot/features/stats_insights/presentation/insights_charts_and_painters.dart';
 
-/// 统计洞察主舞台（9 卡双通道布局）+ View 6.1（三粒度收支日历与真 365/366 天热力图）+ View 6.2（全维深度洞察）统一表现层。
+/// 统计洞察主舞台（9 卡双通道布局）+ View 6.1（收支日历与年度热力图）+ View 6.2（全维深度洞察）统一表现层。
 class StatsInsightsScreen extends StatelessWidget {
   const StatsInsightsScreen({
     required this.cubit,
@@ -19,6 +19,41 @@ class StatsInsightsScreen extends StatelessWidget {
 
   final StatsInsightsCubit cubit;
   final Widget? topHeaderSlot;
+
+  Future<void> _openTrendAccountPicker({
+    required BuildContext context,
+    required List<EnabledAccountOptionDto> accounts,
+    required int? selectedId,
+  }) async {
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      for (final EnabledAccountOptionDto acct in accounts)
+        FbPickerOption<int>(
+          value: acct.accountId,
+          label: acct.accountName,
+          subtitle: FbCurrencyDisplayHelper.formatDisplayLabel(
+            rawWireCode: acct.currencyCode,
+          ),
+          searchKeywords: FbCurrencyDisplayHelper.buildSearchKeywords(
+            rawWireCode: acct.currencyCode,
+            rawLabel: acct.accountName,
+          ),
+          leadingIcon: Icons.account_balance_wallet_outlined,
+        ),
+    ];
+
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: '选择查看走势的账户',
+      searchHint: '搜索账户名称或币种',
+      options: options,
+      initialSelected: selectedId == null ? const <int>{} : <int>{selectedId},
+      optionKeyBuilder: (int id) => ValueKey<String>('account_trend_select_$id'),
+    );
+
+    if (picked != null && picked.isNotEmpty) {
+      await cubit.selectAccountForBalanceTrend(accountId: picked.first);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +124,7 @@ class StatsInsightsScreen extends StatelessWidget {
   }
 
   // ===========================================================================
-  // 顶栏控制条：三视图切换、收支方向、多 Sheet 导出（三角色全开放）、#16 口径说明与 9 卡布局入口
+  // 顶栏控制条：三视图切换、收支方向、多 Sheet 导出（三角色全开放）、#16 口径说明与卡片布局入口
   // ===========================================================================
 
   Widget _buildTopControlHeader({
@@ -189,7 +224,7 @@ class StatsInsightsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '当前统计账期：${state.startDate} ~ ${state.endDate} · 本位币 ${state.baseCurrency}',
+              '统计区间：${state.startDate} ~ ${state.endDate} · 本位币 ${FbCurrencyDisplayHelper.cleanCurrencyCode(state.baseCurrency)}',
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
             if (state.lastExportStatusMessage != null) ...<Widget>[
@@ -240,7 +275,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   BalancedCjkLabel(
-                    '洞察 9 卡双通道布局管理（拖拽重排 + 无障碍按钮 · 更多报表固定置底）',
+                    '洞察卡片布局管理（支持拖拽排序与显示设置）',
                     style: TextStyle(
                       fontSize: 14.0,
                       fontWeight: FontWeight.w700,
@@ -273,7 +308,7 @@ class StatsInsightsScreen extends StatelessWidget {
                   if (hidden.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 10.0),
                     Text(
-                      '隐藏卡片托盘（点击一键放回看板）：',
+                      '已隐藏的卡片（点击恢复显示）：',
                       style: TextStyle(
                         fontSize: 12.0,
                         fontWeight: FontWeight.w600,
@@ -509,7 +544,7 @@ class StatsInsightsScreen extends StatelessWidget {
           surfaces: surfaces,
           title: StatsCardId.calendar.titleZh,
           subtitle:
-              '${state.calendarYear} 年 ${state.calendarMonth} 月收支日历 (${state.monthlyGridSpec.totalCells} 格 N×7) · ${state.heatmapGridSpec.weekColumns}×7 年度热力',
+              '${state.calendarYear} 年 ${state.calendarMonth} 月收支日历与年度消费热力图',
           phase: state.calendarPhase,
           errorMessage: state.calendarError,
           onRetry: cubit.refreshAllInsights,
@@ -528,7 +563,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: HigActionChip(
                   key: const ValueKey<String>('stats_card_open_view61_btn'),
-                  label: '打开完整收支日历与日级热力图',
+                  label: '打开完整收支日历与年度热力图',
                   leadingIcon: Icons.calendar_month_outlined,
                   onTap: () => cubit.switchSubViewTab(
                     InsightsSubViewTab.calendarAndHeatmap,
@@ -564,13 +599,16 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.dimensionPreview.titleZh,
-          subtitle: '账户维度收支贡献与账单类型分布快览（点击穿透主流水）',
+          subtitle: '账户收支占比与交易类型分布（点击查看对应流水）',
           phase: state.deepInsightsPhase,
           errorMessage: state.deepInsightsError,
           onRetry: cubit.refreshAllInsights,
           child: state.accountInclude.isEmpty &&
                   state.billTypeDistribution.isEmpty
-              ? const HigModuleEmptyStateCard(title: '当前账期暂无多维账户/类型分布记录', subtitle: '调整统计账期或新增入账流水后自动汇总')
+              ? const HigModuleEmptyStateCard(
+                  title: '当前账期暂无账户或类型分布记录',
+                  subtitle: '调整统计账期或新增入账流水后自动汇总',
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -603,9 +641,10 @@ class StatsInsightsScreen extends StatelessWidget {
                         label: state.billTypeDistribution[i].name,
                         amount: state.billTypeDistribution[i].value,
                         percent: state.billTypeDistribution[i].percent,
-                        rawRatio: (state.billTypeDistribution[i].percent.toDouble() /
-                                100.0)
-                            .clamp(0.0, 1.0),
+                        rawRatio:
+                            (state.billTypeDistribution[i].percent.toDouble() /
+                                    100.0)
+                                .clamp(0.0, 1.0),
                         accentColor: palette[(i + 3) % palette.length],
                         currencyPrefix: sym,
                         onPenetrateTap: () => cubit.penetrateBillType(
@@ -673,12 +712,15 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.categoryShare.titleZh,
-          subtitle: state.isIncomeDirection ? '收入分类占比与穿透排行' : '支出分类占比与穿透排行',
+          subtitle: state.isIncomeDirection ? '收入分类占比与排行' : '支出分类占比与排行',
           phase: state.overviewPhase,
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
           child: cats.isEmpty
-              ? const HigModuleEmptyStateCard(title: '当前账期暂无分类统计数据', subtitle: '调整统计账期或新增入账流水后自动汇总')
+              ? const HigModuleEmptyStateCard(
+                  title: '当前账期暂无分类统计数据',
+                  subtitle: '调整统计账期或新增入账流水后自动汇总',
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -729,12 +771,15 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.tags.titleZh,
-          subtitle: state.isIncomeDirection ? '收入标签柱状排行' : '支出标签柱状排行',
+          subtitle: state.isIncomeDirection ? '收入标签排行' : '支出标签排行',
           phase: state.overviewPhase,
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
           child: tags.isEmpty
-              ? const HigModuleEmptyStateCard(title: '当前账期暂无交易标签统计', subtitle: '调整统计账期或新增入账流水后自动汇总')
+              ? const HigModuleEmptyStateCard(
+                  title: '当前账期暂无交易标签统计',
+                  subtitle: '调整统计账期或新增入账流水后自动汇总',
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -768,7 +813,10 @@ class StatsInsightsScreen extends StatelessWidget {
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
           child: payees.isEmpty
-              ? const HigModuleEmptyStateCard(title: '当前账期暂无交易对象统计', subtitle: '调整统计账期或新增入账流水后自动汇总')
+              ? const HigModuleEmptyStateCard(
+                  title: '当前账期暂无交易对象统计',
+                  subtitle: '调整统计账期或新增入账流水后自动汇总',
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -804,7 +852,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '更多深度洞察报表（固定置底导航锚点）',
+                  '更多深度洞察报表',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -813,7 +861,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  '涵盖三粒度收支日历、真 365/366 天热力图、多期间同比/环比、双源借贷逾期看板、分组净值走势、信用卡额度使用率及按提交日聚合的理财收益。',
+                  '查看完整收支日历、年度消费热力图、期间同比环比、借贷与报销汇总、净资产走势及信用卡额度使用率。',
                   style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                 ),
                 const SizedBox(height: 10.0),
@@ -852,7 +900,7 @@ class StatsInsightsScreen extends StatelessWidget {
   }
 
   // ===========================================================================
-  // View 6.1：三粒度收支日历（首尾补齐 N×7 + 年跨度 <=10 年硬拦截）与真 365/366 天年度热力图
+  // View 6.1：三粒度收支日历与年度热力图
   // ===========================================================================
 
   Widget _buildView61CalendarAndHeatmap({
@@ -1045,7 +1093,7 @@ class StatsInsightsScreen extends StatelessWidget {
                     ),
                     HigActionChip(
                       key: const ValueKey<String>('heatmap_mode_month_btn'),
-                      label: '按月检视',
+                      label: '按月查看',
                       selected: !state.heatmapInspectByWeek,
                       onTap: () => cubit.updateHeatmapInspection(
                         inspectByWeek: false,
@@ -1053,7 +1101,7 @@ class StatsInsightsScreen extends StatelessWidget {
                     ),
                     HigActionChip(
                       key: const ValueKey<String>('heatmap_mode_week_btn'),
-                      label: '按周段检视',
+                      label: '按周查看',
                       selected: state.heatmapInspectByWeek,
                       onTap: () => cubit.updateHeatmapInspection(
                         inspectByWeek: true,
@@ -1092,7 +1140,7 @@ class StatsInsightsScreen extends StatelessWidget {
                     children: <Widget>[
                       HigActionChip(
                         key: const ValueKey<String>('heatmap_prev_week_btn'),
-                        label: '上一周段',
+                        label: '上一周',
                         onTap: state.heatmapSelectedWeekColumn > 0
                             ? () => cubit.updateHeatmapInspection(
                                   selectedWeekColumn:
@@ -1110,7 +1158,7 @@ class StatsInsightsScreen extends StatelessWidget {
                       ),
                       HigActionChip(
                         key: const ValueKey<String>('heatmap_next_week_btn'),
-                        label: '下一周段',
+                        label: '下一周',
                         onTap: state.heatmapSelectedWeekColumn <
                                 state.heatmapGridSpec.weekColumns - 1
                             ? () => cubit.updateHeatmapInspection(
@@ -1122,19 +1170,33 @@ class StatsInsightsScreen extends StatelessWidget {
                     ],
                   ),
                 const SizedBox(height: 10.0),
-                Wrap(
+                Column(
                   key: const ValueKey<String>('heatmap_accessible_day_grid'),
-                  spacing: 8.0,
-                  runSpacing: 8.0,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    for (final AnnualHeatmapSlotSpec slot in activeHeatmapDays)
-                      _buildAccessibleHeatmapDayButton(
-                        slot: slot,
-                        maskState: maskState,
-                        heatCard: heatCard,
-                        surfaces: surfaces,
-                        currencyPrefix: sym,
+                    for (int rowStart = 0;
+                        rowStart < activeHeatmapDays.length;
+                        rowStart += 6) ...<Widget>[
+                      Wrap(
+                        spacing: 8.0,
+                        runSpacing: 8.0,
+                        children: <Widget>[
+                          for (int idx = rowStart;
+                              idx < rowStart + 6 &&
+                                  idx < activeHeatmapDays.length;
+                              idx++)
+                            _buildAccessibleHeatmapDayButton(
+                              slot: activeHeatmapDays[idx],
+                              maskState: maskState,
+                              heatCard: heatCard,
+                              surfaces: surfaces,
+                              currencyPrefix: sym,
+                            ),
+                        ],
                       ),
+                      if (rowStart + 6 < activeHeatmapDays.length)
+                        const SizedBox(height: 8.0),
+                    ],
                   ],
                 ),
               ],
@@ -1282,31 +1344,40 @@ class StatsInsightsScreen extends StatelessWidget {
     final MonthlyCalendarGridSpec grid = state.monthlyGridSpec;
     const List<String> weekHeaders = <String>['一', '二', '三', '四', '五', '六', '日'];
 
-    // 在 >= 1.35x / 3.0x 大字号无障碍缩放态下自动降维为自适应流式卡片，防止 360pt 屏 7 列挤压溢出！
+    // 在 >= 1.35x / 3.0x 大字号无障碍缩放态下自动降维为每行 <= 6 个的自适应流式卡片，防止 360pt 屏 7 列挤压溢出！
     if (expandedScale) {
+      final List<MonthlyCalendarCellSpec> realDays = <MonthlyCalendarCellSpec>[
+        for (final MonthlyCalendarCellSpec cell in grid.cells)
+          if (!cell.isPlaceholder && cell.isoDateText != null) cell,
+      ];
       return Column(
         key: const ValueKey<String>('calendar_monthly_nx7_grid'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            '月历完整矩阵：前导补齐 ${grid.leadingPlaceholderCount} 格 + 当月 ${grid.daysInMonth} 天 + 尾部补齐 ${grid.trailingPlaceholderCount} 格 = ${grid.totalCells} 格 (${grid.rowCount}×7)',
+            '${state.calendarYear} 年 ${state.calendarMonth} 月每日收支明细（点击日期查看流水）',
             style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
           ),
           const SizedBox(height: 8.0),
-          Wrap(
-            spacing: 8.0,
-            runSpacing: 8.0,
-            children: <Widget>[
-              for (final MonthlyCalendarCellSpec cell in grid.cells)
-                if (!cell.isPlaceholder && cell.isoDateText != null)
+          for (int rowStart = 0; rowStart < realDays.length; rowStart += 6) ...<
+              Widget>[
+            Wrap(
+              spacing: 8.0,
+              runSpacing: 8.0,
+              children: <Widget>[
+                for (int idx = rowStart;
+                    idx < rowStart + 6 && idx < realDays.length;
+                    idx++)
                   _buildTappableMonthlyDayCard(
-                    cell: cell,
+                    cell: realDays[idx],
                     semantic: semantic,
                     surfaces: surfaces,
                     currencyPrefix: currencyPrefix,
                   ),
-            ],
-          ),
+              ],
+            ),
+            if (rowStart + 6 < realDays.length) const SizedBox(height: 8.0),
+          ],
         ],
       );
     }
@@ -1493,7 +1564,10 @@ class StatsInsightsScreen extends StatelessWidget {
     required String currencyPrefix,
   }) {
     if (items.isEmpty) {
-      return const HigModuleEmptyStateCard(title: '所选时间区间暂无收支日历汇总记录', subtitle: '调整统计账期或新增入账流水后自动汇总');
+      return const HigModuleEmptyStateCard(
+        title: '所选时间区间暂无收支日历汇总记录',
+        subtitle: '调整统计账期或新增入账流水后自动汇总',
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1636,7 +1710,7 @@ class StatsInsightsScreen extends StatelessWidget {
   }
 
   // ===========================================================================
-  // View 6.2：全量多维深度洞察、借贷与单据 V2 双源看板、分组净值趋势、单户趋势（空户零发包）、信用卡概览与理财收益
+  // View 6.2：全量多维深度洞察、借贷与单据汇总、分组净值走势、单户走势、信用卡概览与理财收益
   // ===========================================================================
 
   Widget _buildView62DeepInsights({
@@ -1649,6 +1723,14 @@ class StatsInsightsScreen extends StatelessWidget {
     final String sym = state.currencySymbol;
     final AmountMaskState maskState = context.watch<AmountMaskCubit>().state;
 
+    EnabledAccountOptionDto? selectedTrendAccount;
+    for (final EnabledAccountOptionDto acct in state.groupAccounts) {
+      if (acct.accountId == state.selectedTrendAccountId) {
+        selectedTrendAccount = acct;
+        break;
+      }
+    }
+
     return Column(
       key: const ValueKey<String>('view_6_2_deep_insights_root'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1656,8 +1738,8 @@ class StatsInsightsScreen extends StatelessWidget {
         // 1. 八维深度排行榜与期间对比工作台
         _buildCardShell(
           surfaces: surfaces,
-          title: '多维穿透排行榜与同比/环比对比',
-          subtitle: '任意维度行点击即带起止日期与维度 ID 一键穿透主流水',
+          title: '多维收支排行与期间对比',
+          subtitle: '点击任意条目即可查看对应流水明细',
           phase: state.deepInsightsPhase,
           errorMessage: state.deepInsightsError,
           onRetry: cubit.refreshAllInsights,
@@ -1691,7 +1773,7 @@ class StatsInsightsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12.0),
 
-        // 2. 借贷总览与单据 V2 双源协同看板
+        // 2. 借贷总览与单据汇总看板
         _buildCardShell(
           surfaces: surfaces,
           title: '借贷与报销汇总',
@@ -1708,11 +1790,11 @@ class StatsInsightsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12.0),
 
-        // 3. 分组资产负债净值、四类账户结构与净资产走势（#22..#27）
+        // 3. 分组资产负债净值、四类账户结构与净资产走势
         _buildCardShell(
           surfaces: surfaces,
-          title: '分组资产负债净值与历史走势',
-          subtitle: '基于每日余额快照（近 12 个月 / 近 5 年）与四类账户结构分布',
+          title: '资产负债净值与历史走势',
+          subtitle: '基于每日余额快照（近 12 个月 / 近 5 年）与账户类型分布',
           phase: state.assetsPhase,
           errorMessage: state.assetsError,
           onRetry: cubit.refreshAllInsights,
@@ -1724,21 +1806,21 @@ class StatsInsightsScreen extends StatelessWidget {
                 runSpacing: 10.0,
                 children: <Widget>[
                   _buildMetricTile(
-                    label: '分组总资产',
+                    label: '总资产',
                     money: state.groupAssetsLiabilities.totalAssets,
                     prefix: sym,
                     accentColor: semantic.positiveInflow.foreground,
                     surfaces: surfaces,
                   ),
                   _buildMetricTile(
-                    label: '分组总负债',
+                    label: '总负债',
                     money: state.groupAssetsLiabilities.totalLiabilities,
                     prefix: sym,
                     accentColor: semantic.negativeOutflow.foreground,
                     surfaces: surfaces,
                   ),
                   _buildMetricTile(
-                    label: '分组净资产',
+                    label: '净资产',
                     money: state.groupAssetsLiabilities.netAssets,
                     prefix: sym,
                     accentColor: semantic.focusBlue.foreground,
@@ -1863,7 +1945,7 @@ class StatsInsightsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8.0),
               InsightsLineTrendChart(
-                title: '分组净资产历史走势',
+                title: '净资产历史走势',
                 primarySeries: state.netAssetsTrend,
                 primaryLabel: '净资产',
                 primaryColor: semantic.focusBlue.foreground,
@@ -1874,7 +1956,7 @@ class StatsInsightsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12.0),
 
-        // 4. 单账户历史余额走势（#28 空账户短路零发包！）
+        // 4. 单账户历史余额走势（#28 空账户短路零发包；多账户采用 FbPickerSummaryRow 可搜索选择器！）
         DecoratedBox(
           key: const ValueKey<String>('account_balance_trend_card'),
           decoration: BoxDecoration(
@@ -1903,23 +1985,26 @@ class StatsInsightsScreen extends StatelessWidget {
                     subtitle: '新建或启用资金账户后即可查看单户余额历史曲线',
                   )
                 else ...<Widget>[
+                  FbPickerSummaryRow(
+                    rowKey: const ValueKey<String>('account_trend_picker_row'),
+                    leadingIcon: Icons.account_balance_wallet_outlined,
+                    label: '资金账户',
+                    summaryText: selectedTrendAccount != null
+                        ? '${selectedTrendAccount.accountName} (${FbCurrencyDisplayHelper.cleanCurrencyCode(selectedTrendAccount.currencyCode)})'
+                        : '请选择账户',
+                    isPlaceholder: selectedTrendAccount == null,
+                    isHighlighted: selectedTrendAccount != null,
+                    onTap: () => _openTrendAccountPicker(
+                      context: context,
+                      accounts: state.groupAccounts,
+                      selectedId: state.selectedTrendAccountId,
+                    ),
+                  ),
+                  const SizedBox(height: 8.0),
                   Wrap(
                     spacing: 8.0,
                     runSpacing: 8.0,
                     children: <Widget>[
-                      for (final EnabledAccountOptionDto acct
-                          in state.groupAccounts)
-                        HigActionChip(
-                          key: ValueKey<String>(
-                            'account_trend_select_${acct.accountId}',
-                          ),
-                          label: acct.accountName,
-                          selected:
-                              state.selectedTrendAccountId == acct.accountId,
-                          onTap: () => cubit.selectAccountForBalanceTrend(
-                            accountId: acct.accountId,
-                          ),
-                        ),
                       HigActionChip(
                         key: const ValueKey<String>(
                           'account_trend_period_3_btn',
@@ -1943,13 +2028,17 @@ class StatsInsightsScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 10.0),
-                  if (state.accountTrendPhase == ModuleLoadPhase.loadingSkeleton)
-                    const HigDecoupledPulseSkeleton(statusLabel: '正在同步统计洞察数据...', placeholderBarCount: 2)
-                  else if (state.accountTrendPhase == ModuleLoadPhase.partialError)
+                  if (state.accountTrendPhase ==
+                      ModuleLoadPhase.loadingSkeleton)
+                    const HigDecoupledPulseSkeleton(
+                      statusLabel: '正在同步统计洞察数据...',
+                      placeholderBarCount: 2,
+                    )
+                  else if (state.accountTrendPhase ==
+                      ModuleLoadPhase.partialError)
                     HigModuleInlineRetryCard(
                       title: '单户走势加载失败',
-                      message:
-                          state.accountTrendError ?? '单户余额走势加载失败',
+                      message: state.accountTrendError ?? '单户余额走势加载失败',
                       onRetry: () => cubit.selectAccountForBalanceTrend(),
                     )
                   else
@@ -1976,7 +2065,10 @@ class StatsInsightsScreen extends StatelessWidget {
           errorMessage: state.assetsError,
           onRetry: cubit.refreshAllInsights,
           child: state.creditCardOverviews.isEmpty
-              ? const HigModuleEmptyStateCard(title: '当前分组暂无信用账户', subtitle: '调整统计账期或新增入账流水后自动汇总')
+              ? const HigModuleEmptyStateCard(
+                  title: '当前分组暂无信用账户',
+                  subtitle: '调整统计账期或新增入账流水后自动汇总',
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -2000,7 +2092,7 @@ class StatsInsightsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12.0),
 
-        // 6. 理财收益专项统计卡（#20 getFinanceProfit —— 显式声明按单据提交日期 submitTime 统计！）
+        // 6. 理财收益专项统计卡（#20 getFinanceProfit —— 显式声明按单据创建日期统计！）
         DecoratedBox(
           key: const ValueKey<String>('finance_profit_card_root'),
           decoration: BoxDecoration(
@@ -2035,9 +2127,15 @@ class StatsInsightsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10.0),
                 if (state.deepInsightsPhase == ModuleLoadPhase.loadingSkeleton)
-                  const HigDecoupledPulseSkeleton(statusLabel: '正在同步统计洞察数据...', placeholderBarCount: 2)
+                  const HigDecoupledPulseSkeleton(
+                    statusLabel: '正在同步统计洞察数据...',
+                    placeholderBarCount: 2,
+                  )
                 else if (state.financeProfits.isEmpty)
-                  const HigModuleEmptyStateCard(title: '当前提交日期区间内暂无理财收益单据', subtitle: '调整统计账期或新增入账流水后自动汇总')
+                  const HigModuleEmptyStateCard(
+                    title: '当前日期区间内暂无理财收益记录',
+                    subtitle: '调整统计账期或新增入账流水后自动汇总',
+                  )
                 else
                   for (final FinanceProfitItemDto fp in state.financeProfits)
                     Padding(
@@ -2142,7 +2240,10 @@ class StatsInsightsScreen extends StatelessWidget {
       case InsightsRankingDimension.category:
         final List<FortunePieItemDto> list = state.activeCategories;
         if (list.isEmpty) {
-          return const HigModuleEmptyStateCard(title: '暂无分类排行数据', subtitle: '调整统计账期或新增入账流水后自动汇总');
+          return const HigModuleEmptyStateCard(
+            title: '暂无分类排行数据',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
         }
         return Column(
           children: <Widget>[
@@ -2167,7 +2268,10 @@ class StatsInsightsScreen extends StatelessWidget {
       case InsightsRankingDimension.tag:
         final List<FortuneBarItemDto> list = state.activeTags;
         if (list.isEmpty) {
-          return const HigModuleEmptyStateCard(title: '暂无标签排行数据', subtitle: '调整统计账期或新增入账流水后自动汇总');
+          return const HigModuleEmptyStateCard(
+            title: '暂无标签排行数据',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
         }
         final DecimalMoney maxV = list.fold<DecimalMoney>(
           DecimalMoney.zero,
@@ -2198,7 +2302,10 @@ class StatsInsightsScreen extends StatelessWidget {
       case InsightsRankingDimension.payee:
         final List<FortunePieItemDto> list = state.activePayees;
         if (list.isEmpty) {
-          return const HigModuleEmptyStateCard(title: '暂无交易对象排行数据', subtitle: '调整统计账期或新增入账流水后自动汇总');
+          return const HigModuleEmptyStateCard(
+            title: '暂无交易对象排行数据',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
         }
         return Column(
           children: <Widget>[
@@ -2223,7 +2330,10 @@ class StatsInsightsScreen extends StatelessWidget {
       case InsightsRankingDimension.member:
         final List<FortuneBarItemDto> list = state.memberInclude;
         if (list.isEmpty) {
-          return const HigModuleEmptyStateCard(title: '暂无成员维度统计数据', subtitle: '调整统计账期或新增入账流水后自动汇总');
+          return const HigModuleEmptyStateCard(
+            title: '暂无成员统计数据',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
         }
         final DecimalMoney maxV = list.fold<DecimalMoney>(
           DecimalMoney.zero,
@@ -2251,7 +2361,10 @@ class StatsInsightsScreen extends StatelessWidget {
       case InsightsRankingDimension.account:
         final List<AccountIncludeItemDto> list = state.accountInclude;
         if (list.isEmpty) {
-          return const HigModuleEmptyStateCard(title: '暂无账户贡献统计数据', subtitle: '调整统计账期或新增入账流水后自动汇总');
+          return const HigModuleEmptyStateCard(
+            title: '暂无账户贡献统计数据',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
         }
         return Column(
           children: <Widget>[
@@ -2276,13 +2389,17 @@ class StatsInsightsScreen extends StatelessWidget {
         final List<BillTypeDistributionItemDto> list =
             state.billTypeDistribution;
         if (list.isEmpty) {
-          return const HigModuleEmptyStateCard(title: '暂无账单类型分布数据', subtitle: '调整统计账期或新增入账流水后自动汇总');
+          return const HigModuleEmptyStateCard(
+            title: '暂无账单类型分布数据',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
         }
         return Column(
           children: <Widget>[
             for (int i = 0; i < list.length; i++)
               InsightsPenetrationBarRow(
-                rowKey: ValueKey<String>('deep_billtype_row_${list[i].billType}'),
+                rowKey:
+                    ValueKey<String>('deep_billtype_row_${list[i].billType}'),
                 label: list[i].name,
                 amount: list[i].value,
                 percent: list[i].percent,
@@ -2298,7 +2415,10 @@ class StatsInsightsScreen extends StatelessWidget {
       case InsightsRankingDimension.billRank:
         final List<FortuneBarItemDto> list = state.billRank;
         if (list.isEmpty) {
-          return const HigModuleEmptyStateCard(title: '暂无大额单笔排行数据', subtitle: '调整统计账期或新增入账流水后自动汇总');
+          return const HigModuleEmptyStateCard(
+            title: '暂无大额单笔排行数据',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
         }
         final DecimalMoney maxV = list.fold<DecimalMoney>(
           DecimalMoney.zero,
@@ -2310,7 +2430,7 @@ class StatsInsightsScreen extends StatelessWidget {
             for (int i = 0; i < list.length; i++)
               InsightsPenetrationBarRow(
                 rowKey: ValueKey<String>('deep_billrank_row_$i'),
-                label: '#${i + 1} ${list[i].name}',
+                label: '第 ${i + 1} 名 · ${list[i].name}',
                 amount: list[i].value,
                 rawRatio: maxV.isZero
                     ? 0.0
@@ -2347,7 +2467,10 @@ class StatsInsightsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 10.0),
             if (state.billCompare.isEmpty)
-              const HigModuleEmptyStateCard(title: '暂无多期间对比数据', subtitle: '调整统计账期或新增入账流水后自动汇总')
+              const HigModuleEmptyStateCard(
+                title: '暂无多期间对比数据',
+                subtitle: '调整统计账期或新增入账流水后自动汇总',
+              )
             else
               for (final BillCompareItemDto cmp in state.billCompare)
                 Padding(
@@ -2501,7 +2624,7 @@ class StatsInsightsScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                '历史单据治理提示：待核对单据 ${loan.reviewRequiredCount > 0 ? loan.reviewRequiredCount : (ord?.reviewRequiredCount ?? 0)} 单 · 孤立旧账流水 ${loan.orphanLegacyBillCount > 0 ? loan.orphanLegacyBillCount : (ord?.orphanLegacyBillCount ?? 0)} 笔',
+                '历史单据核对提示：待核对单据 ${loan.reviewRequiredCount > 0 ? loan.reviewRequiredCount : (ord?.reviewRequiredCount ?? 0)} 单 · 待关联历史流水 ${loan.orphanLegacyBillCount > 0 ? loan.orphanLegacyBillCount : (ord?.orphanLegacyBillCount ?? 0)} 笔',
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -2561,7 +2684,7 @@ class StatsInsightsScreen extends StatelessWidget {
                     ? 'main_dual_source_goto_orders_btn'
                     : 'deep_dual_source_goto_orders_btn',
               ),
-              label: '前往报销与借贷单据工作台',
+              label: '前往报销与借贷单据',
               leadingIcon: Icons.receipt_long_outlined,
               semanticCard: semantic.orderIndigo,
               onTap: () => cubit.navigateToDualSourceOrders(

@@ -1152,7 +1152,7 @@ void main() {
       );
 
       testWidgets(
-        'UI 端到端：可视化三级导轨树（L1 边框 + 2px 导轨 + ├─/└─ + 完整面包屑）、关键词搜索保留祖先链、L3 隐藏新增子项、#9 编辑仅改名 100% 保留 icon、3.0x 窄屏零横溢、VISITOR 0 发包与成员空值「未指定」',
+        'UI 端到端：可视化三级导轨树（L1 边框 + 2px 导轨 + 高密度折叠行 + 搜索完整面包屑）、关键词搜索保留祖先链、L3 隐藏新增子项、#9 编辑仅改名 100% 保留 icon、3.0x 窄屏零横溢、VISITOR 0 发包与成员空值「未指定」',
         (WidgetTester tester) async {
           Map<String, Object?>? capturedModifyCategoryBody;
 
@@ -1250,11 +1250,7 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          // 1) 三级树 L1 / L2 / L3 导轨与完整面包屑核验，且 L3 硬隐藏“新增子项”
-          expect(
-            find.text('路径：餐饮美食 / 日常三餐 / 工作午餐'),
-            findsOneWidget,
-          );
+          // 1) 三级树 L1 / L2 / L3 导轨核验，且 L3 硬隐藏“新增子项”
           expect(
             find.byKey(const ValueKey<String>('tree_guide_rail_category_2')),
             findsOneWidget,
@@ -1277,7 +1273,7 @@ void main() {
             reason: 'L3 三级节点必须硬性移除/禁用继续新增 L4 子项入口',
           );
 
-          // 2) 搜索 L3 关键词「工作午餐」：必须 100% 保留并展开 L1(餐饮美食) -> L2(日常三餐) -> L3(工作午餐) 完整祖先链
+          // 2) 搜索 L3 关键词「工作午餐」：必须 100% 保留并展开 L1(餐饮美食) -> L2(日常三餐) -> L3(工作午餐) 完整祖先链并展示层级面包屑
           await tester.enterText(
             find.byKey(const ValueKey<String>('dict_search_field')),
             '工作午餐',
@@ -1295,25 +1291,41 @@ void main() {
             find.byKey(const ValueKey<String>('tree_node_card_category_3')),
             findsOneWidget,
           );
+          expect(
+            find.text('餐饮美食 / 日常三餐 / 工作午餐'),
+            findsOneWidget,
+          );
           await tester.enterText(
             find.byKey(const ValueKey<String>('dict_search_field')),
             '',
           );
           await tester.pumpAndSettle();
 
-          // 3) 打开 #9 dict_form 编辑 L1「餐饮美食」：仅修改分类名称，提交 PUT /fortune/category/modify 必须 100% 原样回传 icon/sort/enable/remark/parentId=-1
+          // 3) 通过高密度行右侧更多操作 `⋯` 打开 #9 dict_form 编辑 L1「餐饮美食」：仅修改分类名称，提交 PUT /fortune/category/modify 必须 100% 原样回传 icon/sort/enable/remark/parentId=-1
+          final Finder moreBtn1 =
+              find.byKey(const ValueKey<String>('tree_more_category_1'));
+          await tester.ensureVisible(moreBtn1);
+          await tester.pumpAndSettle();
+          await tester.tap(moreBtn1);
+          await tester.pumpAndSettle();
           final Finder editBtn1 =
               find.byKey(const ValueKey<String>('tree_edit_category_1'));
-          await tester.ensureVisible(editBtn1);
-          await tester.pumpAndSettle();
           await tester.tap(editBtn1);
           await tester.pumpAndSettle();
           expect(find.byType(DictFormModal), findsOneWidget);
           // L3 节点不得出现在上级父节点候选集中，且拥有 L3 孙节点的 L1 父节点自身也只能挂在 -1 根节点
+          await tester.tap(
+            find.byKey(const ValueKey<String>('dict_form_parent_picker_row')),
+          );
+          await tester.pumpAndSettle();
           expect(
             find.byKey(const ValueKey<String>('dict_form_parent_chip_3')),
             findsNothing,
           );
+          await tester.tap(
+            find.byKey(const ValueKey<String>('dict_form_parent_root_chip')),
+          );
+          await tester.pumpAndSettle();
 
           await tester.enterText(
             find.byKey(const ValueKey<String>('dict_form_name_field')),
@@ -1364,7 +1376,7 @@ void main() {
             equals('未指定'),
           );
 
-          // 5) 360x780 × 3.0x AX5 极限字阶下三级分类树自动收窄导轨缩进：0 横向溢出、保留完整面包屑
+          // 5) 360x780 × 3.0x AX5 极限字阶下三级分类树自动收窄导轨缩进：0 横向溢出且三级节点完整挂载
           await tester.tap(
             find.byKey(const ValueKey<String>('dict_center_tab_categories')),
           );
@@ -1383,7 +1395,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(
-            find.text('路径：餐饮美食 / 日常三餐 / 工作午餐'),
+            find.byKey(const ValueKey<String>('tree_node_card_category_3')),
             findsOneWidget,
           );
           _resetTestViewport(tester);

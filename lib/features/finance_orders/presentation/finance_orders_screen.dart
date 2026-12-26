@@ -17,16 +17,17 @@ enum _InlineSubPanelMode {
   auditTimeline,
 }
 
-/// `L2` 报销与借贷单据 V2 五姿态六档布局自适应主舞台工作台（Views 4.2 ~ 4.3，闭合门禁 `G-M4-01`、`G-M4-02` 与 `G-M4-03`）。
+/// `L2` 报销与借贷单据 V2 五姿态六档布局自适应主舞台工作台（Views 4.2 ~ 4.3，闭合门禁 `G-M4-01`、`G-M4-02`、`G-M4-03` 与 `UI-P2`）。
 ///
 /// 【工程约束 / 防误报】
 /// 1. 全量色彩 100% 取自 `FortuneSemanticTheme` 58 色注册白名单（0 `Colors.*`、0 野生十六进制）；
 /// 2. 顶部汇总卡、列表待结清额、详情 10 项十进制指标卡、分录金额、核对工作台 5 金额与 `30011` CAS 差异卡全部经
 ///    `SensitiveAmountText` / `AmountMaskCubit` 渲染；页内分页 `FinanceOrderAuditVo` 在折叠摘要与展开原始 JSON 双态下
 ///    统一经 `FinanceOrderAuditJsonRedactor` 递归脱敏（不扩增 `BusinessModalKind` 16 项枚举）；
-/// 3. 客户端显式覆写正交核对只读硬锁（`reconciliationStatus != 'READY'` 或 `pendingAmount == null`）：
+/// 3. 客户端显式覆写正交核对只读保护（`reconciliationStatus != 'READY'` 或 `pendingAmount == null`）：
 ///    屏蔽全部可点击分录记账胶囊、元数据编辑、归档/重开/删除与分录写按钮，仅留 `OWNER/ACTOR`「确认核对无误」与三角色常驻「导出核对 CSV」；
-/// 4. 逾期判定与到期日选择器今日基准 100% 服从单实例 `ServerTimezoneDateResolver`（`TrustedServerClockTracker + serverTimezone`），绝不读取手机本地时区。
+/// 4. 逾期判定与到期日选择器今日基准 100% 服从单实例 `ServerTimezoneDateResolver`（`TrustedServerClockTracker + serverTimezone`），绝不读取手机本地时区；
+/// 5. 单据表单内的常用商户选择收拢为 `FbPickerSummaryRow` + `FbSearchablePickerSheet`，消灭多商户药丸墙。
 class FinanceOrdersScreen extends StatefulWidget {
   const FinanceOrdersScreen({
     super.key,
@@ -119,6 +120,57 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       _subPanelMode = _InlineSubPanelMode.none;
       _pendingVoidEntry = null;
     });
+  }
+
+  Future<void> _openFormPayeePicker({
+    required BuildContext context,
+    required List<FinanceOrderCounterpartyPayeeOptionDto> enabledPayees,
+  }) async {
+    const int clearSentinel = -1;
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      const FbPickerOption<int>(
+        value: clearSentinel,
+        label: '自定义输入新往来方',
+        subtitle: '不关联已有常用商户',
+        leadingIcon: Icons.edit_note_rounded,
+      ),
+      for (final FinanceOrderCounterpartyPayeeOptionDto p in enabledPayees)
+        FbPickerOption<int>(
+          value: p.payeeId,
+          label: p.payeeName,
+          searchKeywords: <String>[p.payeeName],
+          leadingIcon: Icons.storefront_outlined,
+        ),
+    ];
+
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: '选择常用商户或往来方',
+      searchHint: '搜索商户名称',
+      options: options,
+      initialSelected: <int>{_formSelectedPayeeId ?? clearSentinel},
+      optionKeyBuilder: (int id) => id == clearSentinel
+          ? const ValueKey<String>('order_form_payee_clear_chip')
+          : ValueKey<String>('order_form_payee_chip_$id'),
+    );
+
+    if (picked != null && picked.isNotEmpty && mounted) {
+      final int id = picked.first;
+      setState(() {
+        if (id == clearSentinel) {
+          _formSelectedPayeeId = null;
+        } else {
+          _formSelectedPayeeId = id;
+          for (final FinanceOrderCounterpartyPayeeOptionDto p
+              in enabledPayees) {
+            if (p.payeeId == id) {
+              _formCounterpartyNameController.text = p.payeeName;
+              break;
+            }
+          }
+        }
+      });
+    }
   }
 
   Future<void> _submitCreateOrder() async {
@@ -303,8 +355,8 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 const SizedBox(height: 6.0),
                 Text(
                   state.canWriteOrders
-                      ? '点击右上角「+ 新建单据」立项报销单、借出债权单或借入债务单。'
-                      : '当前为访客只读视角，您仍可随时进入「异常核对台」或点击「导出核对 CSV」核对账本单据报告。',
+                      ? '点击右上角「+ 新建单据」创建报销单、借出收款单或借入还款单。'
+                      : '当前为访客只读角色，您仍可随时查看「异常核对台」或点击「导出核对 CSV」核对单据报表。',
                   style: TextStyle(
                     fontSize: 13.0,
                     color: surfaces.secondaryInk,
@@ -382,7 +434,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 cubit.openReconciliationWorkbench();
               },
             ),
-            // 三角色（含 VISITOR=3）全开放常驻 >= 44x44pt「导出核对 CSV」
             HigButton(
               key: const ValueKey<String>('finance_orders_export_csv_btn'),
               label: state.isExportingReconciliationCsv
@@ -394,7 +445,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   ? null
                   : () => cubit.exportReconciliationCsv(),
             ),
-            // 「+ 新建单据」：VISITOR=3 渲染 58 色不透明禁用灰并硬拦截！
             _buildRoleGatedCreateOrderButton(
               context,
               state: state,
@@ -475,13 +525,13 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               _buildPillBadge(
-                label: '单据台账汇总 ($curr)',
+                label: '单据汇总 ($curr)',
                 fg: semantic.orderIndigo.foreground,
                 bg: semantic.orderIndigo.tintSurface,
               ),
               if (summary.pendingEntryCount > 0)
                 _buildPillBadge(
-                  label: '待确认分录 ${summary.pendingEntryCount} 笔',
+                  label: '待确认明细 ${summary.pendingEntryCount} 笔',
                   fg: semantic.pendingAmber.foreground,
                   bg: semantic.pendingAmber.tintSurface,
                 ),
@@ -502,7 +552,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   key: const ValueKey<String>(
                     'summary_orphan_bills_jump_chip',
                   ),
-                  label: '孤立历史流水 ${summary.orphanLegacyBillCount} 笔',
+                  label: '待关联历史流水 ${summary.orphanLegacyBillCount} 笔',
                   semanticCard: semantic.pendingAmber,
                   onTap: () {
                     _closeSubPanel();
@@ -525,7 +575,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 semantic: semantic,
               ),
               _buildSummaryMetricTile(
-                label: '待收回债权 (${summary.receivableCount}单)',
+                label: '待收回借款 (${summary.receivableCount}单)',
                 money: summary.receivableMoney,
                 overdueMoney: summary.overdueReceivableMoney,
                 currencyCode: curr,
@@ -533,7 +583,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 semantic: semantic,
               ),
               _buildSummaryMetricTile(
-                label: '待归还债务 (${summary.payableCount}单)',
+                label: '待归还欠款 (${summary.payableCount}单)',
                 money: summary.payableMoney,
                 overdueMoney: summary.overduePayableMoney,
                 currencyCode: curr,
@@ -634,6 +684,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         children: <Widget>[
           ConstrainedBox(
             constraints: const BoxConstraints(
+              minWidth: 120.0,
               minHeight: HigTouchTargets.minInteractiveDimension,
             ),
             child: TextField(
@@ -643,6 +694,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
               decoration: InputDecoration(
                 hintText: '搜索单据标题或往来对象',
+                hintMaxLines: 2,
                 hintStyle: TextStyle(
                   fontSize: 13.0,
                   color: surfaces.placeholderInk,
@@ -826,7 +878,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ),
             const SizedBox(height: 4.0),
             Text(
-              '往来对象：${order.counterpartyName} · 单号 #${order.orderId} · v${order.version}',
+              '往来对象：${order.counterpartyName}',
               style: TextStyle(
                 fontSize: 12.0,
                 color: surfaces.secondaryInk,
@@ -907,7 +959,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       return _buildCrimsonSecondaryConfirmPanel(
         context,
         semantic: semantic,
-        title: '确认删除空单据 #${state.selectedOrderDetail!.orderId}？',
+        title: '确认删除空单据「${state.selectedOrderDetail!.title}」？',
         description:
             '仅尚未关联任何记账明细的空单据支持删除。删除后将从单据列表中移除并保留变更记录。',
         confirmKey: 'finance_order_confirm_remove_submit_btn',
@@ -928,7 +980,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       return _buildCrimsonSecondaryConfirmPanel(
         context,
         semantic: semantic,
-        title: '确认关闭归档单据 #${state.selectedOrderDetail!.orderId}？',
+        title: '确认关闭归档单据「${state.selectedOrderDetail!.title}」？',
         description:
             '归档后单据将转为只读归档状态，停止新增单内明细；后续如需补充仍可重新开启。',
         confirmKey: 'finance_order_confirm_close_submit_btn',
@@ -951,9 +1003,9 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       return _buildCrimsonSecondaryConfirmPanel(
         context,
         semantic: semantic,
-        title: '确认作废单据分录 #${target.billId}？',
+        title: '确认作废单据明细「${target.title}」？',
         description:
-            '作废后分录「${target.title}」将移入已作废分录列表并回滚关联资金账户余额与单据待结清本金。',
+            '作废后明细「${target.title}」将移入已作废列表并自动退回关联账户余额与单据待结清本金。',
         confirmKey: 'order_entry_confirm_void_submit_btn',
         confirmLabel: '确认作废分录',
         onConfirm: () async {
@@ -994,7 +1046,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Text(
-            '请从左侧列表选择一张单据查看 10 项十进制指标与分录工作台，或点击「+ 新建单据」立项。',
+            '请从左侧列表选择一张单据查看资金汇总与关联明细，或点击「+ 新建单据」创建。',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14.0,
@@ -1015,7 +1067,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }
 
   // ──────────────────────────────────────────────────────────────
-  // 单据详情工作台：30011/30016 仲裁卡 + 只读硬锁覆写 + 常驻导出核对 CSV + 10 维指标 + 分录
+  // 单据详情工作台：30011/30016 仲裁卡 + 只读保护覆写 + 常驻导出核对 CSV + 10 维指标 + 分录
   // ──────────────────────────────────────────────────────────────
 
   Widget _buildOrderDetailWorkbench(
@@ -1040,7 +1092,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       key: ValueKey<String>('finance_order_detail_pane_${detail.orderId}'),
       padding: const EdgeInsets.all(14.0),
       children: <Widget>[
-        // 顶栏导航与三角色常驻 >= 44x44pt「导出核对 CSV」
         Wrap(
           spacing: 8.0,
           runSpacing: 8.0,
@@ -1074,7 +1125,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         ),
         const SizedBox(height: 10.0),
 
-        // 0A. 30011 动态 v{N} -> v{N+1} 乐观锁并发差异复核卡
         if (state.activeCasConflict != null) ...<Widget>[
           _buildInlineCasDiffReviewCard(
             context,
@@ -1085,7 +1135,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           const SizedBox(height: 12.0),
         ],
 
-        // 0B. 30016 同键异参幂等冲突硬阻断卡
         if (state.activeRequestConflict30016 != null) ...<Widget>[
           _buildInline30016ConflictCard(
             context,
@@ -1095,7 +1144,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           const SizedBox(height: 12.0),
         ],
 
-        // 1. 头部元数据与状态流转栏（硬锁态下 100% 屏蔽编辑/归档/重开/删除写按钮！）
         Container(
           padding: const EdgeInsets.all(14.0),
           decoration: BoxDecoration(
@@ -1116,13 +1164,13 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                     bg: semantic.orderIndigo.tintSurface,
                   ),
                   _buildPillBadge(
-                    label: '${detail.displayStatusLabel} (${detail.status})',
+                    label: detail.displayStatusLabel,
                     fg: statusCard.foreground,
                     bg: statusCard.tintSurface,
                   ),
                   _buildPillBadge(
                     label: isHardLocked
-                        ? '强制只读待核对'
+                        ? '待核对只读'
                         : detail.displaySettlementLabel,
                     fg: isHardLocked
                         ? semantic.dangerCrimson.foreground
@@ -1157,7 +1205,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               ),
               const SizedBox(height: 6.0),
               Text(
-                '单号 #${detail.orderId} · 往来对象：${detail.counterpartyName} · 币种：${detail.currencyCode}',
+                '往来对象：${detail.counterpartyName} · 币种：${FbCurrencyDisplayHelper.cleanCurrencyCode(detail.currencyCode)}',
                 style: TextStyle(
                   fontSize: 13.0,
                   color: surfaces.secondaryInk,
@@ -1170,8 +1218,8 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 Text(
                   <String>[
                     if (detail.dueDate != null)
-                      '到期日：${detail.dueDate}${dueCountdownLabel != null ? " ($dueCountdownLabel · ${state.serverTimezone})" : ""}',
-                    if (detail.submitTime != null) '立项：${detail.submitTime}',
+                      '到期日：${detail.dueDate}${dueCountdownLabel != null ? " ($dueCountdownLabel)" : ""}',
+                    if (detail.submitTime != null) '创建：${detail.submitTime}',
                     if (detail.closeTime != null) '归档：${detail.closeTime}',
                   ].join(' · '),
                   style: TextStyle(
@@ -1194,7 +1242,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 ),
               ],
               const SizedBox(height: 12.0),
-              // 元数据编辑 / 生命周期流转 / 审计按钮栏（硬锁时 effectiveCan* 全为 false，不渲染任何写按钮！）
               Wrap(
                 spacing: 8.0,
                 runSpacing: 8.0,
@@ -1239,7 +1286,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                     ),
                   HigButton(
                     key: const ValueKey<String>('finance_order_audit_btn'),
-                    label: '变更审计记录',
+                    label: '变更记录',
                     variant: HigButtonVariant.secondary,
                     onPressed: () {
                       setState(() {
@@ -1254,7 +1301,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           ),
         ),
 
-        // 2. 正交历史核对只读硬锁横幅（覆盖 REVIEW_REQUIRED 及 READY && pendingAmount == null 服务端陷阱！）
         if (isHardLocked) ...<Widget>[
           const SizedBox(height: 12.0),
           Container(
@@ -1269,7 +1315,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '待核对强制只读硬锁保护（已屏蔽全部记账、编辑与状态变更写入口）',
+                  '账目待核对 · 已暂时开启只读保护',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -1321,7 +1367,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
 
         const SizedBox(height: 12.0),
 
-        // 3. 10 项无损十进制金额指标卡（hideAmounts 全走 AmountMaskCubit，null 显示「— 待核对」）
         _buildTenMetricsGridCard(
           detail: detail,
           semantic: semantic,
@@ -1329,7 +1374,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
 
         const SizedBox(height: 12.0),
 
-        // 4. 硬锁态只读护盾 / CLOSE(1000) 全姿态「+ 新建记账」/ 正常就绪态 4/5/5 动作胶囊栏
         _buildActionCapsulesOrClosedQuickAddCard(
           context,
           detail: detail,
@@ -1339,7 +1383,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
 
         const SizedBox(height: 12.0),
 
-        // 5. 单内关联分录列表（ACTIVE | VOIDED | ALL）与分录级动作（硬锁态零写按钮）
         _buildOrderEntriesSectionCard(
           context,
           detail: detail,
@@ -1393,7 +1436,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               ),
               const SizedBox(height: 8.0),
               Text(
-                '单据 #${cas.orderId} 已在其他设备更新（${cas.versionTransitionBadge}），请核对最新内容后再决定是否继续提交：',
+                '当前单据已在其他设备更新（${cas.versionTransitionBadge}），请核对最新内容后再决定是否继续提交：',
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -1436,7 +1479,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 children: <Widget>[
                   _buildOpaqueLockableActionButton(
                     keyName: 'finance_orders_cas_resubmit_btn',
-                    label: '刷新至 v${cas.remoteVersion} 并确认重提',
+                    label: '刷新至最新版并确认重提',
                     enabled: canResubmit,
                     semantic: semantic,
                     onTap: () => cubit.confirmCasRefreshAndResubmit(),
@@ -1445,7 +1488,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                     key: const ValueKey<String>(
                       'finance_orders_cas_view_latest_btn',
                     ),
-                    label: '查看最新单据详情 (v${cas.remoteVersion})',
+                    label: '查看最新单据详情',
                     variant: HigButtonVariant.secondary,
                     onPressed: () => cubit.escapeCasViewLatestOrderDetail(),
                   ),
@@ -1509,7 +1552,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 key: const ValueKey<String>(
                   'finance_orders_30016_inspect_btn',
                 ),
-                label: '刷新核实远端单据与分录',
+                label: '刷新核实最新单据与明细',
                 onPressed: () => cubit.inspectRemoteAfter30016Conflict(),
               ),
               HigButton(
@@ -1559,7 +1602,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            '单据十维资金核对指标 ($curr)',
+            '单据资金明细汇总 (${FbCurrencyDisplayHelper.cleanCurrencyCode(curr)})',
             style: TextStyle(
               fontSize: 14.0,
               fontWeight: FontWeight.w700,
@@ -1654,8 +1697,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
 
-    // 客户端强制只读硬锁覆写态（REVIEW_REQUIRED 或 READY && pendingAmount == null）：
-    // 严格不渲染任何可点击的分录记账动作胶囊，彻底屏蔽服务端下发的残留 allowedEntryActions！
     if (detail.isClientForcedReadOnlyHardLock) {
       return Container(
         key: const ValueKey<String>('finance_order_hard_lock_actions_shield'),
@@ -1669,7 +1710,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              '单据记账动作已强制只读锁定',
+              '单据记账动作已暂停',
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -1678,7 +1719,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '当前单据需先完成账务核对（待结清快照未就绪或存在历史迁移差异），所有单内分录新增、编辑与复制入口均已安全屏蔽。',
+              '当前单据需先完成账务核对，核对无误后即可继续新增、编辑或复制单内明细。',
               style: TextStyle(
                 fontSize: 12.5,
                 color: surfaces.secondaryInk,
@@ -1689,7 +1730,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       );
     }
 
-    // CLOSE (1000) 归档态：在全部五种硬件姿态下显式渲染 >= 44x44pt「+ 新建记账」按钮
     if (detail.isClosedArchived) {
       return Container(
         key: const ValueKey<String>('finance_order_closed_action_card'),
@@ -1712,7 +1752,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '当前单据已归档锁定不再新增单内分录。如需记录日常收支，可点击下方按钮打开不绑定任何单据的纯净普通记账台。',
+              '当前单据已归档，不再新增单内明细。如需记录日常收支，可点击下方按钮打开普通记账台。',
               style: TextStyle(
                 fontSize: 12.5,
                 color: surfaces.secondaryInk,
@@ -1797,7 +1837,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       key: ValueKey<String>('order_action_capsule_${cap.actionCode}'),
       semanticsLabel: enabled
           ? '${cap.labelZh}（可记账）'
-          : '${cap.labelZh}（已锁止：${capsule.disabledReasonZh}）',
+          : '${cap.labelZh}（暂不可用：${capsule.disabledReasonZh}）',
       onTap: () =>
           context.read<FinanceOrdersCubit>().launchOrderActionQuickAdd(capsule),
       child: DecoratedBox(
@@ -1854,7 +1894,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               Text(
-                '单内关联分录（共 ${state.totalEntries} 笔）',
+                '单内关联明细（共 ${state.totalEntries} 笔）',
                 style: TextStyle(
                   fontSize: 14.0,
                   fontWeight: FontWeight.w700,
@@ -1881,7 +1921,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           const SizedBox(height: 12.0),
           if (state.isLoadingEntries && state.entries.isEmpty)
             const HigDecoupledPulseSkeleton(
-              statusLabel: '正在加载单内分录…',
+              statusLabel: '正在加载单内明细…',
               placeholderBarCount: 2,
               enableLivePulse: false,
             )
@@ -1889,7 +1929,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12.0),
               child: Text(
-                '当前筛选下暂无关联分录流水。',
+                '当前筛选下暂无关联记账明细。',
                 style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
               ),
             )
@@ -1990,7 +2030,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 ),
               if (isHighlighted)
                 _buildPillBadge(
-                  label: '已定位 #${entry.billId}',
+                  label: '当前定位明细',
                   fg: semantic.focusBlue.foreground,
                   bg: semantic.focusBlue.tintSurface,
                 ),
@@ -2004,7 +2044,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               Text(
-                '${entry.title}（#${entry.billId}）',
+                entry.title,
                 style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w700,
@@ -2040,7 +2080,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           ),
           const SizedBox(height: 4.0),
           Text(
-            '${entry.tradeTime} · ${entry.accountId == null ? "无资金账户（核销/豁免）" : (entry.accountName.isEmpty ? "账户 #${entry.accountId}" : entry.accountName)}',
+            '${entry.tradeTime} · ${entry.accountId == null ? "无资金账户（核销/豁免）" : (entry.accountName.isEmpty ? "已选资金账户" : entry.accountName)}',
             style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
           ),
           if (entry.remark != null && entry.remark!.isNotEmpty) ...<Widget>[
@@ -2050,7 +2090,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
           ],
-          // 分录级 >= 44x44pt 操作按钮栏（客户端强制只读硬锁时仅保留只读查看票据，彻底屏蔽全部可变写按钮！）
           if (entry.hasFile || !isHardLocked) ...<Widget>[
             const SizedBox(height: 10.0),
             Wrap(
@@ -2115,7 +2154,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                     ),
                   _buildEntrySmallActionCapsule(
                     keyName: 'order_entry_edit_btn_${entry.billId}',
-                    label: entry.isLegacyLedgerV0ReadOnly ? '编辑(旧V0禁改)' : '编辑',
+                    label: entry.isLegacyLedgerV0ReadOnly ? '编辑(历史流水只读)' : '编辑',
                     enabled: editEnabled && !isBusy,
                     semantic: semantic,
                     onTap: () => cubit.launchEditOrderEntry(entry),
@@ -2188,6 +2227,14 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final bool lockCounterparty =
         isEditMode && state.selectedOrderHasEntryHistory;
 
+    FinanceOrderCounterpartyPayeeOptionDto? selectedPayee;
+    for (final FinanceOrderCounterpartyPayeeOptionDto p in state.enabledPayees) {
+      if (p.payeeId == _formSelectedPayeeId) {
+        selectedPayee = p;
+        break;
+      }
+    }
+
     return ListView(
       key: ValueKey<String>(
         isEditMode ? 'finance_order_edit_panel' : 'finance_order_create_panel',
@@ -2201,9 +2248,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              isEditMode
-                  ? '编辑单据信息 #${state.selectedOrderDetail?.orderId ?? ""}'
-                  : '新建报销或借贷单据',
+              isEditMode ? '编辑单据信息' : '新建报销或借贷单据',
               style: TextStyle(
                 fontSize: 17.0,
                 fontWeight: FontWeight.w700,
@@ -2230,7 +2275,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                lockType ? '单据业务类型（创建后永久锁定不可修改）' : '单据业务类型（必选）',
+                lockType ? '单据类型（创建后不可更改）' : '单据类型（必选）',
                 style: TextStyle(
                   fontSize: 13.0,
                   fontWeight: FontWeight.w600,
@@ -2258,7 +2303,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               const SizedBox(height: 14.0),
               _buildLabeledTextField(
                 keyName: 'order_form_title_input',
-                label: '单据标题（必填，1~50 字）',
+                label: '单据标题（必填）',
                 hint: '例如：上海差旅报销 / 借给王明周转',
                 controller: _formTitleController,
                 enabled: true,
@@ -2267,8 +2312,8 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               const SizedBox(height: 14.0),
               Text(
                 lockCounterparty
-                    ? '往来对象（已有有效或作废流水历史，往来方已锁定不可修改）'
-                    : '往来对象（可选择常用商户，或直接输入新往来方名称）',
+                    ? '往来对象（已有记账明细，不可更改）'
+                    : '往来对象（可选常用商户，或直接输入名称）',
                 style: TextStyle(
                   fontSize: 13.0,
                   fontWeight: FontWeight.w600,
@@ -2279,40 +2324,27 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               ),
               const SizedBox(height: 8.0),
               if (state.enabledPayees.isNotEmpty) ...<Widget>[
-                Wrap(
-                  spacing: 6.0,
-                  runSpacing: 6.0,
-                  children: <Widget>[
-                    for (final FinanceOrderCounterpartyPayeeOptionDto payee
-                        in state.enabledPayees)
-                      _buildFilterChip(
-                        keyName: 'order_form_payee_chip_${payee.payeeId}',
-                        label: payee.payeeName,
-                        selected: _formSelectedPayeeId == payee.payeeId,
-                        enabled: !lockCounterparty,
-                        semantic: semantic,
-                        onTap: lockCounterparty
-                            ? null
-                            : () => setState(() {
-                                  if (_formSelectedPayeeId == payee.payeeId) {
-                                    _formSelectedPayeeId = null;
-                                  } else {
-                                    _formSelectedPayeeId = payee.payeeId;
-                                    _formCounterpartyNameController.text =
-                                        payee.payeeName;
-                                  }
-                                }),
-                      ),
-                  ],
+                FbPickerSummaryRow(
+                  rowKey: const ValueKey<String>('order_form_payee_picker_row'),
+                  leadingIcon: Icons.storefront_outlined,
+                  label: '关联常用商户',
+                  summaryText: selectedPayee?.payeeName ?? '点击从常用商户中选择',
+                  isPlaceholder: selectedPayee == null,
+                  isHighlighted: selectedPayee != null,
+                  enabled: !lockCounterparty,
+                  onTap: () => _openFormPayeePicker(
+                    context: context,
+                    enabledPayees: state.enabledPayees,
+                  ),
                 ),
                 const SizedBox(height: 8.0),
               ],
               _buildLabeledTextField(
                 keyName: 'order_form_counterparty_input',
                 label: _formSelectedPayeeId != null
-                    ? '已绑定商户 #$_formSelectedPayeeId（修改文字将转为自定义新往来方）'
-                    : '往来对象名称（必填，1~64 字）',
-                hint: '输入往来公司、客户或债权债务对象名称',
+                    ? '已关联常用商户（修改文字将转为自定义新往来方）'
+                    : '往来对象名称（必填）',
+                hint: '输入往来公司、客户或借还款对象名称',
                 controller: _formCounterpartyNameController,
                 enabled: !lockCounterparty,
                 semantic: semantic,
@@ -2337,8 +2369,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               const SizedBox(height: 14.0),
               _buildLabeledTextField(
                 keyName: 'order_form_due_date_input',
-                label:
-                    '预计结清/到期日（选填 · 今日 $serverToday）',
+                label: '预计结清/到期日（选填）',
                 hint: serverToday,
                 controller: _formDueDateController,
                 enabled: true,
@@ -2351,7 +2382,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 children: <Widget>[
                   _buildFilterChip(
                     keyName: 'order_form_due_preset_today',
-                    label: '服务端今日 ($serverToday)',
+                    label: '今天 ($serverToday)',
                     selected: _formDueDateController.text.trim() == serverToday,
                     semantic: semantic,
                     onTap: () => setState(() {
@@ -2394,8 +2425,8 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               const SizedBox(height: 14.0),
               _buildLabeledTextField(
                 keyName: 'order_form_remark_input',
-                label: '单据备注（选填，<= 512 字）',
-                hint: '补充合同编号、报销事由或还款约定',
+                label: '单据备注（选填）',
+                hint: '补充报销事由或还款约定',
                 controller: _formRemarkController,
                 enabled: true,
                 maxLines: 3,
@@ -2406,7 +2437,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 key: const ValueKey<String>('finance_order_form_submit_btn'),
                 label: state.isSubmittingMutation
                     ? '提交中…'
-                    : (isEditMode ? '保存元数据修改' : '确认立项（草稿）'),
+                    : (isEditMode ? '保存修改' : '创建单据'),
                 expandFullWidth: true,
                 onPressed: state.isSubmittingMutation
                     ? null
@@ -2451,7 +2482,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               _buildPillBadge(
-                label: isDanger ? '高危不可逆操作二次确认' : '状态流转确认',
+                label: isDanger ? '删除或作废确认' : '归档状态确认',
                 fg: accent.foreground,
                 bg: accent.tintSurface,
               ),
@@ -2533,7 +2564,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 Text(
-                  '变更审计记录 #${state.selectedOrderDetail?.orderId ?? ""}（共 ${state.totalAuditLogs} 条）',
+                  '单据变更记录（共 ${state.totalAuditLogs} 条）',
                   style: TextStyle(
                     fontSize: 17.0,
                     fontWeight: FontWeight.w700,
@@ -2551,7 +2582,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             const SizedBox(height: 12.0),
             if (state.isLoadingAudit && state.auditLogs.isEmpty)
               const HigDecoupledPulseSkeleton(
-                statusLabel: '正在加载变更审计记录…',
+                statusLabel: '正在加载变更记录…',
                 enableLivePulse: false,
               )
             else if (state.auditLogs.isEmpty)
@@ -2563,7 +2594,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   border: Border.all(color: surfaces.cardDivider),
                 ),
                 child: Text(
-                  '暂无变更审计记录。',
+                  '暂无变更记录。',
                   style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
                 ),
               )
@@ -2589,7 +2620,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                     'finance_order_audit_load_more_btn',
                   ),
                   label:
-                      state.isLoadingMoreAudit ? '加载更多审计记录中…' : '加载更多审计记录',
+                      state.isLoadingMoreAudit ? '加载更多记录中…' : '加载更多记录',
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: state.isLoadingMoreAudit
@@ -2659,7 +2690,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   _buildPillBadge(
-                    label: '${desc.labelZh} (${desc.wireAction})',
+                    label: desc.labelZh,
                     fg: desc.isEntryAction
                         ? semantic.focusBlue.foreground
                         : semantic.orderIndigo.foreground,
@@ -2674,7 +2705,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   ),
                   if (log.billId != null)
                     _buildPillBadge(
-                      label: '分录 #${log.billId}',
+                      label: '关联单内明细',
                       fg: semantic.neutralGraphite.foreground,
                       bg: semantic.neutralGraphite.tintSurface,
                     ),
@@ -2691,7 +2722,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           ),
           const SizedBox(height: 6.0),
           Text(
-            '时间：${log.createTime} · 操作人 ID：${log.creatorId ?? "—"} · 审计 #${log.id}',
+            '时间：${log.createTime}',
             style: TextStyle(
               fontSize: 12.0,
               color: surfaces.secondaryInk,
@@ -2801,7 +2832,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }
 
   // ──────────────────────────────────────────────────────────────
-  // 折痕安全内联子面板 4：18 类异常码历史单据与孤立流水核对工作台（View 4.3）
+  // 折痕安全内联子面板 4：历史单据与孤立流水核对工作台（View 4.3）
   // ──────────────────────────────────────────────────────────────
 
   Widget _buildReconciliationWorkbenchPanel(
@@ -2825,7 +2856,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              '历史单据与孤立流水核对台（共 ${state.totalReconciliationItems} 项）',
+              '历史单据与流水核对台（共 ${state.totalReconciliationItems} 项）',
               style: TextStyle(
                 fontSize: 17.0,
                 fontWeight: FontWeight.w700,
@@ -2862,7 +2893,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         const SizedBox(height: 12.0),
         if (state.isLoadingReconciliation && state.reconciliationItems.isEmpty)
           const HigDecoupledPulseSkeleton(
-            statusLabel: '正在扫描历史单据与孤立流水核对报告…',
+            statusLabel: '正在扫描历史单据与流水核对报告…',
             enableLivePulse: false,
           )
         else if (state.reconciliationItems.isEmpty)
@@ -2874,7 +2905,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               border: Border.all(color: surfaces.cardDivider),
             ),
             child: Text(
-              '当前账本全部单据与关联流水账实一致，无待核对历史异常或孤立遗留流水。',
+              '当前账本全部单据与关联流水账实一致，无待核对历史差异。',
               style: TextStyle(fontSize: 13.5, color: surfaces.secondaryInk),
             ),
           )
@@ -2942,9 +2973,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             runSpacing: 6.0,
             children: <Widget>[
               _buildPillBadge(
-                label: item.isOrphanBillReport
-                    ? '孤立遗留流水 #${item.billId}'
-                    : '待核对单据 #${item.orderId ?? "—"}',
+                label: item.isOrphanBillReport ? '未关联单据历史流水' : '待核对单据',
                 fg: item.isOrphanBillReport
                     ? semantic.dangerCrimson.foreground
                     : semantic.pendingAmber.foreground,
@@ -2953,7 +2982,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                     : semantic.pendingAmber.tintSurface,
               ),
               _buildPillBadge(
-                label: item.cashEffectKnown ? '现金流效果已知' : '现金流效果待核实',
+                label: item.cashEffectKnown ? '资金变动已明确' : '资金变动待核实',
                 fg: item.cashEffectKnown
                     ? semantic.systemSuccessTeal.foreground
                     : semantic.editingSlate.foreground,
@@ -2963,20 +2992,20 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
               ),
               if (item.currencyCodes.isNotEmpty)
                 _buildPillBadge(
-                  label: '币种 ${item.currencyCodes.join("|")}',
+                  label:
+                      '币种 ${item.currencyCodes.map<String>(FbCurrencyDisplayHelper.cleanCurrencyCode).join(" / ")}',
                   fg: semantic.orderIndigo.foreground,
                   bg: semantic.orderIndigo.tintSurface,
                 ),
               if (item.accountIds.isNotEmpty)
                 _buildPillBadge(
-                  label: '关联账户 #${item.accountIds.join("|#")}',
+                  label: '涉及 ${item.accountIds.length} 个资金账户',
                   fg: semantic.neutralGraphite.foreground,
                   bg: semantic.neutralGraphite.tintSurface,
                 ),
             ],
           ),
           const SizedBox(height: 10.0),
-          // 18 类真实异常码诊断徽章与修复指引
           for (final String code in item.issueCodes)
             Padding(
               padding: const EdgeInsets.only(bottom: 6.0),
@@ -2990,7 +3019,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      '${FinanceOrderReconciliationIssue.displayTitleForCode(code)} ($code)',
+                      FinanceOrderReconciliationIssue.displayTitleForCode(code),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -3109,7 +3138,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
 
     return HigTouchTarget(
       key: ValueKey<String>(keyName),
-      semanticsLabel: enabled ? label : '$label（已硬锁禁用）',
+      semanticsLabel: enabled ? label : '$label（已锁定禁用）',
       onTap: enabled ? onTap : null,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -3303,6 +3332,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         const SizedBox(height: 6.0),
         ConstrainedBox(
           constraints: const BoxConstraints(
+            minWidth: 120.0,
             minHeight: HigTouchTargets.minInteractiveDimension,
           ),
           child: TextField(
@@ -3319,6 +3349,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ),
             decoration: InputDecoration(
               hintText: hint,
+              hintMaxLines: 2,
               hintStyle: TextStyle(
                 fontSize: 13.0,
                 color: surfaces.placeholderInk,
@@ -3361,7 +3392,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       'HKD' => r'HK$',
       'TWD' => r'NT$',
       'SGD' => r'S$',
-      final String other => other,
+      final String other => FbCurrencyDisplayHelper.cleanCurrencyCode(other),
     };
   }
 

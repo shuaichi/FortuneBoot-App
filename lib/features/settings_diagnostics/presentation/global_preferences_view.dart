@@ -9,9 +9,8 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 ///
 /// 【工程约束 / 防误报】
 /// 1. 严守五层单向依赖铁律：`lib/features/settings_diagnostics/` 不含任何跨 `L2` 横向 `import`；
-///    重置总览 7 卡布局、重置洞察 9 卡布局及同步 `1..31` 月账期起始日一律通过 `L3` `AppPreferencesCubit`
-///    持有的 `CardLayoutPreferencesResetPort` 与 `MonthStartDaySyncPort` 抽象端口完成；
-/// 2. 选择 `29 / 30 / 31` 作为月账期起始日时，原位显式高亮展示短月自动锚定月末契约提示；
+/// 2. 月账期起始日采用紧凑 `FbPickerSummaryRow` + 底部 `1..31` 分行面板选择，消灭 31 枚药丸平铺墙；
+///    选择 `29 / 30 / 31` 作为月账期起始日时，原位高亮展示短月自动锚定月末提示；
 /// 3. 100% 采用 `kRegisteredHexWhitelist` 58 色语义令牌（零 `Colors.*`、零野生 HEX），
 ///    全部交互控件触控热区均严格 `>= 44×44pt`，适配 6 组硬件姿态 Profile × `1.0x~3.0x` 零溢出。
 class GlobalPreferencesView extends StatefulWidget {
@@ -96,11 +95,10 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
           builder: (BuildContext context, AppPreferencesState prefs) {
             return SingleChildScrollView(
               key: const ValueKey<String>('view_6_4_global_preferences_scroll'),
-              padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
+              padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 28.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  // 0. 操作反馈状态横幅（58 色安全提示）
                   if (prefs.statusBannerMessage != null &&
                       prefs.statusBannerMessage!.trim().isNotEmpty) ...<Widget>[
                     DecoratedBox(
@@ -126,8 +124,6 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     ),
                     const SizedBox(height: 12.0),
                   ],
-
-                  // 1. 顶部账号身份概览与 View 1.4 个人资料直通卡
                   _buildIdentityShortcutCard(
                     scopeState: scopeState,
                     semantic: semantic,
@@ -135,17 +131,14 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     textStyles: textStyles,
                   ),
                   const SizedBox(height: 14.0),
-
-                  // 2. 账期起始日（1..31 完整选择器 + 29/30/31 短月锚定说明）与复制时间偏好
                   _buildBillingAndMonthStartDayCard(
+                    context: context,
                     prefs: prefs,
                     semantic: semantic,
                     surfaces: surfaces,
                     textStyles: textStyles,
                   ),
                   const SizedBox(height: 14.0),
-
-                  // 3. 外观主题、多语言与四档 58 色 WCAG AA 财务语义色实时切换卡
                   _buildThemeLocaleAndFinanceColorCard(
                     prefs: prefs,
                     semantic: semantic,
@@ -153,8 +146,6 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     textStyles: textStyles,
                   ),
                   const SizedBox(height: 14.0),
-
-                  // 4. 隐私与安全中心（金额掩码、防截屏防窥盾、6~12 位设备级应用锁 PIN / 生物识别 / 宽限期）
                   _buildPrivacyAndAppLockCard(
                     prefs: prefs,
                     lockCtrl: lockCtrl,
@@ -163,8 +154,6 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     textStyles: textStyles,
                   ),
                   const SizedBox(height: 14.0),
-
-                  // 5. 总览 7 卡与统计洞察 9 卡独立一键重置中心
                   _buildDualCardLayoutResetCard(
                     prefs: prefs,
                     semantic: semantic,
@@ -172,8 +161,6 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     textStyles: textStyles,
                   ),
                   const SizedBox(height: 14.0),
-
-                  // 6. 鸿蒙桌面卡片图 7F 脱敏治理、500 条脱敏日志导出入口与开源致谢
                   _buildOhosDiagnosticsAndCreditsCard(
                     prefs: prefs,
                     semantic: semantic,
@@ -301,6 +288,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
   }
 
   Widget _buildBillingAndMonthStartDayCard({
+    required BuildContext context,
     required AppPreferencesState prefs,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
@@ -324,23 +312,21 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '当前账期起始日：每月 ${prefs.monthStartDay} 日（切换后总览与洞察报表同步按新账期统计）',
+              '切换后总览与统计报表同步按新账期统计',
               style: TextStyle(fontSize: 12.5, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 10.0),
-            Wrap(
-              key: const ValueKey<String>('month_start_day_31_grid'),
-              spacing: 6.0,
-              runSpacing: 6.0,
-              children: <Widget>[
-                for (int day = 1; day <= 31; day++)
-                  HigActionChip(
-                    key: ValueKey<String>('month_start_day_chip_$day'),
-                    label: '$day日',
-                    selected: prefs.monthStartDay == day,
-                    onTap: () => widget.cubit.setMonthStartDay(day),
-                  ),
-              ],
+            FbPickerSummaryRow(
+              key: const ValueKey<String>('month_start_day_picker_trigger'),
+              leadingIcon: Icons.calendar_month_outlined,
+              label: '每月账期起始日',
+              summaryText: '每月 ${prefs.monthStartDay} 日',
+              onTap: () => _openMonthStartDayPickerSheet(
+                context: context,
+                currentDay: prefs.monthStartDay,
+                surfaces: surfaces,
+                semantic: semantic,
+              ),
             ),
             if (prefs.requiresShortMonthAnchorNotice) ...<Widget>[
               const SizedBox(height: 10.0),
@@ -390,6 +376,92 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
         ),
       ),
     );
+  }
+
+  Future<void> _openMonthStartDayPickerSheet({
+    required BuildContext context,
+    required int currentDay,
+    required FortuneSurfacePalette surfaces,
+    required FortuneSemanticTheme semantic,
+  }) async {
+    final int? picked = await showFbAdaptivePickerOverlay<int>(
+      context: context,
+      mobileHeightFactor: 0.72,
+      builder: (BuildContext sheetContext) {
+        final List<List<int>> rowsOfSix = <List<int>>[];
+        for (int start = 1; start <= 31; start += 6) {
+          final List<int> row = <int>[];
+          for (int d = start; d < start + 6 && d <= 31; d++) {
+            row.add(d);
+          }
+          rowsOfSix.add(row);
+        }
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: BalancedCjkLabel(
+                      '选择每月账期起始日',
+                      style: TextStyle(
+                        fontSize: 16.0,
+                        fontWeight: FontWeight.w700,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ),
+                  HigIconButton(
+                    key: const ValueKey<String>('month_start_day_sheet_close'),
+                    icon: Icons.close_rounded,
+                    semanticsLabel: '关闭账期起始日选择',
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8.0),
+              Flexible(
+                child: SingleChildScrollView(
+                  key: const ValueKey<String>('month_start_day_31_grid'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (final List<int> row in rowsOfSix)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8.0),
+                          child: Wrap(
+                            spacing: 8.0,
+                            runSpacing: 8.0,
+                            children: <Widget>[
+                              for (final int day in row)
+                                HigActionChip(
+                                  key: ValueKey<String>(
+                                    'month_start_day_chip_$day',
+                                  ),
+                                  label: '$day日',
+                                  selected: currentDay == day,
+                                  semanticCard: semantic.focusBlue,
+                                  onTap: () =>
+                                      Navigator.of(sheetContext).pop(day),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      await widget.cubit.setMonthStartDay(picked);
+    }
   }
 
   Widget _buildThemeLocaleAndFinanceColorCard({

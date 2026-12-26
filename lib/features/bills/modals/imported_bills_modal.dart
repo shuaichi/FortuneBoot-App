@@ -23,10 +23,6 @@ class ImportedBillsResolutionService {
     return client;
   }
 
-  /// 按契约解析本次导入产生的 `billIds` 明细：
-  /// - `billIds.isEmpty` -> 状态 ④（`0` 笔入账空态，零发包）；
-  /// - `supportsBatchBillIdsFilter == true` -> 调用 `GET /fortune/bill/getPage?bookId={B}&billIds=...&pageSize=500`（按 `<= 500` 个 ID 分块串行请求）精确拉齐 -> 状态 ②；
-  /// - `supportsBatchBillIdsFilter == false` -> 执行最多 `5 页 × 200 条` 有界扫描，全命中进状态 ②，部分命中进状态 ③ 并披露未命中 `#billId` 胶囊。
   Future<ImportedBillsResolveReport> resolveImportedBills({
     required int bookId,
     required List<int> billIds,
@@ -99,7 +95,6 @@ class ImportedBillsResolutionService {
       );
     }
 
-    // 旧版未升级 M0-S6 节点：严格有界扫描（最多 5 页 × 200 条 = 1000 条），绝不无限翻页拖垮自托管实例！
     final Map<int, BillPreviewItemDto> matchedById =
         <int, BillPreviewItemDto>{};
     int scannedPages = 0;
@@ -192,14 +187,7 @@ class ImportedBillsResolutionService {
   }
 }
 
-/// 专属业务弹窗 `#13 imported_bills_modal`（Excel 批量导入入账回执明细 · 对齐《卷 B-02 §6.1 & §6.4 #13》）。
-///
-/// 完整覆盖门禁 **`G-M2-02` & `G-M3-05`** 要求的 **4 种标准状态**：
-/// - **状态 ① 骨架加载态**（`imported_bills_state_loading_skeleton`，无无限旋转动画）；
-/// - **状态 ② `M0-S6` `billIds` 精确全命中列表**（`imported_bills_state_exact_full_match`，支持 `> 500` 笔按 `500` 分块拉齐与懒加载虚拟滚动）；
-/// - **状态 ③ 旧节点 `<= 5 页 × 200` 有界部分命中 + 未命中 `#billId` 胶囊透明披露**（`imported_bills_state_legacy_partial`）；
-/// - **状态 ④ `0` 笔入账空态**（`imported_bills_state_empty_zero`）；
-/// 且全部原币种金额与 `bookConvertedAmount` 统一走 `SensitiveAmountText` 受 `hideAmounts` 全遮蔽。
+/// 专属业务弹窗 `#13 imported_bills_modal`（Excel 批量导入入账回执明细）。
 class ImportedBillsModal extends StatefulWidget {
   const ImportedBillsModal({
     required this.payload,
@@ -317,7 +305,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '${widget.payload.bookName}（#${widget.payload.bookId}）导入回执',
+                  '${widget.payload.bookName} 导入回执',
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -335,7 +323,6 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
               ],
             ),
             const SizedBox(height: 12.0),
-
             if (_errorMessage != null)
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -379,7 +366,6 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
     );
   }
 
-  /// 状态 ①：58 色静态骨架加载态（无无限动画，100% 兼容 `pumpAndSettle`）。
   Widget _buildState1Skeleton(FortuneSurfacePalette surfaces) {
     return DecoratedBox(
       key: const ValueKey<String>('imported_bills_state_loading_skeleton'),
@@ -419,7 +405,6 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
     );
   }
 
-  /// 状态 ②：`M0-S6` `billIds` 精确全命中列表。
   Widget _buildState2ExactFullMatch({
     required ImportedBillsResolveReport report,
     required FortuneSemanticTheme semantic,
@@ -439,7 +424,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
           child: Padding(
             padding: const EdgeInsets.all(10.0),
             child: Text(
-              '精确全量核验完成：共成功入账 ${report.matchedBills.length} / ${report.requestedBillIds.length} 笔流水（分 ${report.scannedPages} 批拉齐）。',
+              '本次共成功入账 ${report.matchedBills.length} / ${report.requestedBillIds.length} 笔流水。',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -458,7 +443,6 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
     );
   }
 
-  /// 状态 ③：旧版节点 `<= 5 页 × 200` 有界部分命中 + 剩余未命中 `#billId` 胶囊透明披露。
   Widget _buildState3LegacyBoundedPartial({
     required ImportedBillsResolveReport report,
     required FortuneSemanticTheme semantic,
@@ -481,7 +465,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '有界扫描（已扫 ${report.scannedPages} 页）已定位 ${report.matchedBills.length} / ${report.requestedBillIds.length} 笔；其余 ${report.unmatchedBillIds.length} 笔历史日期较早流水已安全入库，可按流水号核对：',
+                  '已匹配近期 ${report.matchedBills.length} / ${report.requestedBillIds.length} 笔流水；其余 ${report.unmatchedBillIds.length} 笔较早日期流水已入账，可按流水号核对：',
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w600,
@@ -493,13 +477,22 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
                   spacing: 6.0,
                   runSpacing: 6.0,
                   children: <Widget>[
-                    for (final int unmatchedId in report.unmatchedBillIds)
+                    for (final int unmatchedId
+                        in report.unmatchedBillIds.take(10))
                       _buildBadge(
                         key: ValueKey<String>(
                           'imported_unmatched_chip_$unmatchedId',
                         ),
                         text: '#$unmatchedId',
                         card: semantic.pendingAmber,
+                      ),
+                    if (report.unmatchedBillIds.length > 10)
+                      _buildBadge(
+                        key: const ValueKey<String>(
+                          'imported_unmatched_more_badge',
+                        ),
+                        text: '等共 ${report.unmatchedBillIds.length} 笔',
+                        card: semantic.neutralGraphite,
                       ),
                   ],
                 ),
@@ -561,7 +554,6 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
     );
   }
 
-  /// 状态 ④：`0` 笔入账空态。
   Widget _buildState4EmptyZero(FortuneSurfacePalette surfaces) {
     return DecoratedBox(
       key: const ValueKey<String>('imported_bills_state_empty_zero'),
@@ -623,7 +615,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 _buildBadge(
-                  text: '#${bill.billId} · ${bill.billTypeLabelZh}',
+                  text: bill.billTypeLabelZh,
                   card: semantic.focusBlue,
                 ),
                 Text(

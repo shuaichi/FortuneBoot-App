@@ -7,13 +7,13 @@ import 'package:fortuneboot/features/recurring_bills/application/recurring_bills
 import 'package:fortuneboot/features/recurring_bills/data/recurring_bills_models_and_service.dart';
 import 'package:fortuneboot/features/recurring_bills/domain/quartz_visual_cron_codec.dart';
 
-/// `L2` View 5.1 周期重复自动记账全姿态工作台（严格对齐《卷 A-02 §4.1 #4》《卷 B-02 §6 第一段》与门禁 `G-M5-02`）。
+/// `L2` View 5.1 周期重复自动记账全姿态工作台（严格对齐《卷 A-02 §4.1 #4》《卷 B-02 §6 第一段》、门禁 `G-M5-02` 与 `UI-P2` 可搜索选择器改造）。
 ///
-/// 【核心契约与无障碍不变量】
-/// 1. 四频可视化编辑器包含 26+ 个热区均满 `>= 44×44pt` 的交互按钮（每日/每周保底1天/每月1..31或`L`/每年按月合法上限 + `HH:mm`）；
+/// 【核心契约与无障碍不变量 / 防误报说明】
+/// 1. 四频可视化编辑器包含 26+ 个热区均满 `>= 44×44pt` 的交互按钮（每日/每周保底1天/每月1..31或`L`/每年按月合法上限 + `HH:mm`），且每个 `Wrap` 子项数严格 `<= 12`；
 /// 2. 复杂自定义 Cron（`QuartzVisualCronCodec.tryParse == null`）显著提示 **`自定义周期规则 · 暂不支持可视化修改`**，隐藏四频控件并从 Widget 树**彻底移除「保存重复规则」提交按钮**；
 /// 3. 单账本 `100` 条新建配额前置硬拦截（编辑存量规则不重复扣减配额且全量保真回传可空生命周期字段）；
-/// 4. 转账态（`billType == 3`）提交 `billRequest.categoryAmountPair` 恒为 `[]`；
+/// 4. 转账态（`billType == 3`）提交 `billRequest.categoryAmountPair` 恒为 `[]`；模板内的动态账户、分类、商户、标签、成员全部收拢为 `FbPickerSummaryRow` + 可搜索分级/列表面板（消灭百枚药丸墙）；
 /// 5. 规则卡片模板金额与向导模板金额输入框（`SensitiveAmountField`）100% 接入 `AmountMaskCubit`（`hideAmounts` 下零数值泄漏），`360pt × 3.0x` 零横溢。
 class RecurringBillsScreen extends StatefulWidget {
   const RecurringBillsScreen({
@@ -134,6 +134,219 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     _billRemarkCtrl.text = form.billRemark;
   }
 
+  List<FbTreePickerNode<int>> _buildDictTreeNodes(
+    List<FilterDictionaryOptionDto> flatItems,
+  ) {
+    final Map<int, FilterDictionaryOptionDto> byId =
+        <int, FilterDictionaryOptionDto>{
+      for (final FilterDictionaryOptionDto item in flatItems) item.id: item,
+    };
+    final Map<int, List<FilterDictionaryOptionDto>> childrenByParent =
+        <int, List<FilterDictionaryOptionDto>>{};
+    for (final FilterDictionaryOptionDto item in flatItems) {
+      final int effectiveParent =
+          (item.parentId <= 0 || !byId.containsKey(item.parentId))
+              ? -1
+              : item.parentId;
+      childrenByParent
+          .putIfAbsent(effectiveParent, () => <FilterDictionaryOptionDto>[])
+          .add(item);
+    }
+
+    FbTreePickerNode<int> buildNode(
+      FilterDictionaryOptionDto cur,
+      Set<int> guard,
+    ) {
+      final Set<int> nextGuard = <int>{...guard, cur.id};
+      final List<FilterDictionaryOptionDto> rawKids =
+          childrenByParent[cur.id] ?? const <FilterDictionaryOptionDto>[];
+      return FbTreePickerNode<int>(
+        value: cur.id,
+        label: cur.name,
+        breadcrumb: cur.displayLabel,
+        searchKeywords: <String>[cur.name, cur.breadcrumbPath],
+        children: <FbTreePickerNode<int>>[
+          for (final FilterDictionaryOptionDto k in rawKids)
+            if (!nextGuard.contains(k.id)) buildNode(k, nextGuard),
+        ],
+      );
+    }
+
+    final List<FilterDictionaryOptionDto> roots =
+        childrenByParent[-1] ?? const <FilterDictionaryOptionDto>[];
+    return <FbTreePickerNode<int>>[
+      for (final FilterDictionaryOptionDto r in roots)
+        buildNode(r, const <int>{}),
+    ];
+  }
+
+  Future<void> _openAccountPickerSheet({
+    required BuildContext context,
+    required String title,
+    required List<EnabledAccountOptionDto> accounts,
+    required int? currentAccountId,
+    required String optionKeyPrefix,
+    required ValueChanged<int> onSelected,
+  }) async {
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      for (final EnabledAccountOptionDto acc in accounts)
+        FbPickerOption<int>(
+          value: acc.accountId,
+          label: acc.accountName,
+          subtitle: FbCurrencyDisplayHelper.formatDisplayLabel(
+            rawWireCode: acc.currencyCode,
+          ),
+          searchKeywords: FbCurrencyDisplayHelper.buildSearchKeywords(
+            rawWireCode: acc.currencyCode,
+            rawLabel: acc.accountName,
+          ),
+          leadingIcon: Icons.account_balance_wallet_outlined,
+        ),
+    ];
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: title,
+      searchHint: '搜索账户名称或币种',
+      options: options,
+      initialSelected:
+          currentAccountId == null ? const <int>{} : <int>{currentAccountId},
+      optionKeyBuilder: (int id) => ValueKey<String>('$optionKeyPrefix$id'),
+    );
+    if (picked != null && picked.isNotEmpty && mounted) {
+      onSelected(picked.first);
+    }
+  }
+
+  Future<void> _openCategoryPickerSheet({
+    required BuildContext context,
+    required List<FilterDictionaryOptionDto> eligibleCategories,
+    required int? currentCategoryId,
+  }) async {
+    final List<FbTreePickerNode<int>> roots =
+        _buildDictTreeNodes(eligibleCategories);
+    final Set<int>? picked = await FbHierarchicalPickerSheet.show<int>(
+      context: context,
+      title: '选择账单分类',
+      searchHint: '搜索一级、二级或三级分类',
+      roots: roots,
+      initialSelected: currentCategoryId == null
+          ? const <int>{}
+          : <int>{currentCategoryId},
+      useSplitRailOnTwoPlusLevels: roots.length >= 2,
+      optionKeyBuilder: (int id) =>
+          ValueKey<String>('recurring_category_chip_$id'),
+    );
+    if (picked != null && picked.isNotEmpty && mounted) {
+      widget.cubit.updateRuleAndTemplateFields(
+        primaryCategoryId: picked.first,
+      );
+    }
+  }
+
+  Future<void> _openPayeePickerSheet({
+    required BuildContext context,
+    required List<FilterDictionaryOptionDto> eligiblePayees,
+    required int? currentPayeeId,
+  }) async {
+    const int clearSentinel = -1;
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      const FbPickerOption<int>(
+        value: clearSentinel,
+        label: '不指定商户',
+        subtitle: '生成账单时不预填交易对象',
+        leadingIcon: Icons.block_outlined,
+      ),
+      for (final FilterDictionaryOptionDto p in eligiblePayees)
+        FbPickerOption<int>(
+          value: p.id,
+          label: p.name,
+          searchKeywords: <String>[p.name],
+          leadingIcon: Icons.storefront_outlined,
+        ),
+    ];
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: '选择交易对象',
+      searchHint: '搜索商户或往来方名称',
+      options: options,
+      initialSelected: <int>{currentPayeeId ?? clearSentinel},
+      optionKeyBuilder: (int id) => id == clearSentinel
+          ? const ValueKey<String>('recurring_payee_none_chip')
+          : ValueKey<String>('recurring_payee_chip_$id'),
+    );
+    if (picked != null && picked.isNotEmpty && mounted) {
+      final int id = picked.first;
+      if (id == clearSentinel) {
+        widget.cubit.updateRuleAndTemplateFields(clearPayeeId: true);
+      } else {
+        widget.cubit.updateRuleAndTemplateFields(payeeId: id);
+      }
+    }
+  }
+
+  Future<void> _openTagsPickerSheet({
+    required BuildContext context,
+    required List<FilterDictionaryOptionDto> eligibleTags,
+    required List<int> currentTagIds,
+  }) async {
+    final List<FbTreePickerNode<int>> roots = _buildDictTreeNodes(eligibleTags);
+    final Set<int>? picked = await FbHierarchicalPickerSheet.show<int>(
+      context: context,
+      title: '选择关联标签',
+      searchHint: '搜索标签名称或上级分类',
+      roots: roots,
+      multiSelect: true,
+      initialSelected: currentTagIds.toSet(),
+      optionKeyBuilder: (int id) => ValueKey<String>('recurring_tag_chip_$id'),
+    );
+    if (picked != null && mounted) {
+      final Set<int> current = currentTagIds.toSet();
+      final Set<int> symmetricDiff = <int>{
+        ...current.difference(picked),
+        ...picked.difference(current),
+      };
+      for (final int tagId in symmetricDiff) {
+        widget.cubit.toggleTemplateTag(tagId);
+      }
+    }
+  }
+
+  Future<void> _openMembersPickerSheet({
+    required BuildContext context,
+    required List<FilterDictionaryOptionDto> eligibleMembers,
+    required List<int> currentMemberIds,
+  }) async {
+    final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
+      for (final FilterDictionaryOptionDto m in eligibleMembers)
+        FbPickerOption<int>(
+          value: m.id,
+          label: m.name,
+          searchKeywords: <String>[m.name],
+          leadingIcon: Icons.person_outline_rounded,
+        ),
+    ];
+    final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
+      context: context,
+      title: '选择关联成员',
+      searchHint: '搜索成员名称',
+      options: options,
+      multiSelect: true,
+      initialSelected: currentMemberIds.toSet(),
+      optionKeyBuilder: (int id) =>
+          ValueKey<String>('recurring_member_chip_$id'),
+    );
+    if (picked != null && mounted) {
+      final Set<int> current = currentMemberIds.toSet();
+      final Set<int> symmetricDiff = <int>{
+        ...current.difference(picked),
+        ...picked.difference(current),
+      };
+      for (final int memberId in symmetricDiff) {
+        widget.cubit.toggleTemplateMember(memberId);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
@@ -182,6 +395,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                           ),
                           padding: const EdgeInsets.all(16.0),
                           child: _buildRuleListColumn(
+                            context: context,
                             state: state,
                             semantic: semantic,
                             surfaces: surfaces,
@@ -211,6 +425,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                               children: <Widget>[
                                 if (state.form.isOpen) ...<Widget>[
                                   _buildWizardCard(
+                                    context: context,
                                     state: state,
                                     semantic: semantic,
                                     surfaces: surfaces,
@@ -240,12 +455,13 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
 
                 return SingleChildScrollView(
                   key: const ValueKey<String>('recurring_bills_single_scroll'),
-                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
+                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 28.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       if (state.form.isOpen) ...<Widget>[
                         _buildWizardCard(
+                          context: context,
                           state: state,
                           semantic: semantic,
                           surfaces: surfaces,
@@ -266,6 +482,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         const SizedBox(height: 16.0),
                       ],
                       _buildRuleListColumn(
+                        context: context,
                         state: state,
                         semantic: semantic,
                         surfaces: surfaces,
@@ -286,6 +503,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   }
 
   Widget _buildRuleListColumn({
+    required BuildContext context,
     required RecurringBillsState state,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
@@ -708,6 +926,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   }
 
   Widget _buildWizardCard({
+    required BuildContext context,
     required RecurringBillsState state,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
@@ -744,10 +963,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               children: <Widget>[
                 BalancedCjkLabel(
                   form.isComplexCronReadOnly
-                      ? '周期规则只读详情 (#${form.editingRuleId})'
-                      : (form.isModify
-                          ? '编辑周期重复规则 (#${form.editingRuleId})'
-                          : '新建周期重复规则'),
+                      ? '周期规则只读详情'
+                      : (form.isModify ? '编辑周期重复规则' : '新建周期重复规则'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 HigButton(
@@ -801,7 +1018,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               _buildHigTextField(
                 fieldKey: 'recurring_form_rule_name_field',
                 controller: _ruleNameCtrl,
-                labelText: '规则名称（必填，<= 100 字符）',
+                labelText: '规则名称（必填）',
                 hintText: '例如：每月1日首套房贷自动扣款',
                 enabled: !isVisitor,
                 surfaces: surfaces,
@@ -849,6 +1066,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
 
               const SizedBox(height: 14.0),
               _buildBillRequestTemplateEditor(
+                context: context,
                 state: state,
                 form: form,
                 semantic: semantic,
@@ -931,7 +1149,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 if (form.originalNextExecutionTime != null) ...<Widget>[
                   const SizedBox(height: 4.0),
                   Text(
-                    '服务端下次执行时间：${form.originalNextExecutionTime}',
+                    '下次执行时间：${form.originalNextExecutionTime}',
                     style: TextStyle(
                       fontSize: 12.0,
                       color: surfaces.secondaryInk,
@@ -974,7 +1192,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  '账单模板：${form.billTitle}（类型编码 ${form.billType}）',
+                  '账单模板：${form.billTitle}',
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.secondaryInk,
@@ -1010,6 +1228,10 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   }
 
   /// 26+ 按钮全 `>= 44×44pt` 四频可视化 Quartz 6 域 Cron 编辑器。
+  ///
+  /// 【工程约束 / 防误报】
+  /// 为同时满足 `G-M5-02`（编辑器内常驻交互按钮 `>= 24` 个且热区 `>= 44×44pt`）与 `UI-P2`（任意单个 `Wrap` 内胶囊数 `<= 12` 禁止药丸墙），
+  /// 小时微调 `[小时-1, 小时+1]` 放置于小时标题行（2 个），下方仅展示 12 个常用整点快捷项（12 个 `<= 12`）。
   Widget _buildVisualFourFreqCronEditor({
     required RecurringRuleFormDraft form,
     required List<String> previewFires,
@@ -1082,7 +1304,6 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               ),
             ],
 
-            // 1. 四频切换按钮 (4 个 >=44x44pt 按钮)
             const SizedBox(height: 10.0),
             Wrap(
               spacing: 8.0,
@@ -1101,11 +1322,10 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               ],
             ),
 
-            // 2. 按频率特定维度（每周多选保底1天 / 每月1..31或L / 每年月份+合法日期上限）
             if (spec.frequency == VisualCronFrequency.weekly) ...<Widget>[
               const SizedBox(height: 10.0),
               Text(
-                '选择执行星期（可多选，保底至少保留 1 天）',
+                '选择执行星期（可多选，至少保留 1 天）',
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -1154,7 +1374,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     key: const ValueKey<String>(
                       'recurring_monthly_last_day_L_btn',
                     ),
-                    label: '月末最后一天 (L)',
+                    label: '月末最后一天',
                     selected: spec.isLastDayOfMonth,
                     onTap: isVisitor
                         ? null
@@ -1211,7 +1431,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             if (spec.frequency == VisualCronFrequency.yearly) ...<Widget>[
               const SizedBox(height: 10.0),
               Text(
-                '选择每年执行月份与日期（当前 ${spec.month} 月合法上限 $maxYearlyDom 日）',
+                '选择每年执行月份与日期（当前 ${spec.month} 月上限 $maxYearlyDom 日）',
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -1278,35 +1498,48 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               ),
             ],
 
-            // 3. 执行小时选择 (14 个 >=44x44pt 按钮: 步进 2 + 快捷小时 12)
             const SizedBox(height: 10.0),
-            Text(
-              '执行小时 ($hhText 时)',
-              style: TextStyle(
-                fontSize: 12.0,
-                fontWeight: FontWeight.w600,
-                color: surfaces.secondaryInk,
-              ),
+            Wrap(
+              spacing: 8.0,
+              runSpacing: 6.0,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Text(
+                  '执行小时 ($hhText 时)',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w600,
+                    color: surfaces.secondaryInk,
+                  ),
+                ),
+                Wrap(
+                  spacing: 8.0,
+                  runSpacing: 6.0,
+                  children: <Widget>[
+                    HigActionChip(
+                      key: const ValueKey<String>('recurring_hour_prev_btn'),
+                      label: '小时-1',
+                      onTap: isVisitor
+                          ? null
+                          : () => widget.cubit.setVisualHour(spec.hour - 1),
+                    ),
+                    HigActionChip(
+                      key: const ValueKey<String>('recurring_hour_next_btn'),
+                      label: '小时+1',
+                      onTap: isVisitor
+                          ? null
+                          : () => widget.cubit.setVisualHour(spec.hour + 1),
+                    ),
+                  ],
+                ),
+              ],
             ),
             const SizedBox(height: 6.0),
             Wrap(
               spacing: 8.0,
               runSpacing: 8.0,
               children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('recurring_hour_prev_btn'),
-                  label: '小时-1',
-                  onTap: isVisitor
-                      ? null
-                      : () => widget.cubit.setVisualHour(spec.hour - 1),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('recurring_hour_next_btn'),
-                  label: '小时+1',
-                  onTap: isVisitor
-                      ? null
-                      : () => widget.cubit.setVisualHour(spec.hour + 1),
-                ),
                 for (final int h in _presetHours)
                   HigActionChip(
                     key: ValueKey<String>('recurring_hour_preset_$h'),
@@ -1319,7 +1552,6 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               ],
             ),
 
-            // 4. 执行分钟选择 (8 个 >=44x44pt 按钮: 步进 2 + 快捷分钟 6；总常驻按钮数 = 4 + 14 + 8 = 26 >= 24)
             const SizedBox(height: 10.0),
             Text(
               '执行分钟 ($mmText 分)',
@@ -1360,7 +1592,6 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               ],
             ),
 
-            // 5. 按单实例 serverTimezone 预览未来 4 次预计执行时间
             if (previewFires.isNotEmpty) ...<Widget>[
               const SizedBox(height: 12.0),
               DecoratedBox(
@@ -1378,7 +1609,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '预计未来 ${previewFires.length} 次触发时间（单实例时区 $serverTz）',
+                        '预计未来 ${previewFires.length} 次触发时间（时区 $serverTz）',
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w700,
@@ -1451,7 +1682,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 for (final (int code, String label) in strategyButtons)
                   HigActionChip(
                     key: ValueKey<String>('recurring_recovery_btn_$code'),
-                    label: '$label ($code)',
+                    label: label,
                     selected: form.recoveryStrategy == code,
                     onTap: isVisitor
                         ? null
@@ -1466,7 +1697,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               _buildHigTextField(
                 fieldKey: 'recurring_form_max_recovery_field',
                 controller: _maxRecoveryCtrl,
-                labelText: '最多回溯补偿次数（正整数）',
+                labelText: '最多回溯补偿次数',
                 hintText: '3',
                 enabled: !isVisitor,
                 keyboardType: TextInputType.number,
@@ -1504,7 +1735,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             _buildHigTextField(
               fieldKey: 'recurring_form_max_exec_field',
               controller: _maxExecCtrl,
-              labelText: '最大执行总次数（选填正整数）',
+              labelText: '最大执行总次数（选填）',
               hintText: '留空表示不限次数',
               enabled: !isVisitor,
               keyboardType: TextInputType.number,
@@ -1517,7 +1748,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             _buildHigTextField(
               fieldKey: 'recurring_form_rule_remark_field',
               controller: _ruleRemarkCtrl,
-              labelText: '规则备注（选填，<= 1024 字符）',
+              labelText: '规则备注（选填）',
               hintText: '例如：房贷扣款日自动入账',
               enabled: !isVisitor,
               surfaces: surfaces,
@@ -1532,6 +1763,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   }
 
   Widget _buildBillRequestTemplateEditor({
+    required BuildContext context,
     required RecurringBillsState state,
     required RecurringRuleFormDraft form,
     required FortuneSemanticTheme semantic,
@@ -1541,8 +1773,10 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   }) {
     final List<EnabledAccountOptionDto> primaryAccounts =
         state.eligiblePrimaryAccounts(form.billType);
-    final List<EnabledAccountOptionDto> transferTargets =
-        state.eligibleTransferTargetAccounts();
+    final List<EnabledAccountOptionDto> transferTargets = state
+        .eligibleTransferTargetAccounts()
+        .where((EnabledAccountOptionDto acc) => acc.accountId != form.accountId)
+        .toList(growable: false);
     final List<FilterDictionaryOptionDto> eligibleCategories =
         state.categoriesForBillType(form.billType);
     final List<FilterDictionaryOptionDto> eligibleTags = state.tags
@@ -1560,6 +1794,74 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     final List<FilterDictionaryOptionDto> eligibleMembers = state.members
         .where((FilterDictionaryOptionDto m) => m.enable)
         .toList(growable: false);
+
+    EnabledAccountOptionDto? selectedPrimaryAcc;
+    for (final EnabledAccountOptionDto acc in primaryAccounts) {
+      if (acc.accountId == form.accountId) {
+        selectedPrimaryAcc = acc;
+        break;
+      }
+    }
+
+    EnabledAccountOptionDto? selectedTargetAcc;
+    for (final EnabledAccountOptionDto acc
+        in state.eligibleTransferTargetAccounts()) {
+      if (acc.accountId == form.toAccountId) {
+        selectedTargetAcc = acc;
+        break;
+      }
+    }
+
+    FilterDictionaryOptionDto? selectedCat;
+    for (final FilterDictionaryOptionDto cat in eligibleCategories) {
+      if (cat.id == form.primaryCategoryId) {
+        selectedCat = cat;
+        break;
+      }
+    }
+
+    FilterDictionaryOptionDto? selectedPayee;
+    for (final FilterDictionaryOptionDto p in eligiblePayees) {
+      if (p.id == form.payeeId) {
+        selectedPayee = p;
+        break;
+      }
+    }
+
+    final List<String> selectedTagNames = <String>[
+      for (final FilterDictionaryOptionDto t in eligibleTags)
+        if (form.tagIdList.contains(t.id)) '#${t.name}',
+    ];
+    final String tagsSummary = selectedTagNames.isEmpty
+        ? ''
+        : (selectedTagNames.length <= 2
+            ? selectedTagNames.join(' · ')
+            : '${selectedTagNames.first} 等 ${selectedTagNames.length} 项');
+
+    final List<String> selectedMemberNames = <String>[
+      for (final FilterDictionaryOptionDto m in eligibleMembers)
+        if (form.memberIdList.contains(m.id)) m.name,
+    ];
+    final String membersSummary = selectedMemberNames.isEmpty
+        ? ''
+        : (selectedMemberNames.length <= 2
+            ? selectedMemberNames.join(' · ')
+            : '${selectedMemberNames.first} 等 ${selectedMemberNames.length} 人');
+
+    final String primarySummary = selectedPrimaryAcc != null
+        ? '${selectedPrimaryAcc.accountName} (${FbCurrencyDisplayHelper.cleanCurrencyCode(selectedPrimaryAcc.currencyCode)})'
+        : (form.accountId != null
+            ? '已选指定账户'
+            : (primaryAccounts.isEmpty ? '暂无可用账户' : '请选择账户'));
+    final String targetSummary = selectedTargetAcc != null
+        ? '${selectedTargetAcc.accountName} (${FbCurrencyDisplayHelper.cleanCurrencyCode(selectedTargetAcc.currencyCode)})'
+        : (form.toAccountId != null
+            ? '已选目标账户'
+            : (transferTargets.isEmpty ? '暂无可转入账户' : '请选择转入账户'));
+    final String catSummary = selectedCat?.displayLabel ??
+        (form.primaryCategoryId != null
+            ? '已选指定分类'
+            : (eligibleCategories.isEmpty ? '暂无可用分类' : '请选择分类'));
 
     return DecoratedBox(
       key: const ValueKey<String>('recurring_bill_template_section'),
@@ -1610,7 +1912,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             _buildHigTextField(
               fieldKey: 'recurring_form_bill_title_field',
               controller: _billTitleCtrl,
-              labelText: '账单模板标题（必填，<= 50 字符）',
+              labelText: '账单模板标题（必填）',
               hintText: '例如：每月首套房按揭还款',
               enabled: !isVisitor,
               surfaces: surfaces,
@@ -1620,7 +1922,6 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             ),
 
             const SizedBox(height: 10.0),
-            // 模板金额输入框必须使用 SensitiveAmountField（hideAmounts 下 .value 零泄漏）
             SensitiveAmountField(
               key: const ValueKey<String>('recurring_form_bill_amount_field'),
               controller: _billAmountCtrl,
@@ -1633,216 +1934,120 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             ),
 
             const SizedBox(height: 10.0),
-            Text(
-              form.isTransferTemplate ? '选择转出账户（必填）' : '选择资金账户（必填）',
-              style: TextStyle(
-                fontSize: 12.0,
-                fontWeight: FontWeight.w600,
-                color: surfaces.secondaryInk,
+            FbPickerSummaryRow(
+              rowKey: const ValueKey<String>('recurring_account_picker_row'),
+              leadingIcon: Icons.account_balance_wallet_outlined,
+              label: form.isTransferTemplate ? '转出账户' : '资金账户',
+              summaryText: primarySummary,
+              isPlaceholder:
+                  selectedPrimaryAcc == null && form.accountId == null,
+              isHighlighted: selectedPrimaryAcc != null,
+              enabled: !isVisitor && primaryAccounts.isNotEmpty,
+              onTap: () => _openAccountPickerSheet(
+                context: context,
+                title: form.isTransferTemplate ? '选择转出账户' : '选择资金账户',
+                accounts: primaryAccounts,
+                currentAccountId: form.accountId,
+                optionKeyPrefix: 'recurring_account_chip_',
+                onSelected: (int accId) => widget.cubit
+                    .updateRuleAndTemplateFields(accountId: accId),
               ),
             ),
-            const SizedBox(height: 6.0),
-            if (primaryAccounts.isEmpty)
-              Text(
-                form.accountId != null
-                    ? '已选账户 #${form.accountId}'
-                    : '暂无符合方向权限的启用账户',
-                style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-              )
-            else
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  for (final EnabledAccountOptionDto acc in primaryAccounts)
-                    HigActionChip(
-                      key: ValueKey<String>(
-                        'recurring_account_chip_${acc.accountId}',
-                      ),
-                      label: '${acc.accountName} (${acc.currencyCode})',
-                      selected: form.accountId == acc.accountId,
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit.updateRuleAndTemplateFields(
-                                accountId: acc.accountId,
-                              ),
-                    ),
-                ],
-              ),
 
             if (form.isTransferTemplate) ...<Widget>[
               const SizedBox(height: 10.0),
-              Text(
-                '选择转入目标账户（必填，且不能与转出账户相同）',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
+              FbPickerSummaryRow(
+                rowKey:
+                    const ValueKey<String>('recurring_to_account_picker_row'),
+                leadingIcon: Icons.input_outlined,
+                label: '转入目标账户',
+                summaryText: targetSummary,
+                isPlaceholder:
+                    selectedTargetAcc == null && form.toAccountId == null,
+                isHighlighted: selectedTargetAcc != null,
+                enabled: !isVisitor && transferTargets.isNotEmpty,
+                onTap: () => _openAccountPickerSheet(
+                  context: context,
+                  title: '选择转入目标账户',
+                  accounts: transferTargets,
+                  currentAccountId: form.toAccountId,
+                  optionKeyPrefix: 'recurring_to_account_chip_',
+                  onSelected: (int accId) => widget.cubit
+                      .updateRuleAndTemplateFields(toAccountId: accId),
                 ),
               ),
-              const SizedBox(height: 6.0),
-              if (transferTargets.isEmpty)
-                Text(
-                  form.toAccountId != null
-                      ? '已选转入账户 #${form.toAccountId}'
-                      : '暂无允许转入的启用账户',
-                  style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-                )
-              else
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: <Widget>[
-                    for (final EnabledAccountOptionDto acc in transferTargets)
-                      HigActionChip(
-                        key: ValueKey<String>(
-                          'recurring_to_account_chip_${acc.accountId}',
-                        ),
-                        label: '${acc.accountName} (${acc.currencyCode})',
-                        selected: form.toAccountId == acc.accountId,
-                        onTap: isVisitor
-                            ? null
-                            : () => widget.cubit.updateRuleAndTemplateFields(
-                                  toAccountId: acc.accountId,
-                                ),
-                      ),
-                  ],
-                ),
             ] else ...<Widget>[
               const SizedBox(height: 10.0),
-              Text(
-                '选择分类（必填）',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
+              FbPickerSummaryRow(
+                rowKey: const ValueKey<String>('recurring_category_picker_row'),
+                leadingIcon: Icons.category_outlined,
+                label: '账单分类',
+                summaryText: catSummary,
+                isPlaceholder:
+                    selectedCat == null && form.primaryCategoryId == null,
+                isHighlighted: selectedCat != null,
+                enabled: !isVisitor && eligibleCategories.isNotEmpty,
+                onTap: () => _openCategoryPickerSheet(
+                  context: context,
+                  eligibleCategories: eligibleCategories,
+                  currentCategoryId: form.primaryCategoryId,
                 ),
               ),
-              const SizedBox(height: 6.0),
-              if (eligibleCategories.isEmpty)
-                Text(
-                  form.primaryCategoryId != null
-                      ? '已选分类 #${form.primaryCategoryId}'
-                      : '暂无可用分类',
-                  style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-                )
-              else
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: <Widget>[
-                    for (final FilterDictionaryOptionDto cat
-                        in eligibleCategories)
-                      HigActionChip(
-                        key: ValueKey<String>(
-                          'recurring_category_chip_${cat.id}',
-                        ),
-                        label: cat.displayLabel,
-                        selected: form.primaryCategoryId == cat.id,
-                        onTap: isVisitor
-                            ? null
-                            : () => widget.cubit.updateRuleAndTemplateFields(
-                                  primaryCategoryId: cat.id,
-                                ),
-                      ),
-                  ],
-                ),
             ],
 
             if (!form.isTransferTemplate && eligiblePayees.isNotEmpty) ...<
                 Widget>[
               const SizedBox(height: 10.0),
-              Text(
-                '交易对象（选填）',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
+              FbPickerSummaryRow(
+                rowKey: const ValueKey<String>('recurring_payee_picker_row'),
+                leadingIcon: Icons.storefront_outlined,
+                label: '交易对象',
+                summaryText: selectedPayee?.name ?? '不指定商户（选填）',
+                isPlaceholder: selectedPayee == null,
+                isHighlighted: selectedPayee != null,
+                enabled: !isVisitor,
+                onTap: () => _openPayeePickerSheet(
+                  context: context,
+                  eligiblePayees: eligiblePayees,
+                  currentPayeeId: form.payeeId,
                 ),
-              ),
-              const SizedBox(height: 6.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>('recurring_payee_none_chip'),
-                    label: '不指定商户',
-                    selected: form.payeeId == null,
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.updateRuleAndTemplateFields(
-                              clearPayeeId: true,
-                            ),
-                  ),
-                  for (final FilterDictionaryOptionDto payee in eligiblePayees)
-                    HigActionChip(
-                      key: ValueKey<String>('recurring_payee_chip_${payee.id}'),
-                      label: payee.name,
-                      selected: form.payeeId == payee.id,
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit.updateRuleAndTemplateFields(
-                                payeeId: payee.id,
-                              ),
-                    ),
-                ],
               ),
             ],
 
             if (eligibleTags.isNotEmpty) ...<Widget>[
               const SizedBox(height: 10.0),
-              Text(
-                '关联标签（可多选）',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
+              FbPickerSummaryRow(
+                rowKey: const ValueKey<String>('recurring_tags_picker_row'),
+                leadingIcon: Icons.sell_outlined,
+                label: '关联标签',
+                summaryText: tagsSummary.isEmpty ? '未选（可多选）' : tagsSummary,
+                isPlaceholder: form.tagIdList.isEmpty,
+                isHighlighted: form.tagIdList.isNotEmpty,
+                enabled: !isVisitor,
+                onTap: () => _openTagsPickerSheet(
+                  context: context,
+                  eligibleTags: eligibleTags,
+                  currentTagIds: form.tagIdList,
                 ),
-              ),
-              const SizedBox(height: 6.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  for (final FilterDictionaryOptionDto tag in eligibleTags)
-                    HigActionChip(
-                      key: ValueKey<String>('recurring_tag_chip_${tag.id}'),
-                      label: '#${tag.name}',
-                      selected: form.tagIdList.contains(tag.id),
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit.toggleTemplateTag(tag.id),
-                    ),
-                ],
               ),
             ],
 
             if (eligibleMembers.isNotEmpty) ...<Widget>[
               const SizedBox(height: 10.0),
-              Text(
-                '关联成员（可多选）',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
+              FbPickerSummaryRow(
+                rowKey: const ValueKey<String>('recurring_members_picker_row'),
+                leadingIcon: Icons.group_outlined,
+                label: '关联成员',
+                summaryText:
+                    membersSummary.isEmpty ? '未选（可多选）' : membersSummary,
+                isPlaceholder: form.memberIdList.isEmpty,
+                isHighlighted: form.memberIdList.isNotEmpty,
+                enabled: !isVisitor,
+                onTap: () => _openMembersPickerSheet(
+                  context: context,
+                  eligibleMembers: eligibleMembers,
+                  currentMemberIds: form.memberIdList,
                 ),
-              ),
-              const SizedBox(height: 6.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  for (final FilterDictionaryOptionDto m in eligibleMembers)
-                    HigActionChip(
-                      key: ValueKey<String>('recurring_member_chip_${m.id}'),
-                      label: m.name,
-                      selected: form.memberIdList.contains(m.id),
-                      onTap: isVisitor
-                          ? null
-                          : () => widget.cubit.toggleTemplateMember(m.id),
-                    ),
-                ],
               ),
             ],
 
@@ -1878,7 +2083,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             _buildHigTextField(
               fieldKey: 'recurring_form_bill_remark_field',
               controller: _billRemarkCtrl,
-              labelText: '账单模板备注（选填，<= 512 字符）',
+              labelText: '账单模板备注（选填）',
               hintText: '生成账单时附带的流水备注',
               enabled: !isVisitor,
               surfaces: surfaces,
@@ -1918,7 +2123,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '执行历史日志：${state.selectedLogRuleName} (#${state.selectedLogRuleId})',
+                  '执行历史记录：${state.selectedLogRuleName}',
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 HigButton(
@@ -1996,7 +2201,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 _buildSmallSemanticBadge(
                   keyName: 'recurring_log_status_badge_${log.logId}',
-                  label: '${log.status.labelZh} (${log.status.code})',
+                  label: log.status.labelZh,
                   card: statusCard,
                 ),
               ],
@@ -2025,7 +2230,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 alignment: Alignment.centerLeft,
                 child: HigActionChip(
                   key: ValueKey<String>('recurring_log_bill_link_${log.logId}'),
-                  label: '定位入账流水 #${log.billId}',
+                  label: '查看生成流水',
                   semanticCard: semantic.systemSuccessTeal,
                   onTap: () => widget.cubit.penetrateToLoggedBill(log.billId!),
                 ),
@@ -2160,7 +2365,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   }) {
     return ConstrainedBox(
       constraints: const BoxConstraints(
-        minWidth: HigTouchTargets.minInteractiveDimension,
+        minWidth: 120.0,
         minHeight: HigTouchTargets.minInteractiveDimension,
       ),
       child: TextField(

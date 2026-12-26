@@ -44,11 +44,11 @@ class DashboardState extends Equatable {
   final DashboardOverviewDto overview;
   final String? overviewError;
 
-  /// 左胶囊「普通待确认 (不含单)」唯一真值（绑定 `bill/getPage(confirm=false,recycleBin=false).total`）。
+  /// 日常待确认账单笔数唯一真值（绑定 `bill/getPage(confirm=false,recycleBin=false).total`）。
   final int normalUnconfirmedCount;
   final String? normalUnconfirmedError;
 
-  /// 右胶囊「就绪单内待确认」双基线分级保真结果。
+  /// 报销/借贷待确认双基线分级保真结果。
   final OrderPendingResolutionDto? orderResolution;
   final String? orderSummaryError;
 
@@ -69,7 +69,7 @@ class DashboardState extends Equatable {
       orderSummaryError == null &&
       (orderResolution?.supportsExactMutuallyExclusiveSum ?? true);
 
-  /// 严格互斥去重合计（普通待确认不含单 + 就绪单内待确认，绝不混入 `DashboardVo.unconfirmedCount`）。
+  /// 严格互斥去重合计（绝不混入 `DashboardVo.unconfirmedCount`）。
   int get mutuallyExclusivePendingTotal =>
       normalUnconfirmedCount + readyOrderPendingCount;
 
@@ -259,7 +259,6 @@ class DashboardCubit extends Cubit<DashboardState>
       serverLocalDateOverride: _serverLocalDateOverrideProvider?.call(),
     );
 
-    // 未登录 / 未选定账本 / 无连接客户端（如离线壳级预览测试）：优雅进入零报错离线就绪态
     if (!snap.hasAuthenticatedSession ||
         snap.bookId == null ||
         snap.bookId! <= 0 ||
@@ -390,7 +389,6 @@ class DashboardCubit extends Cubit<DashboardState>
       }(),
     ]);
 
-    // 切账本防串数硬门禁：若请求途中作用域已切换，100% 丢弃旧账本晚到响应
     if (isClosed ||
         !_activeScopeCubit.isCurrentScopeGeneration(
           expectedEpoch: expectedEpoch,
@@ -476,7 +474,7 @@ class DashboardCubit extends Cubit<DashboardState>
     }
   }
 
-  /// 模块级原地重试：仅重拉普通待确认与单据待确认双胶囊。
+  /// 模块级原地重试：仅重拉待确认双胶囊。
   Future<void> retryPendingCapsulesSlice() async {
     final ActiveScopeState scopeState = _activeScopeCubit.state;
     final RequestScopeSnapshot snap = scopeState.snapshot;
@@ -661,16 +659,16 @@ class DashboardCubit extends Cubit<DashboardState>
 
   // ── 跨特性跳转与弹窗联动（通过 L3 协调器，严守 L2 零横向依赖） ──
 
-  /// 点击右胶囊「就绪单内待确认」：经 `L3 BillStreamCoordinationCubit` 穿透报销与借贷单据工作台（零 `L2 <-> L2` 横向导入）。
+  /// 点击右胶囊「报销/借贷待确认」：经 `L3 BillStreamCoordinationCubit` 穿透报销与借贷单据工作台。
   void penetrateToFinanceOrdersWorkbench() {
     final int bookId = _activeScopeCubit.state.snapshot.bookId ?? 1;
     _coordinationCubit?.requestNavigateToFinanceOrders(
       bookId: bookId,
-      sourceLabel: '就绪单内待确认',
+      sourceLabel: '报销/借贷待确认',
     );
   }
 
-  /// 点击总览核对异常告警条：一键穿透至单据 18 类异常码核对工作台（零 `L2 <-> L2` 横向导入）。
+  /// 点击总览核对异常告警条：一键穿透至单据核对工作台。
   void openOrderReconciliationWorkbench() {
     final int bookId = _activeScopeCubit.state.snapshot.bookId ?? 1;
     _coordinationCubit?.requestNavigateToFinanceOrders(
@@ -680,24 +678,24 @@ class DashboardCubit extends Cubit<DashboardState>
     );
   }
 
-  /// 点击左胶囊「普通待确认 (不含单)」：携带 `{confirm: false}` 筛选意图穿透主流水列表。
+  /// 点击左胶囊「待确认账单」：携带 `{confirm: false}` 筛选意图穿透主流水列表。
   void penetrateToUnconfirmedNormalBills() {
     final int bookId = _activeScopeCubit.state.snapshot.bookId ?? 1;
     _coordinationCubit?.requestNavigateToBillStream(
       bookId: bookId,
       presetFilter: BillStreamFilterQuery(confirm: false),
-      sourceLabel: '普通待确认 (不含单)',
+      sourceLabel: '日常账单待确认',
     );
   }
 
-  /// 点击近期流水行：携带 `#billId` 焦点意图穿透主流水列表并高亮定位。
+  /// 点击近期流水行：携带 `focusBillId` 焦点意图穿透主流水列表并高亮定位。
   void penetrateToRecentBill(FortuneBillDto bill) {
     final int bookId = _activeScopeCubit.state.snapshot.bookId ?? bill.bookId;
     _coordinationCubit?.requestNavigateToBillStream(
       bookId: bookId,
       presetFilter: BillStreamFilterQuery.initial,
       focusBillId: bill.billId,
-      sourceLabel: '近期入账流水 #${bill.billId}',
+      sourceLabel: '近期入账流水',
     );
   }
 
@@ -711,7 +709,7 @@ class DashboardCubit extends Cubit<DashboardState>
     );
   }
 
-  /// 唤起 `#16 include_policy` 服务端统计口径说明生产弹窗（Cubit 层先行拉取，杜绝 Widget.initState 陷入 FakeAsync 阻塞）。
+  /// 唤起 `#16 include_policy` 服务端统计口径说明生产弹窗。
   Future<void> openIncludePolicyModal() async {
     final BusinessModalHostCubit? modalHost = _modalHostCubit;
     if (modalHost == null) {
