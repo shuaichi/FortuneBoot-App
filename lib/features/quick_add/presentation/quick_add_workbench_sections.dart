@@ -7,7 +7,26 @@ import 'package:fortuneboot/features/quick_add/application/quick_add_cubit.dart'
 import 'package:fortuneboot/features/quick_add/data/quick_add_models_and_service.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
-/// 极速记账台顶部会话横幅（复制同款常驻 `>= 44x44pt`「放弃复制并新建」出口、编辑态 `#billId` 锁定横幅与单据关联提示）。
+/// 根据 ISO 币种代码解析极简货币符号（供唯一金额主舞台与渐进净额摘要复用）。
+String resolveQuickAddCurrencySymbol(String rawCurrencyCode) {
+  final String iso =
+      FbCurrencyDisplayHelper.extractCleanIsoCode(rawCurrencyCode)
+          .trim()
+          .toUpperCase();
+  return switch (iso) {
+    '' || 'CNY' || 'RMB' => '¥',
+    'USD' => r'$',
+    'EUR' => '€',
+    'GBP' => '£',
+    'HKD' => r'HK$',
+    'TWD' => r'NT$',
+    'SGD' => r'S$',
+    'JPY' => 'JP¥',
+    _ => iso,
+  };
+}
+
+/// 极速记账台顶部温和会话提示条（复制同款 `>= 44×44pt`「放弃复制并新建」出口、编辑态 `#billId` 提示与已关联单据解绑入口，零散装药丸）。
 class QuickAddSessionModeBanner extends StatelessWidget {
   const QuickAddSessionModeBanner({
     required this.state,
@@ -23,131 +42,157 @@ class QuickAddSessionModeBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
 
     if (state.isCopyMode) {
-      return DecoratedBox(
-        key: const ValueKey<String>('quick_add_copy_mode_banner'),
-        decoration: BoxDecoration(
-          color: semantic.pendingAmber.tintSurface,
-          borderRadius: BorderRadius.circular(12.0),
-          border: Border.all(color: semantic.pendingAmber.foreground),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
-          child: Wrap(
-            spacing: 8.0,
-            runSpacing: 6.0,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              Text(
-                '复制自流水 #${state.copySourceBillId ?? "-"} · 旧附件已清空${state.modifiedSinceCopy ? "（已修改）" : ""}',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: semantic.pendingAmber.foreground,
-                ),
-              ),
-              HigActionChip(
-                key: const ValueKey<String>(
-                  'quick_add_header_discard_copy_btn',
-                ),
-                label: l10n.discardCopyAndCreateNew,
-                semanticCard: semantic.pendingAmber,
-                onTap: () {
-                  cubit.discardCopyAndCreateNew();
-                  onDiscardCopyFallback?.call();
-                },
-              ),
-            ],
-          ),
-        ),
+      return _buildCleanBannerCard(
+        bannerKey: const ValueKey<String>('quick_add_copy_mode_banner'),
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        message:
+            '复制自流水 #${state.copySourceBillId ?? "-"} · 旧附件已清空${state.modifiedSinceCopy ? "（已修改）" : ""}',
+        actionKey: const ValueKey<String>('quick_add_header_discard_copy_btn'),
+        actionLabel: l10n.discardCopyAndCreateNew,
+        accentColor: semantic.focusBlue.foreground,
+        onActionTap: () {
+          cubit.discardCopyAndCreateNew();
+          onDiscardCopyFallback?.call();
+        },
       );
     }
 
     if (state.isEditMode) {
-      return DecoratedBox(
-        key: const ValueKey<String>('quick_add_edit_mode_banner'),
-        decoration: BoxDecoration(
-          color: semantic.editingSlate.tintSurface,
-          borderRadius: BorderRadius.circular(12.0),
-          border: Border.all(color: semantic.editingSlate.foreground),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
-          child: Wrap(
-            spacing: 8.0,
-            runSpacing: 6.0,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              Text(
-                '编辑流水 #${state.editingBillId} · ${state.capability.labelZh}',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: semantic.editingSlate.foreground,
-                ),
-              ),
-              HigActionChip(
-                key: const ValueKey<String>('quick_add_cancel_edit_btn'),
-                label: '退出编辑',
-                semanticCard: semantic.editingSlate,
-                onTap: () => cubit.enterCleanCreate(
-                  billType: state.capability.allowPublicCreate
-                      ? state.billType
-                      : 1,
-                ),
-              ),
-            ],
-          ),
+      return _buildCleanBannerCard(
+        bannerKey: const ValueKey<String>('quick_add_edit_mode_banner'),
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        message: '正在编辑流水 #${state.editingBillId} · ${state.capability.labelZh}',
+        actionKey: const ValueKey<String>('quick_add_cancel_edit_btn'),
+        actionLabel: '退出编辑',
+        accentColor: semantic.focusBlue.foreground,
+        onActionTap: () => cubit.enterCleanCreate(
+          billType: state.capability.allowPublicCreate ? state.billType : 1,
         ),
       );
     }
 
     if (state.isOrderV2Mode && state.orderContext != null) {
-      return DecoratedBox(
-        key: const ValueKey<String>('quick_add_order_v2_banner'),
-        decoration: BoxDecoration(
-          color: semantic.orderIndigo.tintSurface,
-          borderRadius: BorderRadius.circular(12.0),
-          border: Border.all(color: semantic.orderIndigo.foreground),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
-          child: Wrap(
-            spacing: 8.0,
-            runSpacing: 6.0,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              Text(
-                '关联单据 #${state.orderContext!.orderId} · ${state.orderAction?.labelZh ?? state.capability.labelZh}',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: semantic.orderIndigo.foreground,
-                ),
-              ),
-              if (!state.isEditMode && !state.isCopyMode)
-                HigActionChip(
-                  key: const ValueKey<String>('quick_add_unbind_order_btn'),
-                  label: '解除关联',
-                  semanticCard: semantic.orderIndigo,
-                  onTap: cubit.clearOrderBindingToOrdinaryExpense,
-                ),
-            ],
-          ),
-        ),
+      return _buildCleanBannerCard(
+        bannerKey: const ValueKey<String>('quick_add_order_v2_banner'),
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        message:
+            '已关联单据 #${state.orderContext!.orderId} · ${state.orderAction?.labelZh ?? state.capability.labelZh}',
+        actionKey: (!state.isEditMode && !state.isCopyMode)
+            ? const ValueKey<String>('quick_add_unbind_order_btn')
+            : null,
+        actionLabel: (!state.isEditMode && !state.isCopyMode) ? '解除关联' : null,
+        accentColor: semantic.focusBlue.foreground,
+        onActionTap: (!state.isEditMode && !state.isCopyMode)
+            ? cubit.clearOrderBindingToOrdinaryExpense
+            : null,
       );
     }
 
     return const SizedBox.shrink();
   }
+
+  Widget _buildCleanBannerCard({
+    required Key bannerKey,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+    required String message,
+    required Color accentColor,
+    Key? actionKey,
+    String? actionLabel,
+    VoidCallback? onActionTap,
+  }) {
+    final Widget? actionButton =
+        (actionLabel != null && onActionTap != null)
+            ? HigTouchTarget(
+                key: actionKey,
+                semanticsLabel: actionLabel,
+                onTap: onActionTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8.0,
+                    vertical: 6.0,
+                  ),
+                  child: Center(
+                    child: BalancedCjkLabel(
+                      actionLabel,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: accentColor,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : null;
+
+    return DecoratedBox(
+      key: bannerKey,
+      decoration: BoxDecoration(
+        color: surfaces.cardPrimary,
+        borderRadius: BorderRadius.circular(12.0),
+        border: Border.all(color: surfaces.cardDivider),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+        child: expandedScale
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6.0),
+                    child: BalancedCjkLabel(
+                      message,
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        fontWeight: FontWeight.w500,
+                        color: surfaces.secondaryInk,
+                      ),
+                    ),
+                  ),
+                  if (actionButton != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: actionButton,
+                    ),
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6.0),
+                      child: BalancedCjkLabel(
+                        message,
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.w500,
+                          color: surfaces.secondaryInk,
+                        ),
+                      ),
+                    ),
+                  ),
+                  ?actionButton,
+                ],
+              ),
+      ),
+    );
+  }
 }
 
-/// 四模式实时 `toFixed(2)` 含费完整等式、外币账户双行无截断折算与半折悬停态「主金额 / 改优惠 / 改手续费」焦点切换条。
+/// 按需渐进净额摘要、外币账户双行无截断折算与半折悬停态单色焦点分段条（`UI-P4` 零值绝对静音 `0px`）。
 class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
   const QuickAddLiveEquationAndFxPanel({
     required this.state,
@@ -162,6 +207,27 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
   final PostureMetrics posture;
   final ValueChanged<QuickAddKeypadFocusSlot?>? onTapEquationOrFocusSlot;
 
+  static String formatConciseNonZeroExtrasSummary({
+    required QuickAddEquationSummary eq,
+    required AmountPrivacyMasker masker,
+  }) {
+    final String sym = resolveQuickAddCurrencySymbol(eq.accountCurrency);
+    String fmt(DecimalMoney m) =>
+        masker.formatMoney(m, currencyPrefix: sym);
+
+    final List<String> parts = <String>[
+      '原价 ${fmt(eq.grossAmount)}',
+      if (!eq.discountTotal.isZero) '优惠 -${fmt(eq.discountTotal)}',
+      if (!eq.feeTotal.isZero) '手续费 +${fmt(eq.feeTotal)}',
+      switch (eq.billType) {
+        2 || 5 => '实收 ${fmt(eq.primaryAccountNetSettlement)}',
+        3 => '实扣 ${fmt(eq.primaryAccountNetSettlement)}',
+        _ => '实扣 ${fmt(eq.primaryAccountNetSettlement)}',
+      },
+    ];
+    return parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
@@ -171,118 +237,117 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
         state.capability.extrasPolicy != ExtrasSupportPolicy.forbidden;
     final bool isHalfFold =
         posture.layoutProfile == LayoutProfile.foldableTabletopHalfOpened;
+    final bool hasNonZeroExtras =
+        !eq.discountTotal.isZero || !eq.feeTotal.isZero;
+
+    final bool isOfflineUnauthDemo =
+        !state.accountsLoaded && !activeScopeCubitHasSession(context);
+    if (!isHalfFold &&
+        !hasNonZeroExtras &&
+        !eq.isCrossCurrencyAccount &&
+        !isOfflineUnauthDemo) {
+      return const SizedBox.shrink();
+    }
 
     return BlocBuilder<AmountMaskCubit, AmountMaskState>(
       builder: (BuildContext context, AmountMaskState maskState) {
         final AmountPrivacyMasker masker = maskState.masker;
-        final String equationText = eq.formatEquationLine(
-          masker,
-          transferTargetCurrency:
-              state.transferTargetAccountDiagnostic.currencyCode,
-        );
+
+        final QuickAddKeypadFocusSlot selectedFocus =
+            (state.keypadFocusSlot == QuickAddKeypadFocusSlot.discount &&
+                    state.billType == 1)
+                ? QuickAddKeypadFocusSlot.discount
+                : (state.keypadFocusSlot == QuickAddKeypadFocusSlot.fee
+                    ? QuickAddKeypadFocusSlot.fee
+                    : QuickAddKeypadFocusSlot.mainAmount);
 
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            // 半折悬停态（或已开启优惠/手续费时）显式提供 >= 44x44pt 键盘目标焦点切换器（对齐《卷 A-02 §5.1》）
-            if (supportsExtras &&
-                (isHalfFold || state.discountEnabled || state.feeEnabled)) ...<
-                Widget>[
-              Wrap(
+            // 半折悬停态（Tabletop）保留单色分段焦点切换器以满足《卷 A-02 §5.1》与 G-M3-02（零彩色药丸）
+            if (isHalfFold && supportsExtras) ...<Widget>[
+              const SizedBox(height: 6.0),
+              HigSegmentedControl<QuickAddKeypadFocusSlot>(
                 key: const ValueKey<String>('quick_add_keypad_focus_switcher'),
-                spacing: 6.0,
-                runSpacing: 6.0,
-                children: <Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>('quick_add_focus_main_amount'),
+                selectedValue: selectedFocus,
+                onChanged: (QuickAddKeypadFocusSlot nextSlot) {
+                  if (nextSlot == QuickAddKeypadFocusSlot.discount &&
+                      !state.discountEnabled) {
+                    cubit.toggleDiscountChip();
+                  } else if (nextSlot == QuickAddKeypadFocusSlot.fee &&
+                      !state.feeEnabled) {
+                    cubit.toggleFeeChip();
+                  } else {
+                    cubit.setKeypadFocusSlot(nextSlot);
+                  }
+                  onTapEquationOrFocusSlot?.call(nextSlot);
+                },
+                items: <HigSegmentItem<QuickAddKeypadFocusSlot>>[
+                  const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                    value: QuickAddKeypadFocusSlot.mainAmount,
                     label: '主金额',
-                    selected: state.keypadFocusSlot ==
-                        QuickAddKeypadFocusSlot.mainAmount,
-                    semanticCard: semantic.focusBlue,
-                    onTap: () {
-                      cubit.setKeypadFocusSlot(
-                        QuickAddKeypadFocusSlot.mainAmount,
-                      );
-                      onTapEquationOrFocusSlot
-                          ?.call(QuickAddKeypadFocusSlot.mainAmount);
-                    },
+                    itemKey: ValueKey<String>('quick_add_focus_main_amount'),
                   ),
                   if (state.billType == 1)
-                    HigActionChip(
-                      key: const ValueKey<String>('quick_add_focus_discount'),
-                      label: '改优惠',
-                      selected: state.keypadFocusSlot ==
-                          QuickAddKeypadFocusSlot.discount,
-                      semanticCard: semantic.positiveInflow,
-                      onTap: () {
-                        if (!state.discountEnabled) {
-                          cubit.toggleDiscountChip();
-                        } else {
-                          cubit.setKeypadFocusSlot(
-                            QuickAddKeypadFocusSlot.discount,
-                          );
-                        }
-                        onTapEquationOrFocusSlot
-                            ?.call(QuickAddKeypadFocusSlot.discount);
-                      },
+                    const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                      value: QuickAddKeypadFocusSlot.discount,
+                      label: '优惠',
+                      itemKey: ValueKey<String>('quick_add_focus_discount'),
                     ),
-                  HigActionChip(
-                    key: const ValueKey<String>('quick_add_focus_fee'),
-                    label: '改手续费',
-                    selected:
-                        state.keypadFocusSlot == QuickAddKeypadFocusSlot.fee,
-                    semanticCard: semantic.pendingAmber,
-                    onTap: () {
-                      if (!state.feeEnabled) {
-                        cubit.toggleFeeChip();
-                      } else {
-                        cubit.setKeypadFocusSlot(QuickAddKeypadFocusSlot.fee);
-                      }
-                      onTapEquationOrFocusSlot
-                          ?.call(QuickAddKeypadFocusSlot.fee);
-                    },
+                  const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                    value: QuickAddKeypadFocusSlot.fee,
+                    label: '手续费',
+                    itemKey: ValueKey<String>('quick_add_focus_fee'),
                   ),
                 ],
               ),
-              const SizedBox(height: 6.0),
             ],
 
-            // 四模式实时 toFixed(2) 完整等式回显条（点击亦可恢复展开数字键盘）
-            Semantics(
-              label: masker.formatSemanticsLabel(visibleLabel: equationText),
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onTapEquationOrFocusSlot?.call(null),
-                child: DecoratedBox(
-                  key: const ValueKey<String>('quick_add_live_equation_bar'),
-                  decoration: BoxDecoration(
-                    color: surfaces.subtleRowSurface,
-                    borderRadius: BorderRadius.circular(10.0),
-                    border: Border.all(color: surfaces.cardDivider),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10.0,
-                      vertical: 7.0,
+            // 仅当设置了非零优惠或非零手续费时才渐进展示清爽 12pt 净额摘要（0 值绝对静音 0px）
+            if (hasNonZeroExtras) ...<Widget>[
+              const SizedBox(height: 6.0),
+              Builder(
+                builder: (BuildContext context) {
+                  final String summaryLine = formatConciseNonZeroExtrasSummary(
+                    eq: eq,
+                    masker: masker,
+                  );
+                  return Semantics(
+                    label: masker.formatSemanticsLabel(
+                      visibleLabel: summaryLine,
                     ),
-                    child: Text(
-                      equationText,
-                      softWrap: true,
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        fontWeight: FontWeight.w600,
-                        color: surfaces.secondaryInk,
-                        fontFeatures: HigTextStyles.tabularFigureFeatures,
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onTapEquationOrFocusSlot?.call(null),
+                      child: Padding(
+                        key: const ValueKey<String>(
+                          'quick_add_live_equation_bar',
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6.0,
+                          vertical: 2.0,
+                        ),
+                        child: Text(
+                          summaryLine,
+                          textAlign: TextAlign.end,
+                          softWrap: true,
+                          style: TextStyle(
+                            fontSize: 12.0,
+                            fontWeight: FontWeight.w500,
+                            color: surfaces.secondaryInk,
+                            fontFeatures: HigTextStyles.tabularFigureFeatures,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
-            ),
+            ],
 
-            // 外币账户双行无截断折算与实时参考汇率展示（隐藏态金额与汇率双双遮蔽为 ••••）
+            // 外币账户双行无截断折算与实时参考汇率展示（单色干净卡片面，隐藏态全遮蔽）
             if (eq.isCrossCurrencyAccount) ...<Widget>[
               const SizedBox(height: 6.0),
               Semantics(
@@ -294,13 +359,13 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
                 child: DecoratedBox(
                   key: const ValueKey<String>('quick_add_fx_dual_line_box'),
                   decoration: BoxDecoration(
-                    color: semantic.focusBlue.tintSurface,
-                    borderRadius: BorderRadius.circular(10.0),
-                    border: Border.all(color: semantic.focusBlue.foreground),
+                    color: surfaces.cardPrimary,
+                    borderRadius: BorderRadius.circular(12.0),
+                    border: Border.all(color: surfaces.cardDivider),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10.0,
+                      horizontal: 12.0,
                       vertical: 8.0,
                     ),
                     child: Column(
@@ -311,9 +376,9 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
                           key: const ValueKey<String>('quick_add_fx_line_1'),
                           softWrap: true,
                           style: TextStyle(
-                            fontSize: 13.0,
-                            fontWeight: FontWeight.w700,
-                            color: semantic.focusBlue.foreground,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: surfaces.primaryInk,
                             fontFeatures: HigTextStyles.tabularFigureFeatures,
                           ),
                         ),
@@ -323,9 +388,9 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
                           key: const ValueKey<String>('quick_add_fx_line_2'),
                           softWrap: true,
                           style: TextStyle(
-                            fontSize: 12.0,
-                            fontWeight: FontWeight.w600,
-                            color: surfaces.secondaryInk,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: surfaces.mutedInk,
                             fontFeatures: HigTextStyles.tabularFigureFeatures,
                           ),
                         ),
@@ -334,9 +399,8 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
                   ),
                 ),
               ),
-            ] else if (!state.accountsLoaded &&
-                !activeScopeCubitHasSession(context)) ...<Widget>[
-              const SizedBox(height: 6.0),
+            ] else if (isOfflineUnauthDemo && maskState.hideAmounts) ...<Widget>[
+              const SizedBox(height: 4.0),
               SensitiveRateText.reference(
                 fromCurrency: 'USD',
                 toCurrency: 'CNY',
@@ -363,11 +427,12 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
   }
 }
 
-/// 极速记账台渐进式披露表单区（`UI-P2` 消灭药丸墙：高频快捷分类 + 三级树分类面板、紧凑可搜索账户面板、转账一键互换、紧凑二级属性胶囊栏）。
-class QuickAddStructuredFormSections extends StatelessWidget {
+/// 极速记账台 Apple HIG 内嵌分组白卡布局（`UI-P4` 单色系秩序美学：核心 4 行白卡 + 渐进折叠「更多选项」白卡，0 彩色药丸汤）。
+class QuickAddStructuredFormSections extends StatefulWidget {
   const QuickAddStructuredFormSections({
     required this.state,
     required this.cubit,
+    required this.inlineNoteField,
     super.key,
     this.onDiscardCopyFallback,
     this.onNonAmountControlInteract,
@@ -376,11 +441,12 @@ class QuickAddStructuredFormSections extends StatelessWidget {
 
   final QuickAddState state;
   final QuickAddCubit cubit;
+
+  /// 由 `StableEditorHost` 通过恒定 `GlobalKey` 注入的无框内联备注输入框（保障全姿态零断焦）。
+  final Widget inlineNoteField;
   final VoidCallback? onDiscardCopyFallback;
   final VoidCallback? onNonAmountControlInteract;
   final VoidCallback? onAmountSlotInteract;
-
-  static const int _maxQuickCategories = 6;
 
   /// 将扁平/带 `parentId` 的 `FilterDictionaryOptionDto` 列表还原为三级树节点列表供 `FbHierarchicalPickerSheet` 渲染。
   static List<FbTreePickerNode<int>> buildDictionaryTreeNodes(
@@ -427,62 +493,107 @@ class QuickAddStructuredFormSections extends StatelessWidget {
         .toList(growable: false);
   }
 
-  List<FilterDictionaryOptionDto> _resolveQuickCategories(
-    List<FilterDictionaryOptionDto> eligible,
-  ) {
-    if (eligible.length <= _maxQuickCategories) {
-      return eligible;
+  /// 解析指定分类 ID 在字典树中的完整 `一级 / 二级 / 三级` 路径名称。
+  static String formatCategoryHierarchyPath({
+    required List<FilterDictionaryOptionDto> categories,
+    required int? categoryId,
+    String fallbackName = '',
+  }) {
+    if (categoryId == null || categoryId <= 0) {
+      return fallbackName.trim();
     }
-    final List<FilterDictionaryOptionDto> quick =
-        <FilterDictionaryOptionDto>[];
-    final Set<int> pickedIds = <int>{};
+    final Map<int, FilterDictionaryOptionDto> byId =
+        <int, FilterDictionaryOptionDto>{
+      for (final FilterDictionaryOptionDto item in categories) item.id: item,
+    };
+    final FilterDictionaryOptionDto? leaf = byId[categoryId];
+    if (leaf == null) {
+      return fallbackName.trim();
+    }
+    final List<String> segments = <String>[];
+    FilterDictionaryOptionDto? cursor = leaf;
+    int depthGuard = 0;
+    while (cursor != null && depthGuard < 3) {
+      segments.insert(0, cursor.name);
+      final int pid = cursor.parentId;
+      cursor = (pid > 0 && pid != cursor.id) ? byId[pid] : null;
+      depthGuard += 1;
+    }
+    return segments.join(' / ');
+  }
 
-    // 1. 始终优先包含当前已选分类
-    if (state.selectedPrimaryCategoryId != null) {
-      for (final FilterDictionaryOptionDto c in eligible) {
-        if (c.id == state.selectedPrimaryCategoryId && pickedIds.add(c.id)) {
-          quick.add(c);
-          break;
-        }
-      }
-    }
+  @override
+  State<QuickAddStructuredFormSections> createState() =>
+      _QuickAddStructuredFormSectionsState();
+}
 
-    // 2. 包含同账本粘性记忆最近用过的分类
-    final int? stickyCatId =
-        state.stickyMemory.categoryIdByBillType[state.billType];
-    if (stickyCatId != null && quick.length < _maxQuickCategories) {
-      for (final FilterDictionaryOptionDto c in eligible) {
-        if (c.id == stickyCatId && pickedIds.add(c.id)) {
-          quick.add(c);
-          break;
-        }
-      }
-    }
+class _QuickAddStructuredFormSectionsState
+    extends State<QuickAddStructuredFormSections> {
+  bool _isMoreOptionsExpanded = false;
+  bool _isExtrasSectionExpanded = false;
+  int? _lastAutoCheckedEditBillId;
 
-    // 3. 优先挑选一级常用分类或前序高频分类补齐至 6 项
-    for (final FilterDictionaryOptionDto c in eligible) {
-      if (quick.length >= _maxQuickCategories) {
-        break;
+  QuickAddState get state => widget.state;
+  QuickAddCubit get cubit => widget.cubit;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncAutoExpandForEditSession();
+  }
+
+  @override
+  void didUpdateWidget(covariant QuickAddStructuredFormSections oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.editingBillId != widget.state.editingBillId ||
+        oldWidget.state.sessionMode != widget.state.sessionMode) {
+      _syncAutoExpandForEditSession();
+    }
+    if ((widget.state.discountEnabled || widget.state.feeEnabled) &&
+        !(oldWidget.state.discountEnabled || oldWidget.state.feeEnabled)) {
+      _isExtrasSectionExpanded = true;
+    }
+  }
+
+  void _syncAutoExpandForEditSession() {
+    if (state.isEditMode && state.editingBillId != _lastAutoCheckedEditBillId) {
+      _lastAutoCheckedEditBillId = state.editingBillId;
+      if (_hasNonDefaultAdvancedOptions(state)) {
+        _isMoreOptionsExpanded = true;
       }
-      if ((c.depth <= 1 || c.parentId <= 0) && pickedIds.add(c.id)) {
-        quick.add(c);
+      if (state.discountEnabled || state.feeEnabled) {
+        _isExtrasSectionExpanded = true;
+      }
+    } else if (state.sessionMode == QuickAddSessionMode.cleanCreate &&
+        _lastAutoCheckedEditBillId != null) {
+      _lastAutoCheckedEditBillId = null;
+      if (!_hasNonDefaultAdvancedOptions(state)) {
+        _isMoreOptionsExpanded = false;
+        _isExtrasSectionExpanded = false;
       }
     }
-    for (final FilterDictionaryOptionDto c in eligible) {
-      if (quick.length >= _maxQuickCategories) {
-        break;
-      }
-      if (pickedIds.add(c.id)) {
-        quick.add(c);
-      }
-    }
-    return quick;
+  }
+
+  static bool _hasNonDefaultAdvancedOptions(QuickAddState s) {
+    return s.selectedTagIds.isNotEmpty ||
+        s.selectedPayeeId != null ||
+        s.selectedMemberIds.isNotEmpty ||
+        s.discountEnabled ||
+        s.discountExpression.trim().isNotEmpty ||
+        s.feeEnabled ||
+        s.feeExpression.trim().isNotEmpty ||
+        s.isMultiSplitMode ||
+        s.orderContext != null ||
+        !s.confirm ||
+        !s.include;
   }
 
   Future<void> _openCategoryTreePicker(BuildContext context) async {
-    onNonAmountControlInteract?.call();
+    widget.onNonAmountControlInteract?.call();
     final List<FbTreePickerNode<int>> roots =
-        buildDictionaryTreeNodes(state.eligibleCategories);
+        QuickAddStructuredFormSections.buildDictionaryTreeNodes(
+      state.eligibleCategories,
+    );
     final String pickerTitle =
         state.capability.categoryTreeDomain == CategoryTreeDomain.income
             ? '选择收入分类'
@@ -493,11 +604,44 @@ class QuickAddStructuredFormSections extends StatelessWidget {
       roots: roots,
       useSplitRootRail: true,
       initialSelectedValue: state.selectedPrimaryCategoryId,
-      searchHintText: '搜索分类名称或上级路径...',
       emptyResultText: '未找到匹配的分类',
     );
     if (pickedId != null) {
       cubit.selectPrimaryCategory(pickedId);
+    }
+  }
+
+  Future<void> _openExtraCategoryPicker({
+    required BuildContext context,
+    required bool isDiscount,
+  }) async {
+    widget.onNonAmountControlInteract?.call();
+    final List<FbTreePickerNode<int>> roots =
+        QuickAddStructuredFormSections.buildDictionaryTreeNodes(
+      state.eligibleCategories,
+    );
+    final int? currentId =
+        isDiscount ? state.discountCategoryId : state.feeCategoryId;
+    final int? pickedId = await FbHierarchicalPickerSheet.showSingle<int>(
+      context: context,
+      title: isDiscount ? '选择优惠关联分类' : '选择手续费关联分类',
+      roots: roots,
+      useSplitRootRail: true,
+      initialSelectedValue: currentId ?? state.selectedPrimaryCategoryId,
+      emptyResultText: '未找到匹配的分类',
+    );
+    if (pickedId != null) {
+      if (isDiscount) {
+        cubit.setDiscountDraft(
+          expression: state.discountExpression,
+          categoryId: pickedId,
+        );
+      } else {
+        cubit.setFeeDraft(
+          expression: state.feeExpression,
+          categoryId: pickedId,
+        );
+      }
     }
   }
 
@@ -508,7 +652,7 @@ class QuickAddStructuredFormSections extends StatelessWidget {
     required int? selectedAccountId,
     required ValueChanged<int> onSelected,
   }) async {
-    onNonAmountControlInteract?.call();
+    widget.onNonAmountControlInteract?.call();
     if (options.isEmpty) {
       return;
     }
@@ -579,9 +723,11 @@ class QuickAddStructuredFormSections extends StatelessWidget {
   }
 
   Future<void> _openTagsMultiPicker(BuildContext context) async {
-    onNonAmountControlInteract?.call();
+    widget.onNonAmountControlInteract?.call();
     final List<FbTreePickerNode<int>> roots =
-        buildDictionaryTreeNodes(state.eligibleTags);
+        QuickAddStructuredFormSections.buildDictionaryTreeNodes(
+      state.eligibleTags,
+    );
     final Set<int>? picked = await FbHierarchicalPickerSheet.showMulti<int>(
       context: context,
       title: '选择标签（可多选）',
@@ -596,7 +742,7 @@ class QuickAddStructuredFormSections extends StatelessWidget {
   }
 
   Future<void> _openPayeeSinglePicker(BuildContext context) async {
-    onNonAmountControlInteract?.call();
+    widget.onNonAmountControlInteract?.call();
     final List<FbPickerOption<int>> options = state.eligiblePayees
         .map(
           (FilterDictionaryOptionDto p) => FbPickerOption<int>(
@@ -612,7 +758,7 @@ class QuickAddStructuredFormSections extends StatelessWidget {
       options: options,
       initialSelectedValue: state.selectedPayeeId,
       allowClear: true,
-      clearLabel: '不关联交易对象',
+      clearLabel: '不指定交易对象',
       onCleared: () => cubit.selectPayee(null),
       searchHintText: '搜索商户或往来对象名称...',
       emptyResultText: '未找到匹配的交易对象',
@@ -623,7 +769,7 @@ class QuickAddStructuredFormSections extends StatelessWidget {
   }
 
   Future<void> _openMembersMultiPicker(BuildContext context) async {
-    onNonAmountControlInteract?.call();
+    widget.onNonAmountControlInteract?.call();
     final List<FbPickerOption<int>> options = state.eligibleMembers
         .map(
           (FilterDictionaryOptionDto m) => FbPickerOption<int>(
@@ -645,8 +791,30 @@ class QuickAddStructuredFormSections extends StatelessWidget {
     }
   }
 
+  Future<void> _openOrderBindingBottomSheet(BuildContext context) async {
+    widget.onNonAmountControlInteract?.call();
+    final int initialOrderType = state.orderContext?.orderType ?? 1;
+    final int initialBillType = switch (initialOrderType) {
+      2 => 9,
+      3 => 11,
+      _ => 7,
+    };
+    if (cubit.canBindOrderInWorkbench && !state.isLoadingOrderOptions) {
+      await cubit.loadSelectableOrderOptions(forBillType: initialBillType);
+    }
+    if (!context.mounted) {
+      return;
+    }
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetContext) => _QuickAddOrderBindingSheet(
+        cubit: cubit,
+      ),
+    );
+  }
+
   Future<void> _openTradeTimeQuickSheet(BuildContext context) async {
-    onNonAmountControlInteract?.call();
+    widget.onNonAmountControlInteract?.call();
     final DateTime base = _tryParseTradeTime(state.tradeTime) ?? DateTime.now();
     String fmt(DateTime dt) {
       String p2(int n) => n.toString().padLeft(2, '0');
@@ -728,8 +896,17 @@ class QuickAddStructuredFormSections extends StatelessWidget {
 
   static String _formatCompactTradeTime(String raw) {
     final String t = raw.trim();
+    final DateTime? dt = _tryParseTradeTime(t);
+    if (dt != null) {
+      final DateTime now = DateTime.now();
+      String p2(int n) => n.toString().padLeft(2, '0');
+      final String hhmm = '${p2(dt.hour)}:${p2(dt.minute)}';
+      if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
+        return '今天 $hhmm';
+      }
+      return '${p2(dt.month)}-${p2(dt.day)} $hhmm';
+    }
     if (t.length >= 16) {
-      // YYYY-MM-DD HH:mm:ss -> MM-DD HH:mm
       return t.substring(5, 16);
     }
     return t.isEmpty ? '今天' : t;
@@ -746,13 +923,15 @@ class QuickAddStructuredFormSections extends StatelessWidget {
         if (acc.accountId == selectedId) {
           final String iso =
               FbCurrencyDisplayHelper.extractCleanIsoCode(acc.currencyCode);
-          return '${acc.accountName} · $iso';
+          return iso.isEmpty || iso.toUpperCase() == 'CNY'
+              ? acc.accountName
+              : '${acc.accountName} · $iso';
         }
       }
       if (diag.boundAccountName.trim().isNotEmpty) {
         final String iso =
             FbCurrencyDisplayHelper.extractCleanIsoCode(diag.currencyCode);
-        return iso.isEmpty
+        return iso.isEmpty || iso.toUpperCase() == 'CNY'
             ? diag.boundAccountName
             : '${diag.boundAccountName} · $iso';
       }
@@ -763,9 +942,9 @@ class QuickAddStructuredFormSections extends StatelessWidget {
     return '请选择账户';
   }
 
-  String _formatTagsTriggerLabel() {
+  String _formatTagsRowValue({bool compactForOverview = false}) {
     if (state.selectedTagIds.isEmpty) {
-      return '# 标签';
+      return '未选择';
     }
     String firstName = '';
     for (final FilterDictionaryOptionDto t in state.dictionaries.tags) {
@@ -775,546 +954,260 @@ class QuickAddStructuredFormSections extends StatelessWidget {
       }
     }
     if (state.selectedTagIds.length == 1) {
-      return firstName.isEmpty ? '# 已选 1 项' : '#$firstName';
+      return firstName.isEmpty ? '已选 1 项' : '#$firstName';
+    }
+    if (compactForOverview) {
+      return firstName.isEmpty
+          ? '标签${state.selectedTagIds.length}项'
+          : '#$firstName 等${state.selectedTagIds.length}项';
     }
     return firstName.isEmpty
-        ? '# 已选 ${state.selectedTagIds.length} 项'
-        : '#$firstName +${state.selectedTagIds.length - 1}';
+        ? '已选 ${state.selectedTagIds.length} 项'
+        : '#$firstName 等 ${state.selectedTagIds.length} 项';
   }
 
-  String _formatPayeeTriggerLabel() {
+  String _formatPayeeRowValue() {
     if (state.selectedPayeeId == null) {
-      return '交易对象';
+      return '未指定';
     }
     for (final FilterDictionaryOptionDto p in state.dictionaries.payees) {
       if (p.id == state.selectedPayeeId) {
         return p.name;
       }
     }
-    return '已选对象';
+    return '已指定';
   }
 
-  String _formatMembersTriggerLabel() {
+  String _formatMembersRowValue() {
     if (state.selectedMemberIds.isEmpty) {
-      return '成员';
+      return '未指定';
     }
-    if (state.selectedMemberIds.length == 1) {
-      for (final FilterDictionaryOptionDto m in state.dictionaries.members) {
-        if (m.id == state.selectedMemberIds.first) {
-          return m.name;
-        }
+    String firstName = '';
+    for (final FilterDictionaryOptionDto m in state.dictionaries.members) {
+      if (m.id == state.selectedMemberIds.first) {
+        firstName = m.name;
+        break;
       }
     }
-    return '成员 (${state.selectedMemberIds.length})';
+    if (state.selectedMemberIds.length == 1) {
+      return firstName.isEmpty ? '已选 1 人' : firstName;
+    }
+    return firstName.isEmpty
+        ? '已选 ${state.selectedMemberIds.length} 人'
+        : '$firstName 等 ${state.selectedMemberIds.length} 人';
+  }
+
+  String _formatExtrasRowValue(AmountPrivacyMasker masker) {
+    final QuickAddEquationSummary eq = state.liveEquationSummary;
+    final String sym = resolveQuickAddCurrencySymbol(eq.accountCurrency);
+    final List<String> segments = <String>[];
+    if (state.discountEnabled || !eq.discountTotal.isZero) {
+      final String val =
+          masker.formatMoney(eq.discountTotal, currencyPrefix: sym);
+      segments.add('优惠 $val');
+    }
+    if (state.feeEnabled || !eq.feeTotal.isZero) {
+      final String val = masker.formatMoney(eq.feeTotal, currencyPrefix: sym);
+      segments.add('手续费 $val');
+    }
+    return segments.isEmpty ? '无' : segments.join(' / ');
+  }
+
+  String _formatOrderRowValue() {
+    final FinanceOrderQuickAddContextDto? ord = state.orderContext;
+    if (ord == null) {
+      return '不关联';
+    }
+    final String title = ord.title.trim().isEmpty
+        ? '单据 #${ord.orderId}'
+        : '${ord.title.trim()} (#${ord.orderId})';
+    return title;
+  }
+
+  String _formatCollapsedMoreOptionsOverview(AmountPrivacyMasker masker) {
+    if (!_hasNonDefaultAdvancedOptions(state)) {
+      return '标签 · 商户 · 优惠 · 拆分';
+    }
+    final List<String> modified = <String>[];
+    if (state.selectedTagIds.isNotEmpty) {
+      modified.add(_formatTagsRowValue(compactForOverview: true));
+    }
+    if (state.selectedPayeeId != null) {
+      modified.add(_formatPayeeRowValue());
+    }
+    if (state.selectedMemberIds.isNotEmpty) {
+      modified.add(_formatMembersRowValue());
+    }
+    if (state.discountEnabled ||
+        !state.liveEquationSummary.discountTotal.isZero ||
+        state.feeEnabled ||
+        !state.liveEquationSummary.feeTotal.isZero) {
+      modified.add(_formatExtrasRowValue(masker));
+    }
+    if (state.isMultiSplitMode) {
+      modified.add('多分类拆分');
+    }
+    if (state.orderContext != null) {
+      modified.add(_formatOrderRowValue());
+    }
+    if (!state.confirm) {
+      modified.add('待确认');
+    }
+    if (!state.include) {
+      modified.add('不计入统计');
+    }
+    return modified.isEmpty ? '标签 · 商户 · 优惠 · 拆分' : modified.join(' · ');
   }
 
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final AppLocalizations l10n = AppLocalizations.of(context);
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
 
     final AccountSlotDiagnostic primaryDiag = state.primaryAccountDiagnostic;
     final AccountSlotDiagnostic toDiag = state.transferTargetAccountDiagnostic;
     final bool supportsExtras = !state.isOrderV2Mode &&
         state.capability.extrasPolicy != ExtrasSupportPolicy.forbidden;
 
-    final List<FilterDictionaryOptionDto> quickCategories =
-        _resolveQuickCategories(state.eligibleCategories);
-
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // ── 1. 收支分类：高频快捷胶囊（上限 6 枚）+「全部分类 ▾」可搜索三级树面板 ──
-        if (!state.capability.requiresEmptyCategoryPair &&
-            (state.eligibleCategories.isNotEmpty ||
-                state.homingPrecheckFailures.any(
-                  (HomingPrecheckFailureItem f) =>
-                      f.dimension == HomingPrecheckDimension.categoryValidity,
-                ))) ...<Widget>[
-          for (final HomingPrecheckFailureItem catFail
-              in state.homingPrecheckFailures.where(
-            (HomingPrecheckFailureItem f) =>
-                f.dimension == HomingPrecheckDimension.categoryValidity,
-          )) ...<Widget>[
-            _buildRevokedCrimsonLockCard(
-              key: const ValueKey<String>('quick_add_revoked_category_card'),
-              semantic: semantic,
-              accountName: state.selectedPrimaryCategoryName.isNotEmpty
-                  ? state.selectedPrimaryCategoryName
-                  : '原选失效分类',
-              warningMessage: '! ${catFail.reasonZh}',
+        // ── 归航预检或撤权账户绯红原位安全警示卡（仅在命中失效绑定时展示，保护 G-M3-02/03 门禁） ──
+        for (final HomingPrecheckFailureItem catFail
+            in state.homingPrecheckFailures.where(
+          (HomingPrecheckFailureItem f) =>
+              f.dimension == HomingPrecheckDimension.categoryValidity,
+        )) ...<Widget>[
+          _buildRevokedCrimsonLockCard(
+            key: const ValueKey<String>('quick_add_revoked_category_card'),
+            semantic: semantic,
+            accountName: state.selectedPrimaryCategoryName.isNotEmpty
+                ? state.selectedPrimaryCategoryName
+                : '原选失效分类',
+            warningMessage: '! ${catFail.reasonZh}',
+          ),
+          const SizedBox(height: 8.0),
+        ],
+        if (!state.isWriteOffAction &&
+            primaryDiag.isRevokedOrInvalidLocked) ...<Widget>[
+          _buildRevokedCrimsonLockCard(
+            key: const ValueKey<String>(
+              'quick_add_revoked_primary_account_card',
             ),
-            const SizedBox(height: 6.0),
-          ],
-          if (!state.isMultiSplitMode)
-            Wrap(
-              key: const ValueKey<String>('quick_add_category_chips_wrap'),
-              spacing: 6.0,
-              runSpacing: 6.0,
-              children: <Widget>[
-                for (final FilterDictionaryOptionDto cat in quickCategories)
-                  HigActionChip(
-                    key: ValueKey<String>('quick_add_category_${cat.id}'),
-                    label: cat.name,
-                    selected: state.selectedPrimaryCategoryId == cat.id,
-                    semanticCard: semantic.focusBlue,
-                    onTap: () {
-                      onNonAmountControlInteract?.call();
-                      cubit.selectPrimaryCategory(
-                        cat.id,
-                        categoryName: cat.name,
-                      );
-                    },
-                  ),
-                FbQuickTriggerChip(
-                  key: const ValueKey<String>(
-                    'quick_add_open_category_picker_btn',
-                  ),
-                  label: '全部分类',
-                  leadingIcon: Icons.grid_view_rounded,
-                  active: state.selectedPrimaryCategoryId != null &&
-                      !quickCategories.any(
-                        (FilterDictionaryOptionDto c) =>
-                            c.id == state.selectedPrimaryCategoryId,
-                      ),
-                  onTap: () => _openCategoryTreePicker(context),
-                ),
-              ],
-            )
-          else
-            _buildMultiSplitEditor(
-              context: context,
-              semantic: semantic,
-              surfaces: surfaces,
-            ),
+            semantic: semantic,
+            accountName: primaryDiag.boundAccountName,
+            warningMessage: primaryDiag.crimsonWarningMessage ??
+                (state.billType == 3
+                    ? '! 原选账户权限已变更，请重新选择转出账户'
+                    : '! 原选账户权限已撤销，请手动改选其他账户'),
+          ),
+          const SizedBox(height: 8.0),
+        ],
+        if (state.billType == 3 && toDiag.isRevokedOrInvalidLocked) ...<Widget>[
+          _buildRevokedCrimsonLockCard(
+            key: const ValueKey<String>('quick_add_revoked_to_account_card'),
+            semantic: semantic,
+            accountName: toDiag.boundAccountName,
+            warningMessage: toDiag.crimsonWarningMessage ??
+                '! 原选转入账户权限已变更，请重新选择转入账户',
+          ),
           const SizedBox(height: 8.0),
         ],
 
-        // ── 2. 资金账户（常规单行可搜索面板 vs 转账紧凑双账户 + 一键互换卡，严格保留撤权绯红锁） ──
-        if (state.isWriteOffAction) ...<Widget>[
-          DecoratedBox(
-            key: const ValueKey<String>('quick_add_write_off_no_account_hint'),
-            decoration: BoxDecoration(
-              color: semantic.orderIndigo.tintSurface,
-              borderRadius: BorderRadius.circular(10.0),
-              border: Border.all(color: semantic.orderIndigo.foreground),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(10.0),
-              child: Text(
-                '差额核销与债务豁免不产生实际收付款：无需选择资金账户，请在下方备注填写原因。',
-                style: TextStyle(
-                  fontSize: 12.0,
-                  fontWeight: FontWeight.w600,
-                  color: semantic.orderIndigo.foreground,
-                ),
-              ),
+        // ════════════════════════════════════════════════════════════════════
+        // 第一组：核心记账分组白卡（Core Card —— 覆盖 95% 日常记账，清爽 4 行，0 药丸）
+        // ════════════════════════════════════════════════════════════════════
+        DecoratedBox(
+          key: const ValueKey<String>('quick_add_core_grouped_card'),
+          decoration: BoxDecoration(
+            color: surfaces.cardPrimary,
+            borderRadius: BorderRadius.circular(16.0),
+            border: Border.all(color: surfaces.cardDivider),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _buildCoreCardRows(
+              context: context,
+              semantic: semantic,
+              surfaces: surfaces,
+              expandedScale: expandedScale,
+              primaryDiag: primaryDiag,
+              toDiag: toDiag,
             ),
           ),
-        ] else if (state.billType == 3) ...<Widget>[
-          if (primaryDiag.isRevokedOrInvalidLocked) ...<Widget>[
-            _buildRevokedCrimsonLockCard(
-              key: const ValueKey<String>(
-                'quick_add_revoked_primary_account_card',
+        ),
+
+        const SizedBox(height: 10.0),
+
+        // ════════════════════════════════════════════════════════════════════
+        // 第二组：渐进式「更多选项」折叠分组白卡（默认仅 1 行 48pt，展开 0 彩色药丸）
+        // ════════════════════════════════════════════════════════════════════
+        BlocBuilder<AmountMaskCubit, AmountMaskState>(
+          builder: (BuildContext context, AmountMaskState maskState) {
+            final AmountPrivacyMasker masker = maskState.masker;
+            final bool hasModifiedAdvanced =
+                _hasNonDefaultAdvancedOptions(state);
+            final String overviewText =
+                _formatCollapsedMoreOptionsOverview(masker);
+
+            return DecoratedBox(
+              key: const ValueKey<String>('quick_add_advanced_grouped_card'),
+              decoration: BoxDecoration(
+                color: surfaces.cardPrimary,
+                borderRadius: BorderRadius.circular(16.0),
+                border: Border.all(color: surfaces.cardDivider),
               ),
-              semantic: semantic,
-              accountName: primaryDiag.boundAccountName,
-              warningMessage: primaryDiag.crimsonWarningMessage ??
-                  '! 原选账户权限已变更，请重新选择转出账户',
-            ),
-            const SizedBox(height: 6.0),
-          ],
-          if (toDiag.isRevokedOrInvalidLocked) ...<Widget>[
-            _buildRevokedCrimsonLockCard(
-              key: const ValueKey<String>('quick_add_revoked_to_account_card'),
-              semantic: semantic,
-              accountName: toDiag.boundAccountName,
-              warningMessage: toDiag.crimsonWarningMessage ??
-                  '! 原选转入账户权限已变更，请重新选择转入账户',
-            ),
-            const SizedBox(height: 6.0),
-          ],
-          DecoratedBox(
-            key: const ValueKey<String>('quick_add_transfer_dual_account_card'),
-            decoration: BoxDecoration(
-              color: surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(14.0),
-              border: Border.all(color: surfaces.cardDivider),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  FbPickerSummaryRow(
-                    key: const ValueKey<String>(
-                      'quick_add_primary_account_picker_row',
+                  _buildGroupedDisclosureRow(
+                    rowKey: const ValueKey<String>(
+                      'quick_add_more_options_tile',
                     ),
-                    label: '转出账户',
-                    leadingIcon: Icons.call_made_rounded,
-                    placeholder: state.selectedAccountId == null,
-                    summaryText: _formatAccountSummary(
-                      options: state.eligiblePrimaryAccounts,
-                      selectedId: state.selectedAccountId,
-                      diag: primaryDiag,
-                      emptyHint: '暂无可用转出账户',
+                    surfaces: surfaces,
+                    expandedScale: expandedScale,
+                    icon: Icons.tune_rounded,
+                    label: '更多选项',
+                    valueText: overviewText,
+                    isPlaceholder: !hasModifiedAdvanced,
+                    isEmphasizedValue: hasModifiedAdvanced,
+                    trailingIcon: _isMoreOptionsExpanded
+                        ? Icons.keyboard_arrow_down_rounded
+                        : Icons.chevron_right_rounded,
+                    semanticsLabel: masker.formatSemanticsLabel(
+                      visibleLabel: '更多选项，$overviewText',
                     ),
-                    onTap: state.eligiblePrimaryAccounts.isEmpty
-                        ? () => onNonAmountControlInteract?.call()
-                        : () => _openAccountPickerSheet(
-                              context: context,
-                              title: '选择转出账户',
-                              options: state.eligiblePrimaryAccounts,
-                              selectedAccountId: state.selectedAccountId,
-                              onSelected: (int id) =>
-                                  cubit.selectPrimaryAccount(id),
-                            ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        HigIconButton(
-                          key: const ValueKey<String>(
-                            'quick_add_swap_transfer_accounts_btn',
-                          ),
-                          icon: Icons.swap_vert,
-                          semanticsLabel: '互换转出与转入账户',
-                          onPressed: () {
-                            onNonAmountControlInteract?.call();
-                            cubit.swapTransferAccounts();
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  FbPickerSummaryRow(
-                    key: const ValueKey<String>(
-                      'quick_add_target_account_picker_row',
-                    ),
-                    label: '转入账户',
-                    leadingIcon: Icons.call_received_rounded,
-                    placeholder: state.selectedToAccountId == null,
-                    summaryText: _formatAccountSummary(
-                      options: state.eligibleTransferTargetAccounts,
-                      selectedId: state.selectedToAccountId,
-                      diag: toDiag,
-                      emptyHint: '暂无可用转入账户',
-                    ),
-                    onTap: state.eligibleTransferTargetAccounts.isEmpty
-                        ? () => onNonAmountControlInteract?.call()
-                        : () => _openAccountPickerSheet(
-                              context: context,
-                              title: '选择转入账户',
-                              options: state.eligibleTransferTargetAccounts,
-                              selectedAccountId: state.selectedToAccountId,
-                              onSelected: cubit.selectTransferTargetAccount,
-                            ),
-                  ),
-                  if (state.liveEquationSummary.isCrossCurrencyTransfer) ...<
-                      Widget>[
-                    const SizedBox(height: 8.0),
-                    _buildKeypadBoundSlotTile(
-                      context: context,
-                      key: const ValueKey<String>(
-                        'quick_add_transfer_converted_slot',
-                      ),
-                      label:
-                          '跨币种转入到账额 (${FbCurrencyDisplayHelper.extractCleanIsoCode(toDiag.currencyCode.isEmpty ? state.bookBaseCurrency : toDiag.currencyCode)})',
-                      rawExpression: state.transferConvertedAmountExpression,
-                      isFocused: state.keypadFocusSlot ==
-                          QuickAddKeypadFocusSlot.transferConvertedAmount,
-                      semantic: semantic,
-                      surfaces: surfaces,
-                      onTap: () {
-                        cubit.setKeypadFocusSlot(
-                          QuickAddKeypadFocusSlot.transferConvertedAmount,
-                        );
-                        onAmountSlotInteract?.call();
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ] else ...<Widget>[
-          if (primaryDiag.isRevokedOrInvalidLocked) ...<Widget>[
-            _buildRevokedCrimsonLockCard(
-              key: const ValueKey<String>(
-                'quick_add_revoked_primary_account_card',
-              ),
-              semantic: semantic,
-              accountName: primaryDiag.boundAccountName,
-              warningMessage: primaryDiag.crimsonWarningMessage ??
-                  '! 原选账户权限已撤销，请手动改选其他账户',
-            ),
-            const SizedBox(height: 6.0),
-          ],
-          FbPickerSummaryRow(
-            key: const ValueKey<String>(
-              'quick_add_primary_account_picker_row',
-            ),
-            label: '资金账户',
-            leadingIcon: Icons.account_balance_wallet_outlined,
-            placeholder: state.selectedAccountId == null,
-            summaryText: _formatAccountSummary(
-              options: state.eligiblePrimaryAccounts,
-              selectedId: state.selectedAccountId,
-              diag: primaryDiag,
-              emptyHint: primaryDiag.isRevokedOrInvalidLocked
-                  ? '暂无符合权限的可选替代账户'
-                  : '暂无可用资金账户',
-            ),
-            onTap: state.eligiblePrimaryAccounts.isEmpty
-                ? () => onNonAmountControlInteract?.call()
-                : () => _openAccountPickerSheet(
-                      context: context,
-                      title: '选择资金账户',
-                      options: state.eligiblePrimaryAccounts,
-                      selectedAccountId: state.selectedAccountId,
-                      onSelected: (int id) => cubit.selectPrimaryAccount(id),
-                    ),
-          ),
-        ],
-
-        // ── 3. 二级属性紧凑快捷触发栏（日期时间 | # 标签 | 交易对象 | 成员，零平铺标签墙） ──
-        const SizedBox(height: 8.0),
-        Wrap(
-          key: const ValueKey<String>('quick_add_secondary_triggers_wrap'),
-          spacing: 6.0,
-          runSpacing: 6.0,
-          children: <Widget>[
-            FbQuickTriggerChip(
-              key: const ValueKey<String>('quick_add_date_time_chip'),
-              label: _formatCompactTradeTime(state.tradeTime),
-              leadingIcon: Icons.schedule_rounded,
-              onTap: () => _openTradeTimeQuickSheet(context),
-            ),
-            if (state.eligibleTags.isNotEmpty || state.selectedTagIds.isNotEmpty)
-              FbQuickTriggerChip(
-                key: const ValueKey<String>('quick_add_tags_picker_chip'),
-                label: _formatTagsTriggerLabel(),
-                active: state.selectedTagIds.isNotEmpty,
-                semanticCard: semantic.focusBlue,
-                onTap: () => _openTagsMultiPicker(context),
-              ),
-            if (state.billType != 3 &&
-                (state.eligiblePayees.isNotEmpty ||
-                    state.selectedPayeeId != null))
-              FbQuickTriggerChip(
-                key: const ValueKey<String>('quick_add_payee_picker_chip'),
-                label: _formatPayeeTriggerLabel(),
-                leadingIcon: Icons.storefront_outlined,
-                active: state.selectedPayeeId != null,
-                semanticCard: semantic.neutralGraphite,
-                onTap: () => _openPayeeSinglePicker(context),
-              ),
-            if (state.eligibleMembers.isNotEmpty ||
-                state.selectedMemberIds.isNotEmpty)
-              FbQuickTriggerChip(
-                key: const ValueKey<String>('quick_add_members_picker_chip'),
-                label: _formatMembersTriggerLabel(),
-                leadingIcon: Icons.people_outline,
-                active: state.selectedMemberIds.isNotEmpty,
-                semanticCard: semantic.orderIndigo,
-                onTap: () => _openMembersMultiPicker(context),
-              ),
-          ],
-        ),
-
-        // ── 4. 附加费（优惠 / 手续费）算式槽与转账双侧切换开关 ──
-        if (supportsExtras &&
-            (state.discountEnabled || state.feeEnabled)) ...<Widget>[
-          const SizedBox(height: 8.0),
-          if (state.billType == 3) ...<Widget>[
-            Wrap(
-              key: const ValueKey<String>('quick_add_transfer_side_toggle'),
-              spacing: 8.0,
-              runSpacing: 6.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('quick_add_transfer_side_1'),
-                  label: '转出方多扣',
-                  selected: state.transferExtraAccountSide == 1 ||
-                      state.isCrossCurrencyTransferSideLocked,
-                  semanticCard: semantic.transferPurple,
-                  onTap: () {
-                    onNonAmountControlInteract?.call();
-                    cubit.setTransferExtraAccountSide(1);
-                  },
-                ),
-                if (!state.isCrossCurrencyTransferSideLocked)
-                  HigActionChip(
-                    key: const ValueKey<String>('quick_add_transfer_side_2'),
-                    label: '转入方少收',
-                    selected: state.transferExtraAccountSide == 2,
-                    semanticCard: semantic.transferPurple,
                     onTap: () {
-                      onNonAmountControlInteract?.call();
-                      cubit.setTransferExtraAccountSide(2);
+                      widget.onNonAmountControlInteract?.call();
+                      setState(
+                        () => _isMoreOptionsExpanded = !_isMoreOptionsExpanded,
+                      );
                     },
                   ),
-              ],
-            ),
-            const SizedBox(height: 6.0),
-          ],
-          if (state.discountEnabled && state.billType == 1) ...<Widget>[
-            _buildKeypadBoundSlotTile(
-              context: context,
-              key: const ValueKey<String>('quick_add_discount_slot_tile'),
-              label: '优惠减免金额（点击输入）',
-              rawExpression: state.discountExpression,
-              isFocused:
-                  state.keypadFocusSlot == QuickAddKeypadFocusSlot.discount,
-              semantic: semantic,
-              surfaces: surfaces,
-              onTap: () {
-                cubit.setKeypadFocusSlot(QuickAddKeypadFocusSlot.discount);
-                onAmountSlotInteract?.call();
-              },
-            ),
-            const SizedBox(height: 6.0),
-          ],
-          if (state.feeEnabled) ...<Widget>[
-            _buildKeypadBoundSlotTile(
-              context: context,
-              key: const ValueKey<String>('quick_add_fee_slot_tile'),
-              label: '附加手续费金额（点击输入）',
-              rawExpression: state.feeExpression,
-              isFocused: state.keypadFocusSlot == QuickAddKeypadFocusSlot.fee,
-              semantic: semantic,
-              surfaces: surfaces,
-              onTap: () {
-                cubit.setKeypadFocusSlot(QuickAddKeypadFocusSlot.fee);
-                onAmountSlotInteract?.call();
-              },
-            ),
-          ],
-        ],
-
-        // ── 5. 高频功能操作开关与附件入口（保留 G-M1-02 / G-M1-05 既有键名契约，上限 <= 8 枚） ──
-        const SizedBox(height: 8.0),
-        Wrap(
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: <Widget>[
-            if (!state.capability.requiresEmptyCategoryPair)
-              HigActionChip(
-                key: const ValueKey<String>('editor_chip_split'),
-                label: '多分类拆分',
-                selected: state.isMultiSplitMode,
-                onTap: () {
-                  onNonAmountControlInteract?.call();
-                  cubit.toggleMultiSplitMode();
-                },
+                  if (_isMoreOptionsExpanded)
+                    ..._buildExpandedMoreOptionsRows(
+                      context: context,
+                      semantic: semantic,
+                      surfaces: surfaces,
+                      expandedScale: expandedScale,
+                      supportsExtras: supportsExtras,
+                      masker: masker,
+                      hideAmounts: maskState.hideAmounts,
+                    ),
+                ],
               ),
-            if (supportsExtras && state.billType == 1)
-              HigActionChip(
-                key: const ValueKey<String>('editor_chip_discount'),
-                label: '优惠',
-                selected: state.discountEnabled,
-                onTap: () {
-                  onNonAmountControlInteract?.call();
-                  cubit.toggleDiscountChip();
-                },
-              ),
-            if (supportsExtras)
-              HigActionChip(
-                key: const ValueKey<String>('editor_chip_fee'),
-                label: '手续费',
-                selected: state.feeEnabled,
-                onTap: () {
-                  onNonAmountControlInteract?.call();
-                  cubit.toggleFeeChip();
-                },
-              ),
-            HigActionChip(
-              key: const ValueKey<String>('quick_add_chip_confirm'),
-              label: state.confirm ? '已确认' : '待确认',
-              selected: state.confirm,
-              semanticCard: state.confirm
-                  ? semantic.systemSuccessTeal
-                  : semantic.pendingAmber,
-              onTap: () {
-                onNonAmountControlInteract?.call();
-                cubit.toggleConfirm();
-              },
-            ),
-            HigActionChip(
-              key: const ValueKey<String>('quick_add_chip_include'),
-              label: state.include ? '计入统计' : '不计统计',
-              selected: state.include,
-              semanticCard: semantic.focusBlue,
-              onTap: () {
-                onNonAmountControlInteract?.call();
-                cubit.toggleInclude();
-              },
-            ),
-            HigActionChip(
-              key: const ValueKey<String>('quick_add_pick_attachment_btn'),
-              label: state.activeAttachmentCount > 0
-                  ? '票据 (${state.activeAttachmentCount})'
-                  : '上传票据',
-              leadingIcon: Icons.attach_file,
-              selected: state.activeAttachmentCount > 0,
-              semanticCard: semantic.focusBlue,
-              onTap: () {
-                onNonAmountControlInteract?.call();
-                cubit.pickAndAddAttachments();
-              },
-            ),
-            if (!state.isEditMode &&
-                !state.isCopyMode &&
-                state.orderContext == null &&
-                cubit.canBindOrderInWorkbench)
-              HigActionChip(
-                key: const ValueKey<String>('quick_add_bind_order_chip'),
-                label: '关联单据',
-                selected: state.isOrderPickerExpanded,
-                semanticCard: semantic.orderIndigo,
-                onTap: () {
-                  onNonAmountControlInteract?.call();
-                  cubit.toggleUnboundOrderPicker();
-                },
-              ),
-            if (state.isCopyMode)
-              HigActionChip(
-                key: const ValueKey<String>('editor_chip_discard_copy'),
-                label: l10n.discardCopyAndCreateNew,
-                semanticCard: semantic.pendingAmber,
-                onTap: () {
-                  onNonAmountControlInteract?.call();
-                  cubit.discardCopyAndCreateNew();
-                  onDiscardCopyFallback?.call();
-                },
-              ),
-          ],
+            );
+          },
         ),
 
-        // ── 5B. 未预绑单据选择器（GET /{bookId}/options?billType=...&pageSize=50） ──
-        if (state.isOrderPickerExpanded && state.orderContext == null) ...<
-            Widget>[
-          const SizedBox(height: 8.0),
-          _QuickAddInlineOrderPickerCard(
-            state: state,
-            cubit: cubit,
-            onNonAmountInteract: onNonAmountControlInteract,
-          ),
-        ],
-
-        // ── 6. 存量票据附件（移除 / 撤销移除）与新选本地附件清单 ──
-        if (state.existingAttachments.isNotEmpty ||
-            state.newAttachments.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 8.0),
-          _buildAttachmentsList(semantic: semantic, surfaces: surfaces),
-        ],
-
-        // ── 7. 前置校验内联提示条（全量经 AmountPrivacyMasker 脱敏防泄露） ──
+        // ── 前置校验内联提示条（全量经 AmountPrivacyMasker 脱敏防泄露） ──
         if (state.inlineValidationError != null &&
             state.inlineValidationError!.trim().isNotEmpty) ...<Widget>[
           const SizedBox(height: 8.0),
@@ -1327,7 +1220,7 @@ class QuickAddStructuredFormSections extends StatelessWidget {
                 key: const ValueKey<String>('quick_add_inline_error_banner'),
                 decoration: BoxDecoration(
                   color: semantic.dangerCrimson.tintSurface,
-                  borderRadius: BorderRadius.circular(10.0),
+                  borderRadius: BorderRadius.circular(12.0),
                   border: Border.all(color: semantic.dangerCrimson.foreground),
                 ),
                 child: Padding(
@@ -1343,6 +1236,1545 @@ class QuickAddStructuredFormSections extends StatelessWidget {
                 ),
               );
             },
+          ),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _buildCoreCardRows({
+    required BuildContext context,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+    required AccountSlotDiagnostic primaryDiag,
+    required AccountSlotDiagnostic toDiag,
+  }) {
+    final List<Widget> children = <Widget>[];
+
+    void addHairline() {
+      if (children.isNotEmpty) {
+        children.add(_buildCardHairline(surfaces));
+      }
+    }
+
+    // 1. 分类行（支出/收入/非空分类模式）或 转账双账户区
+    if (state.billType == 3) {
+      children.add(
+        Column(
+          key: const ValueKey<String>('quick_add_transfer_dual_account_card'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _buildGroupedDisclosureRow(
+              rowKey: const ValueKey<String>(
+                'quick_add_primary_account_picker_row',
+              ),
+              surfaces: surfaces,
+              expandedScale: expandedScale,
+              icon: Icons.call_made_rounded,
+              label: '转出账户',
+              valueText: _formatAccountSummary(
+                options: state.eligiblePrimaryAccounts,
+                selectedId: state.selectedAccountId,
+                diag: primaryDiag,
+                emptyHint: '暂无可用转出账户',
+              ),
+              isPlaceholder: state.selectedAccountId == null,
+              onTap: state.eligiblePrimaryAccounts.isEmpty
+                  ? () => widget.onNonAmountControlInteract?.call()
+                  : () => _openAccountPickerSheet(
+                        context: context,
+                        title: '选择转出账户',
+                        options: state.eligiblePrimaryAccounts,
+                        selectedAccountId: state.selectedAccountId,
+                        onSelected: (int id) => cubit.selectPrimaryAccount(id),
+                      ),
+            ),
+            // 分割线配精致无框互换方向图标按钮 `⇅`
+            Padding(
+              padding: const EdgeInsets.only(left: 42.0, right: 8.0),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: ColoredBox(
+                      color: surfaces.cardDivider,
+                      child: const SizedBox(height: 1.0),
+                    ),
+                  ),
+                  HigTouchTarget(
+                    key: const ValueKey<String>(
+                      'quick_add_swap_transfer_accounts_btn',
+                    ),
+                    semanticsLabel: '互换转出与转入账户',
+                    onTap: () {
+                      widget.onNonAmountControlInteract?.call();
+                      cubit.swapTransferAccounts();
+                    },
+                    child: Center(
+                      child: Icon(
+                        Icons.swap_vert_rounded,
+                        size: 19.0,
+                        color: surfaces.secondaryInk,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _buildGroupedDisclosureRow(
+              rowKey: const ValueKey<String>(
+                'quick_add_target_account_picker_row',
+              ),
+              surfaces: surfaces,
+              expandedScale: expandedScale,
+              icon: Icons.call_received_rounded,
+              label: '转入账户',
+              valueText: _formatAccountSummary(
+                options: state.eligibleTransferTargetAccounts,
+                selectedId: state.selectedToAccountId,
+                diag: toDiag,
+                emptyHint: '暂无可用转入账户',
+              ),
+              isPlaceholder: state.selectedToAccountId == null,
+              onTap: state.eligibleTransferTargetAccounts.isEmpty
+                  ? () => widget.onNonAmountControlInteract?.call()
+                  : () => _openAccountPickerSheet(
+                        context: context,
+                        title: '选择转入账户',
+                        options: state.eligibleTransferTargetAccounts,
+                        selectedAccountId: state.selectedToAccountId,
+                        onSelected: cubit.selectTransferTargetAccount,
+                      ),
+            ),
+            if (state.liveEquationSummary.isCrossCurrencyTransfer) ...<Widget>[
+              _buildCardHairline(surfaces),
+              _buildInlineAmountSlotRow(
+                rowKey: const ValueKey<String>(
+                  'quick_add_transfer_converted_slot',
+                ),
+                icon: Icons.currency_exchange_rounded,
+                label:
+                    '转入折算额 (${FbCurrencyDisplayHelper.extractCleanIsoCode(toDiag.currencyCode.isEmpty ? state.bookBaseCurrency : toDiag.currencyCode)})',
+                rawExpression: state.transferConvertedAmountExpression,
+                isFocused: state.keypadFocusSlot ==
+                    QuickAddKeypadFocusSlot.transferConvertedAmount,
+                semantic: semantic,
+                surfaces: surfaces,
+                expandedScale: expandedScale,
+                onTap: () {
+                  cubit.setKeypadFocusSlot(
+                    QuickAddKeypadFocusSlot.transferConvertedAmount,
+                  );
+                  widget.onAmountSlotInteract?.call();
+                },
+              ),
+            ],
+          ],
+        ),
+      );
+    } else {
+      if (!state.capability.requiresEmptyCategoryPair) {
+        if (!state.isMultiSplitMode) {
+          final String catPath =
+              QuickAddStructuredFormSections.formatCategoryHierarchyPath(
+            categories: state.dictionaries.categories,
+            categoryId: state.selectedPrimaryCategoryId,
+            fallbackName: state.selectedPrimaryCategoryName,
+          );
+          children.add(
+            _buildGroupedDisclosureRow(
+              rowKey: const ValueKey<String>('quick_add_category_row'),
+              surfaces: surfaces,
+              expandedScale: expandedScale,
+              icon: Icons.category_outlined,
+              label: '分类',
+              valueText: catPath.isEmpty ? '请选择分类' : catPath,
+              isPlaceholder: catPath.isEmpty,
+              onTap: () => _openCategoryTreePicker(context),
+            ),
+          );
+        } else {
+          children.add(
+            _buildInlineMultiSplitRows(
+              context: context,
+              semantic: semantic,
+              surfaces: surfaces,
+              expandedScale: expandedScale,
+            ),
+          );
+        }
+      }
+
+      // 2. 账户行
+      addHairline();
+      if (state.isWriteOffAction) {
+        children.add(
+          Padding(
+            key: const ValueKey<String>('quick_add_write_off_no_account_hint'),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14.0,
+              vertical: 12.0,
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 18.0,
+                  color: surfaces.mutedInk,
+                ),
+                const SizedBox(width: 10.0),
+                Expanded(
+                  child: BalancedCjkLabel(
+                    '差额核销不产生实际收付款，无需选择账户',
+                    style: TextStyle(
+                      fontSize: 13.0,
+                      color: surfaces.secondaryInk,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      } else {
+        children.add(
+          _buildGroupedDisclosureRow(
+            rowKey: const ValueKey<String>(
+              'quick_add_primary_account_picker_row',
+            ),
+            surfaces: surfaces,
+            expandedScale: expandedScale,
+            icon: Icons.account_balance_wallet_outlined,
+            label: '账户',
+            valueText: _formatAccountSummary(
+              options: state.eligiblePrimaryAccounts,
+              selectedId: state.selectedAccountId,
+              diag: primaryDiag,
+              emptyHint: primaryDiag.isRevokedOrInvalidLocked
+                  ? '暂无可选替代账户'
+                  : '暂无可用账户',
+            ),
+            isPlaceholder: state.selectedAccountId == null,
+            onTap: state.eligiblePrimaryAccounts.isEmpty
+                ? () => widget.onNonAmountControlInteract?.call()
+                : () => _openAccountPickerSheet(
+                      context: context,
+                      title: '选择资金账户',
+                      options: state.eligiblePrimaryAccounts,
+                      selectedAccountId: state.selectedAccountId,
+                      onSelected: (int id) => cubit.selectPrimaryAccount(id),
+                    ),
+          ),
+        );
+      }
+    }
+
+    // 3. 日期时间行
+    addHairline();
+    children.add(
+      _buildGroupedDisclosureRow(
+        rowKey: const ValueKey<String>('quick_add_date_time_row'),
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        icon: Icons.schedule_rounded,
+        label: '时间',
+        valueText: _formatCompactTradeTime(state.tradeTime),
+        isPlaceholder: false,
+        onTap: () => _openTradeTimeQuickSheet(context),
+      ),
+    );
+
+    // 4. 备注与票据行（无外框内联备注输入 + 行尾安静回形针 `📎` 图标按钮 + 角标）
+    addHairline();
+    children.add(
+      Padding(
+        padding: const EdgeInsets.only(left: 14.0, right: 6.0),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.notes_rounded,
+              size: 18.0,
+              color: surfaces.mutedInk,
+            ),
+            const SizedBox(width: 10.0),
+            Expanded(child: widget.inlineNoteField),
+            const SizedBox(width: 4.0),
+            _buildAttachmentClipButton(
+              semantic: semantic,
+              surfaces: surfaces,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // 已选附件清单（干净单色细分割线行，零彩色药丸）
+    if (state.existingAttachments.isNotEmpty ||
+        state.newAttachments.isNotEmpty) {
+      addHairline();
+      children.add(
+        _buildMonochromeAttachmentsList(
+          semantic: semantic,
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+        ),
+      );
+    }
+
+    return children;
+  }
+
+  Widget _buildAttachmentClipButton({
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    final int count = state.activeAttachmentCount;
+    return HigTouchTarget(
+      key: const ValueKey<String>('quick_add_pick_attachment_btn'),
+      semanticsLabel: count > 0 ? '管理票据附件（已选 $count 个）' : '上传票据附件',
+      onTap: () {
+        widget.onNonAmountControlInteract?.call();
+        cubit.pickAndAddAttachments();
+      },
+      child: Center(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.all(6.0),
+              child: Icon(
+                Icons.attach_file_rounded,
+                size: 20.0,
+                color: count > 0
+                    ? semantic.focusBlue.foreground
+                    : surfaces.secondaryInk,
+              ),
+            ),
+            if (count > 0)
+              Positioned(
+                right: 0.0,
+                top: 0.0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: semantic.focusBlue.solidFill,
+                    borderRadius: BorderRadius.circular(999.0),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4.5,
+                      vertical: 1.0,
+                    ),
+                    child: Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: 10.0,
+                        fontWeight: FontWeight.w700,
+                        color: semantic.focusBlue.onSolidForeground,
+                        fontFeatures: HigTextStyles.tabularFigureFeatures,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildExpandedMoreOptionsRows({
+    required BuildContext context,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+    required bool supportsExtras,
+    required AmountPrivacyMasker masker,
+    required bool hideAmounts,
+  }) {
+    final List<Widget> rows = <Widget>[];
+
+    void addRow(Widget row) {
+      rows
+        ..add(_buildCardHairline(surfaces))
+        ..add(row);
+    }
+
+    // 1. 标签行
+    addRow(
+      _buildGroupedDisclosureRow(
+        rowKey: const ValueKey<String>('quick_add_tags_row'),
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        icon: Icons.tag_rounded,
+        label: '标签',
+        valueText: _formatTagsRowValue(),
+        isPlaceholder: state.selectedTagIds.isEmpty,
+        onTap: () => _openTagsMultiPicker(context),
+      ),
+    );
+
+    // 2. 交易对象行（非转账）
+    if (state.billType != 3) {
+      addRow(
+        _buildGroupedDisclosureRow(
+          rowKey: const ValueKey<String>('quick_add_payee_row'),
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          icon: Icons.storefront_outlined,
+          label: '交易对象',
+          valueText: _formatPayeeRowValue(),
+          isPlaceholder: state.selectedPayeeId == null,
+          onTap: () => _openPayeeSinglePicker(context),
+        ),
+      );
+    }
+
+    // 3. 成员行
+    addRow(
+      _buildGroupedDisclosureRow(
+        rowKey: const ValueKey<String>('quick_add_members_row'),
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        icon: Icons.person_outline_rounded,
+        label: '成员',
+        valueText: _formatMembersRowValue(),
+        isPlaceholder: state.selectedMemberIds.isEmpty,
+        onTap: () => _openMembersMultiPicker(context),
+      ),
+    );
+
+    // 4. 优惠与手续费行（清爽单色分段录入，零红框/棕底药丸）
+    if (supportsExtras) {
+      final String extrasSummary = _formatExtrasRowValue(masker);
+      final bool showInlineExtras =
+          _isExtrasSectionExpanded || state.discountEnabled || state.feeEnabled;
+      addRow(
+        _buildGroupedDisclosureRow(
+          rowKey: const ValueKey<String>('quick_add_extras_row'),
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          icon: Icons.percent_rounded,
+          label: '优惠与手续费',
+          valueText: extrasSummary,
+          isPlaceholder: extrasSummary == '无',
+          trailingIcon: showInlineExtras
+              ? Icons.keyboard_arrow_down_rounded
+              : Icons.chevron_right_rounded,
+          semanticsLabel: masker.formatSemanticsLabel(
+            visibleLabel: '优惠与手续费，$extrasSummary',
+          ),
+          onTap: () {
+            setState(() => _isExtrasSectionExpanded = !showInlineExtras);
+          },
+        ),
+      );
+
+      if (showInlineExtras) {
+        rows.add(
+          _buildInlineMonochromeExtrasPanel(
+            context: context,
+            semantic: semantic,
+            surfaces: surfaces,
+            expandedScale: expandedScale,
+            hideAmounts: hideAmounts,
+          ),
+        );
+      }
+    }
+
+    // 5. 多分类拆分开关行（仅普通支出/收入展示）
+    if (!state.capability.requiresEmptyCategoryPair && !state.isOrderV2Mode) {
+      addRow(
+        _buildGroupedSwitchRow(
+          rowKey: const ValueKey<String>('quick_add_split_switch_row'),
+          switchKey: const ValueKey<String>('editor_chip_split'),
+          semantic: semantic,
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          icon: Icons.call_split_rounded,
+          label: '多分类拆分',
+          value: state.isMultiSplitMode,
+          onToggle: () {
+            widget.onNonAmountControlInteract?.call();
+            cubit.toggleMultiSplitMode();
+          },
+        ),
+      );
+    }
+
+    // 6. 关联报销 / 借贷单行（点击弹出干净搜索底部面板，彻底删除内联粗紫框）
+    if (!state.isEditMode && !state.isCopyMode) {
+      addRow(
+        _buildGroupedDisclosureRow(
+          rowKey: const ValueKey<String>('quick_add_bind_order_row'),
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          icon: Icons.receipt_long_outlined,
+          label: '关联报销 / 借贷单',
+          valueText: _formatOrderRowValue(),
+          isPlaceholder: state.orderContext == null,
+          onTap: () => _openOrderBindingBottomSheet(context),
+        ),
+      );
+    }
+
+    // 7. 已确认开关行
+    final bool confirmLocked = state.orderAction?.isConfirmLockedTrue == true;
+    addRow(
+      _buildGroupedSwitchRow(
+        rowKey: const ValueKey<String>('quick_add_confirm_switch_row'),
+        switchKey: const ValueKey<String>('quick_add_chip_confirm'),
+        semantic: semantic,
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        icon: Icons.check_circle_outline_rounded,
+        label: '已确认',
+        value: state.confirm,
+        enabled: !confirmLocked,
+        onToggle: () {
+          widget.onNonAmountControlInteract?.call();
+          cubit.toggleConfirm();
+        },
+      ),
+    );
+
+    // 8. 计入统计开关行
+    addRow(
+      _buildGroupedSwitchRow(
+        rowKey: const ValueKey<String>('quick_add_include_switch_row'),
+        switchKey: const ValueKey<String>('quick_add_chip_include'),
+        semantic: semantic,
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        icon: Icons.pie_chart_outline_rounded,
+        label: '计入统计',
+        value: state.include,
+        onToggle: () {
+          widget.onNonAmountControlInteract?.call();
+          cubit.toggleInclude();
+        },
+      ),
+    );
+
+    return rows;
+  }
+
+  Widget _buildInlineMonochromeExtrasPanel({
+    required BuildContext context,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+    required bool hideAmounts,
+  }) {
+    final QuickAddKeypadFocusSlot activeSlot =
+        (state.keypadFocusSlot == QuickAddKeypadFocusSlot.discount &&
+                state.billType == 1)
+            ? QuickAddKeypadFocusSlot.discount
+            : (state.keypadFocusSlot == QuickAddKeypadFocusSlot.fee
+                ? QuickAddKeypadFocusSlot.fee
+                : QuickAddKeypadFocusSlot.mainAmount);
+
+    final String fallbackCatPath =
+        QuickAddStructuredFormSections.formatCategoryHierarchyPath(
+      categories: state.dictionaries.categories,
+      categoryId: state.selectedPrimaryCategoryId,
+      fallbackName: state.selectedPrimaryCategoryName,
+    );
+
+    final String discountCatText = state.discountCategoryId != null
+        ? QuickAddStructuredFormSections.formatCategoryHierarchyPath(
+            categories: state.dictionaries.categories,
+            categoryId: state.discountCategoryId,
+          )
+        : (fallbackCatPath.isEmpty ? '跟随主分类' : '跟随主分类 ($fallbackCatPath)');
+
+    final String feeCatText = state.feeCategoryId != null
+        ? QuickAddStructuredFormSections.formatCategoryHierarchyPath(
+            categories: state.dictionaries.categories,
+            categoryId: state.feeCategoryId,
+          )
+        : (fallbackCatPath.isEmpty ? '跟随主分类' : '跟随主分类 ($fallbackCatPath)');
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces.subtleRowSurface,
+        border: Border(top: BorderSide(color: surfaces.cardDivider)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14.0, 10.0, 14.0, 8.0),
+            child: HigSegmentedControl<QuickAddKeypadFocusSlot>(
+              key: const ValueKey<String>('quick_add_extras_focus_segmented'),
+              selectedValue: activeSlot,
+              onChanged: (QuickAddKeypadFocusSlot slot) {
+                if (slot == QuickAddKeypadFocusSlot.discount) {
+                  if (!state.discountEnabled) {
+                    cubit.toggleDiscountChip();
+                  } else {
+                    cubit.setKeypadFocusSlot(QuickAddKeypadFocusSlot.discount);
+                  }
+                } else if (slot == QuickAddKeypadFocusSlot.fee) {
+                  if (!state.feeEnabled) {
+                    cubit.toggleFeeChip();
+                  } else {
+                    cubit.setKeypadFocusSlot(QuickAddKeypadFocusSlot.fee);
+                  }
+                } else {
+                  cubit.setKeypadFocusSlot(QuickAddKeypadFocusSlot.mainAmount);
+                }
+                widget.onAmountSlotInteract?.call();
+              },
+              items: <HigSegmentItem<QuickAddKeypadFocusSlot>>[
+                const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                  value: QuickAddKeypadFocusSlot.mainAmount,
+                  label: '主金额',
+                ),
+                if (state.billType == 1)
+                  const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                    value: QuickAddKeypadFocusSlot.discount,
+                    label: '优惠',
+                    itemKey: ValueKey<String>('editor_chip_discount'),
+                  ),
+                const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                  value: QuickAddKeypadFocusSlot.fee,
+                  label: '手续费',
+                  itemKey: ValueKey<String>('editor_chip_fee'),
+                ),
+              ],
+            ),
+          ),
+          if (state.billType == 3 &&
+              state.feeEnabled &&
+              !state.isCrossCurrencyTransferSideLocked)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14.0, 0.0, 14.0, 8.0),
+              child: HigSegmentedControl<int>(
+                key: const ValueKey<String>('quick_add_transfer_side_toggle'),
+                selectedValue: state.transferExtraAccountSide,
+                onChanged: (int side) {
+                  widget.onNonAmountControlInteract?.call();
+                  cubit.setTransferExtraAccountSide(side);
+                },
+                items: const <HigSegmentItem<int>>[
+                  HigSegmentItem<int>(
+                    value: 1,
+                    label: '转出方多扣',
+                    itemKey: ValueKey<String>('quick_add_transfer_side_1'),
+                  ),
+                  HigSegmentItem<int>(
+                    value: 2,
+                    label: '转入方少收',
+                    itemKey: ValueKey<String>('quick_add_transfer_side_2'),
+                  ),
+                ],
+              ),
+            ),
+          if (state.billType == 1 &&
+              (state.discountEnabled ||
+                  activeSlot == QuickAddKeypadFocusSlot.discount)) ...<Widget>[
+            _buildCardHairline(surfaces),
+            _buildInlineAmountSlotRow(
+              rowKey: const ValueKey<String>('quick_add_discount_slot_tile'),
+              label: '优惠金额',
+              rawExpression: state.discountExpression,
+              isFocused:
+                  state.keypadFocusSlot == QuickAddKeypadFocusSlot.discount,
+              semantic: semantic,
+              surfaces: surfaces,
+              expandedScale: expandedScale,
+              onClear: state.discountEnabled
+                  ? () {
+                      cubit
+                        ..setDiscountDraft(expression: '')
+                        ..toggleDiscountChip();
+                    }
+                  : null,
+              onTap: () {
+                if (!state.discountEnabled) {
+                  cubit.toggleDiscountChip();
+                } else {
+                  cubit.setKeypadFocusSlot(QuickAddKeypadFocusSlot.discount);
+                }
+                widget.onAmountSlotInteract?.call();
+              },
+            ),
+            if (state.eligibleCategories.isNotEmpty) ...<Widget>[
+              _buildCardHairline(surfaces),
+              _buildGroupedDisclosureRow(
+                rowKey: const ValueKey<String>(
+                  'quick_add_discount_category_row',
+                ),
+                surfaces: surfaces,
+                expandedScale: expandedScale,
+                label: '优惠归属分类',
+                valueText: discountCatText,
+                isPlaceholder: state.discountCategoryId == null,
+                onTap: () => _openExtraCategoryPicker(
+                  context: context,
+                  isDiscount: true,
+                ),
+              ),
+            ],
+          ],
+          if (state.feeEnabled ||
+              activeSlot == QuickAddKeypadFocusSlot.fee) ...<Widget>[
+            _buildCardHairline(surfaces),
+            _buildInlineAmountSlotRow(
+              rowKey: const ValueKey<String>('quick_add_fee_slot_tile'),
+              label: '手续费金额',
+              rawExpression: state.feeExpression,
+              isFocused: state.keypadFocusSlot == QuickAddKeypadFocusSlot.fee,
+              semantic: semantic,
+              surfaces: surfaces,
+              expandedScale: expandedScale,
+              onClear: state.feeEnabled
+                  ? () {
+                      cubit
+                        ..setFeeDraft(expression: '')
+                        ..toggleFeeChip();
+                    }
+                  : null,
+              onTap: () {
+                if (!state.feeEnabled) {
+                  cubit.toggleFeeChip();
+                } else {
+                  cubit.setKeypadFocusSlot(QuickAddKeypadFocusSlot.fee);
+                }
+                widget.onAmountSlotInteract?.call();
+              },
+            ),
+            if (state.billType != 3 &&
+                state.eligibleCategories.isNotEmpty) ...<Widget>[
+              _buildCardHairline(surfaces),
+              _buildGroupedDisclosureRow(
+                rowKey: const ValueKey<String>('quick_add_fee_category_row'),
+                surfaces: surfaces,
+                expandedScale: expandedScale,
+                label: '手续费归属分类',
+                valueText: feeCatText,
+                isPlaceholder: state.feeCategoryId == null,
+                onTap: () => _openExtraCategoryPicker(
+                  context: context,
+                  isDiscount: false,
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInlineMultiSplitRows({
+    required BuildContext context,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+  }) {
+    final List<FbTreePickerNode<int>> treeRoots =
+        QuickAddStructuredFormSections.buildDictionaryTreeNodes(
+      state.eligibleCategories,
+    );
+
+    return Column(
+      key: const ValueKey<String>('quick_add_multi_split_editor'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int i = 0; i < state.splitRows.length; i++) ...<Widget>[
+          if (i > 0) _buildCardHairline(surfaces),
+          Builder(
+            builder: (BuildContext context) {
+              final QuickAddSplitRowDraft row = state.splitRows[i];
+              final bool rowFocused =
+                  state.keypadFocusSlot == QuickAddKeypadFocusSlot.splitRow &&
+                      state.focusedSplitRowIndex == i;
+              final String catPath =
+                  QuickAddStructuredFormSections.formatCategoryHierarchyPath(
+                categories: state.dictionaries.categories,
+                categoryId: row.categoryId,
+                fallbackName: row.categoryName,
+              );
+
+              return BlocBuilder<AmountMaskCubit, AmountMaskState>(
+                builder: (BuildContext context, AmountMaskState maskState) {
+                  final String shownAmount = row.rawExpression.trim().isEmpty
+                      ? '0.00'
+                      : (maskState.hideAmounts
+                          ? AmountPrivacyMasker.maskedToken
+                          : row.rawExpression);
+
+                  if (expandedScale) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14.0,
+                        vertical: 8.0,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: HigTouchTarget(
+                                  key: ValueKey<String>(
+                                    'quick_add_split_${i}_cat_picker',
+                                  ),
+                                  semanticsLabel:
+                                      '拆分明细 ${i + 1} 分类：${catPath.isEmpty ? "选择分类" : catPath}',
+                                  onTap: () async {
+                                    widget.onNonAmountControlInteract?.call();
+                                    final int? picked =
+                                        await FbHierarchicalPickerSheet
+                                            .showSingle<int>(
+                                      context: context,
+                                      title: '选择拆分明细 ${i + 1} 分类',
+                                      roots: treeRoots,
+                                      useSplitRootRail: true,
+                                      initialSelectedValue: row.categoryId,
+                                    );
+                                    if (picked != null) {
+                                      cubit.updateSplitRowCategory(i, picked);
+                                    }
+                                  },
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: BalancedCjkLabel(
+                                      '拆分 ${i + 1}：${catPath.isEmpty ? "选择分类 ›" : "$catPath ›"}',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: catPath.isEmpty
+                                            ? surfaces.placeholderInk
+                                            : surfaces.primaryInk,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (state.splitRows.length > 1)
+                                HigTouchTarget(
+                                  key: ValueKey<String>(
+                                    'quick_add_split_remove_$i',
+                                  ),
+                                  semanticsLabel: '移除拆分明细 ${i + 1}',
+                                  onTap: () {
+                                    widget.onNonAmountControlInteract?.call();
+                                    cubit.removeSplitRow(i);
+                                  },
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.remove_circle_outline_rounded,
+                                      size: 18.0,
+                                      color: surfaces.mutedInk,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          HigTouchTarget(
+                            key: ValueKey<String>(
+                              'quick_add_split_amount_slot_$i',
+                            ),
+                            semanticsLabel:
+                                maskState.masker.formatSemanticsLabel(
+                              visibleLabel: '拆分明细 ${i + 1} 金额 $shownAmount',
+                            ),
+                            onTap: () {
+                              cubit.setKeypadFocusSlot(
+                                QuickAddKeypadFocusSlot.splitRow,
+                                splitRowIndex: i,
+                              );
+                              widget.onAmountSlotInteract?.call();
+                            },
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                shownAmount,
+                                style: TextStyle(
+                                  fontSize: 15.0,
+                                  fontWeight: FontWeight.w700,
+                                  color: rowFocused
+                                      ? semantic.focusBlue.foreground
+                                      : (row.rawExpression.trim().isEmpty
+                                          ? surfaces.placeholderInk
+                                          : surfaces.primaryInk),
+                                  fontFeatures:
+                                      HigTextStyles.tabularFigureFeatures,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 14.0, right: 6.0),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.subdirectory_arrow_right_rounded,
+                          size: 17.0,
+                          color: surfaces.mutedInk,
+                        ),
+                        const SizedBox(width: 8.0),
+                        Expanded(
+                          flex: 6,
+                          child: HigTouchTarget(
+                            key: ValueKey<String>(
+                              'quick_add_split_${i}_cat_picker',
+                            ),
+                            minHeight: 48.0,
+                            semanticsLabel:
+                                '拆分明细 ${i + 1} 分类：${catPath.isEmpty ? "选择分类" : catPath}',
+                            onTap: () async {
+                              widget.onNonAmountControlInteract?.call();
+                              final int? picked =
+                                  await FbHierarchicalPickerSheet
+                                      .showSingle<int>(
+                                context: context,
+                                title: '选择拆分明细 ${i + 1} 分类',
+                                roots: treeRoots,
+                                useSplitRootRail: true,
+                                initialSelectedValue: row.categoryId,
+                              );
+                              if (picked != null) {
+                                cubit.updateSplitRowCategory(i, picked);
+                              }
+                            },
+                            child: Row(
+                              children: <Widget>[
+                                Flexible(
+                                  child: BalancedCjkLabel(
+                                    catPath.isEmpty ? '选择分类' : catPath,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: catPath.isEmpty
+                                          ? surfaces.placeholderInk
+                                          : surfaces.primaryInk,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 2.0),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 17.0,
+                                  color: surfaces.mutedInk,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Container(
+                          width: 1.0,
+                          height: 22.0,
+                          color: surfaces.cardDivider,
+                        ),
+                        Expanded(
+                          flex: 4,
+                          child: HigTouchTarget(
+                            key: ValueKey<String>(
+                              'quick_add_split_amount_slot_$i',
+                            ),
+                            minHeight: 48.0,
+                            semanticsLabel:
+                                maskState.masker.formatSemanticsLabel(
+                              visibleLabel: '拆分明细 ${i + 1} 金额 $shownAmount',
+                            ),
+                            onTap: () {
+                              cubit.setKeypadFocusSlot(
+                                QuickAddKeypadFocusSlot.splitRow,
+                                splitRowIndex: i,
+                              );
+                              widget.onAmountSlotInteract?.call();
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8.0,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  shownAmount,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: rowFocused
+                                        ? semantic.focusBlue.foreground
+                                        : (row.rawExpression.trim().isEmpty
+                                            ? surfaces.placeholderInk
+                                            : surfaces.primaryInk),
+                                    fontFeatures:
+                                        HigTextStyles.tabularFigureFeatures,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (state.splitRows.length > 1)
+                          HigTouchTarget(
+                            key: ValueKey<String>('quick_add_split_remove_$i'),
+                            semanticsLabel: '移除拆分明细 ${i + 1}',
+                            onTap: () {
+                              widget.onNonAmountControlInteract?.call();
+                              cubit.removeSplitRow(i);
+                            },
+                            child: Center(
+                              child: Icon(
+                                Icons.remove_circle_outline_rounded,
+                                size: 18.0,
+                                color: surfaces.mutedInk,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ],
+        _buildCardHairline(surfaces),
+        HigTouchTarget(
+          key: const ValueKey<String>('quick_add_add_split_row_btn'),
+          minHeight: 46.0,
+          semanticsLabel: '添加拆分项',
+          onTap: cubit.addSplitRow,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14.0),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.add_rounded,
+                  size: 18.0,
+                  color: surfaces.secondaryInk,
+                ),
+                const SizedBox(width: 8.0),
+                BalancedCjkLabel(
+                  '添加拆分项',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: surfaces.secondaryInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInlineAmountSlotRow({
+    required Key rowKey,
+    required String label,
+    required String rawExpression,
+    required bool isFocused,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+    required VoidCallback onTap,
+    IconData? icon,
+    VoidCallback? onClear,
+  }) {
+    return BlocBuilder<AmountMaskCubit, AmountMaskState>(
+      builder: (BuildContext context, AmountMaskState maskState) {
+        final bool isEmpty = rawExpression.trim().isEmpty;
+        final String shownValue = isEmpty
+            ? '0.00'
+            : (maskState.hideAmounts
+                ? AmountPrivacyMasker.maskedToken
+                : rawExpression);
+
+        return Row(
+          children: <Widget>[
+            Expanded(
+              child: HigTouchTarget(
+                key: rowKey,
+                minHeight: 48.0,
+                semanticsLabel: maskState.masker.formatSemanticsLabel(
+                  visibleLabel: '$label $shownValue',
+                ),
+                onTap: onTap,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    icon != null ? 14.0 : 28.0,
+                    11.0,
+                    onClear != null ? 4.0 : 14.0,
+                    11.0,
+                  ),
+                  child: expandedScale
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            BalancedCjkLabel(
+                              label,
+                              style: TextStyle(
+                                fontSize: 13.0,
+                                fontWeight: FontWeight.w500,
+                                color: isFocused
+                                    ? semantic.focusBlue.foreground
+                                    : surfaces.secondaryInk,
+                              ),
+                            ),
+                            const SizedBox(height: 2.0),
+                            Text(
+                              shownValue,
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: isFocused
+                                    ? semantic.focusBlue.foreground
+                                    : (isEmpty
+                                        ? surfaces.placeholderInk
+                                        : surfaces.primaryInk),
+                                fontFeatures:
+                                    HigTextStyles.tabularFigureFeatures,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: <Widget>[
+                            if (icon != null) ...<Widget>[
+                              Icon(
+                                icon,
+                                size: 18.0,
+                                color: surfaces.mutedInk,
+                              ),
+                              const SizedBox(width: 10.0),
+                            ],
+                            Expanded(
+                              child: BalancedCjkLabel(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: isFocused
+                                      ? semantic.focusBlue.foreground
+                                      : surfaces.primaryInk,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8.0),
+                            Text(
+                              shownValue,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: isFocused
+                                    ? semantic.focusBlue.foreground
+                                    : (isEmpty
+                                        ? surfaces.placeholderInk
+                                        : surfaces.primaryInk),
+                                fontFeatures:
+                                    HigTextStyles.tabularFigureFeatures,
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ),
+            if (onClear != null)
+              HigTouchTarget(
+                semanticsLabel: '清除$label',
+                onTap: onClear,
+                child: Center(
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 17.0,
+                    color: surfaces.mutedInk,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildGroupedDisclosureRow({
+    required Key rowKey,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+    required String label,
+    required String valueText,
+    required bool isPlaceholder,
+    required VoidCallback onTap,
+    IconData? icon,
+    IconData trailingIcon = Icons.chevron_right_rounded,
+    bool isEmphasizedValue = false,
+    String? semanticsLabel,
+  }) {
+    final Color valueColor = isPlaceholder
+        ? surfaces.placeholderInk
+        : (isEmphasizedValue ? surfaces.primaryInk : surfaces.secondaryInk);
+
+    return HigTouchTarget(
+      key: rowKey,
+      minHeight: 48.0,
+      semanticsLabel: semanticsLabel ?? '$label：$valueText',
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          icon != null ? 12.0 : 26.0,
+          10.0,
+          10.0,
+          10.0,
+        ),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final bool stackVertically = expandedScale ||
+                (constraints.maxWidth.isFinite && constraints.maxWidth < 230.0);
+
+            if (stackVertically) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      if (icon != null) ...<Widget>[
+                        Icon(icon, size: 18.0, color: surfaces.mutedInk),
+                        const SizedBox(width: 10.0),
+                      ],
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          label,
+                          style: TextStyle(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w500,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        trailingIcon,
+                        size: 18.0,
+                        color: surfaces.mutedInk,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3.0),
+                  BalancedCjkLabel(
+                    valueText,
+                    style: TextStyle(
+                      fontSize: 13.0,
+                      fontWeight: (isPlaceholder && !isEmphasizedValue)
+                          ? FontWeight.w400
+                          : FontWeight.w600,
+                      color: valueColor,
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return Row(
+              children: <Widget>[
+                if (icon != null) ...<Widget>[
+                  Icon(icon, size: 18.0, color: surfaces.mutedInk),
+                  const SizedBox(width: 8.0),
+                ],
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth.isFinite
+                        ? constraints.maxWidth * 0.54
+                        : 180.0,
+                  ),
+                  child: BalancedCjkLabel(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14.0,
+                      fontWeight: FontWeight.w500,
+                      color: surfaces.primaryInk,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8.0),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: BalancedCjkLabel(
+                      valueText,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontSize: 13.0,
+                        fontWeight: isPlaceholder
+                            ? FontWeight.w400
+                            : (isEmphasizedValue
+                                ? FontWeight.w600
+                                : FontWeight.w500),
+                        color: valueColor,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4.0),
+                Icon(
+                  trailingIcon,
+                  size: 18.0,
+                  color: surfaces.mutedInk,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupedSwitchRow({
+    required Key rowKey,
+    required Key switchKey,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+    required IconData icon,
+    required String label,
+    required bool value,
+    required VoidCallback onToggle,
+    bool enabled = true,
+  }) {
+    final Widget switchControl = SizedBox(
+      height: 32.0,
+      child: Switch(
+        key: switchKey,
+        value: value,
+        onChanged: enabled ? (_) => onToggle() : null,
+        thumbColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) {
+            if (states.contains(WidgetState.selected)) {
+              return HigColorTokens.cardPrimaryLight;
+            }
+            return surfaces.cardPrimary;
+          },
+        ),
+        trackColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) {
+            if (states.contains(WidgetState.selected)) {
+              return enabled
+                  ? semantic.focusBlue.solidFill
+                  : surfaces.disabledContainer;
+            }
+            return surfaces.disabledContainer;
+          },
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) {
+            if (states.contains(WidgetState.selected)) {
+              return HigColorTokens.transparent;
+            }
+            return surfaces.inputBorder;
+          },
+        ),
+      ),
+    );
+
+    return HigTouchTarget(
+      key: rowKey,
+      minHeight: 48.0,
+      selected: value,
+      semanticsLabel: '$label：${value ? "已开启" : "已关闭"}',
+      onTap: enabled ? onToggle : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14.0, 8.0, 10.0, 8.0),
+        child: expandedScale
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Icon(icon, size: 18.0, color: surfaces.mutedInk),
+                      const SizedBox(width: 10.0),
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          label,
+                          style: TextStyle(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w500,
+                            color: enabled
+                                ? surfaces.primaryInk
+                                : surfaces.mutedInk,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: switchControl,
+                  ),
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  Icon(icon, size: 18.0, color: surfaces.mutedInk),
+                  const SizedBox(width: 10.0),
+                  Expanded(
+                    child: BalancedCjkLabel(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14.0,
+                        fontWeight: FontWeight.w500,
+                        color:
+                            enabled ? surfaces.primaryInk : surfaces.mutedInk,
+                      ),
+                    ),
+                  ),
+                  switchControl,
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildCardHairline(FortuneSurfacePalette surfaces) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 42.0),
+      child: ColoredBox(
+        color: surfaces.cardDivider,
+        child: const SizedBox(height: 1.0, width: double.infinity),
+      ),
+    );
+  }
+
+  Widget _buildMonochromeAttachmentsList({
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+  }) {
+    return Column(
+      key: const ValueKey<String>('quick_add_attachments_list_card'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int idx = 0; idx < state.existingAttachments.length; idx++) ...<
+            Widget>[
+          if (idx > 0) _buildCardHairline(surfaces),
+          Builder(
+            builder: (BuildContext context) {
+              final RetainedExistingAttachment existing =
+                  state.existingAttachments[idx];
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(42.0, 4.0, 8.0, 4.0),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        existing.markedForRemoval
+                            ? '待移除：${existing.vo.originalName}'
+                            : '${existing.vo.originalName} (${existing.vo.formattedSizeText})',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: existing.markedForRemoval
+                              ? surfaces.mutedInk
+                              : surfaces.secondaryInk,
+                        ),
+                      ),
+                    ),
+                    if (!existing.markedForRemoval)
+                      HigTouchTarget(
+                        key: ValueKey<String>(
+                          'quick_add_remove_existing_file_${existing.vo.fileId}',
+                        ),
+                        semanticsLabel: '移除附件 ${existing.vo.originalName}',
+                        onTap: () => cubit.markExistingAttachmentRemoved(
+                          existing.vo.fileId,
+                        ),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8.0,
+                            ),
+                            child: Text(
+                              '移除',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: surfaces.secondaryInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      HigTouchTarget(
+                        key: ValueKey<String>(
+                          'quick_add_undo_existing_file_${existing.vo.fileId}',
+                        ),
+                        semanticsLabel: '撤销移除 ${existing.vo.originalName}',
+                        onTap: () => cubit.undoExistingAttachmentRemoval(
+                          existing.vo.fileId,
+                        ),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8.0,
+                            ),
+                            child: Text(
+                              '撤销',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: semantic.focusBlue.foreground,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+        for (int i = 0; i < state.newAttachments.length; i++) ...<Widget>[
+          if (state.existingAttachments.isNotEmpty || i > 0)
+            _buildCardHairline(surfaces),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(42.0, 4.0, 8.0, 4.0),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: BalancedCjkLabel(
+                    '${state.newAttachments[i].fileName} (${state.newAttachments[i].sizeBytes} B)',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: surfaces.secondaryInk,
+                    ),
+                  ),
+                ),
+                HigTouchTarget(
+                  key: ValueKey<String>('quick_add_remove_new_file_$i'),
+                  semanticsLabel: '移除新增附件 ${state.newAttachments[i].fileName}',
+                  onTap: () => cubit.removeNewlyPickedAttachmentAt(i),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 17.0,
+                        color: surfaces.mutedInk,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ],
@@ -1392,318 +2824,37 @@ class QuickAddStructuredFormSections extends StatelessWidget {
       ),
     );
   }
-
-  Widget _buildMultiSplitEditor({
-    required BuildContext context,
-    required FortuneSemanticTheme semantic,
-    required FortuneSurfacePalette surfaces,
-  }) {
-    final List<FbTreePickerNode<int>> treeRoots =
-        buildDictionaryTreeNodes(state.eligibleCategories);
-
-    return Column(
-      key: const ValueKey<String>('quick_add_multi_split_editor'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        for (int i = 0; i < state.splitRows.length; i++) ...<Widget>[
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: surfaces.insetSurface,
-              borderRadius: BorderRadius.circular(10.0),
-              border: Border.all(
-                color: (state.keypadFocusSlot ==
-                            QuickAddKeypadFocusSlot.splitRow &&
-                        state.focusedSplitRowIndex == i)
-                    ? semantic.focusBlue.foreground
-                    : surfaces.cardDivider,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Wrap(
-                    spacing: 6.0,
-                    runSpacing: 6.0,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      Text(
-                        '拆分项 ${i + 1}',
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          fontWeight: FontWeight.w700,
-                          color: surfaces.primaryInk,
-                        ),
-                      ),
-                      if (state.splitRows.length > 1)
-                        HigActionChip(
-                          key: ValueKey<String>('quick_add_split_remove_$i'),
-                          label: '移除',
-                          semanticCard: semantic.dangerCrimson,
-                          onTap: () {
-                            onNonAmountControlInteract?.call();
-                            cubit.removeSplitRow(i);
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6.0),
-                  FbPickerSummaryRow(
-                    key: ValueKey<String>('quick_add_split_${i}_cat_picker'),
-                    label: '分类',
-                    placeholder: state.splitRows[i].categoryName.isEmpty,
-                    summaryText: state.splitRows[i].categoryName.isEmpty
-                        ? '请选择分类'
-                        : state.splitRows[i].categoryName,
-                    onTap: () async {
-                      onNonAmountControlInteract?.call();
-                      final int? picked =
-                          await FbHierarchicalPickerSheet.showSingle<int>(
-                        context: context,
-                        title: '选择第 ${i + 1} 项拆分分类',
-                        roots: treeRoots,
-                        useSplitRootRail: true,
-                        initialSelectedValue: state.splitRows[i].categoryId,
-                      );
-                      if (picked != null) {
-                        cubit.updateSplitRowCategory(i, picked);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 6.0),
-                  _buildKeypadBoundSlotTile(
-                    context: context,
-                    key: ValueKey<String>('quick_add_split_amount_slot_$i'),
-                    label: '第 ${i + 1} 项金额',
-                    rawExpression: state.splitRows[i].rawExpression,
-                    isFocused: state.keypadFocusSlot ==
-                            QuickAddKeypadFocusSlot.splitRow &&
-                        state.focusedSplitRowIndex == i,
-                    semantic: semantic,
-                    surfaces: surfaces,
-                    onTap: () {
-                      cubit.setKeypadFocusSlot(
-                        QuickAddKeypadFocusSlot.splitRow,
-                        splitRowIndex: i,
-                      );
-                      onAmountSlotInteract?.call();
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 6.0),
-        ],
-        HigActionChip(
-          key: const ValueKey<String>('quick_add_add_split_row_btn'),
-          label: '新增拆分项',
-          leadingIcon: Icons.add,
-          semanticCard: semantic.focusBlue,
-          onTap: cubit.addSplitRow,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildKeypadBoundSlotTile({
-    required BuildContext context,
-    required Key key,
-    required String label,
-    required String rawExpression,
-    required bool isFocused,
-    required FortuneSemanticTheme semantic,
-    required FortuneSurfacePalette surfaces,
-    required VoidCallback onTap,
-  }) {
-    return BlocBuilder<AmountMaskCubit, AmountMaskState>(
-      builder: (BuildContext context, AmountMaskState maskState) {
-        final String shownValue = rawExpression.trim().isEmpty
-            ? '0.00'
-            : (maskState.hideAmounts
-                ? AmountPrivacyMasker.maskedToken
-                : rawExpression);
-
-        return HigTouchTarget(
-          key: key,
-          semanticsLabel: maskState.masker.formatSemanticsLabel(
-            visibleLabel: '$label $shownValue',
-          ),
-          onTap: onTap,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: isFocused
-                  ? semantic.focusBlue.tintSurface
-                  : surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(10.0),
-              border: Border.all(
-                color: isFocused
-                    ? semantic.focusBlue.foreground
-                    : surfaces.inputBorder,
-                width: isFocused ? 1.5 : 1.0,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12.0,
-                vertical: 10.0,
-              ),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8.0,
-                runSpacing: 4.0,
-                children: <Widget>[
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12.0,
-                      fontWeight: FontWeight.w600,
-                      color: isFocused
-                          ? semantic.focusBlue.foreground
-                          : surfaces.secondaryInk,
-                    ),
-                  ),
-                  Text(
-                    shownValue,
-                    style: TextStyle(
-                      fontSize: 14.0,
-                      fontWeight: FontWeight.w700,
-                      color: surfaces.primaryInk,
-                      fontFeatures: HigTextStyles.tabularFigureFeatures,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildAttachmentsList({
-    required FortuneSemanticTheme semantic,
-    required FortuneSurfacePalette surfaces,
-  }) {
-    return DecoratedBox(
-      key: const ValueKey<String>('quick_add_attachments_list_card'),
-      decoration: BoxDecoration(
-        color: surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(10.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(10.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            for (final RetainedExistingAttachment existing
-                in state.existingAttachments)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6.0),
-                child: Wrap(
-                  spacing: 8.0,
-                  runSpacing: 4.0,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      existing.markedForRemoval
-                          ? '待移除旧附件：${existing.vo.originalName}'
-                          : '保留旧附件：${existing.vo.originalName} (${existing.vo.formattedSizeText})',
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        color: existing.markedForRemoval
-                            ? semantic.dangerCrimson.foreground
-                            : surfaces.primaryInk,
-                      ),
-                    ),
-                    if (!existing.markedForRemoval)
-                      HigActionChip(
-                        key: ValueKey<String>(
-                          'quick_add_remove_existing_file_${existing.vo.fileId}',
-                        ),
-                        label: '移除附件',
-                        semanticCard: semantic.dangerCrimson,
-                        onTap: () => cubit.markExistingAttachmentRemoved(
-                          existing.vo.fileId,
-                        ),
-                      )
-                    else
-                      HigActionChip(
-                        key: ValueKey<String>(
-                          'quick_add_undo_existing_file_${existing.vo.fileId}',
-                        ),
-                        label: '撤销移除',
-                        semanticCard: semantic.focusBlue,
-                        onTap: () => cubit.undoExistingAttachmentRemoval(
-                          existing.vo.fileId,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            for (int i = 0; i < state.newAttachments.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6.0),
-                child: Wrap(
-                  spacing: 8.0,
-                  runSpacing: 4.0,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      '新增附件：${state.newAttachments[i].fileName} (${state.newAttachments[i].sizeBytes} B)',
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        color: surfaces.primaryInk,
-                      ),
-                    ),
-                    HigActionChip(
-                      key: ValueKey<String>('quick_add_remove_new_file_$i'),
-                      label: '移除新增',
-                      semanticCard: semantic.dangerCrimson,
-                      onTap: () => cubit.removeNewlyPickedAttachmentAt(i),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
-class _QuickAddInlineOrderPickerCard extends StatefulWidget {
-  const _QuickAddInlineOrderPickerCard({
-    required this.state,
-    required this.cubit,
-    this.onNonAmountInteract,
-  });
+/// 关联报销 / 借贷单据可搜索底部选择与快捷新建面板（单色分段过滤 + 搜索列表 + `+ 新建单据`，零内联粗紫框）。
+class _QuickAddOrderBindingSheet extends StatefulWidget {
+  const _QuickAddOrderBindingSheet({required this.cubit});
 
-  final QuickAddState state;
   final QuickAddCubit cubit;
-  final VoidCallback? onNonAmountInteract;
 
   @override
-  State<_QuickAddInlineOrderPickerCard> createState() =>
-      _QuickAddInlineOrderPickerCardState();
+  State<_QuickAddOrderBindingSheet> createState() =>
+      _QuickAddOrderBindingSheetState();
 }
 
-class _QuickAddInlineOrderPickerCardState
-    extends State<_QuickAddInlineOrderPickerCard> {
+class _QuickAddOrderBindingSheetState
+    extends State<_QuickAddOrderBindingSheet> {
+  final TextEditingController _searchCtrl = TextEditingController();
   final TextEditingController _quickTitleCtrl = TextEditingController();
   final TextEditingController _quickCounterpartyCtrl = TextEditingController();
-  int _selectedOrderType = 1;
+  late int _selectedOrderType;
   int? _selectedPayeeId;
   bool _showQuickCreate = false;
 
   @override
+  void initState() {
+    super.initState();
+    _selectedOrderType = widget.cubit.state.orderContext?.orderType ?? 1;
+  }
+
+  @override
   void dispose() {
+    _searchCtrl.dispose();
     _quickTitleCtrl.dispose();
     _quickCounterpartyCtrl.dispose();
     super.dispose();
@@ -1719,223 +2870,485 @@ class _QuickAddInlineOrderPickerCardState
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final List<FilterDictionaryOptionDto> enabledPayees = widget
-        .state.dictionaries.payees
-        .where((FilterDictionaryOptionDto p) => p.enable)
-        .toList(growable: false);
+    const HigTextStyles textStyles = HigTextStyles();
 
-    String selectedPayeeLabel = '从已有交易对象中选择';
-    if (_selectedPayeeId != null) {
-      for (final FilterDictionaryOptionDto p in enabledPayees) {
-        if (p.id == _selectedPayeeId) {
-          selectedPayeeLabel = p.name;
-          break;
+    return BlocBuilder<QuickAddCubit, QuickAddState>(
+      bloc: widget.cubit,
+      builder: (BuildContext context, QuickAddState state) {
+        final List<FilterDictionaryOptionDto> enabledPayees = state
+            .dictionaries.payees
+            .where((FilterDictionaryOptionDto p) => p.enable)
+            .toList(growable: false);
+
+        String selectedPayeeLabel = '从已有交易对象中选择';
+        if (_selectedPayeeId != null) {
+          for (final FilterDictionaryOptionDto p in enabledPayees) {
+            if (p.id == _selectedPayeeId) {
+              selectedPayeeLabel = p.name;
+              break;
+            }
+          }
         }
-      }
-    }
 
-    return DecoratedBox(
-      key: const ValueKey<String>('quick_add_inline_order_picker_card'),
-      decoration: BoxDecoration(
-        color: surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(12.0),
-        border: Border.all(color: semantic.orderIndigo.foreground),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(10.0),
-        child: Column(
+        final String q = _searchCtrl.text.trim().toLowerCase();
+        final List<FinanceOrderQuickAddContextDto> filteredOrders = state
+            .availableOrderOptions
+            .where((FinanceOrderQuickAddContextDto opt) {
+              if (opt.orderType != _selectedOrderType) {
+                return false;
+              }
+              if (q.isEmpty) {
+                return true;
+              }
+              return opt.title.toLowerCase().contains(q) ||
+                  opt.counterpartyName.toLowerCase().contains(q) ||
+                  '${opt.orderId}'.contains(q);
+            })
+            .toList(growable: false);
+
+        return Column(
+          key: const ValueKey<String>('quick_add_order_binding_sheet'),
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Wrap(
-              spacing: 6.0,
-              runSpacing: 6.0,
-              children: <Widget>[
-                for (final FinanceOrderType t in FinanceOrderType.values)
-                  HigActionChip(
-                    key: ValueKey<String>('quick_add_order_opt_type_${t.code}'),
-                    label: t.labelZh,
-                    selected: _selectedOrderType == t.code,
-                    semanticCard: semantic.orderIndigo,
-                    onTap: () {
-                      widget.onNonAmountInteract?.call();
-                      setState(() => _selectedOrderType = t.code);
-                      widget.cubit.loadSelectableOrderOptions(
-                        forBillType: _defaultBillTypeForOrderType(t.code),
-                      );
-                    },
+            // 顶部标题与无框 `×`
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 10.0, 8.0, 6.0),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: BalancedCjkLabel(
+                      '关联报销 / 借贷单',
+                      style: textStyles.cardTitle(color: surfaces.primaryInk),
+                    ),
                   ),
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'quick_add_toggle_quick_create_order_btn',
-                  ),
-                  label: _showQuickCreate ? '选择已有单据' : '+ 新建单据',
-                  selected: _showQuickCreate,
-                  semanticCard: semantic.focusBlue,
-                  onTap: () {
-                    widget.onNonAmountInteract?.call();
-                    setState(() => _showQuickCreate = !_showQuickCreate);
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8.0),
-            if (!_showQuickCreate) ...<Widget>[
-              if (widget.state.isLoadingOrderOptions)
-                Text(
-                  '正在加载进行中单据…',
-                  style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-                )
-              else if (widget.state.availableOrderOptions.isEmpty)
-                Text(
-                  '当前类型暂无可关联单据，可点击上方「+ 新建单据」。',
-                  style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-                )
-              else if (widget.state.availableOrderOptions.length <= 6)
-                Wrap(
-                  spacing: 6.0,
-                  runSpacing: 6.0,
-                  children: <Widget>[
-                    for (final FinanceOrderQuickAddContextDto opt
-                        in widget.state.availableOrderOptions)
-                      HigActionChip(
-                        key: ValueKey<String>(
-                          'quick_add_select_order_opt_${opt.orderId}',
-                        ),
-                        label:
-                            '${opt.title.isEmpty ? "单据" : opt.title} (#${opt.orderId})',
-                        semanticCard: semantic.orderIndigo,
-                        onTap: () {
-                          widget.onNonAmountInteract?.call();
-                          widget.cubit.bindSelectedOrderOption(opt);
-                        },
+                  HigTouchTarget(
+                    key: const ValueKey<String>('quick_add_order_sheet_close'),
+                    semanticsLabel: '关闭单据面板',
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Center(
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 22.0,
+                        color: surfaces.secondaryInk,
                       ),
-                  ],
-                )
-              else
-                FbPickerSummaryRow(
-                  key: const ValueKey<String>('quick_add_order_picker_row'),
-                  label: '选择单据',
-                  placeholder: true,
-                  summaryText:
-                      '共 ${widget.state.availableOrderOptions.length} 份可关联单据',
-                  onTap: () async {
-                    widget.onNonAmountInteract?.call();
-                    final FbPickerOption<FinanceOrderQuickAddContextDto>?
-                        picked = await FbSearchablePickerSheet.showSingle<
-                            FinanceOrderQuickAddContextDto>(
-                      context: context,
-                      title: '选择要关联的单据',
-                      options: widget.state.availableOrderOptions
-                          .map(
-                            (FinanceOrderQuickAddContextDto opt) =>
-                                FbPickerOption<FinanceOrderQuickAddContextDto>(
-                              value: opt,
-                              label: opt.title.isEmpty
-                                  ? '单据 #${opt.orderId}'
-                                  : opt.title,
-                              trailingBadgeText: '#${opt.orderId}',
-                            ),
-                          )
-                          .toList(growable: false),
-                      searchHintText: '搜索单据标题或编号...',
-                    );
-                    if (picked != null) {
-                      await widget.cubit.bindSelectedOrderOption(picked.value);
-                    }
-                  },
-                ),
-            ] else ...<Widget>[
-              TextField(
-                key: const ValueKey<String>('quick_add_order_create_title'),
-                controller: _quickTitleCtrl,
-                onTap: () => widget.onNonAmountInteract?.call(),
-                style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-                decoration: InputDecoration(
-                  hintText: '请输入单据标题（例如：杭州出差报销）',
-                  hintMaxLines: 2,
-                  hintStyle: TextStyle(
-                    fontSize: 12.0,
-                    color: surfaces.placeholderInk,
+                    ),
                   ),
-                  isDense: true,
-                ),
+                ],
               ),
-              const SizedBox(height: 8.0),
-              if (enabledPayees.isNotEmpty) ...<Widget>[
-                FbPickerSummaryRow(
-                  key: const ValueKey<String>(
-                    'quick_add_order_create_payee_picker',
-                  ),
-                  label: '已有对象',
-                  placeholder: _selectedPayeeId == null,
-                  summaryText: selectedPayeeLabel,
-                  onTap: () async {
-                    widget.onNonAmountInteract?.call();
-                    final FbPickerOption<FilterDictionaryOptionDto>? picked =
-                        await FbSearchablePickerSheet.showSingle<
-                            FilterDictionaryOptionDto>(
-                      context: context,
-                      title: '选择往来对象',
-                      options: enabledPayees
-                          .map(
-                            (FilterDictionaryOptionDto p) =>
-                                FbPickerOption<FilterDictionaryOptionDto>(
-                              value: p,
-                              label: p.name,
-                            ),
-                          )
-                          .toList(growable: false),
-                      searchHintText: '搜索对象名称...',
+            ),
+
+            // 单色分段过滤：费用报销 / 借出 / 借入
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 8.0),
+              child: HigSegmentedControl<int>(
+                selectedValue: _selectedOrderType,
+                onChanged: (int code) {
+                  setState(() => _selectedOrderType = code);
+                  if (widget.cubit.canBindOrderInWorkbench) {
+                    widget.cubit.loadSelectableOrderOptions(
+                      forBillType: _defaultBillTypeForOrderType(code),
                     );
-                    if (picked != null) {
-                      setState(() {
-                        _selectedPayeeId = picked.value.id;
-                        _quickCounterpartyCtrl.text = picked.value.name;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 6.0),
-              ],
-              TextField(
-                key: const ValueKey<String>(
-                  'quick_add_order_create_counterparty',
-                ),
-                controller: _quickCounterpartyCtrl,
-                onTap: () => widget.onNonAmountInteract?.call(),
-                onChanged: (_) {
-                  if (_selectedPayeeId != null) {
-                    setState(() => _selectedPayeeId = null);
                   }
                 },
-                style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-                decoration: InputDecoration(
-                  hintText: '请输入商户或往来对象名称',
-                  hintMaxLines: 2,
-                  hintStyle: TextStyle(
-                    fontSize: 12.0,
-                    color: surfaces.placeholderInk,
+                items: <HigSegmentItem<int>>[
+                  for (final FinanceOrderType t in FinanceOrderType.values)
+                    HigSegmentItem<int>(
+                      value: t.code,
+                      label: t.labelZh,
+                      itemKey: ValueKey<String>(
+                        'quick_add_order_opt_type_${t.code}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            if (!_showQuickCreate)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 8.0),
+                child: TextField(
+                  key: const ValueKey<String>('quick_add_order_search_field'),
+                  controller: _searchCtrl,
+                  onChanged: (_) => setState(() {}),
+                  style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
+                  decoration: InputDecoration(
+                    hintText: '搜索单据标题或编号...',
+                    hintMaxLines: 2,
+                    isDense: true,
+                    filled: true,
+                    fillColor: surfaces.insetSurface,
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 18.0,
+                      color: surfaces.mutedInk,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12.0,
+                      vertical: 10.0,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10.0),
+                      borderSide: BorderSide(color: surfaces.cardDivider),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10.0),
+                      borderSide: BorderSide(color: surfaces.cardDivider),
+                    ),
                   ),
-                  isDense: true,
                 ),
               ),
-              const SizedBox(height: 8.0),
-              HigButton(
-                key: const ValueKey<String>(
-                  'quick_add_order_create_submit_btn',
-                ),
-                label: '立即创建并关联',
-                onPressed: () => widget.cubit.quickCreateAndBindOrder(
-                  title: _quickTitleCtrl.text,
-                  orderType: _selectedOrderType,
-                  counterpartyId: _selectedPayeeId,
-                  counterpartyName: _quickCounterpartyCtrl.text,
+
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: surfaces.cardDivider)),
+              ),
+              child: const SizedBox(height: 1.0),
+            ),
+
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 20.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    // `+ 新建单据` / `返回单据列表` 轻量切换行
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: surfaces.cardPrimary,
+                        borderRadius: BorderRadius.circular(12.0),
+                        border: Border.all(color: surfaces.cardDivider),
+                      ),
+                      child: HigTouchTarget(
+                        key: const ValueKey<String>(
+                          'quick_add_toggle_quick_create_order_btn',
+                        ),
+                        minHeight: 46.0,
+                        semanticsLabel:
+                            _showQuickCreate ? '返回选择已有单据' : '新建单据',
+                        onTap: () =>
+                            setState(() => _showQuickCreate = !_showQuickCreate),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                _showQuickCreate
+                                    ? Icons.arrow_back_ios_new_rounded
+                                    : Icons.add_rounded,
+                                size: 17.0,
+                                color: semantic.focusBlue.foreground,
+                              ),
+                              const SizedBox(width: 8.0),
+                              Expanded(
+                                child: BalancedCjkLabel(
+                                  _showQuickCreate ? '返回选择已有单据' : '+ 新建单据',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: semantic.focusBlue.foreground,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10.0),
+
+                    if (state.orderContext != null && !_showQuickCreate) ...<
+                        Widget>[
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: surfaces.cardPrimary,
+                          borderRadius: BorderRadius.circular(12.0),
+                          border: Border.all(color: surfaces.cardDivider),
+                        ),
+                        child: HigTouchTarget(
+                          key: const ValueKey<String>(
+                            'quick_add_sheet_unbind_order_row',
+                          ),
+                          minHeight: 46.0,
+                          semanticsLabel: '不关联单据',
+                          onTap: () {
+                            widget.cubit.clearOrderBindingToOrdinaryExpense();
+                            Navigator.of(context).pop();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14.0,
+                            ),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: BalancedCjkLabel(
+                                '不关联单据（解除当前关联）',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: surfaces.secondaryInk,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10.0),
+                    ],
+
+                    if (!_showQuickCreate) ...<Widget>[
+                      if (state.isLoadingOrderOptions)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20.0),
+                          child: Center(
+                            child: Text(
+                              '正在加载进行中单据…',
+                              style: TextStyle(
+                                fontSize: 13.0,
+                                color: surfaces.mutedInk,
+                              ),
+                            ),
+                          ),
+                        )
+                      else if (filteredOrders.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20.0),
+                          child: Center(
+                            child: BalancedCjkLabel(
+                              '当前分类暂无可关联单据，可点击上方「+ 新建单据」',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.0,
+                                color: surfaces.mutedInk,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: surfaces.cardPrimary,
+                            borderRadius: BorderRadius.circular(12.0),
+                            border: Border.all(color: surfaces.cardDivider),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              for (int i = 0; i < filteredOrders.length; i++) ...<
+                                  Widget>[
+                                if (i > 0)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 14.0),
+                                    child: ColoredBox(
+                                      color: surfaces.cardDivider,
+                                      child: const SizedBox(height: 1.0),
+                                    ),
+                                  ),
+                                Builder(
+                                  builder: (BuildContext context) {
+                                    final FinanceOrderQuickAddContextDto opt =
+                                        filteredOrders[i];
+                                    final bool isBound =
+                                        state.orderContext?.orderId ==
+                                            opt.orderId;
+                                    final String titleText =
+                                        opt.title.trim().isEmpty
+                                            ? '单据 #${opt.orderId}'
+                                            : '${opt.title.trim()} (#${opt.orderId})';
+                                    return HigTouchTarget(
+                                      key: ValueKey<String>(
+                                        'quick_add_select_order_opt_${opt.orderId}',
+                                      ),
+                                      minHeight: 48.0,
+                                      selected: isBound,
+                                      semanticsLabel: titleText,
+                                      onTap: () async {
+                                        final bool bound = await widget.cubit
+                                            .bindSelectedOrderOption(opt);
+                                        if (bound && context.mounted) {
+                                          Navigator.of(context).pop();
+                                        }
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14.0,
+                                          vertical: 11.0,
+                                        ),
+                                        child: Row(
+                                          children: <Widget>[
+                                            Expanded(
+                                              child: BalancedCjkLabel(
+                                                titleText,
+                                                style: TextStyle(
+                                                  fontSize: 14.0,
+                                                  fontWeight: isBound
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  color: isBound
+                                                      ? semantic
+                                                          .focusBlue.foreground
+                                                      : surfaces.primaryInk,
+                                                ),
+                                              ),
+                                            ),
+                                            Icon(
+                                              isBound
+                                                  ? Icons.check_circle_rounded
+                                                  : Icons
+                                                      .radio_button_unchecked_rounded,
+                                              size: 19.0,
+                                              color: isBound
+                                                  ? semantic
+                                                      .focusBlue.foreground
+                                                  : surfaces.mutedInk,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                    ] else ...<Widget>[
+                      TextField(
+                        key: const ValueKey<String>(
+                          'quick_add_order_create_title',
+                        ),
+                        controller: _quickTitleCtrl,
+                        style: TextStyle(
+                          fontSize: 14.0,
+                          color: surfaces.primaryInk,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: '请输入单据标题（例如：杭州出差报销）',
+                          hintMaxLines: 2,
+                          hintStyle: TextStyle(
+                            fontSize: 13.0,
+                            color: surfaces.placeholderInk,
+                          ),
+                          filled: true,
+                          fillColor: surfaces.cardPrimary,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12.0,
+                            vertical: 11.0,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.0),
+                            borderSide: BorderSide(color: surfaces.cardDivider),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.0),
+                            borderSide: BorderSide(color: surfaces.cardDivider),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8.0),
+                      if (enabledPayees.isNotEmpty) ...<Widget>[
+                        FbPickerSummaryRow(
+                          key: const ValueKey<String>(
+                            'quick_add_order_create_payee_picker',
+                          ),
+                          label: '已有对象',
+                          placeholder: _selectedPayeeId == null,
+                          summaryText: selectedPayeeLabel,
+                          onTap: () async {
+                            final FbPickerOption<FilterDictionaryOptionDto>?
+                                picked = await FbSearchablePickerSheet
+                                    .showSingle<FilterDictionaryOptionDto>(
+                              context: context,
+                              title: '选择往来对象',
+                              options: enabledPayees
+                                  .map(
+                                    (FilterDictionaryOptionDto p) =>
+                                        FbPickerOption<
+                                            FilterDictionaryOptionDto>(
+                                      value: p,
+                                      label: p.name,
+                                    ),
+                                  )
+                                  .toList(growable: false),
+                              searchHintText: '搜索对象名称...',
+                            );
+                            if (picked != null) {
+                              setState(() {
+                                _selectedPayeeId = picked.value.id;
+                                _quickCounterpartyCtrl.text = picked.value.name;
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 8.0),
+                      ],
+                      TextField(
+                        key: const ValueKey<String>(
+                          'quick_add_order_create_counterparty',
+                        ),
+                        controller: _quickCounterpartyCtrl,
+                        onChanged: (_) {
+                          if (_selectedPayeeId != null) {
+                            setState(() => _selectedPayeeId = null);
+                          }
+                        },
+                        style: TextStyle(
+                          fontSize: 14.0,
+                          color: surfaces.primaryInk,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: '请输入商户或往来对象名称',
+                          hintMaxLines: 2,
+                          hintStyle: TextStyle(
+                            fontSize: 13.0,
+                            color: surfaces.placeholderInk,
+                          ),
+                          filled: true,
+                          fillColor: surfaces.cardPrimary,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12.0,
+                            vertical: 11.0,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.0),
+                            borderSide: BorderSide(color: surfaces.cardDivider),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.0),
+                            borderSide: BorderSide(color: surfaces.cardDivider),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12.0),
+                      HigButton(
+                        key: const ValueKey<String>(
+                          'quick_add_order_create_submit_btn',
+                        ),
+                        label: '立即创建并关联',
+                        expandFullWidth: true,
+                        onPressed: () async {
+                          await widget.cubit.quickCreateAndBindOrder(
+                            title: _quickTitleCtrl.text,
+                            orderType: _selectedOrderType,
+                            counterpartyId: _selectedPayeeId,
+                            counterpartyName: _quickCounterpartyCtrl.text,
+                          );
+                          if (context.mounted &&
+                              widget.cubit.state.orderContext != null) {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            ],
+            ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }

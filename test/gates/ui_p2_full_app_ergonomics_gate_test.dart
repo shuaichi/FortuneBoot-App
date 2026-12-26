@@ -1375,7 +1375,7 @@ void main() {
 
           // 点击顶部实时金额/等式栏 -> 数字键盘立即恢复展开
           await tester.tap(
-            find.byKey(const ValueKey<String>('quick_add_live_equation_bar')),
+            find.byKey(const ValueKey<String>('quick_add_hero_amount_stage')),
           );
           await tester.pump();
           expect(
@@ -1390,12 +1390,11 @@ void main() {
           harness.amountMaskCubit.setHideAmounts(true);
           await tester.pump();
 
-          final Finder accountPickerTrigger = find
-              .descendant(
-                of: find.byType(QuickAddStructuredFormSections),
-                matching: find.byType(FbPickerSummaryRow),
-              )
-              .first;
+          final Finder accountPickerTrigger = find.byKey(
+            const ValueKey<String>('quick_add_primary_account_picker_row'),
+          );
+          await tester.ensureVisible(accountPickerTrigger);
+          await tester.pump();
           await tester.tap(accountPickerTrigger);
           await _pumpAndDrainRealIo(tester);
           expect(
@@ -1448,14 +1447,20 @@ void main() {
           expect(find.text('再记一笔'), findsOneWidget);
           expect(find.text('完成入账'), findsOneWidget);
 
-          // 用户点击标签快捷胶囊打开 63 节点三级标签搜索面板 -> 零药丸墙，点返回仅关浮层
-          final Finder tagChipTrigger = find
-              .descendant(
-                of: find.byType(QuickAddStructuredFormSections),
-                matching: find.byType(FbQuickTriggerChip),
-              )
-              .first;
-          await tester.tap(tagChipTrigger);
+          // 用户展开「更多选项」白卡并点击标签行打开 63 节点三级标签搜索面板 -> 零药丸墙，点返回仅关浮层
+          final Finder moreOptionsTile = find.byKey(
+            const ValueKey<String>('quick_add_more_options_tile'),
+          );
+          await tester.ensureVisible(moreOptionsTile);
+          await _pumpAndDrainRealIo(tester);
+          await tester.tap(moreOptionsTile);
+          await _pumpAndDrainRealIo(tester);
+          final Finder tagRowTrigger = find.byKey(
+            const ValueKey<String>('quick_add_tags_row'),
+          );
+          await tester.ensureVisible(tagRowTrigger);
+          await _pumpAndDrainRealIo(tester);
+          await tester.tap(tagRowTrigger);
           await _pumpAndDrainRealIo(tester);
           _assertZeroPillWalls(tester, scene: '记账台63节点三级标签搜索面板');
           await tester.binding.handlePopRoute();

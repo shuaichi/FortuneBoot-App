@@ -2810,8 +2810,14 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     }
     const ExpressionAstEvaluator evaluator = ExpressionAstEvaluator();
     String? tryEvalFixed2(String expr) {
+      if (expr.trim().isEmpty) {
+        return null;
+      }
       final ExpressionEvalResult res = evaluator.evaluate(expr);
-      if (res.isSuccess && res.roundedMoney != null && !res.isEmptyExpression) {
+      if (res.isEmptyExpression) {
+        return '';
+      }
+      if (res.isSuccess && res.roundedMoney != null) {
         return res.roundedMoney!.toWireFixed2();
       }
       return null;

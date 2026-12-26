@@ -711,7 +711,14 @@ void main() {
             (await tester.runAsync<_UiP3LiveMockTlsServer>(
           _UiP3LiveMockTlsServer.start,
         ))!;
-        addTearDown(() => tester.runAsync(tlsServer.close));
+        AppBootstrapResult? activeBootForTearDown;
+        addTearDown(
+          () => tester.runAsync(() async {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            await activeBootForTearDown?.dispose();
+            await tlsServer.close();
+          }),
+        );
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
@@ -739,7 +746,7 @@ void main() {
         );
         final AppBootstrapResult boot =
             (await tester.runAsync<AppBootstrapResult>(coordinator.bootstrap))!;
-        addTearDown(() => tester.runAsync(boot.dispose));
+        activeBootForTearDown = boot;
 
         await tester.pumpWidget(FortuneApp.fromBootstrap(boot));
         await tester.pumpAndSettle();
@@ -845,7 +852,14 @@ void main() {
             (await tester.runAsync<_UiP3LiveMockTlsServer>(
           _UiP3LiveMockTlsServer.start,
         ))!;
-        addTearDown(() => tester.runAsync(tlsServer.close));
+        AppBootstrapResult? activeBootForTearDown;
+        addTearDown(
+          () => tester.runAsync(() async {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            await activeBootForTearDown?.dispose();
+            await tlsServer.close();
+          }),
+        );
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
@@ -878,17 +892,22 @@ void main() {
           ],
         );
         final AppBootstrapResult boot =
-            (await tester.runAsync<AppBootstrapResult>(coordinator.bootstrap))!;
-        addTearDown(() => tester.runAsync(boot.dispose));
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 120)),
-        );
+            (await tester.runAsync<AppBootstrapResult>(() async {
+          final AppBootstrapResult res = await coordinator.bootstrap();
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+          return res;
+        }))!;
+        activeBootForTearDown = boot;
 
         await tester.pumpWidget(
           FortuneApp.fromBootstrap(
             boot,
             initialNavIndex: 1,
           ),
+        );
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 160)),
         );
         await tester.pumpAndSettle();
 
@@ -1015,7 +1034,14 @@ void main() {
             (await tester.runAsync<_UiP3LiveMockTlsServer>(
           _UiP3LiveMockTlsServer.start,
         ))!;
-        addTearDown(() => tester.runAsync(tlsServer.close));
+        AppBootstrapResult? activeBootForTearDown;
+        addTearDown(
+          () => tester.runAsync(() async {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            await activeBootForTearDown?.dispose();
+            await tlsServer.close();
+          }),
+        );
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
@@ -1076,12 +1102,7 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 220));
           return res;
         }))!;
-        addTearDown(
-          () => tester.runAsync(() async {
-            await Future<void>.delayed(const Duration(milliseconds: 120));
-            await boot.dispose();
-          }),
-        );
+        activeBootForTearDown = boot;
 
         expect(boot.activeScopeCubit.currentScopeSnapshot.groupId, equals(2));
         expect(boot.activeScopeCubit.currentScopeSnapshot.bookId, equals(2));
@@ -1192,7 +1213,14 @@ void main() {
             (await tester.runAsync<_UiP3LiveMockTlsServer>(
           _UiP3LiveMockTlsServer.start,
         ))!;
-        addTearDown(() => tester.runAsync(tlsServer.close));
+        AppBootstrapResult? activeBootForTearDown;
+        addTearDown(
+          () => tester.runAsync(() async {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            await activeBootForTearDown?.dispose();
+            await tlsServer.close();
+          }),
+        );
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
@@ -1231,7 +1259,7 @@ void main() {
           await res.quickAddCubit.refreshBookAndGroupMetadata();
           return res;
         }))!;
-        addTearDown(() => tester.runAsync(boot.dispose));
+        activeBootForTearDown = boot;
 
         await tester.pumpWidget(FortuneApp.fromBootstrap(boot));
         await tester.pumpAndSettle();
@@ -1358,7 +1386,14 @@ void main() {
             (await tester.runAsync<_UiP3LiveMockTlsServer>(
           _UiP3LiveMockTlsServer.start,
         ))!;
-        addTearDown(() => tester.runAsync(tlsServer.close));
+        AppBootstrapResult? activeBootForTearDown;
+        addTearDown(
+          () => tester.runAsync(() async {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            await activeBootForTearDown?.dispose();
+            await tlsServer.close();
+          }),
+        );
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
@@ -1397,7 +1432,7 @@ void main() {
           await res.recurringBillsCubit.loadWorkspace();
           return res;
         }))!;
-        addTearDown(() => tester.runAsync(boot.dispose));
+        activeBootForTearDown = boot;
 
         expect(boot.amountMaskCubit.state.hideAmounts, isFalse);
 
