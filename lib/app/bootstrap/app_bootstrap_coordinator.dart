@@ -338,11 +338,10 @@ class AppBootstrapCoordinator {
 
       final String? rawLocale = await ports.legacyPreferencesDriver
           .readString(LegacyStorageKeys.v3LocaleCode);
-      final Locale? resolvedLocale = switch (rawLocale) {
+      // 仅当用户显式锁定英文时才使用英文 Locale；未配置或跟随系统时默认统一锚定中文 Locale('zh', 'CN')。
+      final Locale resolvedLocale = switch (rawLocale) {
         'en' => const Locale('en'),
-        'zh' => const Locale('zh'),
-        'system' => null,
-        _ => const Locale('zh'),
+        _ => const Locale('zh', 'CN'),
       };
 
       final bool allowScreenCapture = await _readMigratedBool(

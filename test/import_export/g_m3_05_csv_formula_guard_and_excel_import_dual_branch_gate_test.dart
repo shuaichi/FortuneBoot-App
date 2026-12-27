@@ -934,6 +934,10 @@ void main() {
           harness.recordedCalls.clear();
           harness.exportPort.exportedRequests.clear();
 
+          await tester.tap(
+            find.byKey(const ValueKey<String>('bills_top_more_menu_btn')),
+          );
+          await _pumpSettledFrames(tester);
           await _tapAndWaitSocket(
             tester,
             find.byKey(
@@ -1007,6 +1011,11 @@ void main() {
             );
             await _pumpSettledFrames(tester);
 
+            await tester.tap(
+              find.byKey(const ValueKey<String>('bills_top_more_menu_btn')),
+            );
+            await _pumpSettledFrames(tester);
+
             final Finder exportBtn = find.byKey(
               const ValueKey<String>('bills_export_dual_currency_csv_btn'),
             );
@@ -1018,18 +1027,25 @@ void main() {
               find.bySemanticsLabel('导出当前筛选流水双币种对账 CSV'),
               findsOneWidget,
             );
-            final InkWell inkWell = tester.widget<InkWell>(exportBtn);
+            final HigTouchTarget targetWidget =
+                tester.widget<HigTouchTarget>(exportBtn);
             expect(
-              inkWell.onTap,
+              targetWidget.onTap,
               isNotNull,
-              reason: '角色 $role 下「导出对账 CSV」必须常驻启用',
+              reason: '角色 $role 下「导出账单明细 (CSV)」必须常驻启用',
             );
+            Navigator.of(tester.element(exportBtn)).pop();
+            await _pumpSettledFrames(tester);
           }
 
           // 以 VISITOR 访客身份触发 505 笔跨页双币种对账 CSV 导出（同时触发 1 次 bookRevision 水位突变重锚）
           harness.recordedCalls.clear();
           harness.exportPort.exportedRequests.clear();
 
+          await tester.tap(
+            find.byKey(const ValueKey<String>('bills_top_more_menu_btn')),
+          );
+          await _pumpSettledFrames(tester);
           await _tapAndWaitSocket(
             tester,
             find.byKey(
@@ -1598,6 +1614,11 @@ void main() {
           );
           await _pumpSettledFrames(tester);
           expect(tester.takeException(), isNull);
+          await tester.tap(
+            find.byKey(const ValueKey<String>('bills_top_more_menu_btn')),
+          );
+          await _pumpSettledFrames(tester);
+          expect(tester.takeException(), isNull);
           final Size csvBtnSize = tester.getSize(
             find.byKey(
               const ValueKey<String>('bills_export_dual_currency_csv_btn'),
@@ -1605,6 +1626,14 @@ void main() {
           );
           expect(csvBtnSize.width, greaterThanOrEqualTo(44.0));
           expect(csvBtnSize.height, greaterThanOrEqualTo(44.0));
+          Navigator.of(
+            tester.element(
+              find.byKey(
+                const ValueKey<String>('bills_export_dual_currency_csv_btn'),
+              ),
+            ),
+          ).pop();
+          await _pumpSettledFrames(tester);
 
           // 2) View 5.2 导入导出中心（含 VISITOR 锁止卡 + 6,500 行预检拦截卡）在 360x780 @ 3.0x 下零溢出
           harness.simulatedTotalCount = 6500;

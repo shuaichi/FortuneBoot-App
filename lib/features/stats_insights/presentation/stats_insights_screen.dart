@@ -80,11 +80,16 @@ class StatsInsightsScreen extends StatelessWidget {
           }
 
           final double scaleFactor = scaler.scale(10.0) / 10.0;
-          final double bottomDockSafePad =
-              118.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 58.0 : 0.0);
-          return ListView(
-            key: const ValueKey<String>('stats_insights_scroll_root'),
-            padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
+          final double safeBottom = MediaQuery.paddingOf(context).bottom;
+          final double bottomDockSafePad = 118.0 +
+              safeBottom +
+              (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 58.0 : 0.0);
+          return RefreshIndicator(
+            onRefresh: cubit.refreshAllInsights,
+            child: ListView(
+              key: const ValueKey<String>('stats_insights_scroll_root'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
             children: <Widget>[
               if (topHeaderSlot != null) ...<Widget>[
                 topHeaderSlot!,
@@ -120,7 +125,8 @@ class StatsInsightsScreen extends StatelessWidget {
                   ),
               },
             ],
-          );
+          ),
+        );
         },
       ),
     );
@@ -260,25 +266,21 @@ class StatsInsightsScreen extends StatelessWidget {
   }) {
     final List<StatsCardId> visible = state.layoutConfig.visibleCards;
     final List<StatsCardId> hidden = state.layoutConfig.hiddenCards;
+    final double safeBottom = MediaQuery.paddingOf(context).bottom;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 8.0),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(20.0),
-              border: Border.all(color: semantic.focusBlue.foreground),
-            ),
+          child: HigGroupedSectionCard(
             child: Padding(
               padding: const EdgeInsets.all(12.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   BalancedCjkLabel(
-                    '洞察卡片布局管理（支持拖拽排序与显示设置）',
+                    '洞察卡片显示与顺序',
                     style: TextStyle(
                       fontSize: 14.0,
                       fontWeight: FontWeight.w700,
@@ -311,7 +313,7 @@ class StatsInsightsScreen extends StatelessWidget {
                   if (hidden.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 10.0),
                     Text(
-                      '已隐藏的卡片（点击恢复显示）：',
+                      '已隐藏卡片（开启开关恢复显示）：',
                       style: TextStyle(
                         fontSize: 12.0,
                         fontWeight: FontWeight.w600,
@@ -319,21 +321,47 @@ class StatsInsightsScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6.0),
-                    Wrap(
-                      spacing: 8.0,
-                      runSpacing: 8.0,
-                      children: <Widget>[
-                        for (final StatsCardId hId in hidden)
-                          HigActionChip(
-                            key: ValueKey<String>(
-                              'stats_card_restore_${hId.wireId}',
-                            ),
-                            label: '放回 · ${hId.titleZh}',
-                            leadingIcon: Icons.visibility_outlined,
-                            onTap: () => cubit.restoreHiddenCard(hId),
+                    for (final StatsCardId hId in hidden)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6.0),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: surfaces.subtleRowSurface,
+                            borderRadius: BorderRadius.circular(12.0),
                           ),
-                      ],
-                    ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8.0,
+                              vertical: 2.0,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                HigCupertinoSwitch(
+                                  switchKey: ValueKey<String>(
+                                    'stats_card_restore_${hId.wireId}',
+                                  ),
+                                  value: false,
+                                  semanticsLabel: '显示 ${hId.titleZh}',
+                                  onChanged: (_) => cubit.restoreHiddenCard(hId),
+                                ),
+                                const SizedBox(width: 8.0),
+                                Expanded(
+                                  child: Text(
+                                    hId.titleZh,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13.0,
+                                      fontWeight: FontWeight.w500,
+                                      color: surfaces.mutedInk,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ],
               ),
@@ -343,7 +371,13 @@ class StatsInsightsScreen extends StatelessWidget {
         Expanded(
           child: ReorderableListView.builder(
             key: const ValueKey<String>('stats_layout_reorderable_list'),
-            padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 24.0),
+            buildDefaultDragHandles: false,
+            padding: EdgeInsets.fromLTRB(
+              16.0,
+              4.0,
+              16.0,
+              118.0 + safeBottom,
+            ),
             itemCount: visible.length,
             onReorderItem: cubit.reorderVisibleCards,
             itemBuilder: (BuildContext context, int index) {
@@ -351,82 +385,91 @@ class StatsInsightsScreen extends StatelessWidget {
               final bool pinned = cardId.isPinnedBottomAnchor;
               return Padding(
                 key: ValueKey<String>('stats_edit_item_${cardId.wireId}'),
-                padding: const EdgeInsets.only(bottom: 10.0),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: surfaces.cardPrimary,
-                    borderRadius: BorderRadius.circular(12.0),
-                    border: Border.all(color: surfaces.cardDivider),
-                  ),
+                padding: const EdgeInsets.only(bottom: 8.0),
+                child: HigGroupedSectionCard(
+                  squircleRadius: 16.0,
                   child: Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8.0,
+                      vertical: 4.0,
+                    ),
+                    child: Row(
                       children: <Widget>[
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8.0,
-                          runSpacing: 6.0,
-                          children: <Widget>[
-                            Text(
-                              '${index + 1}. ${cardId.titleZh}',
-                              style: TextStyle(
-                                fontSize: 13.0,
-                                fontWeight: FontWeight.w700,
-                                color: surfaces.primaryInk,
-                              ),
-                            ),
-                            if (pinned)
-                              Text(
-                                '固定置底 · 不可隐藏',
-                                key: const ValueKey<String>(
-                                  'stats_more_reports_pinned_badge',
-                                ),
-                                style: TextStyle(
-                                  fontSize: 12.0,
-                                  fontWeight: FontWeight.w700,
-                                  color: semantic.orderIndigo.foreground,
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (!pinned) ...<Widget>[
-                          const SizedBox(height: 8.0),
-                          Wrap(
-                            spacing: 8.0,
-                            runSpacing: 8.0,
-                            children: <Widget>[
-                              HigActionChip(
-                                key: ValueKey<String>(
-                                  'stats_card_up_${cardId.wireId}',
-                                ),
-                                label: '上移',
-                                leadingIcon: Icons.arrow_upward_rounded,
-                                onTap: state.layoutConfig.canMoveCardUp(cardId)
-                                    ? () => cubit.moveCardUp(cardId)
-                                    : null,
-                              ),
-                              HigActionChip(
-                                key: ValueKey<String>(
-                                  'stats_card_down_${cardId.wireId}',
-                                ),
-                                label: '下移',
-                                leadingIcon: Icons.arrow_downward_rounded,
-                                onTap:
-                                    state.layoutConfig.canMoveCardDown(cardId)
-                                        ? () => cubit.moveCardDown(cardId)
-                                        : null,
-                              ),
-                              HigActionChip(
-                                key: ValueKey<String>(
+                        HigCupertinoSwitch(
+                          switchKey: pinned
+                              ? null
+                              : ValueKey<String>(
                                   'stats_card_hide_${cardId.wireId}',
                                 ),
-                                label: '隐藏卡片',
-                                leadingIcon: Icons.visibility_off_outlined,
-                                onTap: () => cubit.hideCard(cardId),
+                          value: true,
+                          semanticsLabel: pinned
+                              ? '${cardId.titleZh} 固定置底'
+                              : '隐藏 ${cardId.titleZh}',
+                          onChanged:
+                              pinned ? null : (_) => cubit.hideCard(cardId),
+                        ),
+                        const SizedBox(width: 6.0),
+                        Expanded(
+                          child: Text(
+                            cardId.titleZh,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: surfaces.primaryInk,
+                            ),
+                          ),
+                        ),
+                        if (pinned)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                            child: Text(
+                              '固定置底',
+                              key: const ValueKey<String>(
+                                'stats_more_reports_pinned_badge',
                               ),
-                            ],
+                              style: TextStyle(
+                                fontSize: 12.0,
+                                fontWeight: FontWeight.w700,
+                                color: semantic.orderIndigo.foreground,
+                              ),
+                            ),
+                          )
+                        else ...<Widget>[
+                          HigIconButton(
+                            key: ValueKey<String>(
+                              'stats_card_up_${cardId.wireId}',
+                            ),
+                            icon: Icons.arrow_upward_rounded,
+                            semanticsLabel: '上移 ${cardId.titleZh}',
+                            onPressed: state.layoutConfig.canMoveCardUp(cardId)
+                                ? () => cubit.moveCardUp(cardId)
+                                : null,
+                          ),
+                          HigIconButton(
+                            key: ValueKey<String>(
+                              'stats_card_down_${cardId.wireId}',
+                            ),
+                            icon: Icons.arrow_downward_rounded,
+                            semanticsLabel: '下移 ${cardId.titleZh}',
+                            onPressed:
+                                state.layoutConfig.canMoveCardDown(cardId)
+                                    ? () => cubit.moveCardDown(cardId)
+                                    : null,
+                          ),
+                          ReorderableDragStartListener(
+                            index: index,
+                            child: HigTouchTarget(
+                              semanticsLabel: '拖拽排序 ${cardId.titleZh}',
+                              child: Center(
+                                child: Icon(
+                                  Icons.drag_handle_rounded,
+                                  size: 20.0,
+                                  color: surfaces.mutedInk,
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ],

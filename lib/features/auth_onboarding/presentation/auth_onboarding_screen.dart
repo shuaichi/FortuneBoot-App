@@ -8,7 +8,12 @@ import 'package:fortuneboot/features/auth_onboarding/application/auth_onboarding
 import 'package:fortuneboot/features/auth_onboarding/data/auth_onboarding_api_service.dart';
 import 'package:fortuneboot/features/auth_onboarding/data/server_history_store.dart';
 
-/// Views 1.1 ~ 1.3 头尾认证与自助注册引导总舞台（自适应手机竖横屏、折叠双屏/半折与平板三栏，3.0x 零溢出）。
+/// Views 1.1 ~ 1.3 首次服务器连接、账号登录与自助注册果味单页流（`UI-P6A` 重塑：拆分三段混排滑轨、全面无框分组输入、3.0x 零溢出）。
+///
+/// 【工程约束 / 防误报】
+/// - 未完成服务器连接探测前，首屏仅展示纯粹的「连接好记服务器」单页，不混排未激活的登录/注册滑轨；
+/// - 握手通过后平滑进入「账号登录」视图（右上提供轻量「切换服务器」，主按钮下方提供文字链「还没有账号？立即注册」，注册页底部提供「已有账号？返回登录」）；
+/// - 全量输入框采用 `HigGroupedSectionCard` + `HigCupertinoTextFieldRow` 无框固定标签布局，零 `OutlineInputBorder`、零浮动标签叠印重影。
 class AuthOnboardingScreen extends StatefulWidget {
   const AuthOnboardingScreen({
     super.key,
@@ -181,99 +186,90 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           body: SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20.0,
+                  vertical: 24.0,
+                ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520.0),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: surfaces.cardPrimary,
-                      borderRadius: BorderRadius.circular(20.0),
-                      border: Border.all(color: surfaces.cardDivider),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20.0),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          _buildStepHeader(
+                  constraints: const BoxConstraints(maxWidth: 480.0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _buildStageHeader(
+                        state: state,
+                        cubit: cubit,
+                        semantic: semantic,
+                        surfaces: surfaces,
+                        textStyles: textStyles,
+                      ),
+                      if (showTopStatusBanner) ...<Widget>[
+                        const SizedBox(height: 12.0),
+                        DecoratedBox(
+                          key: const ValueKey<String>('auth_status_banner'),
+                          decoration: BoxDecoration(
+                            color: semantic.systemSuccessTeal.tintSurface,
+                            borderRadius: BorderRadius.circular(14.0),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12.0),
+                            child: Text(
+                              state.statusNotice!,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: semantic.systemSuccessTeal.foreground,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (state.errorMessage != null &&
+                          state.errorMessage!.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 12.0),
+                        DecoratedBox(
+                          key: const ValueKey<String>('auth_error_banner'),
+                          decoration: BoxDecoration(
+                            color: semantic.dangerCrimson.tintSurface,
+                            borderRadius: BorderRadius.circular(14.0),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12.0),
+                            child: Text(
+                              state.errorMessage!,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: semantic.dangerCrimson.foreground,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18.0),
+                      switch (state.viewStep) {
+                        AuthOnboardingViewStep.serverConnection =>
+                          _buildView11ServerConnection(
                             state: state,
                             cubit: cubit,
                             semantic: semantic,
                             surfaces: surfaces,
-                            textStyles: textStyles,
                           ),
-                          if (showTopStatusBanner) ...<Widget>[
-                            const SizedBox(height: 12.0),
-                            DecoratedBox(
-                              key: const ValueKey<String>('auth_status_banner'),
-                              decoration: BoxDecoration(
-                                color: semantic.systemSuccessTeal.tintSurface,
-                                borderRadius: BorderRadius.circular(12.0),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(10.0),
-                                child: Text(
-                                  state.statusNotice!,
-                                  style: TextStyle(
-                                    fontSize: 12.0,
-                                    fontWeight: FontWeight.w600,
-                                    color:
-                                        semantic.systemSuccessTeal.foreground,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (state.errorMessage != null &&
-                              state.errorMessage!.isNotEmpty) ...<Widget>[
-                            const SizedBox(height: 12.0),
-                            DecoratedBox(
-                              key: const ValueKey<String>('auth_error_banner'),
-                              decoration: BoxDecoration(
-                                color: semantic.dangerCrimson.tintSurface,
-                                borderRadius: BorderRadius.circular(12.0),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(10.0),
-                                child: Text(
-                                  state.errorMessage!,
-                                  style: TextStyle(
-                                    fontSize: 12.0,
-                                    fontWeight: FontWeight.w600,
-                                    color: semantic.dangerCrimson.foreground,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 16.0),
-                          switch (state.viewStep) {
-                            AuthOnboardingViewStep.serverConnection =>
-                              _buildView11ServerConnection(
-                                state: state,
-                                cubit: cubit,
-                                semantic: semantic,
-                                surfaces: surfaces,
-                              ),
-                            AuthOnboardingViewStep.login =>
-                              _buildView12RsaLogin(
-                                state: state,
-                                cubit: cubit,
-                                semantic: semantic,
-                                surfaces: surfaces,
-                              ),
-                            AuthOnboardingViewStep.register =>
-                              _buildView13SelfRegister(
-                                state: state,
-                                cubit: cubit,
-                                semantic: semantic,
-                                surfaces: surfaces,
-                              ),
-                          },
-                        ],
-                      ),
-                    ),
+                        AuthOnboardingViewStep.login => _buildView12RsaLogin(
+                            state: state,
+                            cubit: cubit,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                          ),
+                        AuthOnboardingViewStep.register =>
+                          _buildView13SelfRegister(
+                            state: state,
+                            cubit: cubit,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                          ),
+                      },
+                    ],
                   ),
                 ),
               ),
@@ -284,7 +280,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     );
   }
 
-  Widget _buildStepHeader({
+  Widget _buildStageHeader({
     required AuthOnboardingState state,
     required AuthOnboardingCubit cubit,
     required FortuneSemanticTheme semantic,
@@ -292,68 +288,81 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     required HigTextStyles textStyles,
   }) {
     final String stepTitle = switch (state.viewStep) {
-      AuthOnboardingViewStep.serverConnection => '连接私有好记服务器',
-      AuthOnboardingViewStep.login => '登录好记账号',
+      AuthOnboardingViewStep.serverConnection => '连接好记服务器',
+      AuthOnboardingViewStep.login => '账号登录',
       AuthOnboardingViewStep.register => '注册新账号',
     };
     final String stepSubtitle = switch (state.viewStep) {
       AuthOnboardingViewStep.serverConnection =>
-        '支持自托管私有 HTTPS 服务器连接与 TLS 证书指纹核对',
+        '输入您的私有服务器 HTTPS 地址，开启加密账本同步',
       AuthOnboardingViewStep.login => '密码全程加密传输，保护个人与家庭账本隐私',
       AuthOnboardingViewStep.register => '创建账号后将自动为您准备好默认分组与账本',
     };
+    final bool canSwitchServer =
+        state.viewStep != AuthOnboardingViewStep.serverConnection;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        BalancedCjkLabel(
-          stepTitle,
-          style: textStyles.cardTitle(color: surfaces.primaryInk),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12.0,
+          runSpacing: 6.0,
+          children: <Widget>[
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                HigSquircleIconBadge(
+                  icon: switch (state.viewStep) {
+                    AuthOnboardingViewStep.serverConnection =>
+                      Icons.dns_rounded,
+                    AuthOnboardingViewStep.login => Icons.lock_outline_rounded,
+                    AuthOnboardingViewStep.register =>
+                      Icons.person_add_alt_1_rounded,
+                  },
+                  dimension: 34.0,
+                  iconSize: 19.0,
+                ),
+                const SizedBox(width: 10.0),
+                Flexible(
+                  child: BalancedCjkLabel(
+                    stepTitle,
+                    style: textStyles.pageTitleH2(color: surfaces.headlineInk),
+                  ),
+                ),
+              ],
+            ),
+            if (canSwitchServer)
+              HigTouchTarget(
+                key: const ValueKey<String>('auth_switch_server_btn'),
+                semanticsLabel: '切换服务器',
+                onTap: cubit.navigateToServerConnection,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8.0,
+                    vertical: 8.0,
+                  ),
+                  child: BalancedCjkLabel(
+                    '切换服务器',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: semantic.focusBlue.foreground,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
-        const SizedBox(height: 4.0),
+        const SizedBox(height: 6.0),
         Text(
           stepSubtitle,
           style: TextStyle(
-            fontSize: 12.0,
-            height: 1.35,
+            fontSize: 13.0,
+            height: 1.38,
             color: surfaces.secondaryInk,
           ),
-        ),
-        const SizedBox(height: 12.0),
-        HigSegmentedControl<AuthOnboardingViewStep>(
-          key: const ValueKey<String>('auth_step_segmented_control'),
-          selectedValue: state.viewStep,
-          onChanged: (AuthOnboardingViewStep next) {
-            switch (next) {
-              case AuthOnboardingViewStep.serverConnection:
-                cubit.navigateToServerConnection();
-              case AuthOnboardingViewStep.login:
-                cubit.navigateToLogin();
-              case AuthOnboardingViewStep.register:
-                cubit.navigateToRegister();
-            }
-          },
-          items: <HigSegmentItem<AuthOnboardingViewStep>>[
-            const HigSegmentItem<AuthOnboardingViewStep>(
-              value: AuthOnboardingViewStep.serverConnection,
-              itemKey: ValueKey<String>('auth_tab_server_chip'),
-              label: '1. 服务器连接',
-            ),
-            HigSegmentItem<AuthOnboardingViewStep>(
-              value: AuthOnboardingViewStep.login,
-              itemKey: const ValueKey<String>('auth_tab_login_chip'),
-              label: '2. 账号登录',
-              enabled: state.stage1Report != null,
-            ),
-            HigSegmentItem<AuthOnboardingViewStep>(
-              value: AuthOnboardingViewStep.register,
-              itemKey: const ValueKey<String>('auth_tab_register_chip'),
-              label: '3. 注册账号',
-              enabled: state.stage1Report != null &&
-                  !(state.stage1Report?.config.isRegistrationExplicitlyClosed ??
-                      false),
-            ),
-          ],
         ),
       ],
     );
@@ -371,45 +380,35 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
       key: const ValueKey<String>('view_1_1_server_connection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TextField(
-          key: const ValueKey<String>('auth_endpoint_url_field'),
-          controller: _urlCtrl,
-          autocorrect: false,
-          enableSuggestions: false,
-          onChanged: (String val) =>
-              cubit.updateEndpointInput(val, apiPrefix: _prefixCtrl.text),
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '服务器 HTTPS 地址',
-            hintText: '例如 https://192.168.1.10:8443',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('auth_api_prefix_field'),
-          controller: _prefixCtrl,
-          autocorrect: false,
-          enableSuggestions: false,
-          onChanged: (String val) =>
-              cubit.updateEndpointInput(_urlCtrl.text, apiPrefix: val),
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '服务路径前缀（选填，留空自动识别）',
-            hintText: '留空自动识别，或填 /prod-api',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
+        HigGroupedSectionCard(
+          child: Column(
+            children: <Widget>[
+              HigCupertinoTextFieldRow(
+                textFieldKey:
+                    const ValueKey<String>('auth_endpoint_url_field'),
+                controller: _urlCtrl,
+                label: '服务器地址',
+                hintText: 'https://192.168.1.10:8443',
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                enableSuggestions: false,
+                onChanged: (String val) =>
+                    cubit.updateEndpointInput(val, apiPrefix: _prefixCtrl.text),
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>('auth_api_prefix_field'),
+                controller: _prefixCtrl,
+                label: '路径前缀',
+                hintText: '选填，留空自动识别',
+                autocorrect: false,
+                enableSuggestions: false,
+                onChanged: (String val) =>
+                    cubit.updateEndpointInput(_urlCtrl.text, apiPrefix: val),
+              ),
+            ],
           ),
         ),
         if (suggestion != null) ...<Widget>[
@@ -418,7 +417,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             key: const ValueKey<String>('auth_plain_http_intercept_card'),
             decoration: BoxDecoration(
               color: semantic.pendingAmber.tintSurface,
-              borderRadius: BorderRadius.circular(12.0),
+              borderRadius: BorderRadius.circular(14.0),
               border: Border.all(color: semantic.pendingAmber.foreground),
             ),
             child: Padding(
@@ -446,7 +445,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             ),
           ),
         ],
-        const SizedBox(height: 14.0),
+        const SizedBox(height: 16.0),
         HigButton(
           key: const ValueKey<String>('auth_probe_connect_btn'),
           label: state.isProbingServer ? '正在连接并检测服务器…' : '连接服务器',
@@ -459,40 +458,81 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                     overrideApiPrefix: _prefixCtrl.text,
                   ),
         ),
-        const SizedBox(height: 8.0),
-        HigButton(
-          key: const ValueKey<String>('auth_open_handshake_modal_btn'),
-          label: '连接与证书信息',
-          variant: HigButtonVariant.secondary,
-          expandFullWidth: true,
-          onPressed: cubit.openHandshakeDetailModal,
-        ),
-        if (state.historyNodes.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 16.0),
-          Text(
-            '最近连接的服务器 (${state.historyNodes.length})',
-            style: TextStyle(
-              fontSize: 12.0,
-              fontWeight: FontWeight.w700,
-              color: surfaces.mutedInk,
-            ),
-          ),
-          const SizedBox(height: 8.0),
-          for (final SavedHttpsServerNode node in state.historyNodes) ...<Widget>[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: HigActionChip(
-                key: ValueKey<String>('history_node_${node.originId}'),
-                label:
-                    '${node.baseUrl}${node.apiPrefix} (v${node.apiVersion})',
-                semanticCard: semantic.systemSuccessTeal,
-                onTap: () => cubit.connectAndProbeServer(
-                  overrideUrl: node.baseUrl,
-                  overrideApiPrefix: node.apiPrefix,
+        const SizedBox(height: 6.0),
+        Center(
+          child: HigTouchTarget(
+            key: const ValueKey<String>('auth_open_handshake_modal_btn'),
+            semanticsLabel: '首次连接安全确认',
+            onTap: cubit.openHandshakeDetailModal,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12.0,
+                vertical: 10.0,
+              ),
+              child: BalancedCjkLabel(
+                '使用自签名证书？查看连接安全确认 ›',
+                style: TextStyle(
+                  fontSize: 13.0,
+                  fontWeight: FontWeight.w600,
+                  color: semantic.focusBlue.foreground,
                 ),
               ),
             ),
-          ],
+          ),
+        ),
+        if (state.historyNodes.isNotEmpty) ...<Widget>[
+          const HigGroupedSectionHeader('最近连接的服务器'),
+          HigGroupedSectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int i = 0; i < state.historyNodes.length; i++) ...<Widget>[
+                  if (i > 0)
+                    const HigInsetHairline(
+                      indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                    ),
+                  HigCupertinoPressableRow(
+                    rowKey: ValueKey<String>(
+                      'history_node_${state.historyNodes[i].originId}',
+                    ),
+                    semanticsLabel:
+                        '${state.historyNodes[i].baseUrl}${state.historyNodes[i].apiPrefix}',
+                    onTap: () => cubit.connectAndProbeServer(
+                      overrideUrl: state.historyNodes[i].baseUrl,
+                      overrideApiPrefix: state.historyNodes[i].apiPrefix,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14.0,
+                        vertical: 12.0,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.history_rounded,
+                            size: 18.0,
+                            color: semantic.systemSuccessTeal.foreground,
+                          ),
+                          const SizedBox(width: 10.0),
+                          Expanded(
+                            child: Text(
+                              '${state.historyNodes[i].baseUrl}${state.historyNodes[i].apiPrefix} (v${state.historyNodes[i].apiVersion})',
+                              style: TextStyle(
+                                fontSize: 13.0,
+                                fontWeight: FontWeight.w500,
+                                color: surfaces.primaryInk,
+                              ),
+                            ),
+                          ),
+                          const HigCupertinoChevron(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ],
     );
@@ -505,22 +545,24 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     required FortuneSurfacePalette surfaces,
   }) {
     final Stage1FourStepProbeReport? report = state.stage1Report;
+    final bool isRegClosed =
+        report?.config.isRegistrationExplicitlyClosed ?? false;
 
     return Column(
       key: const ValueKey<String>('view_1_2_rsa_login'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (report != null)
+        if (report != null) ...<Widget>[
           DecoratedBox(
             key: const ValueKey<String>('auth_connected_server_capsule'),
             decoration: BoxDecoration(
               color: semantic.systemSuccessTeal.tintSurface,
-              borderRadius: BorderRadius.circular(12.0),
+              borderRadius: BorderRadius.circular(14.0),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 12.0,
-                vertical: 9.0,
+                vertical: 10.0,
               ),
               child: Row(
                 children: <Widget>[
@@ -544,51 +586,42 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               ),
             ),
           ),
-        const SizedBox(height: 12.0),
-        TextField(
-          key: const ValueKey<String>('auth_login_username_field'),
-          controller: _loginUserCtrl,
-          autocorrect: false,
-          enableSuggestions: false,
-          enabled: !state.isLoggingIn,
-          onChanged: (_) => setState(() {}),
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '登录用户名',
-            hintText: '请输入账号用户名',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('auth_login_password_field'),
-          controller: _loginPwdCtrl,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          enabled: !state.isLoggingIn,
-          onChanged: (_) => setState(() {}),
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '登录密码',
-            hintText: '请输入账号密码',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
+          const SizedBox(height: 14.0),
+        ],
+        HigGroupedSectionCard(
+          child: Column(
+            children: <Widget>[
+              HigCupertinoTextFieldRow(
+                textFieldKey:
+                    const ValueKey<String>('auth_login_username_field'),
+                controller: _loginUserCtrl,
+                label: '用户名',
+                hintText: '请输入账号用户名',
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !state.isLoggingIn,
+                onChanged: (_) => setState(() {}),
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey:
+                    const ValueKey<String>('auth_login_password_field'),
+                controller: _loginPwdCtrl,
+                label: '登录密码',
+                hintText: '请输入账号密码',
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !state.isLoggingIn,
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
           ),
         ),
         if (state.isCaptchaRequired) ...<Widget>[
-          const SizedBox(height: 10.0),
+          const SizedBox(height: 12.0),
           _buildConditionalCaptchaSection(
             fieldKey: const ValueKey<String>('auth_login_captcha_field'),
             refreshBtnKey: const ValueKey<String>('auth_captcha_refresh_btn'),
@@ -599,7 +632,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             surfaces: surfaces,
           ),
         ],
-        const SizedBox(height: 14.0),
+        const SizedBox(height: 16.0),
         HigButton(
           key: const ValueKey<String>('auth_login_submit_btn'),
           label: state.isLoggingIn ? '正在登录…' : '登录',
@@ -613,8 +646,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                   )
               : null,
         ),
-        if (report?.config.isRegistrationExplicitlyClosed ?? false) ...<Widget>[
-          const SizedBox(height: 10.0),
+        const SizedBox(height: 10.0),
+        if (isRegClosed)
           DecoratedBox(
             key: const ValueKey<String>('login_register_closed_notice'),
             decoration: BoxDecoration(
@@ -633,8 +666,29 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
               ),
             ),
+          )
+        else
+          Center(
+            child: HigTouchTarget(
+              key: const ValueKey<String>('auth_go_register_link'),
+              semanticsLabel: '还没有账号？立即注册',
+              onTap: state.isLoggingIn ? null : cubit.navigateToRegister,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12.0,
+                  vertical: 10.0,
+                ),
+                child: BalancedCjkLabel(
+                  '还没有账号？立即注册',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: semantic.focusBlue.foreground,
+                  ),
+                ),
+              ),
+            ),
           ),
-        ],
       ],
     );
   }
@@ -661,13 +715,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
   }) {
     switch (state.registrationPhase) {
       case RegistrationFsmPhase.regClosed:
-        return DecoratedBox(
+        return HigGroupedSectionCard(
           key: const ValueKey<String>('reg_state_reg_closed_card'),
-          decoration: BoxDecoration(
-            color: surfaces.disabledContainer,
-            borderRadius: BorderRadius.circular(14.0),
-            border: Border.all(color: surfaces.cardDivider),
-          ),
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(
@@ -685,15 +734,15 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 Text(
                   '管理员已关闭公开注册入口，请联系服务器管理员为您创建账号。',
                   style: TextStyle(
-                    fontSize: 12.0,
+                    fontSize: 12.5,
                     height: 1.4,
                     color: surfaces.secondaryInk,
                   ),
                 ),
-                const SizedBox(height: 12.0),
+                const SizedBox(height: 14.0),
                 HigButton(
                   key: const ValueKey<String>('reg_closed_back_to_login_btn'),
-                  label: '返回账号登录',
+                  label: '已有账号？返回登录',
                   expandFullWidth: true,
                   onPressed: () => cubit.navigateToLogin(),
                 ),
@@ -894,7 +943,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
   }) {
     final bool isSubmitting =
         state.registrationPhase == RegistrationFsmPhase.submitting;
-    // 【P2-12】当服务端仅开放唯一 1 个注册角色时，已自动在 Cubit 默认选中，直接隐藏冗余单选栏；>= 2 个角色时正常展示。
+    // 当服务端仅开放唯一 1 个注册角色时，已在 Cubit 默认选中，直接隐藏冗余单选栏；>= 2 个角色时正常展示。
     final bool showRoleSelector = state.allowRegisterRoles.length != 1;
     final int? effectiveRoleId = state.selectedRegisterRoleId ??
         (state.allowRegisterRoles.isNotEmpty
@@ -905,73 +954,82 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
       key: const ValueKey<String>('view_1_3_register_form'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TextField(
-          key: const ValueKey<String>('reg_username_field'),
-          controller: _regUserCtrl,
-          focusNode: _regUserFocusNode,
-          autocorrect: false,
-          enableSuggestions: false,
-          enabled: !isSubmitting,
-          onChanged: _scheduleUsernameRepeatCheck,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '用户名（必填）',
-            hintText: '输入登录用户名',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
+        HigGroupedSectionCard(
+          child: Column(
+            children: <Widget>[
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>('reg_username_field'),
+                controller: _regUserCtrl,
+                focusNode: _regUserFocusNode,
+                label: '用户名',
+                hintText: '必填，用于登录',
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !isSubmitting,
+                onChanged: _scheduleUsernameRepeatCheck,
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>('reg_nickname_field'),
+                controller: _regNickCtrl,
+                label: '显示昵称',
+                hintText: '必填，账本内展示名称',
+                enabled: !isSubmitting,
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>('reg_password_field'),
+                controller: _regPwdCtrl,
+                label: '登录密码',
+                hintText: '请输入 6~50 位密码',
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !isSubmitting,
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey:
+                    const ValueKey<String>('reg_confirm_password_field'),
+                controller: _regConfirmPwdCtrl,
+                label: '确认密码',
+                hintText: '请再次输入相同密码',
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !isSubmitting,
+              ),
+            ],
           ),
         ),
         if (state.checkedUsername != null &&
             state.checkedUsername == _regUserCtrl.text.trim()) ...<Widget>[
-          const SizedBox(height: 4.0),
-          Text(
-            state.isUsernameRepeated
-                ? '用户名 "${state.checkedUsername}" 已被占用'
-                : '用户名 "${state.checkedUsername}" 可用',
-            key: const ValueKey<String>('reg_username_repeat_hint'),
-            style: TextStyle(
-              fontSize: 12.0,
-              fontWeight: FontWeight.w600,
-              color: state.isUsernameRepeated
-                  ? semantic.dangerCrimson.foreground
-                  : semantic.systemSuccessTeal.foreground,
+          const SizedBox(height: 6.0),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6.0),
+            child: Text(
+              state.isUsernameRepeated
+                  ? '用户名 "${state.checkedUsername}" 已被占用'
+                  : '用户名 "${state.checkedUsername}" 可用',
+              key: const ValueKey<String>('reg_username_repeat_hint'),
+              style: TextStyle(
+                fontSize: 12.0,
+                fontWeight: FontWeight.w600,
+                color: state.isUsernameRepeated
+                    ? semantic.dangerCrimson.foreground
+                    : semantic.systemSuccessTeal.foreground,
+              ),
             ),
           ),
         ],
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('reg_nickname_field'),
-          controller: _regNickCtrl,
-          enabled: !isSubmitting,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '昵称（必填）',
-            hintText: '输入显示昵称',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
         if (showRoleSelector) ...<Widget>[
-          const SizedBox(height: 10.0),
-          Text(
-            '账号类型',
-            style: TextStyle(
-              fontSize: 12.0,
-              fontWeight: FontWeight.w600,
-              color: surfaces.mutedInk,
-            ),
-          ),
-          const SizedBox(height: 6.0),
+          const HigGroupedSectionHeader('账号类型'),
           if (state.allowRegisterRoles.length <= 6)
             Wrap(
               key: const ValueKey<String>('reg_role_selector_wrap'),
@@ -1043,96 +1101,33 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                     },
             ),
         ],
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('reg_password_field'),
-          controller: _regPwdCtrl,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          enabled: !isSubmitting,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '登录密码（6~50 位）',
-            hintText: '输入 6~50 位密码',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
+        const HigGroupedSectionHeader('选填联系资料'),
+        HigGroupedSectionCard(
+          child: Column(
+            children: <Widget>[
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>('reg_phone_field'),
+                controller: _regPhoneCtrl,
+                label: '手机号码',
+                hintText: '选填',
+                keyboardType: TextInputType.phone,
+                enabled: !isSubmitting,
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>('reg_email_field'),
+                controller: _regEmailCtrl,
+                label: '电子邮箱',
+                hintText: '选填，如 user@example.com',
+                keyboardType: TextInputType.emailAddress,
+                enabled: !isSubmitting,
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('reg_confirm_password_field'),
-          controller: _regConfirmPwdCtrl,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          enabled: !isSubmitting,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '确认登录密码',
-            hintText: '再次输入相同密码',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('reg_phone_field'),
-          controller: _regPhoneCtrl,
-          keyboardType: TextInputType.phone,
-          enabled: !isSubmitting,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '手机号码（选填）',
-            hintText: '选填手机号',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('reg_email_field'),
-          controller: _regEmailCtrl,
-          keyboardType: TextInputType.emailAddress,
-          enabled: !isSubmitting,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '电子邮箱（选填）',
-            hintText: '选填邮箱，例如 user@example.com',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        Text(
-          '性别（选填）',
-          style: TextStyle(
-            fontSize: 12.0,
-            fontWeight: FontWeight.w600,
-            color: surfaces.mutedInk,
-          ),
-        ),
-        const SizedBox(height: 6.0),
+        const SizedBox(height: 12.0),
         HigSegmentedControl<int>(
           key: const ValueKey<String>('reg_sex_selector_wrap'),
           selectedValue: _selectedSex,
@@ -1141,7 +1136,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               setState(() => _selectedSex = val);
             }
           },
-          items: <(int, String)>[(0, '保密'), (1, '男'), (2, '女')]
+          items: <(int, String)>[(0, '性别：保密'), (1, '男'), (2, '女')]
               .map(
                 ((int, String) item) => HigSegmentItem<int>(
                   value: item.$1,
@@ -1153,7 +1148,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               .toList(growable: false),
         ),
         if (state.isCaptchaRequired) ...<Widget>[
-          const SizedBox(height: 10.0),
+          const SizedBox(height: 12.0),
           _buildConditionalCaptchaSection(
             fieldKey: const ValueKey<String>('reg_captcha_field'),
             refreshBtnKey: const ValueKey<String>('reg_captcha_refresh_btn'),
@@ -1164,7 +1159,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             surfaces: surfaces,
           ),
         ],
-        const SizedBox(height: 14.0),
+        const SizedBox(height: 16.0),
         HigButton(
           key: const ValueKey<String>('reg_submit_btn'),
           label: isSubmitting ? '正在提交注册…' : '创建账号',
@@ -1183,6 +1178,28 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                     sex: _selectedSex,
                     captchaCode: _regCaptchaCtrl.text,
                   ),
+        ),
+        const SizedBox(height: 8.0),
+        Center(
+          child: HigTouchTarget(
+            key: const ValueKey<String>('auth_back_to_login_link'),
+            semanticsLabel: '已有账号？返回登录',
+            onTap: isSubmitting ? null : () => cubit.navigateToLogin(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12.0,
+                vertical: 10.0,
+              ),
+              child: BalancedCjkLabel(
+                '已有账号？返回登录',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: semantic.focusBlue.foreground,
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -1211,23 +1228,15 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TextField(
-          key: fieldKey,
-          controller: controller,
-          autocorrect: false,
-          enableSuggestions: false,
-          onChanged: (_) => setState(() {}),
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '图形验证码',
-            hintText: '输入下方图形验证码',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
+        HigGroupedSectionCard(
+          child: HigCupertinoTextFieldRow(
+            textFieldKey: fieldKey,
+            controller: controller,
+            label: '验证码',
+            hintText: '请输入下方图形验证码',
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (_) => setState(() {}),
           ),
         ),
         const SizedBox(height: 8.0),

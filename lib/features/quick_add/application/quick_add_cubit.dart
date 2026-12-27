@@ -528,6 +528,72 @@ class QuickAddState extends Equatable {
     return false;
   }
 
+  /// 【UI-P6A 规格 1.1】记账台主提交按钮（键盘右下角「完成入账」与收起态底栏「完成入账」）前置防呆就绪态：
+  /// - 保持 [isCommitHardDisabled] 纯粹表达领域硬锁（兼容 G-M3-02 WRITE_OFF 等状态机断言）；
+  /// - 当算式/金额求值结果 == 0（空态、零值或语法非法），或已加载会话下缺少必选账户/分类时返回 `false`，
+  ///   使提交键呈现柔和低对比禁用视觉态，有效非零金额且必填项就绪后立即点亮为品牌蓝。
+  bool isCommitReady({required bool hasAuthenticatedSession}) {
+    if (isCommitHardDisabled) {
+      return false;
+    }
+    if (!capability.requiresEmptyCategoryPair && isMultiSplitMode) {
+      if (splitRows.isEmpty) {
+        return false;
+      }
+      DecimalMoney total = DecimalMoney.zero;
+      for (final QuickAddSplitRowDraft row in splitRows) {
+        final DecimalMoney? rowMoney = row.tryEvaluateMoney(_evaluator);
+        if (rowMoney == null || !rowMoney.isPositive) {
+          return false;
+        }
+        if ((hasAuthenticatedSession || dictionaries.categories.isNotEmpty) &&
+            (row.categoryId == null || row.categoryId! <= 0)) {
+          return false;
+        }
+        total = total + rowMoney;
+      }
+      if (total.isZero) {
+        return false;
+      }
+    } else {
+      final DecimalMoney? evaluatedMain;
+      if (isEditMode &&
+          !isMainAmountTouched &&
+          untouchedMainHistoricalAmount != null) {
+        evaluatedMain = untouchedMainHistoricalAmount;
+      } else {
+        final ExpressionEvalResult evalRes = _evaluator.evaluate(mainExpression);
+        if (!evalRes.isSuccess) {
+          return false;
+        }
+        evaluatedMain = evalRes.roundedMoney;
+      }
+      if (evaluatedMain == null || evaluatedMain.isZero) {
+        return false;
+      }
+      if (!capability.requiresEmptyCategoryPair &&
+          billType != 3 &&
+          (hasAuthenticatedSession || dictionaries.categories.isNotEmpty) &&
+          (selectedPrimaryCategoryId == null ||
+              selectedPrimaryCategoryId! <= 0)) {
+        return false;
+      }
+    }
+
+    if (!isWriteOffAction && (hasAuthenticatedSession || accountsLoaded)) {
+      if (selectedAccountId == null || selectedAccountId! <= 0) {
+        return false;
+      }
+      if (billType == 3 &&
+          (selectedToAccountId == null ||
+              selectedToAccountId! <= 0 ||
+              selectedToAccountId == selectedAccountId)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// 当前保留的旧附件数 + 新选附件数。
   int get activeAttachmentCount {
     final int keptOld = existingAttachments
@@ -1387,6 +1453,71 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       emit(updated);
       await _refreshFxRateIfNeeded();
     }
+  }
+
+  /// 【UI-P6A 规格 1.1】记账台 0 账户直通新建资金账户成功后，刷新当前分组可用账户快照并将新账户自动选中回填至当前记账单。
+  Future<void> reloadAccountsAndSelectCreated({
+    required int createdAccountId,
+    bool asTransferTarget = false,
+  }) async {
+    final ActiveScopeState scopeState = activeScopeCubit.state;
+    final RequestScopeSnapshot snap = scopeState.snapshot;
+    final int targetGroupId = snap.groupId ?? state.groupId;
+    GroupQuickAddAccountsSnapshot loadedAccs = state.accountsSnapshot;
+    bool didLoadAccs = state.accountsLoaded;
+
+    if (snap.hasAuthenticatedSession && targetGroupId > 0) {
+      try {
+        loadedAccs = await accountsLookupPort.fetchQuickAddAccountsSnapshot(
+          groupId: targetGroupId,
+          authorizer: scopeState.authorizer,
+          targetGroupRole: scopeState.groupRole,
+          inspectAccountIds: <int>{createdAccountId},
+        );
+        didLoadAccs = true;
+      } on Object {
+        // 保留既有缓存
+      }
+    }
+
+    if (isClosed) {
+      return;
+    }
+
+    int? nextPrimaryId = state.selectedAccountId;
+    int? nextToId = state.selectedToAccountId;
+    if (asTransferTarget && state.billType == 3) {
+      nextToId = createdAccountId;
+    } else {
+      nextPrimaryId = createdAccountId;
+      if (state.billType == 3 &&
+          (nextToId == null || nextToId == createdAccountId)) {
+        nextToId = null;
+        for (final EnabledAccountOptionDto opt in loadedAccs.enabledAccounts) {
+          if (opt.accountId != createdAccountId && opt.canTransferIn) {
+            nextToId = opt.accountId;
+            break;
+          }
+        }
+      }
+    }
+
+    emit(
+      state.copyWith(
+        accountsSnapshot: loadedAccs,
+        accountsLoaded: didLoadAccs,
+        selectedAccountId: nextPrimaryId,
+        fallbackAccountName: '',
+        fallbackAccountCurrency: '',
+        selectedToAccountId: state.billType == 3 ? nextToId : null,
+        fallbackToAccountName:
+            (asTransferTarget && state.billType == 3) ? '' : state.fallbackToAccountName,
+        fallbackToAccountCurrency:
+            (asTransferTarget && state.billType == 3) ? '' : state.fallbackToAccountCurrency,
+        inlineValidationError: null,
+      ),
+    );
+    await _refreshFxRateIfNeeded();
   }
 
   QuickAddState _applyDefaultSelectionsForCleanCreate(QuickAddState target) {

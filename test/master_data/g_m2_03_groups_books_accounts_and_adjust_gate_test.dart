@@ -1130,7 +1130,11 @@ void main() {
           harness.modalHostCubit.closeModal();
           await tester.pumpAndSettle();
 
-          // 2. 编辑账本 #201：仅修改 bookName，断言四向默认账户 ID (101, 101, 102, 101) 与锁死币种 100% 完整回传！
+          // 2. 编辑账本 #201：通过右上角 ⋯ 打开果味操作单 -> 编辑默认收支账户与名称，断言四向默认账户 ID (101, 101, 102, 101) 与锁死币种 100% 完整回传！
+          await tester.tap(
+            find.byKey(const ValueKey<String>('book_more_actions_btn_201')),
+          );
+          await tester.pumpAndSettle();
           await _runRealAsync(tester, () async {
             await tester.tap(
               find.byKey(const ValueKey<String>('book_edit_btn_201')),
@@ -1193,7 +1197,11 @@ void main() {
           expect(bookModifyCall.body['remark'], equals('家庭主账'));
           expect(bookModifyCall.body['enable'], isTrue);
 
-          // 3. 验证 ACTOR=2 对 bookOwnerPermission 专属接口（设默认账本、启停账本、回收站彻底删除）100% 灰态禁点 + 函数前置 0 网络包拦截！
+          // 3. 验证 ACTOR=2 对 bookOwnerPermission 专属接口（设默认账本、启停账本、回收站彻底删除）在 ⋯ 操作单中 100% 灰态禁点 + 函数前置 0 网络包拦截！
+          await tester.tap(
+            find.byKey(const ValueKey<String>('book_more_actions_btn_202')),
+          );
+          await tester.pumpAndSettle();
           expect(
             tester
                 .widget<HigButton>(
@@ -1214,6 +1222,12 @@ void main() {
                 .onPressed,
             isNull,
           );
+          Navigator.of(
+            tester.element(
+              find.byKey(const ValueKey<String>('book_set_default_btn_202')),
+            ),
+          ).pop();
+          await tester.pumpAndSettle();
 
           // 切换到账本回收站页签并核验 books_manage_last_tab 双键持久化
           await _runRealAsync(tester, () async {

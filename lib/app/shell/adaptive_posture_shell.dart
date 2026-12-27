@@ -606,6 +606,31 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
   }
 
+  /// 【UI-P6A 规格 1.1】总览 0 账户新手引导卡与记账台 0 账户闭环直通统一新建回填入口。
+  Future<void> _handleCreateFirstAccountFromStage(
+    BuildContext context, {
+    bool forTransferTarget = false,
+  }) async {
+    final AccountsCubit accCubit = _resolveAccountsCubit(context);
+    final QuickAddCubit qaCubit = _resolveQuickAddCubit(context);
+    final DashboardCubit dashCubit = _resolveDashboardCubit(context);
+    final BillsStreamCubit billsCubit = _resolveBillsStreamCubit(context);
+    final FortuneAccountVo? created =
+        await AccountsCenterView.showCreateAccountModalSheet(
+      context: context,
+      cubit: accCubit,
+    );
+    if (!mounted || created == null) {
+      return;
+    }
+    await qaCubit.reloadAccountsAndSelectCreated(
+      createdAccountId: created.accountId,
+      asTransferTarget: forTransferTarget,
+    );
+    unawaited(dashCubit.refreshAllParallel());
+    unawaited(billsCubit.warmupFilterDictionaries());
+  }
+
   void toggleThreeColumnRightPane() {
     setState(() {
       _isThreeColumnRightCollapsed = !_isThreeColumnRightCollapsed;
@@ -1116,6 +1141,13 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                         isExpandedSheet: _isSheetExpanded93,
                         showCollapseButton: !posture.isEditorAlwaysResident,
                         onCollapseRequested: closeEditorSheet,
+                        onCreateFirstAccountRequested: ({
+                          required bool forTransferTarget,
+                        }) =>
+                            _handleCreateFirstAccountFromStage(
+                          context,
+                          forTransferTarget: forTransferTarget,
+                        ),
                         onCommitSubmitted: (DecimalMoney amount) {
                           toastController.show(
                             '入账成功：¥ ${amount.toWireFixed2()}（参考汇率 1 USD = 7.2345 CNY）',
@@ -1708,13 +1740,14 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     );
   }
 
-  /// 构建主页面或二级子页共享的极简两行 `HigPageHeader`。
+  /// 构建主页面或二级子页共享的极简两行 `HigPageHeader`（二级子页自动收口为单层毛玻璃 Cupertino 导航栏）。
   Widget _buildMinimalHigHeader({
     required BuildContext context,
     required PostureMetrics posture,
     required AppLocalizations l10n,
     required String largeTitle,
     bool isSecondarySubView = false,
+    Widget? subViewTrailingAction,
     Widget? insightsTrailingTools,
   }) {
     final bool has214Sidebar =
@@ -1769,6 +1802,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                                 () => _activeSubView = ShellSecondarySubView.none,
                               )
                           : null,
+                      subViewTrailingAction: subViewTrailingAction,
                       insightsTrailingTools: insightsTrailingTools,
                     );
                   },
@@ -1781,7 +1815,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     );
   }
 
-  /// 二级子视图与资产分栏共享顶栏容器（内置 3.0x 安全纵滚保护）。
+  /// 二级子视图与资产分栏共享顶栏容器（二级子视图直接贴顶渲染单层毛玻璃 Cupertino 导航顶栏，内置 3.0x 安全纵滚保护）。
   Widget _buildSubViewWithTopHeader({
     required BuildContext context,
     required PostureMetrics posture,
@@ -1789,6 +1823,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     required String largeTitle,
     required bool isSecondarySubView,
     required Widget child,
+    Widget? subViewTrailingAction,
+    Widget? insightsTrailingTools,
   }) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -1801,13 +1837,17 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxHeaderHeight),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 4.0),
+                padding: isSecondarySubView
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 4.0),
                 child: _buildMinimalHigHeader(
                   context: context,
                   posture: posture,
                   l10n: l10n,
                   largeTitle: largeTitle,
                   isSecondarySubView: isSecondarySubView,
+                  subViewTrailingAction: subViewTrailingAction,
+                  insightsTrailingTools: insightsTrailingTools,
                 ),
               ),
             ),
@@ -1828,26 +1868,81 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     switch (_activeSubView) {
       case ShellSecondarySubView.none:
         if (_selectedNavIndex == 0) {
-          return DashboardScreen(
-            cubit: _resolveDashboardCubit(context),
-            topHeaderSlot: _buildMinimalHigHeader(
-              context: context,
-              posture: posture,
-              l10n: l10n,
-              largeTitle: l10n.navDashboard,
-            ),
-            onNavigateToBillsTab: () => _selectNav(1),
-            onOpenQuickAddSheet: openEditorSheet,
+          final AccountsCubit accCubit = _resolveAccountsCubit(context);
+          final QuickAddCubit qaCubit = _resolveQuickAddCubit(context);
+          return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
+            builder: (BuildContext context, ActiveScopeState scopeState) {
+              return BlocBuilder<AccountsCubit, AccountsCenterState>(
+                bloc: accCubit,
+                builder: (BuildContext context, AccountsCenterState accState) {
+                  return BlocBuilder<QuickAddCubit, QuickAddState>(
+                    bloc: qaCubit,
+                    buildWhen: (QuickAddState p, QuickAddState c) =>
+                        p.accountsLoaded != c.accountsLoaded ||
+                        p.isLoadingMetadata != c.isLoadingMetadata ||
+                        p.accountsSnapshot != c.accountsSnapshot ||
+                        p.groupId != c.groupId,
+                    builder: (BuildContext context, QuickAddState qaState) {
+                      final int? scopeGroupId = scopeState.snapshot.groupId;
+                      final bool hasAuthBook =
+                          scopeState.snapshot.hasAuthenticatedSession &&
+                              (scopeState.snapshot.bookId ?? 0) > 0 &&
+                              scopeState
+                                  .groupCapabilities.groupActorPermission;
+                      final bool accCubitConfirmedEmpty =
+                          scopeGroupId != null &&
+                              accState.activeGroupId == scopeGroupId &&
+                              !accState.isLoading &&
+                              accState.activeAccounts.isEmpty;
+                      final bool qaConfirmedEmpty = qaState.accountsLoaded &&
+                          !qaState.isLoadingMetadata &&
+                          (scopeGroupId == null ||
+                              qaState.groupId == scopeGroupId) &&
+                          qaState.accountsSnapshot.enabledAccounts.isEmpty &&
+                          accState.activeAccounts.isEmpty;
+                      final bool showZeroAccountGuide = hasAuthBook &&
+                          (accCubitConfirmedEmpty || qaConfirmedEmpty);
+
+                      return DashboardScreen(
+                        cubit: _resolveDashboardCubit(context),
+                        topHeaderSlot: _buildMinimalHigHeader(
+                          context: context,
+                          posture: posture,
+                          l10n: l10n,
+                          largeTitle: l10n.navDashboard,
+                        ),
+                        showZeroAccountOnboardingCard: showZeroAccountGuide,
+                        onCreateFirstAccountTap: () =>
+                            _handleCreateFirstAccountFromStage(context),
+                        onNavigateToBillsTab: () => _selectNav(1),
+                        onOpenQuickAddSheet: openEditorSheet,
+                      );
+                    },
+                  );
+                },
+              );
+            },
           );
         }
         if (_selectedNavIndex == 1) {
+          final BillsStreamCubit billsCubit = _resolveBillsStreamCubit(context);
           return BillsStreamScreen(
-            cubit: _resolveBillsStreamCubit(context),
+            cubit: billsCubit,
+            showInlineTopMoreButton: false,
             topHeaderSlot: _buildMinimalHigHeader(
               context: context,
               posture: posture,
               l10n: l10n,
               largeTitle: l10n.navBills,
+              insightsTrailingTools: BillsStreamScreen.buildTopMoreMenuButton(
+                context: context,
+                cubit: billsCubit,
+                onOpenImportExportCenter: () =>
+                    openBillImportExportCenter(context),
+                onOpenRecurringBillsCenter: () => showSecondarySubView(
+                  ShellSecondarySubView.recurringBillsCenter,
+                ),
+              ),
             ),
             onOpenQuickAddSheet: openEditorSheet,
             onOpenImportExportCenter: () =>
@@ -1870,6 +1965,12 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             l10n: l10n,
             largeTitle: l10n.navAssets,
             isSecondarySubView: false,
+            insightsTrailingTools: _assetsTabSegmentIndex == 0
+                ? AccountsCenterView.buildTopBarActions(
+                    context: context,
+                    cubit: accCubit,
+                  )
+                : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -1945,7 +2046,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                         child: const FinanceOrdersScreen(),
                       ),
                     2 => GoodsKeeperScreen(cubit: goodsCubit),
-                    _ => AccountsCenterView(cubit: accCubit),
+                    _ => AccountsCenterView(
+                        cubit: accCubit,
+                        showInlineTopActionBar: false,
+                      ),
                   },
                 ),
               ],
@@ -2047,14 +2151,20 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         );
 
       case ShellSecondarySubView.accountsCenter:
+        final AccountsCubit accCubit = _resolveAccountsCubit(context);
         return _buildSubViewWithTopHeader(
           context: context,
           posture: posture,
           l10n: l10n,
           largeTitle: _subViewTitle(_activeSubView),
           isSecondarySubView: true,
+          subViewTrailingAction: AccountsCenterView.buildTopBarActions(
+            context: context,
+            cubit: accCubit,
+          ),
           child: AccountsCenterView(
-            cubit: _resolveAccountsCubit(context),
+            cubit: accCubit,
+            showInlineTopActionBar: false,
           ),
         );
 
@@ -2249,9 +2359,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }) {
     const HigTextStyles textStyles = HigTextStyles();
 
+    final double safeBottom = MediaQuery.paddingOf(context).bottom;
     return SingleChildScrollView(
       key: const ValueKey<String>('main_dashboard_stage_scroll'),
-      padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
+      padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 118.0 + safeBottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[

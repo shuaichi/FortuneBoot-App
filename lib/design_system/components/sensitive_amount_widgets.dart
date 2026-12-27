@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/core/security/amount_mask_cubit.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
+import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
+import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
 
 /// 金额文本语义着色角色。
@@ -204,12 +206,14 @@ class SensitivePercentageText extends StatelessWidget {
   }
 }
 
-/// 隐私安全金额/利率输入框（筛选最低/最高金额阈值、期初余额、信用卡额度、贷款 `apr`、归物单价、周期模板与余额校准目标框）。
+/// 隐私安全金额/利率无框果味输入框（筛选最低/最高金额阈值、期初余额、信用卡额度、贷款 `apr`、归物单价、周期模板与余额校准目标框）。
 ///
-/// 【工程约束 / 防误报】当 `hideAmounts == true` 时，严禁仅开启 `obscureText` 导致底层
-/// `EditableText.controller.value.text` 仍驻留真实明文数字与位数长度！
-/// 本组件在隐藏态下自动切换绑定独立的受控只读 `_maskedController`（`.value.text` 恒为 `<prefix> ••••` 或 `••%`）
-/// 并强制 `readOnly: true`；关闭隐藏后立即无损切回真实业务 `controller`。
+/// 【工程约束 / 防误报】
+/// 1. 当 `hideAmounts == true` 时，严禁仅开启 `obscureText` 导致底层 `EditableText.controller.value.text` 仍驻留真实明文数字与位数长度！
+///    本组件在隐藏态下自动切换绑定独立的受控只读 `_maskedController`（`.value.text` 恒为 `<prefix> ••••` 或 `••%`）并强制 `readOnly: true`；
+///    关闭隐藏后立即无损切回真实业务 `controller`。
+/// 2. `UI-P6A` 起全面淘汰 `OutlineInputBorder` 1px 黑框与 Material `floatingLabelBehavior` 上浮重叠文字，
+///    统一采用左侧固定标签 + 右侧无边框 `InputBorder.none` 输入排版（大字阶或窄列自动上下双行展开，确保 `TextField` 宽度恒 `>= 120pt`）。
 class SensitiveAmountField extends StatefulWidget {
   const SensitiveAmountField({
     required this.controller,
@@ -220,6 +224,7 @@ class SensitiveAmountField extends StatefulWidget {
     this.hintText,
     this.focusNode,
     this.enabled = true,
+    this.embeddedInGroupedCard = false,
     this.onChanged,
   });
 
@@ -230,6 +235,7 @@ class SensitiveAmountField extends StatefulWidget {
   final String? hintText;
   final FocusNode? focusNode;
   final bool enabled;
+  final bool embeddedInGroupedCard;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -287,6 +293,11 @@ class _SensitiveAmountFieldState extends State<SensitiveAmountField> {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
 
     return BlocBuilder<AmountMaskCubit, AmountMaskState>(
       builder: (BuildContext context, AmountMaskState maskState) {
@@ -297,73 +308,143 @@ class _SensitiveAmountFieldState extends State<SensitiveAmountField> {
         final String maskedPlaceholder = _computeMaskedDisplay();
         final String effectiveHint =
             hidden ? maskedPlaceholder : (widget.hintText ?? '0.00');
+        final String cleanLabel = (widget.labelText ?? '').trim();
 
-        final Widget textField = ConstrainedBox(
+        final Widget borderlessTextField = ConstrainedBox(
           constraints: const BoxConstraints(
-            minWidth: HigTouchTargets.minInteractiveDimension,
+            minWidth: 120.0,
             minHeight: HigTouchTargets.minInteractiveDimension,
           ),
-          child: TextField(
-            controller: hidden ? _maskedReadOnlyController : widget.controller,
-            focusNode: hidden ? null : widget.focusNode,
-            readOnly: hidden || !widget.enabled,
-            enabled: widget.enabled,
-            onChanged: hidden ? null : widget.onChanged,
-            keyboardType: const TextInputType.numberWithOptions(
-              decimal: true,
-              signed: true,
-            ),
-            style: TextStyle(
-              fontSize: 14.0,
-              fontWeight: FontWeight.w600,
-              color: surfaces.primaryInk,
-              fontFeatures: HigTextStyles.tabularFigureFeatures,
-            ),
-            decoration: InputDecoration(
-              labelText: widget.labelText,
-              labelStyle: TextStyle(
-                fontSize: 12.0,
-                color: surfaces.mutedInk,
+          child: Center(
+            child: TextField(
+              controller:
+                  hidden ? _maskedReadOnlyController : widget.controller,
+              focusNode: hidden ? null : widget.focusNode,
+              readOnly: hidden || !widget.enabled,
+              enabled: widget.enabled,
+              onChanged: hidden ? null : widget.onChanged,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
               ),
-              hintText: effectiveHint,
-              hintMaxLines: 2,
-              hintStyle: TextStyle(
-                fontSize: 13.0,
-                color: surfaces.placeholderInk,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+                color: surfaces.primaryInk,
+                fontFeatures: HigTextStyles.tabularFigureFeatures,
               ),
-              filled: true,
-              fillColor: surfaces.insetSurface,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12.0,
-                vertical: 12.0,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12.0),
-                borderSide: BorderSide(color: surfaces.inputBorder),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12.0),
-                borderSide: BorderSide(
-                  color: semantic.focusBlue.foreground,
-                  width: 1.5,
+              decoration: InputDecoration(
+                hintText: effectiveHint,
+                hintMaxLines: 2,
+                hintStyle: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w400,
+                  color: surfaces.placeholderInk,
                 ),
-              ),
-              disabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12.0),
-                borderSide: BorderSide(color: surfaces.cardDivider),
+                isDense: true,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 10.0),
               ),
             ),
           ),
         );
 
+        final Widget rowContent = LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final bool stackVertically = cleanLabel.isNotEmpty &&
+                (expandedScale ||
+                    (constraints.maxWidth.isFinite &&
+                        constraints.maxWidth < 260.0));
+            if (cleanLabel.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14.0,
+                  vertical: 4.0,
+                ),
+                child: borderlessTextField,
+              );
+            }
+            if (stackVertically) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14.0,
+                  vertical: 6.0,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4.0, bottom: 2.0),
+                      child: BalancedCjkLabel(
+                        cleanLabel,
+                        style: TextStyle(
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.w500,
+                          color: surfaces.secondaryInk,
+                        ),
+                      ),
+                    ),
+                    borderlessTextField,
+                  ],
+                ),
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14.0,
+                vertical: 6.0,
+              ),
+              child: Row(
+                children: <Widget>[
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 76.0,
+                      maxWidth: 132.0,
+                    ),
+                    child: BalancedCjkLabel(
+                      cleanLabel,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12.0),
+                  Expanded(child: borderlessTextField),
+                ],
+              ),
+            );
+          },
+        );
+
+        final Widget decoratedRow = widget.embeddedInGroupedCard
+            ? rowContent
+            : DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: isDark
+                      ? HigColorTokens.insetSecondaryDark
+                      : HigColorTokens.insetSlateLight,
+                  shape: ContinuousRectangleBorder(
+                    borderRadius: BorderRadius.circular(22.0),
+                  ),
+                ),
+                child: rowContent,
+              );
+
         if (!hidden) {
-          return textField;
+          return decoratedRow;
         }
         return Semantics(
-          label: '${widget.labelText ?? ''} ${AmountPrivacyMasker.hiddenSemanticsZh}'
-              .trim(),
+          label: '$cleanLabel ${AmountPrivacyMasker.hiddenSemanticsZh}'.trim(),
           excludeSemantics: true,
-          child: textField,
+          child: decoratedRow,
         );
       },
     );

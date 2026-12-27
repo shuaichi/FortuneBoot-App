@@ -303,8 +303,14 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
     );
   }
 
-  Future<void> submitCreateAccount(FortuneAccountAddCommand command) async {
+  /// 提交新建资金账户并刷新当前分组账户列表，返回新建成功的 `FortuneAccountVo`（供记账台 0 账户直通创建后自动回填选中）。
+  Future<FortuneAccountVo?> submitCreateAccount(
+    FortuneAccountAddCommand command,
+  ) async {
     authorizer.requireGroupActor(targetGroupRole: currentGroupRole);
+    final Set<int> preExistingIds = state.activeAccounts
+        .map((FortuneAccountVo a) => a.accountId)
+        .toSet();
     emit(state.copyWith(isMutating: true, clearErrorMessage: true));
     try {
       await _apiService.addAccount(
@@ -313,16 +319,36 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
         targetGroupRole: currentGroupRole,
       );
       await loadAccountsForCurrentGroup(groupIdOverride: command.groupId);
+      FortuneAccountVo? newlyCreated;
+      final String targetName = command.accountName.trim();
+      for (final FortuneAccountVo acc in state.activeAccounts) {
+        if (!preExistingIds.contains(acc.accountId) &&
+            acc.accountName.trim() == targetName) {
+          newlyCreated = acc;
+          break;
+        }
+      }
+      newlyCreated ??= state.activeAccounts
+          .where((FortuneAccountVo a) => !preExistingIds.contains(a.accountId))
+          .fold<FortuneAccountVo?>(
+            null,
+            (FortuneAccountVo? best, FortuneAccountVo cur) =>
+                (best == null || cur.accountId > best.accountId) ? cur : best,
+          );
+      newlyCreated ??= state.activeAccounts
+          .where((FortuneAccountVo a) => a.accountName.trim() == targetName)
+          .firstOrNull;
       if (!isClosed) {
         emit(
           state.copyWith(
             isMutating: false,
             editorMode: AccountEditorMode.hidden,
             clearEditingAccount: true,
-            statusNotice: '资金账户「${command.accountName.trim()}」创建成功',
+            statusNotice: '资金账户「$targetName」创建成功',
           ),
         );
       }
+      return newlyCreated;
     } on Object catch (e) {
       if (!isClosed) {
         emit(state.copyWith(isMutating: false, errorMessage: '$e'));

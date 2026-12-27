@@ -1,10 +1,11 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 
-/// 专属业务弹窗 `#11 balance_adjust`（资金账户余额校准 · `G-M2-03` 核心门禁组件）。
+/// 专属业务弹窗 `#11 balance_adjust`（资金账户余额校准 · `UI-P6A` 果味人话与时间选择器重塑 + `G-M2-03` 核心门禁）。
 ///
 /// 【工程约束 / 防误报】
 /// 1. 账本级写鉴权 `bookActorPermission(bookId)`：`VISITOR=3` 前置硬拦（`0` 网络包）；
@@ -13,9 +14,9 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 ///    ① 每次打开弹窗（`openNonce` 新建 State）；
 ///    ② 切换账户类型筛选胶囊（`0 全部 / 1 活期 / 2 信用 / 3 资产 / 4 贷款`）；
 ///    ③ 切换目标校准账户 `accountId`；
-///    目标实盘余额输入框一律 100% 重置为空字符串 `""` 并禁用提交按钮！
-/// 4. 全基线前置长度校验：`title <= 50` 字符（`M0-S6`）、`remark <= 512` 字符（`952d1dd`），越界 `0` 网络包拦截；
-/// 5. 当前账面余额、账户选择器余额副标题、目标实盘余额输入框 `.value` 与 `ADJUST=4` 调平差额 100% 接入 `AmountMaskCubit` (`hideAmounts`) 掩码。
+///    账户当前实际余额输入框一律 100% 重置为空字符串 `""` 并禁用提交按钮！
+/// 4. 全基线前置长度校验：`title <= 50` 字符、`remark <= 512` 字符，越界 `0` 网络包拦截；
+/// 5. 账本记录余额、账户选择器余额副标题、账户当前实际余额输入框 `.value` 与调平差额 100% 接入 `AmountMaskCubit` (`hideAmounts`) 掩码。
 class BalanceAdjustModal extends StatefulWidget {
   const BalanceAdjustModal({
     required this.payload,
@@ -30,9 +31,11 @@ class BalanceAdjustModal extends StatefulWidget {
 
 class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
   late final BalanceAdjustInputGuard _adjustGuard;
-  late final TextEditingController _tradeTimeCtrl;
   late final TextEditingController _titleCtrl;
   late final TextEditingController _remarkCtrl;
+
+  late DateTime _selectedTradeDateTime;
+  late DateTime _serverTodayAnchor;
 
   /// `0` 表示展示全部分类，其余 `1..4` 对应 `AccountTypeEnum.code`。
   int _selectedTypeFilter = 0;
@@ -82,6 +85,50 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
     return role == GroupRole.owner || role == GroupRole.actor;
   }
 
+  static DateTime _parseServerDateTime(String raw, DateTime fallback) {
+    final RegExp re = RegExp(
+      r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?',
+    );
+    final RegExpMatch? m = re.firstMatch(raw.trim());
+    if (m == null) {
+      return fallback;
+    }
+    return DateTime(
+      int.parse(m.group(1)!),
+      int.parse(m.group(2)!),
+      int.parse(m.group(3)!),
+      int.parse(m.group(4)!),
+      int.parse(m.group(5)!),
+      int.tryParse(m.group(6) ?? '0') ?? 0,
+    );
+  }
+
+  static String _twoDigits(int n) => n.toString().padLeft(2, '0');
+
+  String _formatWireTradeTime(DateTime dt) {
+    final String y = dt.year.toString().padLeft(4, '0');
+    final String m = _twoDigits(dt.month);
+    final String d = _twoDigits(dt.day);
+    final String hh = _twoDigits(dt.hour);
+    final String mm = _twoDigits(dt.minute);
+    final String ss = _twoDigits(dt.second);
+    return '$y-$m-$d $hh:$mm:$ss';
+  }
+
+  String _formatHumanTradeTime(DateTime dt) {
+    final bool isToday = dt.year == _serverTodayAnchor.year &&
+        dt.month == _serverTodayAnchor.month &&
+        dt.day == _serverTodayAnchor.day;
+    final String hm = '${_twoDigits(dt.hour)}:${_twoDigits(dt.minute)}';
+    if (isToday) {
+      return '今天 $hm';
+    }
+    final String y = dt.year.toString().padLeft(4, '0');
+    final String m = _twoDigits(dt.month);
+    final String d = _twoDigits(dt.day);
+    return '$y-$m-$d $hm';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -98,12 +145,15 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
       );
     }
 
-    final String initialTime = widget.payload.initialTradeTimeText ??
+    final String serverNowStr =
         ServerClockFormatter.formatNowInServerTimezone(
-          serverTimezone: widget.payload.serverTimezone,
-        );
-    _tradeTimeCtrl = TextEditingController(text: initialTime)
-      ..addListener(_clearError);
+      serverTimezone: widget.payload.serverTimezone,
+    );
+    _serverTodayAnchor = _parseServerDateTime(serverNowStr, DateTime.now());
+    final String initialTime = widget.payload.initialTradeTimeText ?? serverNowStr;
+    _selectedTradeDateTime =
+        _parseServerDateTime(initialTime, _serverTodayAnchor);
+
     _titleCtrl = TextEditingController()..addListener(_clearError);
     _remarkCtrl = TextEditingController()..addListener(_clearError);
   }
@@ -117,9 +167,6 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
   @override
   void dispose() {
     _adjustGuard.dispose();
-    _tradeTimeCtrl
-      ..removeListener(_clearError)
-      ..dispose();
     _titleCtrl
       ..removeListener(_clearError)
       ..dispose();
@@ -129,7 +176,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
     super.dispose();
   }
 
-  /// 场景 ②：切换账户类型筛选胶囊 -> 强制清空目标实盘余额输入框并重置提交锁！
+  /// 场景 ②：切换账户类型筛选胶囊 -> 强制清空实际余额输入框并重置提交锁！
   void _handleSwitchTypeFilter(int nextTypeFilter) {
     setState(() {
       _selectedTypeFilter = nextTypeFilter;
@@ -148,7 +195,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
     });
   }
 
-  /// 场景 ③：切换目标校准账户 -> 强制清空目标实盘余额输入框并重置提交锁！
+  /// 场景 ③：切换目标校准账户 -> 强制清空实际余额输入框并重置提交锁！
   void _handleSwitchTargetAccount(EnabledAccountOptionDto account) {
     setState(() {
       _errorMessage = null;
@@ -157,6 +204,114 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
         currentBookBalance: account.balance,
       );
     });
+  }
+
+  Future<void> _openTradeTimePickerSheet(BuildContext context) async {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    DateTime tempPicked = _selectedTradeDateTime;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: surfaces.sheetNeutral,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
+      ),
+      builder: (BuildContext sheetCtx) {
+        return SafeArea(
+          child: SizedBox(
+            height: 290.0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                HigVibrancySheetHeader(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      HigTouchTarget(
+                        semanticsLabel: '取消',
+                        onTap: () => Navigator.of(sheetCtx).pop(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8.0,
+                            vertical: 8.0,
+                          ),
+                          child: Text(
+                            '取消',
+                            style: TextStyle(
+                              fontSize: 15.0,
+                              color: surfaces.secondaryInk,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '选择校准时间',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                      HigTouchTarget(
+                        key: const ValueKey<String>(
+                          'balance_adjust_time_picker_done_btn',
+                        ),
+                        semanticsLabel: '完成',
+                        onTap: () {
+                          setState(() {
+                            _selectedTradeDateTime = tempPicked;
+                            _errorMessage = null;
+                          });
+                          Navigator.of(sheetCtx).pop();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8.0,
+                            vertical: 8.0,
+                          ),
+                          child: Text(
+                            '完成',
+                            style: TextStyle(
+                              fontSize: 15.0,
+                              fontWeight: FontWeight.w700,
+                              color: semantic.focusBlue.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: CupertinoTheme(
+                    data: CupertinoThemeData(
+                      brightness: semantic.brightness,
+                      textTheme: CupertinoTextThemeData(
+                        dateTimePickerTextStyle: TextStyle(
+                          fontSize: 18.0,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                    ),
+                    child: CupertinoDatePicker(
+                      key: const ValueKey<String>(
+                        'balance_adjust_cupertino_date_picker',
+                      ),
+                      initialDateTime: _selectedTradeDateTime,
+                      use24hFormat: true,
+                      onDateTimeChanged: (DateTime next) {
+                        tempPicked = next;
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _handleSubmit({required bool hideAmounts}) async {
@@ -185,10 +340,10 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
       return;
     }
 
-    final String cleanTradeTime = _tradeTimeCtrl.text.trim();
+    final String cleanTradeTime = _formatWireTradeTime(_selectedTradeDateTime);
     if (!ServerClockFormatter.isValidTradeTime(cleanTradeTime)) {
       setState(() {
-        _errorMessage = '校准时间请按 年-月-日 时:分:秒 格式填写';
+        _errorMessage = '请选择有效的校准时间';
       });
       return;
     }
@@ -303,22 +458,17 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                     color: (bookId != null && bookId > 0)
                         ? semantic.focusBlue.tintSurface
                         : semantic.dangerCrimson.tintSurface,
-                    borderRadius: BorderRadius.circular(10.0),
-                    border: Border.all(
-                      color: (bookId != null && bookId > 0)
-                          ? semantic.focusBlue.foreground
-                          : semantic.dangerCrimson.foreground,
-                    ),
+                    borderRadius: BorderRadius.circular(12.0),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(10.0),
                     child: Text(
                       (bookId != null && bookId > 0)
-                          ? '差额调整记录将记入当前账本（时区 ${widget.payload.serverTimezone}）'
+                          ? '差额调整记录将自动记入当前账本'
                           : '尚未选择当前账本，暂不可提交余额校准',
                       style: TextStyle(
                         fontSize: 12.0,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: (bookId != null && bookId > 0)
                             ? semantic.focusBlue.foreground
                             : semantic.dangerCrimson.foreground,
@@ -327,15 +477,6 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                   ),
                 ),
                 const SizedBox(height: 12.0),
-                Text(
-                  '账户类型筛选（切换类型将自动清空目标余额防误触）',
-                  style: TextStyle(
-                    fontSize: 12.0,
-                    fontWeight: FontWeight.w700,
-                    color: surfaces.primaryInk,
-                  ),
-                ),
-                const SizedBox(height: 6.0),
                 Wrap(
                   key: const ValueKey<String>('balance_adjust_type_filter_wrap'),
                   spacing: 8.0,
@@ -354,26 +495,17 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                   }).toList(growable: false),
                 ),
                 const SizedBox(height: 12.0),
-                Text(
-                  '目标资金账户（切换账户将自动清空目标余额）',
-                  style: TextStyle(
-                    fontSize: 12.0,
-                    fontWeight: FontWeight.w700,
-                    color: surfaces.primaryInk,
-                  ),
-                ),
-                const SizedBox(height: 6.0),
                 if (_filteredCandidates.isEmpty)
                   Text(
                     '该分类下暂无可校准的启用账户',
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   )
-                else ...<Widget>[
+                else
                   FbPickerSummaryRow(
                     key: const ValueKey<String>(
                       'balance_adjust_account_picker_row',
                     ),
-                    label: '目标账户',
+                    label: '校准账户',
                     summaryText: currentAcc == null
                         ? '请选择账户'
                         : '${currentAcc.accountName} · $currencyPrefix',
@@ -427,18 +559,13 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                             }
                           },
                   ),
-
-                ],
                 const SizedBox(height: 12.0),
-                DecoratedBox(
+                HigGroupedSectionCard(
                   key: const ValueKey<String>('balance_adjust_preview_card'),
-                  decoration: BoxDecoration(
-                    color: surfaces.insetSurface,
-                    borderRadius: BorderRadius.circular(12.0),
-                    border: Border.all(color: surfaces.cardDivider),
-                  ),
+                  backgroundColor: surfaces.insetSurface,
+                  squircleRadius: 20.0,
                   child: Padding(
-                    padding: const EdgeInsets.all(12.0),
+                    padding: const EdgeInsets.all(14.0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
@@ -449,9 +576,9 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                           runSpacing: 4.0,
                           children: <Widget>[
                             Text(
-                              '当前账面余额',
+                              '账本记录余额',
                               style: TextStyle(
-                                fontSize: 12.0,
+                                fontSize: 12.5,
                                 color: surfaces.secondaryInk,
                               ),
                             ),
@@ -464,7 +591,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6.0),
+                        const SizedBox(height: 8.0),
                         Wrap(
                           alignment: WrapAlignment.spaceBetween,
                           crossAxisAlignment: WrapCrossAlignment.center,
@@ -474,7 +601,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                             Text(
                               '预计调整差额',
                               style: TextStyle(
-                                fontSize: 12.0,
+                                fontSize: 12.5,
                                 color: surfaces.secondaryInk,
                               ),
                             ),
@@ -496,7 +623,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                               Text(
                                 maskState.hideAmounts
                                     ? '$currencyPrefix ${AmountPrivacyMasker.maskedToken}'
-                                    : '待输入目标实盘余额',
+                                    : '输入实际余额后自动计算',
                                 key: const ValueKey<String>(
                                   'balance_adjust_delta_placeholder',
                                 ),
@@ -512,81 +639,111 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                   ),
                 ),
                 const SizedBox(height: 12.0),
-                SensitiveAmountField(
-                  key: const ValueKey<String>(
-                    'balance_adjust_target_balance_field',
-                  ),
-                  controller: _adjustGuard.targetBalanceController,
-                  currencyPrefix: currencyPrefix,
-                  enabled: !_isSubmitting && _hasBookActorPermission,
-                  labelText: '目标实盘余额（必填，支持正数 / 负数 / 0）',
-                  hintText: '输入核对后的真实账户余额',
-                ),
-                const SizedBox(height: 12.0),
-                TextField(
-                  key: const ValueKey<String>(
-                    'balance_adjust_trade_time_field',
-                  ),
-                  controller: _tradeTimeCtrl,
-                  enabled: !_isSubmitting && _hasBookActorPermission,
-                  style: TextStyle(
-                    fontSize: 13.0,
-                    color: surfaces.primaryInk,
-                    fontFeatures: HigTextStyles.tabularFigureFeatures,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: '校准时间',
-                    hintText: '例如 2026-12-24 12:30:00',
-                    hintMaxLines: 2,
-                    filled: true,
-                    fillColor: surfaces.insetSurface,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12.0),
-                      borderSide: BorderSide(color: surfaces.inputBorder),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12.0),
-                TextField(
-                  key: const ValueKey<String>('balance_adjust_title_field'),
-                  controller: _titleCtrl,
-                  enabled: !_isSubmitting && _hasBookActorPermission,
-                  style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-                  decoration: InputDecoration(
-                    labelText: '校准标题（选填）',
-                    hintText: '输入校准流水标题，留空使用系统默认标题',
-                    hintMaxLines: 2,
-                    filled: true,
-                    fillColor: surfaces.insetSurface,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12.0),
-                      borderSide: BorderSide(color: surfaces.inputBorder),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12.0),
-                TextField(
-                  key: const ValueKey<String>('balance_adjust_remark_field'),
-                  controller: _remarkCtrl,
-                  enabled: !_isSubmitting && _hasBookActorPermission,
-                  maxLines: 2,
-                  style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-                  decoration: InputDecoration(
-                    labelText: '校准备注（选填）',
-                    hintText: '输入盘点差异原因备注',
-                    hintMaxLines: 2,
-                    filled: true,
-                    fillColor: surfaces.insetSurface,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12.0),
-                      borderSide: BorderSide(color: surfaces.inputBorder),
-                    ),
+                HigGroupedSectionCard(
+                  backgroundColor: surfaces.insetSurface,
+                  squircleRadius: 20.0,
+                  child: Column(
+                    children: <Widget>[
+                      SensitiveAmountField(
+                        key: const ValueKey<String>(
+                          'balance_adjust_target_balance_field',
+                        ),
+                        controller: _adjustGuard.targetBalanceController,
+                        currencyPrefix: currencyPrefix,
+                        enabled: !_isSubmitting && _hasBookActorPermission,
+                        embeddedInGroupedCard: true,
+                        labelText: '账户当前实际余额',
+                        hintText: '输入核对后的实际余额',
+                      ),
+                      const HigInsetHairline(
+                        indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                      ),
+                      HigCupertinoPressableRow(
+                        rowKey: const ValueKey<String>(
+                          'balance_adjust_trade_time_picker_row',
+                        ),
+                        semanticsLabel:
+                            '校准时间 ${_formatHumanTradeTime(_selectedTradeDateTime)}',
+                        onTap: (!_isSubmitting && _hasBookActorPermission)
+                            ? () => _openTradeTimePickerSheet(context)
+                            : null,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14.0,
+                            vertical: 12.0,
+                          ),
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8.0,
+                            runSpacing: 4.0,
+                            children: <Widget>[
+                              BalancedCjkLabel(
+                                '校准时间',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: surfaces.primaryInk,
+                                ),
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    _formatHumanTradeTime(
+                                      _selectedTradeDateTime,
+                                    ),
+                                    key: const ValueKey<String>(
+                                      'balance_adjust_trade_time_display_text',
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: surfaces.secondaryInk,
+                                      fontFeatures:
+                                          HigTextStyles.tabularFigureFeatures,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4.0),
+                                  const HigCupertinoChevron(),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const HigInsetHairline(
+                        indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                      ),
+                      HigCupertinoTextFieldRow(
+                        textFieldKey: const ValueKey<String>(
+                          'balance_adjust_title_field',
+                        ),
+                        controller: _titleCtrl,
+                        enabled: !_isSubmitting && _hasBookActorPermission,
+                        label: '校准标题',
+                        hintText: '选填，留空使用默认标题',
+                      ),
+                      const HigInsetHairline(
+                        indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                      ),
+                      HigCupertinoTextFieldRow(
+                        textFieldKey: const ValueKey<String>(
+                          'balance_adjust_remark_field',
+                        ),
+                        controller: _remarkCtrl,
+                        enabled: !_isSubmitting && _hasBookActorPermission,
+                        maxLines: 2,
+                        label: '校准备注',
+                        hintText: '选填，补充差异原因说明',
+                      ),
+                    ],
                   ),
                 ),
                 if (maskState.hideAmounts) ...<Widget>[
                   const SizedBox(height: 8.0),
                   Text(
-                    '当前处于金额隐藏防窥模式，请先切换为「显示金额」核对实盘金额后再提交校准。',
+                    '当前处于金额隐藏防窥模式，请先切换为「显示金额」核对实际余额后再提交校准。',
                     style: TextStyle(
                       fontSize: 12.0,
                       color: semantic.pendingAmber.foreground,
@@ -620,7 +777,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                 const SizedBox(height: 14.0),
                 HigButton(
                   key: const ValueKey<String>('balance_adjust_submit_btn'),
-                  label: _isSubmitting ? '正在提交余额校准' : '确认提交余额校准',
+                  label: _isSubmitting ? '正在提交余额校准…' : '确认校准余额',
                   isBlindHighFrequency: true,
                   expandFullWidth: true,
                   onPressed: canPressSubmit

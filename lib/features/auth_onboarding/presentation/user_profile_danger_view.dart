@@ -154,9 +154,12 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                 scopeState.snapshot.userId ??
                 0;
 
-            return SingleChildScrollView(
-              key: const ValueKey<String>('view_1_4_profile_danger_scroll'),
-              padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 108.0),
+            return RefreshIndicator(
+              onRefresh: widget.cubit.loadProfileAndGroupPrecheck,
+              child: SingleChildScrollView(
+                key: const ValueKey<String>('view_1_4_profile_danger_scroll'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 48.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -209,6 +212,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                       textStyles: textStyles,
                     ),
                 ],
+              ),
               ),
             );
           },
@@ -337,22 +341,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                       ? null
                       : () => widget.cubit.pickOrUploadAvatar(),
                 ),
-                HigActionChip(
-                  key: const ValueKey<String>('profile_refresh_btn'),
-                  label: state.isLoadingProfile ? '正在同步资料' : '同步最新资料',
-                  onTap: state.isLoadingProfile
-                      ? null
-                      : widget.cubit.loadProfileAndGroupPrecheck,
-                ),
-                if (widget.onNavigateToGlobalPreferences != null)
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'profile_go_global_preferences_btn',
-                    ),
-                    label: '全局偏好与卡片设置',
-                    semanticCard: semantic.systemSuccessTeal,
-                    onTap: widget.onNavigateToGlobalPreferences,
-                  ),
+
               ],
             ),
             if (state.statusMessage != null) ...<Widget>[
@@ -431,59 +420,42 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
-            TextField(
-              key: const ValueKey<String>('profile_nickname_field'),
-              controller: _nicknameCtrl,
-              enabled: !state.isSavingProfile,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '昵称（必填，32 字以内）',
-                hintText: '输入显示昵称',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10.0),
-            TextField(
-              key: const ValueKey<String>('profile_phone_field'),
-              controller: _phoneCtrl,
-              enabled: !state.isSavingProfile,
-              keyboardType: TextInputType.phone,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '手机号码（选填）',
-                hintText: '输入联系手机号',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10.0),
-            TextField(
-              key: const ValueKey<String>('profile_email_field'),
-              controller: _emailCtrl,
-              enabled: !state.isSavingProfile,
-              keyboardType: TextInputType.emailAddress,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '电子邮箱（选填）',
-                hintText: '例如 user@example.com',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
+            HigGroupedSectionCard(
+              backgroundColor: surfaces.insetSurface,
+              squircleRadius: 20.0,
+              child: Column(
+                children: <Widget>[
+                  HigCupertinoTextFieldRow(
+                    textFieldKey:
+                        const ValueKey<String>('profile_nickname_field'),
+                    controller: _nicknameCtrl,
+                    enabled: !state.isSavingProfile,
+                    label: '显示昵称',
+                    hintText: '必填，32 字以内',
+                  ),
+                  const HigInsetHairline(
+                    indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                  ),
+                  HigCupertinoTextFieldRow(
+                    textFieldKey: const ValueKey<String>('profile_phone_field'),
+                    controller: _phoneCtrl,
+                    enabled: !state.isSavingProfile,
+                    keyboardType: TextInputType.phone,
+                    label: '手机号码',
+                    hintText: '选填，联系手机号',
+                  ),
+                  const HigInsetHairline(
+                    indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                  ),
+                  HigCupertinoTextFieldRow(
+                    textFieldKey: const ValueKey<String>('profile_email_field'),
+                    controller: _emailCtrl,
+                    enabled: !state.isSavingProfile,
+                    keyboardType: TextInputType.emailAddress,
+                    label: '电子邮箱',
+                    hintText: '选填，例如 user@example.com',
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12.0),
@@ -718,25 +690,17 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                   ),
                 ),
             const SizedBox(height: 12.0),
-            TextField(
-              key: const ValueKey<String>('self_delete_password_field'),
+            HigCupertinoTextFieldRow(
+              textFieldKey:
+                  const ValueKey<String>('self_delete_password_field'),
               controller: _selfDeletePasswordCtrl,
               obscureText: true,
               autocorrect: false,
               enableSuggestions: false,
               enabled: !state.isDeletingAccount,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '输入当前登录密码确认身份',
-                hintText: '请输入当前登录密码',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
-              ),
+              label: '登录密码',
+              hintText: '请输入当前登录密码确认身份',
+              useInsetBackground: true,
             ),
             if (state.selfDeleteErrorMessage != null) ...<Widget>[
               const SizedBox(height: 10.0),

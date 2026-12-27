@@ -1207,13 +1207,14 @@ class LegacyStorageMigrator {
 
   static String _normalizeLocaleCode(String? raw) {
     final String lower = (raw ?? '').trim().toLowerCase();
-    if (lower == 'zh' || lower.startsWith('zh_') || lower.startsWith('zh-')) {
-      return 'zh';
-    }
     if (lower == 'en' || lower.startsWith('en_') || lower.startsWith('en-')) {
       return 'en';
     }
-    return 'system';
+    if (lower == 'system') {
+      return 'system';
+    }
+    // 未显式锁定英文时统一默认锚定为中文 'zh'，杜绝冷启动跟随宿主 en_US 造成半英半中语言撕裂。
+    return 'zh';
   }
 
   /// 校验并规范化 7 卡 / 9 卡布局 JSON；若 JSON 损坏则返回 `(默认全显 JSON, true)` 以便上层归档坏串。

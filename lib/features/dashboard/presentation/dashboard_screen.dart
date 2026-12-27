@@ -10,7 +10,7 @@ import 'package:fortuneboot/features/dashboard/data/dashboard_models_and_service
 /// `L2` 消费级理财总览工作台（三接口并行互斥去重聚合 + `monthStartDay` 自定义账期 + 7 卡双通道布局自定义）。
 ///
 /// 【UI-P2 重构不变量 / 防误报】
-/// 1. 顶部收窄为单行紧凑账期胶囊（如 `2026年12月 ▾` 或 `12.05 - 01.04 ▾`）+ 右侧轻量图标按钮（统计口径、看板布局、刷新），消除多排工具栏挤压；
+/// 1. 顶部收窄为单行紧凑账期胶囊（文字与矢量下拉箭头分离，彻底杜绝缺字豆腐块）+ 右侧轻量图标按钮（统计口径、看板布局），支持列表原生下拉刷新；
 /// 2. 首张可见卡片（默认即黑曜深海渐变净资产主卡 `dashboard_card_netWorth`）始终作为首屏第一视觉焦点置顶，内嵌本账期收入/支出/结余快览；
 /// 3. 待确认提示条（`_buildMutuallyExclusivePendingCapsules`）严格保持 `DashboardCubit` 三接口互斥去重契约；
 ///    当待确认笔数均为 `0` 且无对账告警时自动返回 `SizedBox.shrink()`（`0px` 高度），绝不展示 `0` 计数占位卡或 `不含单 / 就绪单 / 互斥待办去重合计` 工程黑话。
@@ -21,12 +21,16 @@ class DashboardScreen extends StatefulWidget {
     this.topHeaderSlot,
     this.onNavigateToBillsTab,
     this.onOpenQuickAddSheet,
+    this.showZeroAccountOnboardingCard = false,
+    this.onCreateFirstAccountTap,
   });
 
   final DashboardCubit cubit;
   final Widget? topHeaderSlot;
   final VoidCallback? onNavigateToBillsTab;
   final VoidCallback? onOpenQuickAddSheet;
+  final bool showZeroAccountOnboardingCard;
+  final VoidCallback? onCreateFirstAccountTap;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -64,12 +68,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   String _formatCompactPeriodLabel(CustomBillingPeriodWindow? win) {
     if (win == null || win.startDate.length < 7) {
-      return '本月账期 ▾';
+      return '本月账期';
     }
     if (!win.usesCustomPeriodType3) {
       final String year = win.startDate.substring(0, 4);
       final int month = int.tryParse(win.startDate.substring(5, 7)) ?? 1;
-      return '$year年$month月 ▾';
+      return '$year年$month月';
     }
     String shortMd(String ymd) {
       if (ymd.length >= 10) {
@@ -78,7 +82,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return ymd;
     }
 
-    return '${shortMd(win.startDate)} - ${shortMd(win.endDate)} ▾';
+    return '${shortMd(win.startDate)} - ${shortMd(win.endDate)}';
   }
 
   bool _hasVisiblePendingOrWarning(DashboardState state) {
@@ -111,11 +115,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final bool showPendingStrip = _hasVisiblePendingOrWarning(state);
 
           final double scaleFactor = scaler.scale(10.0) / 10.0;
-          final double bottomDockSafePad =
-              118.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 58.0 : 0.0);
-          return SingleChildScrollView(
-            key: const ValueKey<String>('main_dashboard_stage_scroll'),
-            padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
+          final double safeBottom = MediaQuery.paddingOf(context).bottom;
+          final double bottomDockSafePad = 118.0 +
+              safeBottom +
+              (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 58.0 : 0.0);
+          return RefreshIndicator(
+            onRefresh: () => widget.cubit.refreshAllParallel(),
+            child: SingleChildScrollView(
+              key: const ValueKey<String>('main_dashboard_stage_scroll'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -192,7 +201,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ],
             ),
-          );
+          ),
+        );
         },
       ),
     );
@@ -241,6 +251,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     fontFeatures: HigTextStyles.tabularFigureFeatures,
                   ),
                 ),
+              ),
+              const SizedBox(width: 4.0),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 16.0,
+                color: surfaces.mutedInk,
               ),
             ],
           ),
@@ -603,7 +619,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final List<Widget> widgets = <Widget>[];
     final List<DashboardCardId> visible = state.layoutConfig.visibleCards;
     if (visible.isEmpty) {
+      if (widget.showZeroAccountOnboardingCard) {
+        widgets.add(
+          _buildZeroAccountOnboardingCard(
+            semantic: semantic,
+            surfaces: surfaces,
+          ),
+        );
+      }
       if (showPendingStrip) {
+        if (widgets.isNotEmpty) {
+          widgets.add(const SizedBox(height: 10.0));
+        }
         widgets.add(
           _buildMutuallyExclusivePendingCapsules(
             context: context,
@@ -616,6 +643,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
       return widgets;
     }
+
+    final bool hasNetWorthVisible = visible.contains(DashboardCardId.netWorth);
+    bool insertedZeroAccountGuide = false;
 
     for (int i = 0; i < visible.length; i++) {
       if (i > 0) {
@@ -633,6 +663,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
           expandedScale: expandedScale,
         ),
       );
+      if (widget.showZeroAccountOnboardingCard &&
+          !insertedZeroAccountGuide &&
+          (visible[i] == DashboardCardId.netWorth ||
+              (!hasNetWorthVisible && i == 0))) {
+        insertedZeroAccountGuide = true;
+        widgets.add(const SizedBox(height: 12.0));
+        widgets.add(
+          _buildZeroAccountOnboardingCard(
+            semantic: semantic,
+            surfaces: surfaces,
+          ),
+        );
+      }
       if (i == 0 && showPendingStrip) {
         widgets.add(const SizedBox(height: 10.0));
         widgets.add(
@@ -649,7 +692,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return widgets;
   }
 
-  /// 7 卡双通道自定义布局面板（同时提供 `ReorderableListView` 拖拽手柄与无障碍 `>= 44×44pt` 上下移/显隐/恢复按钮）。
+  /// 0 账户冷启动新手引导白卡（置于净资产主卡紧下方，直通新建资金账户模态 Sheet）。
+  Widget _buildZeroAccountOnboardingCard({
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    return HigGroupedSectionCard(
+      key: const ValueKey<String>('dashboard_zero_account_onboarding_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const HigSquircleIconBadge(
+                  icon: Icons.account_balance_wallet_rounded,
+                  dimension: 36.0,
+                  iconSize: 20.0,
+                  squircleRadius: 11.0,
+                ),
+                const SizedBox(width: 12.0),
+                Expanded(
+                  child: BalancedCjkLabel(
+                    '开启第一笔账单：请先添加一个常用资金账户（如微信、支付宝或储蓄卡）',
+                    style: TextStyle(
+                      fontSize: 14.0,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4,
+                      color: surfaces.primaryInk,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14.0),
+            HigButton(
+              key: const ValueKey<String>('dashboard_create_first_account_btn'),
+              label: '+ 添加首个资金账户',
+              expandFullWidth: true,
+              onPressed: widget.onCreateFirstAccountTap,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 7 卡双通道自定义布局面板（UI-P6A 规格 6.2 单行果味 Widget 编辑行：左侧 CupertinoSwitch + 单行标题 + 右侧上下移与 ≡ 拖拽手柄）。
   Widget _buildDualChannelLayoutEditor({
     required BuildContext context,
     required DashboardState state,
@@ -661,13 +752,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final List<DashboardCardId> visible = state.layoutConfig.visibleCards;
     final List<DashboardCardId> hidden = state.layoutConfig.hiddenCards;
 
-    return DecoratedBox(
+    return HigGroupedSectionCard(
       key: const ValueKey<String>('dashboard_layout_editor_panel'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(14.0),
         child: Column(
@@ -720,55 +806,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: surfaces.insetSurface,
-                      borderRadius: BorderRadius.circular(12.0),
-                      border: Border.all(color: surfaces.cardDivider),
+                      borderRadius: BorderRadius.circular(14.0),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(10.0),
-                      child: Wrap(
-                        spacing: 8.0,
-                        runSpacing: 8.0,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8.0,
+                        vertical: 4.0,
+                      ),
+                      child: Row(
                         children: <Widget>[
-                          ReorderableDragStartListener(
-                            index: index,
-                            child: HigTouchTarget(
-                              key: ValueKey<String>(
-                                'dashboard_card_drag_handle_${cardId.wireId}',
-                              ),
-                              semanticsLabel: '拖拽移动 ${cardId.titleZh}',
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: surfaces.cardPrimary,
-                                  borderRadius: BorderRadius.circular(10.0),
-                                  border:
-                                      Border.all(color: surfaces.cardDivider),
-                                ),
-                                child: Align(
-                                  widthFactor: 1.0,
-                                  heightFactor: 1.0,
-                                  child: Icon(
-                                    Icons.drag_indicator,
-                                    size: 20.0,
-                                    color: surfaces.mutedInk,
-                                  ),
-                                ),
-                              ),
+                          HigCupertinoSwitch(
+                            switchKey: ValueKey<String>(
+                              'dashboard_card_hide_${cardId.wireId}',
                             ),
+                            value: true,
+                            semanticsLabel: '隐藏 ${cardId.titleZh}',
+                            onChanged: canHide
+                                ? (_) =>
+                                    widget.cubit.moveCardToHiddenTray(cardId)
+                                : null,
                           ),
-                          BalancedCjkLabel(
-                            '${index + 1}. ${cardId.titleZh}',
-                            style: TextStyle(
-                              fontSize: 13.0,
-                              fontWeight: FontWeight.w600,
-                              color: surfaces.primaryInk,
+                          const SizedBox(width: 6.0),
+                          Expanded(
+                            child: Text(
+                              cardId.titleZh,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: surfaces.primaryInk,
+                              ),
                             ),
                           ),
                           HigIconButton(
                             key: ValueKey<String>(
                               'dashboard_card_move_up_${cardId.wireId}',
                             ),
-                            icon: Icons.arrow_upward_outlined,
+                            icon: Icons.arrow_upward_rounded,
                             semanticsLabel: '上移 ${cardId.titleZh}',
                             onPressed: canMoveUp
                                 ? () => widget.cubit.moveCardUp(cardId)
@@ -778,21 +853,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             key: ValueKey<String>(
                               'dashboard_card_move_down_${cardId.wireId}',
                             ),
-                            icon: Icons.arrow_downward_outlined,
+                            icon: Icons.arrow_downward_rounded,
                             semanticsLabel: '下移 ${cardId.titleZh}',
                             onPressed: canMoveDown
                                 ? () => widget.cubit.moveCardDown(cardId)
                                 : null,
                           ),
-                          HigActionChip(
-                            key: ValueKey<String>(
-                              'dashboard_card_hide_${cardId.wireId}',
+                          ReorderableDragStartListener(
+                            index: index,
+                            child: HigTouchTarget(
+                              key: ValueKey<String>(
+                                'dashboard_card_drag_handle_${cardId.wireId}',
+                              ),
+                              semanticsLabel: '拖拽移动 ${cardId.titleZh}',
+                              child: Center(
+                                child: Icon(
+                                  Icons.drag_handle_rounded,
+                                  size: 20.0,
+                                  color: surfaces.mutedInk,
+                                ),
+                              ),
                             ),
-                            label: '隐藏',
-                            onTap: canHide
-                                ? () =>
-                                    widget.cubit.moveCardToHiddenTray(cardId)
-                                : null,
                           ),
                         ],
                       ),
@@ -801,11 +882,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 );
               },
             ),
-            const SizedBox(height: 12.0),
+            const SizedBox(height: 10.0),
             BalancedCjkLabel(
               '已隐藏卡片（${hidden.length}）',
               style: TextStyle(
-                fontSize: 13.0,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w700,
                 color: surfaces.secondaryInk,
               ),
@@ -824,33 +905,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: surfaces.subtleRowSurface,
-                    borderRadius: BorderRadius.circular(12.0),
-                    border: Border.all(color: surfaces.cardDivider),
+                    borderRadius: BorderRadius.circular(14.0),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.all(10.0),
-                    child: Wrap(
-                      spacing: 10.0,
-                      runSpacing: 8.0,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8.0,
+                      vertical: 4.0,
+                    ),
+                    child: Row(
                       children: <Widget>[
-                        BalancedCjkLabel(
-                          hiddenId.titleZh,
-                          style: TextStyle(
-                            fontSize: 13.0,
-                            fontWeight: FontWeight.w600,
-                            color: surfaces.mutedInk,
-                          ),
-                        ),
-                        HigActionChip(
-                          key: ValueKey<String>(
+                        HigCupertinoSwitch(
+                          switchKey: ValueKey<String>(
                             'dashboard_card_restore_${hiddenId.wireId}',
                           ),
-                          label: '显示在首页',
-                          semanticCard: semantic.systemSuccessTeal,
-                          onTap: () => widget.cubit
+                          value: false,
+                          semanticsLabel: '显示 ${hiddenId.titleZh}',
+                          onChanged: (_) => widget.cubit
                               .restoreCardFromHiddenTray(hiddenId),
+                        ),
+                        const SizedBox(width: 8.0),
+                        Expanded(
+                          child: Text(
+                            hiddenId.titleZh,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: surfaces.mutedInk,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -1400,13 +1484,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               spacing: 8.0,
                               runSpacing: 4.0,
                               children: <Widget>[
-                                Text(
-                                  '${bill.title} · ${bill.displayMemberNames}',
-                                  style: TextStyle(
-                                    fontSize: 13.0,
-                                    fontWeight: FontWeight.w600,
-                                    color: surfaces.primaryInk,
-                                  ),
+                                Builder(
+                                  builder: (BuildContext context) {
+                                    final String rawMem =
+                                        bill.displayMemberNames.trim();
+                                    final bool hasExplicitMember =
+                                        rawMem.isNotEmpty &&
+                                            rawMem != '未指定' &&
+                                            rawMem != '成员：未指定';
+                                    final String rowTitle = hasExplicitMember
+                                        ? '${bill.title} · $rawMem'
+                                        : bill.title;
+                                    return Text(
+                                      rowTitle,
+                                      style: TextStyle(
+                                        fontSize: 13.0,
+                                        fontWeight: FontWeight.w600,
+                                        color: surfaces.primaryInk,
+                                      ),
+                                    );
+                                  },
                                 ),
                                 Row(
                                   mainAxisSize: MainAxisSize.min,

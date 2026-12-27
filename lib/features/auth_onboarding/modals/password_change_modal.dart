@@ -182,66 +182,52 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
           ),
         ),
         const SizedBox(height: 12.0),
-        TextField(
-          key: const ValueKey<String>('pwd_change_old_password_field'),
-          controller: _oldPasswordCtrl,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          enabled: !_isSubmitting,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '原密码',
-            hintText: '输入当前正在使用的登录密码',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('pwd_change_new_password_field'),
-          controller: _newPasswordCtrl,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          enabled: !_isSubmitting,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '新密码（6~50 位）',
-            hintText: '输入 6~50 位新登录密码',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('pwd_change_confirm_password_field'),
-          controller: _confirmPasswordCtrl,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          enabled: !_isSubmitting,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '确认新密码',
-            hintText: '再次输入相同的新登录密码',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
+        HigGroupedSectionCard(
+          backgroundColor: surfaces.insetSurface,
+          squircleRadius: 20.0,
+          child: Column(
+            children: <Widget>[
+              HigCupertinoTextFieldRow(
+                textFieldKey:
+                    const ValueKey<String>('pwd_change_old_password_field'),
+                controller: _oldPasswordCtrl,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !_isSubmitting,
+                label: '原密码',
+                hintText: '输入当前正在使用的登录密码',
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey:
+                    const ValueKey<String>('pwd_change_new_password_field'),
+                controller: _newPasswordCtrl,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !_isSubmitting,
+                label: '新密码',
+                hintText: '输入 6~50 位新登录密码',
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>(
+                  'pwd_change_confirm_password_field',
+                ),
+                controller: _confirmPasswordCtrl,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !_isSubmitting,
+                label: '确认密码',
+                hintText: '再次输入相同的新登录密码',
+              ),
+            ],
           ),
         ),
         if (hint != null) ...<Widget>[

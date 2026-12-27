@@ -2,18 +2,22 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// 受 Git 版本控制跟踪的强类型中英双语本地化委托（彻底废除对 `.gitignore` 忽略目录 `lib/generated/` 的依赖）。
+///
+/// 【工程约束 / 防误报】`UI-P6A` 起，冷启动未显式锁定英文偏好时统一默认锚定 `Locale('zh', 'CN')`，
+/// 终结宿主系统 `en_US` 导致外壳导航栏英文与内部业务卡片中文同屏撕裂；显式传入 `Locale('en')` 时仍正常渲染英文。
 class AppLocalizations {
   const AppLocalizations(this.locale);
 
   factory AppLocalizations.of(BuildContext context) {
     final AppLocalizations? instance =
         Localizations.of<AppLocalizations>(context, AppLocalizations);
-    return instance ?? const AppLocalizations(Locale('zh'));
+    return instance ?? const AppLocalizations(Locale('zh', 'CN'));
   }
 
   final Locale locale;
 
   static const List<Locale> supportedLocales = <Locale>[
+    Locale('zh', 'CN'),
     Locale('zh'),
     Locale('en'),
   ];

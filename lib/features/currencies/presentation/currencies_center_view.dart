@@ -162,22 +162,12 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                         .toList(growable: false),
                   ),
                   const SizedBox(height: 12.0),
-                  TextField(
-                    key: const ValueKey<String>('fx_target_search_field'),
+                  HigCupertinoSearchField(
+                    textFieldKey:
+                        const ValueKey<String>('fx_target_search_field'),
                     controller: _searchCtrl,
+                    hintText: '搜索目标币种代码（如 CNY、EUR、HKD）',
                     onChanged: widget.cubit.updateSearchKeyword,
-                    style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-                    decoration: InputDecoration(
-                      labelText: '搜索目标币种代码',
-                      hintText: '输入币种代码过滤，例如 CNY、EUR、HKD',
-                      hintMaxLines: 2,
-                      filled: true,
-                      fillColor: surfaces.insetSurface,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12.0),
-                        borderSide: BorderSide(color: surfaces.inputBorder),
-                      ),
-                    ),
                   ),
 
                   // 3. 60s/3次冷却提示或 fx_route_unavailable 原位降级横幅

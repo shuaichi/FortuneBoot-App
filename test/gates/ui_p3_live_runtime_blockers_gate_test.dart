@@ -907,8 +907,9 @@ void main() {
         );
         await tester.pump();
         await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 160)),
+          () => Future<void>.delayed(const Duration(milliseconds: 520)),
         );
+        await tester.pump();
         await tester.pumpAndSettle();
 
         final BuildContext shellCtx =

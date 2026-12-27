@@ -35,6 +35,7 @@ class StableEditorHost extends StatefulWidget {
     this.onCollapseRequested,
     this.onDiscardCopyRequested,
     this.onCommitSubmitted,
+    this.onCreateFirstAccountRequested,
   });
 
   final EditorControllerRegistry controllers;
@@ -47,6 +48,8 @@ class StableEditorHost extends StatefulWidget {
   final VoidCallback? onCollapseRequested;
   final VoidCallback? onDiscardCopyRequested;
   final ValueChanged<DecimalMoney>? onCommitSubmitted;
+  final Future<void> Function({required bool forTransferTarget})?
+      onCreateFirstAccountRequested;
 
   @override
   State<StableEditorHost> createState() => StableEditorHostState();
@@ -699,6 +702,8 @@ class StableEditorHostState extends State<StableEditorHost> {
                                                 widget.onDiscardCopyRequested,
                                             onNonAmountControlInteract:
                                                 collapseKeypad,
+                                            onCreateFirstAccountRequested: widget
+                                                .onCreateFirstAccountRequested,
                                             onAmountSlotInteract: () {
                                               if (widget.controllers
                                                   .noteFocusNode.hasFocus) {
@@ -737,6 +742,12 @@ class StableEditorHostState extends State<StableEditorHost> {
                               final String commitBtnLabel = s.isEditMode
                                   ? '保存修改'
                                   : (s.isSubmitting ? '提交中' : '完成入账');
+                              final bool hasAuthSession =
+                                  QuickAddLiveEquationAndFxPanel
+                                      .activeScopeCubitHasSession(context);
+                              final bool commitReady = s.isCommitReady(
+                                hasAuthenticatedSession: hasAuthSession,
+                              );
 
                               Widget bottomChild;
                               if (_isKeypadExpanded) {
@@ -747,7 +758,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                                   expressionPreview: rawExpr,
                                   evaluatedPreview: evalPreview,
                                   commitLabel: commitBtnLabel,
-                                  commitEnabled: !s.isCommitHardDisabled,
+                                  commitEnabled: commitReady,
                                   onKeyTap: _handleKeypadKey,
                                   onEvaluateTap: _handleEvaluateEquals,
                                   onCommitTap: _handleCommit,
@@ -763,6 +774,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                                 bottomChild = _buildCollapsedStickyActionBar(
                                   state: s,
                                   commitBtnLabel: commitBtnLabel,
+                                  commitReady: commitReady,
                                   expandedScale: expandedScale,
                                 );
                               }
@@ -811,9 +823,10 @@ class StableEditorHostState extends State<StableEditorHost> {
   Widget _buildCollapsedStickyActionBar({
     required QuickAddState state,
     required String commitBtnLabel,
+    required bool commitReady,
     required bool expandedScale,
   }) {
-    final bool canCommit = !state.isCommitHardDisabled;
+    final bool canCommit = commitReady;
     final bool showRecordAnother = !state.isEditMode;
 
     return ConstrainedBox(

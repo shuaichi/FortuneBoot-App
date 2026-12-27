@@ -282,22 +282,13 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
           style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
         ),
         const SizedBox(height: 12.0),
-        TextField(
-          key: const ValueKey<String>('group_create_name_field'),
+        HigCupertinoTextFieldRow(
+          textFieldKey: const ValueKey<String>('group_create_name_field'),
           controller: _nameCtrl,
           enabled: !_isSubmitting,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '分组名称',
-            hintText: '例如：家庭账本、个人日常',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
+          label: '分组名称',
+          hintText: '例如：家庭账本、个人日常',
+          useInsetBackground: true,
         ),
         const SizedBox(height: 12.0),
         FbPickerSummaryRow(
@@ -418,23 +409,14 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
           ],
         ),
         const SizedBox(height: 12.0),
-        TextField(
-          key: const ValueKey<String>('group_create_remark_field'),
+        HigCupertinoTextFieldRow(
+          textFieldKey: const ValueKey<String>('group_create_remark_field'),
           controller: _remarkCtrl,
           enabled: !_isSubmitting,
           maxLines: 2,
-          style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '分组备注（选填）',
-            hintText: '补充分组用途说明',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
+          label: '分组备注',
+          hintText: '选填，补充分组用途说明',
+          useInsetBackground: true,
         ),
         if (_errorMessage != null) ...<Widget>[
           const SizedBox(height: 8.0),
@@ -632,22 +614,13 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
           ),
         ),
         const SizedBox(height: 12.0),
-        TextField(
-          key: const ValueKey<String>('group_modify_name_field'),
+        HigCupertinoTextFieldRow(
+          textFieldKey: const ValueKey<String>('group_modify_name_field'),
           controller: _nameCtrl,
           enabled: !_isSubmitting && _isOwnerAllowed,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '分组名称',
-            hintText: '输入财务分组名称',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
+          label: '分组名称',
+          hintText: '输入财务分组名称',
+          useInsetBackground: true,
         ),
         if (enabledBooks.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12.0),
@@ -700,23 +673,14 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
               : () => setState(() => _enable = !_enable),
         ),
         const SizedBox(height: 12.0),
-        TextField(
-          key: const ValueKey<String>('group_modify_remark_field'),
+        HigCupertinoTextFieldRow(
+          textFieldKey: const ValueKey<String>('group_modify_remark_field'),
           controller: _remarkCtrl,
           enabled: !_isSubmitting && _isOwnerAllowed,
           maxLines: 2,
-          style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '分组备注（选填）',
-            hintText: '补充分组说明',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
+          label: '分组备注',
+          hintText: '选填，补充分组说明',
+          useInsetBackground: true,
         ),
         if (_errorMessage != null) ...<Widget>[
           const SizedBox(height: 8.0),
@@ -1229,22 +1193,13 @@ class _BookCreateModalState extends State<BookCreateModal> {
           ),
         ),
         const SizedBox(height: 12.0),
-        TextField(
-          key: const ValueKey<String>('book_create_name_field'),
+        HigCupertinoTextFieldRow(
+          textFieldKey: const ValueKey<String>('book_create_name_field'),
           controller: _nameCtrl,
           enabled: !_isSubmitting && _isActorAllowed,
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '账本名称',
-            hintText: '例如：家庭日常、旅行专项',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
+          label: '账本名称',
+          hintText: '例如：家庭日常、旅行专项',
+          useInsetBackground: true,
         ),
         const SizedBox(height: 12.0),
         FbPickerSummaryRow(
@@ -1373,41 +1328,32 @@ class _BookCreateModalState extends State<BookCreateModal> {
           ),
         ],
         const SizedBox(height: 12.0),
-        TextField(
-          key: const ValueKey<String>('book_create_sort_field'),
-          controller: _sortCtrl,
-          enabled: !_isSubmitting && _isActorAllowed,
-          keyboardType: TextInputType.number,
-          style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '排序序号（选填）',
-            hintText: '数字越小越靠前，例如 10',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('book_create_remark_field'),
-          controller: _remarkCtrl,
-          enabled: !_isSubmitting && _isActorAllowed,
-          maxLines: 2,
-          style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '账本备注（选填）',
-            hintText: '补充账本用途说明',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
+        HigGroupedSectionCard(
+          backgroundColor: surfaces.insetSurface,
+          squircleRadius: 20.0,
+          child: Column(
+            children: <Widget>[
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>('book_create_sort_field'),
+                controller: _sortCtrl,
+                enabled: !_isSubmitting && _isActorAllowed,
+                keyboardType: TextInputType.number,
+                label: '排序序号',
+                hintText: '选填，数字越小越靠前',
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey:
+                    const ValueKey<String>('book_create_remark_field'),
+                controller: _remarkCtrl,
+                enabled: !_isSubmitting && _isActorAllowed,
+                maxLines: 2,
+                label: '账本备注',
+                hintText: '选填，补充账本用途说明',
+              ),
+            ],
           ),
         ),
         if (_errorMessage != null) ...<Widget>[

@@ -9,7 +9,7 @@ import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
 
-/// Apple HIG / Cupertino 分组卡片圆角与分割线缩进常量（`UI-P5` 光学质感标准）。
+/// Apple HIG / Cupertino 分组卡片圆角与分割线缩进常量（`UI-P5` / `UI-P6A` 光学质感标准）。
 abstract final class HigCupertinoMetrics {
   /// `ContinuousRectangleBorder` 超椭圆半径 `28pt`（光学等效 iOS 17/18 原生 `~16.5pt` 连续曲率平滑圆角）。
   static const double groupedSectionSquircleRadius = 28.0;
@@ -38,9 +38,12 @@ enum HigBadgeTone {
   pendingAmber,
   transferPurple,
   neutralSlate,
+  positiveInflow,
+  negativeOutflow,
+  dangerCrimson,
 }
 
-/// Apple Settings / iCost 风格 `28×28pt` 连续超椭圆彩底图标徽章。
+/// Apple Settings / iCost 风格 `28×28pt`（或自定义尺寸如账单行 `36×36pt`）连续超椭圆彩底图标徽章。
 class HigSquircleIconBadge extends StatelessWidget {
   const HigSquircleIconBadge({
     required this.icon,
@@ -49,6 +52,7 @@ class HigSquircleIconBadge extends StatelessWidget {
     this.customCard,
     this.dimension = HigCupertinoMetrics.iconBadgeDimension,
     this.iconSize = 16.5,
+    this.squircleRadius,
   });
 
   final IconData icon;
@@ -56,6 +60,7 @@ class HigSquircleIconBadge extends StatelessWidget {
   final SemanticColorCard? customCard;
   final double dimension;
   final double iconSize;
+  final double? squircleRadius;
 
   SemanticColorCard _resolveCard(FortuneSemanticTheme semantic) {
     if (customCard != null) {
@@ -68,6 +73,9 @@ class HigSquircleIconBadge extends StatelessWidget {
       HigBadgeTone.pendingAmber => semantic.pendingAmber,
       HigBadgeTone.transferPurple => semantic.transferPurple,
       HigBadgeTone.neutralSlate => semantic.neutralGraphite,
+      HigBadgeTone.positiveInflow => semantic.positiveInflow,
+      HigBadgeTone.negativeOutflow => semantic.negativeOutflow,
+      HigBadgeTone.dangerCrimson => semantic.dangerCrimson,
     };
   }
 
@@ -75,6 +83,7 @@ class HigSquircleIconBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final SemanticColorCard card = _resolveCard(semantic);
+    final double effectiveRadius = squircleRadius ?? (dimension * 0.5);
 
     return SizedBox(
       width: dimension,
@@ -83,9 +92,7 @@ class HigSquircleIconBadge extends StatelessWidget {
         decoration: ShapeDecoration(
           color: card.tintSurface,
           shape: ContinuousRectangleBorder(
-            borderRadius: BorderRadius.circular(
-              HigCupertinoMetrics.iconBadgeSquircleRadius,
-            ),
+            borderRadius: BorderRadius.circular(effectiveRadius),
           ),
         ),
         child: Center(
@@ -188,7 +195,7 @@ class HigInsetHairline extends StatelessWidget {
   }
 }
 
-/// SF-Symbols 风格精绘 `15pt` 纤细矢量右尖角 `›`（支持平滑 `AnimatedRotation` 旋转展开为向下尖角 `⌄`）。
+/// SF-Symbols 风格精绘 `15pt` 纤细矢量右尖角 `›`（支持平滑 `AnimatedRotation` 旋转展开为向下尖角）。
 class HigCupertinoChevron extends StatelessWidget {
   const HigCupertinoChevron({
     super.key,
@@ -574,7 +581,219 @@ class HigVibrancySheetHeader extends StatelessWidget {
   }
 }
 
-/// iOS 原生 `UISearchTextField` 无外描边内嵌胶囊搜索条（圆角 `11pt`，填充 `#E2E8F0` / `#2C2C2E`，内置放大镜与实心圆底 `⊗` 一键清除钮）。
+/// Apple HIG 无框纯白分组输入行（`HigCupertinoTextFieldRow` · `UI-P6A` L4A 核心基座）。
+///
+/// 【工程约束 / 防误报】
+/// - 彻底废除 Material `OutlineInputBorder` 1px 粗黑框与 `labelText` / `floatingLabelBehavior` 上浮重影，
+///   采用「左侧固定语义标签 + 右侧 `InputBorder.none` 清晰文本输入与 `hintText` 占位符」；
+/// - `textFieldKey` 直接绑定至底层 `TextField`，保证存量 `tester.widget<TextField>(find.byKey(...))` 与 `tester.enterText(...)` 100% 无损兼容；
+/// - `hintMaxLines: 2` 且在 `>= 1.35x` 无障碍大字阶（或超窄侧栏）下自动切换为上下两行纵排，确保 `360pt × 3.0x` 下 `TextField` 宽度恒 `>= 120pt`、零截断零溢出。
+class HigCupertinoTextFieldRow extends StatelessWidget {
+  const HigCupertinoTextFieldRow({
+    required this.controller,
+    required this.label,
+    super.key,
+    this.textFieldKey,
+    this.hintText,
+    this.focusNode,
+    this.enabled = true,
+    this.readOnly = false,
+    this.obscureText = false,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.keyboardType = TextInputType.text,
+    this.textInputAction,
+    this.maxLines = 1,
+    this.minLines,
+    this.inputFormatters,
+    this.onChanged,
+    this.onSubmitted,
+    this.trailing,
+    this.wrapInGroupedCard = false,
+    this.useInsetBackground = false,
+    this.labelMinWidth = 76.0,
+    this.labelMaxWidth = 116.0,
+    this.textStyle,
+    this.padding = const EdgeInsets.symmetric(horizontal: 14.0, vertical: 6.0),
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final Key? textFieldKey;
+  final String? hintText;
+  final FocusNode? focusNode;
+  final bool enabled;
+  final bool readOnly;
+  final bool obscureText;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final TextInputType keyboardType;
+  final TextInputAction? textInputAction;
+  final int? maxLines;
+  final int? minLines;
+  final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final Widget? trailing;
+  final bool wrapInGroupedCard;
+  final bool useInsetBackground;
+  final double labelMinWidth;
+  final double labelMaxWidth;
+  final TextStyle? textStyle;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final bool isDark = semantic.brightness == Brightness.dark;
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
+
+    final Widget labelWidget = BalancedCjkLabel(
+      label,
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
+        color: enabled ? surfaces.primaryInk : surfaces.mutedInk,
+      ),
+    );
+
+    final Widget borderlessField = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: 120.0,
+        minHeight: HigTouchTargets.minInteractiveDimension,
+      ),
+      child: Center(
+        child: TextField(
+          key: textFieldKey,
+          controller: controller,
+          focusNode: focusNode,
+          enabled: enabled,
+          readOnly: readOnly,
+          obscureText: obscureText,
+          autocorrect: autocorrect,
+          enableSuggestions: enableSuggestions,
+          keyboardType: keyboardType,
+          textInputAction: textInputAction,
+          maxLines: obscureText ? 1 : maxLines,
+          minLines: obscureText ? 1 : minLines,
+          inputFormatters: inputFormatters,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
+          style: TextStyle(
+            fontSize: 14.0,
+            fontWeight: FontWeight.w400,
+            color: enabled ? surfaces.primaryInk : surfaces.mutedInk,
+          ).merge(textStyle),
+          decoration: InputDecoration(
+            hintText: hintText,
+            hintMaxLines: 2,
+            hintStyle: TextStyle(
+              fontSize: 13.5,
+              color: surfaces.placeholderInk,
+            ),
+            isDense: true,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            disabledBorder: InputBorder.none,
+            errorBorder: InputBorder.none,
+            focusedErrorBorder: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(vertical: 10.0),
+          ),
+        ),
+      ),
+    );
+
+    final Widget rowBody = LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool stackVertically = expandedScale ||
+            (maxLines != null && maxLines! > 1) ||
+            (constraints.maxWidth.isFinite && constraints.maxWidth < 252.0);
+        if (stackVertically) {
+          return Padding(
+            padding: padding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (label.trim().isNotEmpty) ...<Widget>[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4.0, bottom: 2.0),
+                    child: labelWidget,
+                  ),
+                ],
+                Row(
+                  children: <Widget>[
+                    Expanded(child: borderlessField),
+                    if (trailing != null) ...<Widget>[
+                      const SizedBox(width: 6.0),
+                      trailing!,
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          );
+        }
+
+        return Padding(
+          padding: padding,
+          child: Row(
+            children: <Widget>[
+              if (label.trim().isNotEmpty) ...<Widget>[
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: labelMinWidth,
+                    maxWidth: labelMaxWidth,
+                  ),
+                  child: labelWidget,
+                ),
+                const SizedBox(width: 12.0),
+              ],
+              Expanded(child: borderlessField),
+              if (trailing != null) ...<Widget>[
+                const SizedBox(width: 6.0),
+                trailing!,
+              ],
+            ],
+          ),
+        );
+      },
+    );
+
+    if (wrapInGroupedCard) {
+      return HigGroupedSectionCard(
+        squircleRadius: 22.0,
+        backgroundColor: useInsetBackground
+            ? (isDark
+                ? HigColorTokens.insetSecondaryDark
+                : HigColorTokens.insetSlateLight)
+            : null,
+        child: rowBody,
+      );
+    }
+
+    if (useInsetBackground) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: isDark
+              ? HigColorTokens.insetSecondaryDark
+              : HigColorTokens.insetSlateLight,
+          borderRadius: BorderRadius.circular(12.0),
+        ),
+        child: rowBody,
+      );
+    }
+
+    return rowBody;
+  }
+}
+
+/// iOS 原生 `UISearchTextField` 无外描边内嵌胶囊搜索条（`38~40pt` 高度，圆角 `11pt`，填充 `#F1F5F9` / 暗色 `#2C2C2E`，内置放大镜与实心圆底 `⊗` 一键清除钮）。
 class HigCupertinoSearchField extends StatelessWidget {
   const HigCupertinoSearchField({
     required this.controller,
@@ -584,6 +803,8 @@ class HigCupertinoSearchField extends StatelessWidget {
     this.textFieldKey,
     this.clearButtonKey,
     this.onClear,
+    this.onSubmitted,
+    this.enabled = true,
   });
 
   final TextEditingController controller;
@@ -592,6 +813,8 @@ class HigCupertinoSearchField extends StatelessWidget {
   final Key? textFieldKey;
   final Key? clearButtonKey;
   final VoidCallback? onClear;
+  final ValueChanged<String>? onSubmitted;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -601,7 +824,7 @@ class HigCupertinoSearchField extends StatelessWidget {
 
     final Color capsuleFill = isDark
         ? HigColorTokens.insetSecondaryDark
-        : HigColorTokens.cardDividerLight.withValues(alpha: 0.72);
+        : HigColorTokens.insetSlateLight;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -623,56 +846,67 @@ class HigCupertinoSearchField extends StatelessWidget {
                 minWidth: 120.0,
                 minHeight: 39.0,
               ),
-              child: TextField(
-                key: textFieldKey,
-                controller: controller,
-                onChanged: onChanged,
-                style: TextStyle(
-                  fontSize: 14.0,
-                  fontWeight: FontWeight.w400,
-                  color: surfaces.primaryInk,
-                ),
-                decoration: InputDecoration(
-                  hintText: hintText,
-                  hintMaxLines: 2,
-                  hintStyle: TextStyle(
+              child: Center(
+                child: TextField(
+                  key: textFieldKey,
+                  controller: controller,
+                  enabled: enabled,
+                  onChanged: onChanged,
+                  onSubmitted: onSubmitted,
+                  style: TextStyle(
                     fontSize: 14.0,
-                    color: surfaces.placeholderInk,
+                    fontWeight: FontWeight.w400,
+                    color: surfaces.primaryInk,
                   ),
-                  isDense: true,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    vertical: 10.0,
+                  decoration: InputDecoration(
+                    hintText: hintText,
+                    hintMaxLines: 2,
+                    hintStyle: TextStyle(
+                      fontSize: 14.0,
+                      color: surfaces.placeholderInk,
+                    ),
+                    isDense: true,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: 10.0,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-          if (controller.text.isNotEmpty)
-            HigTouchTarget(
-              key: clearButtonKey,
-                          semanticsLabel: '清空搜索词',
-              onTap: () {
-                HapticFeedback.selectionClick();
-                if (onClear != null) {
-                  onClear!();
-                } else {
-                  controller.clear();
-                  onChanged('');
-                }
-              },
-              child: Center(
-                child: Icon(
-                  Icons.cancel_rounded,
-                  size: 17.5,
-                  color: surfaces.mutedInk,
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder:
+                (BuildContext context, TextEditingValue val, Widget? child) {
+              if (val.text.isEmpty || !enabled) {
+                return const SizedBox(width: 11.0);
+              }
+              return HigTouchTarget(
+                key: clearButtonKey,
+                semanticsLabel: '清空搜索词',
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  if (onClear != null) {
+                    onClear!();
+                  } else {
+                    controller.clear();
+                    onChanged('');
+                  }
+                },
+                child: Center(
+                  child: Icon(
+                    Icons.cancel_rounded,
+                    size: 17.5,
+                    color: surfaces.mutedInk,
+                  ),
                 ),
-              ),
-            )
-          else
-            const SizedBox(width: 11.0),
+              );
+            },
+          ),
         ],
       ),
     );

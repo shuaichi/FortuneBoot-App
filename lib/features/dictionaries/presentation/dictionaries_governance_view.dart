@@ -492,19 +492,6 @@ class _DictionariesGovernanceViewState
                           surfaces: surfaces,
                           expandedScale: compactIndentForLargeScale,
                         ),
-                      ] else ...<Widget>[
-                        const SizedBox(height: 10.0),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: HigIconButton(
-                            key: const ValueKey<String>('dict_refresh_all_btn'),
-                            icon: Icons.refresh,
-                            semanticsLabel: '刷新数据',
-                            onPressed: (activeBookId != null && !state.isLoading)
-                                ? () => widget.cubit.loadAllForActiveBook()
-                                : null,
-                          ),
-                        ),
                       ],
                       const SizedBox(height: 10.0),
                       switch (state.activeTab) {
@@ -637,44 +624,12 @@ class _DictionariesGovernanceViewState
         ? state.collapsedCategoryIds.isNotEmpty
         : state.collapsedTagIds.isNotEmpty;
 
-    final Widget searchBox = ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: 140.0,
-        minHeight: HigTouchTargets.minInteractiveDimension,
-      ),
-      child: TextField(
-        key: const ValueKey<String>('dict_search_field'),
-        controller: _searchCtrl,
-        onChanged: widget.cubit.updateSearchQuery,
-        style: TextStyle(fontSize: 13.5, color: surfaces.primaryInk),
-        decoration: InputDecoration(
-          hintText: shortSearchLabel,
-          hintMaxLines: 2,
-          isDense: true,
-          filled: true,
-          fillColor: surfaces.cardPrimary,
-          prefixIcon: Icon(
-            Icons.search,
-            size: 18.0,
-            color: surfaces.mutedInk,
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 10.0,
-            vertical: 11.0,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.inputBorder),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(
-              color: semantic.focusBlue.foreground,
-              width: 1.5,
-            ),
-          ),
-        ),
-      ),
+    final Widget searchBox = HigCupertinoSearchField(
+      textFieldKey: const ValueKey<String>('dict_search_field'),
+      controller: _searchCtrl,
+      hintText: shortSearchLabel,
+      onChanged: widget.cubit.updateSearchQuery,
+      onClear: () => widget.cubit.updateSearchQuery(''),
     );
 
     final List<Widget> trailingActions = <Widget>[
@@ -685,14 +640,6 @@ class _DictionariesGovernanceViewState
           semanticsLabel: hasCollapsedNodes ? '全部展开' : '全部折叠',
           onPressed: () => widget.cubit.toggleExpandOrCollapseAll(domain),
         ),
-      HigIconButton(
-        key: const ValueKey<String>('dict_refresh_all_btn'),
-        icon: Icons.refresh,
-        semanticsLabel: '刷新',
-        onPressed: (activeBookId != null && !state.isLoading)
-            ? () => widget.cubit.loadAllForActiveBook()
-            : null,
-      ),
       HigButton(
         key: ValueKey<String>('dict_create_root_${domain.name}_btn'),
         label: '+ 新建',
@@ -886,30 +833,16 @@ class _DictionariesGovernanceViewState
               domain: domain,
               nodeId: node.nodeId,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(
-                  row.isExpanded
-                      ? Icons.keyboard_arrow_down
-                      : Icons.keyboard_arrow_right,
-                  size: 18.0,
-                  color: surfaces.secondaryInk,
-                ),
-                Text(
-                  '${node.children.length}',
-                  style: TextStyle(
-                    fontSize: 11.0,
-                    fontWeight: FontWeight.w600,
-                    color: surfaces.mutedInk,
-                  ),
-                ),
-              ],
+            child: Center(
+              child: HigCupertinoChevron(
+                expanded: row.isExpanded,
+                size: 15.5,
+                color: surfaces.secondaryInk,
+              ),
             ),
           )
         : SizedBox(
-            width: 30.0,
+            width: 32.0,
             height: 44.0,
             child: Center(
               child: Icon(
@@ -954,6 +887,31 @@ class _DictionariesGovernanceViewState
                         : surfaces.mutedInk,
                   ),
                 ),
+                if (node.hasChildren)
+                  DecoratedBox(
+                    key: ValueKey<String>(
+                      'tree_child_count_badge_${domain.name}_${node.nodeId}',
+                    ),
+                    decoration: BoxDecoration(
+                      color: surfaces.insetSurface,
+                      borderRadius: BorderRadius.circular(999.0),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6.5,
+                        vertical: 1.5,
+                      ),
+                      child: Text(
+                        '${node.children.length} 项',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: surfaces.secondaryInk,
+                          fontFeatures: HigTextStyles.tabularFigureFeatures,
+                        ),
+                      ),
+                    ),
+                  ),
                 if (!node.vo.enable)
                   _buildSubtleMicroBadge(
                     text: '已停用',
@@ -1333,7 +1291,7 @@ class _DictionariesGovernanceViewState
     );
   }
 
-  // ── 6 类回收站统一列表与按层级恢复 ──
+  // ── UI-P6A 规格 6.1：单页分组白卡聚合回收站（取消二级 6 子页签胶囊，空组自动隐藏，100% 保持 G-M2-04 父->子串行恢复） ──
 
   Widget _buildUnifiedSixRecycleBinsSection({
     required DictionariesState state,
@@ -1341,248 +1299,237 @@ class _DictionariesGovernanceViewState
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
+    final bool hasCategories = state.recycledCategoryEntries.isNotEmpty;
+    final bool hasTags = state.recycledTagEntries.isNotEmpty;
+    final bool hasPayees = state.recycledPayees.isNotEmpty;
+    final bool hasMembers = state.recycledMembers.isNotEmpty;
+
+    if (!hasCategories && !hasTags && !hasPayees && !hasMembers) {
+      return HigGroupedSectionCard(
+        key: const ValueKey<String>('dict_unified_recycle_hub'),
+        child: Padding(
+          key: const ValueKey<String>('dict_recycle_all_empty_card'),
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 28.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const HigSquircleIconBadge(
+                icon: Icons.check_circle_outline_rounded,
+                tone: HigBadgeTone.successTeal,
+                dimension: 40.0,
+                iconSize: 22.0,
+                squircleRadius: 12.0,
+              ),
+              const SizedBox(height: 12.0),
+              BalancedCjkLabel(
+                '当前账本回收站为空',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15.0,
+                  fontWeight: FontWeight.w700,
+                  color: surfaces.primaryInk,
+                ),
+              ),
+              const SizedBox(height: 6.0),
+              Text(
+                '移入回收站的分类、标签、交易对象与成员不会影响历史流水，随时可在此恢复。',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: surfaces.mutedInk),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Column(
       key: const ValueKey<String>('dict_unified_recycle_hub'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Wrap(
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: <Widget>[
-            for (final MasterRecycleBinDomain dom
-                in MasterRecycleBinDomain.values)
-              HigActionChip(
-                key: ValueKey<String>('recycle_domain_tab_${dom.name}'),
-                label: dom.labelZh,
-                selected: state.activeRecycleDomain == dom,
-                onTap: () => widget.cubit.selectRecycleDomain(dom),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12.0),
-        switch (state.activeRecycleDomain) {
-          MasterRecycleBinDomain.categories => _buildTreeRecycleEntryList(
-              entries: state.recycledCategoryEntries,
-              emptyTitle: '分类回收站为空',
-              canWrite: canWrite,
-              semantic: semantic,
-              surfaces: surfaces,
+        if (hasCategories) ...<Widget>[
+          HigGroupedSectionHeader(
+            '已删分类 (${state.recycledCategoryEntries.length})',
+          ),
+          _buildTreeRecycleGroupedCard(
+            groupKey: const ValueKey<String>('dict_recycle_group_categories'),
+            entries: state.recycledCategoryEntries,
+            canWrite: canWrite,
+            semantic: semantic,
+            surfaces: surfaces,
+          ),
+          const SizedBox(height: 14.0),
+        ],
+        if (hasTags) ...<Widget>[
+          HigGroupedSectionHeader(
+            '已删标签 (${state.recycledTagEntries.length})',
+          ),
+          _buildTreeRecycleGroupedCard(
+            groupKey: const ValueKey<String>('dict_recycle_group_tags'),
+            entries: state.recycledTagEntries,
+            canWrite: canWrite,
+            semantic: semantic,
+            surfaces: surfaces,
+          ),
+          const SizedBox(height: 14.0),
+        ],
+        if (hasPayees) ...<Widget>[
+          HigGroupedSectionHeader(
+            '已删交易对象 (${state.recycledPayees.length})',
+          ),
+          HigGroupedSectionCard(
+            key: const ValueKey<String>('dict_recycle_group_payees'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int i = 0; i < state.recycledPayees.length; i++) ...<Widget>[
+                  if (i > 0) const HigInsetHairline(indent: 16.0),
+                  _buildFlatRecycleRow(
+                    domain: DictionaryDomainKind.payee,
+                    bookId: state.recycledPayees[i].bookId,
+                    recordId: state.recycledPayees[i].payeeId,
+                    name: state.recycledPayees[i].payeeName,
+                    canWrite: canWrite,
+                    surfaces: surfaces,
+                  ),
+                ],
+              ],
             ),
-          MasterRecycleBinDomain.tags => _buildTreeRecycleEntryList(
-              entries: state.recycledTagEntries,
-              emptyTitle: '标签回收站为空',
-              canWrite: canWrite,
-              semantic: semantic,
-              surfaces: surfaces,
+          ),
+          const SizedBox(height: 14.0),
+        ],
+        if (hasMembers) ...<Widget>[
+          HigGroupedSectionHeader(
+            '已删成员 (${state.recycledMembers.length})',
+          ),
+          HigGroupedSectionCard(
+            key: const ValueKey<String>('dict_recycle_group_members'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int i = 0; i < state.recycledMembers.length; i++) ...<Widget>[
+                  if (i > 0) const HigInsetHairline(indent: 16.0),
+                  _buildFlatRecycleRow(
+                    domain: DictionaryDomainKind.member,
+                    bookId: state.recycledMembers[i].bookId,
+                    recordId: state.recycledMembers[i].memberId,
+                    name: state.recycledMembers[i].memberName,
+                    canWrite: canWrite,
+                    surfaces: surfaces,
+                  ),
+                ],
+              ],
             ),
-          MasterRecycleBinDomain.payees => _buildPayeeRecycleList(
-              items: state.recycledPayees,
-              canWrite: canWrite,
-              semantic: semantic,
-              surfaces: surfaces,
-            ),
-          MasterRecycleBinDomain.members => _buildMemberRecycleList(
-              items: state.recycledMembers,
-              canWrite: canWrite,
-              semantic: semantic,
-              surfaces: surfaces,
-            ),
-          MasterRecycleBinDomain.books => _buildGroupScopedRecycleRedirectCard(
-              title: '账本回收站',
-              description: '可在分组与账本页面恢复已移入回收站的账本，或由分组管理员彻底删除空账本。',
-              buttonKey: const ValueKey<String>('jump_books_recycle_btn'),
-              buttonLabel: '前往账本回收站',
-              onTap: widget.onNavigateToBooksRecycleBin,
-              surfaces: surfaces,
-            ),
-          MasterRecycleBinDomain.accounts =>
-            _buildGroupScopedRecycleRedirectCard(
-              title: '账户回收站',
-              description: '可在资金账户页面恢复已回收的账户，或清理无关联流水的空账户。',
-              buttonKey: const ValueKey<String>('jump_accounts_recycle_btn'),
-              buttonLabel: '前往账户回收站',
-              onTap: widget.onNavigateToAccountsRecycleBin,
-              surfaces: surfaces,
-            ),
-        },
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildTreeRecycleEntryList({
+  Widget _buildTreeRecycleGroupedCard({
+    required Key groupKey,
     required List<RecycledTreeEntryVo> entries,
-    required String emptyTitle,
     required bool canWrite,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
-    if (entries.isEmpty) {
-      return _buildEmptyCard(
-        title: emptyTitle,
-        subtitle: '移入回收站的分类或标签不会影响历史流水，随时可在此恢复。',
-        surfaces: surfaces,
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        for (final RecycledTreeEntryVo entry in entries)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8.0),
-            child: DecoratedBox(
-              key: ValueKey<String>(
-                'recycled_tree_card_${entry.domain.name}_${entry.recordId}',
-              ),
-              decoration: BoxDecoration(
-                color: surfaces.cardPrimary,
-                borderRadius: BorderRadius.circular(14.0),
-                border: Border.all(color: surfaces.cardDivider),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Wrap(
-                      spacing: 8.0,
-                      runSpacing: 6.0,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        Text(
-                          entry.name,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: surfaces.primaryInk,
+    return HigGroupedSectionCard(
+      key: groupKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (int i = 0; i < entries.length; i++) ...<Widget>[
+            if (i > 0) const HigInsetHairline(indent: 16.0),
+            Builder(
+              builder: (BuildContext context) {
+                final RecycledTreeEntryVo entry = entries[i];
+                return Padding(
+                  key: ValueKey<String>(
+                    'recycled_tree_card_${entry.domain.name}_${entry.recordId}',
+                  ),
+                  padding: const EdgeInsets.all(14.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Wrap(
+                        spacing: 8.0,
+                        runSpacing: 6.0,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            entry.name,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: surfaces.primaryInk,
+                            ),
                           ),
-                        ),
-                        if (entry.serialRestoreTotalCount > 1)
-                          _buildSubtleMicroBadge(
-                            text: '含上级共恢复 ${entry.serialRestoreTotalCount} 级',
-                            card: semantic.focusBlue,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4.0),
-                    Text(
-                      entry.breadcrumbPath,
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        color: surfaces.secondaryInk,
+                          if (entry.serialRestoreTotalCount > 1)
+                            _buildSubtleMicroBadge(
+                              text: '含上级共恢复 ${entry.serialRestoreTotalCount} 级',
+                              card: semantic.focusBlue,
+                            ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 10.0),
-                    Wrap(
-                      spacing: 8.0,
-                      runSpacing: 8.0,
-                      children: <Widget>[
-                        HigButton(
-                          key: ValueKey<String>(
-                            'recycle_serial_restore_${entry.domain.name}_${entry.recordId}',
-                          ),
-                          label: entry.serialRestoreTotalCount > 1
-                              ? '连同上级一起恢复 (${entry.serialRestoreTotalCount})'
-                              : '恢复',
-                          onPressed: canWrite
-                              ? () => widget.cubit
-                                  .restoreRecycledTreeEntrySerial(entry)
-                              : null,
+                      const SizedBox(height: 4.0),
+                      Text(
+                        entry.breadcrumbPath,
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          color: surfaces.secondaryInk,
                         ),
-                        HigButton(
-                          key: ValueKey<String>(
-                            'recycle_hard_delete_${entry.domain.name}_${entry.recordId}',
+                      ),
+                      const SizedBox(height: 10.0),
+                      Wrap(
+                        spacing: 8.0,
+                        runSpacing: 8.0,
+                        children: <Widget>[
+                          HigButton(
+                            key: ValueKey<String>(
+                              'recycle_serial_restore_${entry.domain.name}_${entry.recordId}',
+                            ),
+                            label: entry.serialRestoreTotalCount > 1
+                                ? '连同上级一起恢复 (${entry.serialRestoreTotalCount})'
+                                : '恢复',
+                            onPressed: canWrite
+                                ? () => widget.cubit
+                                    .restoreRecycledTreeEntrySerial(entry)
+                                : null,
                           ),
-                          label: '彻底删除',
-                          variant: HigButtonVariant.danger,
-                          onPressed: canWrite
-                              ? () => widget.cubit.openHardDeleteModal(
-                                    domain: entry.domain,
-                                    bookId: entry.bookId,
-                                    recordId: entry.recordId,
-                                    recordName: entry.name,
-                                    breadcrumbPath: entry.breadcrumbPath,
-                                    recycledDescendantCount:
-                                        entry.recycledDescendantIds.length,
-                                  )
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+                          HigButton(
+                            key: ValueKey<String>(
+                              'recycle_hard_delete_${entry.domain.name}_${entry.recordId}',
+                            ),
+                            label: '彻底删除',
+                            variant: HigButtonVariant.danger,
+                            onPressed: canWrite
+                                ? () => widget.cubit.openHardDeleteModal(
+                                      domain: entry.domain,
+                                      bookId: entry.bookId,
+                                      recordId: entry.recordId,
+                                      recordName: entry.name,
+                                      breadcrumbPath: entry.breadcrumbPath,
+                                      recycledDescendantCount:
+                                          entry.recycledDescendantIds.length,
+                                    )
+                                : null,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 
-  Widget _buildPayeeRecycleList({
-    required List<FortunePayeeVo> items,
-    required bool canWrite,
-    required FortuneSemanticTheme semantic,
-    required FortuneSurfacePalette surfaces,
-  }) {
-    if (items.isEmpty) {
-      return _buildEmptyCard(
-        title: '交易对象回收站为空',
-        subtitle: '移入回收站的商户可随时恢复或彻底删除。',
-        surfaces: surfaces,
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        for (final FortunePayeeVo item in items)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8.0),
-            child: _buildFlatRecycleCard(
-              domain: DictionaryDomainKind.payee,
-              bookId: item.bookId,
-              recordId: item.payeeId,
-              name: item.payeeName,
-              canWrite: canWrite,
-              surfaces: surfaces,
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildMemberRecycleList({
-    required List<FortuneMemberVo> items,
-    required bool canWrite,
-    required FortuneSemanticTheme semantic,
-    required FortuneSurfacePalette surfaces,
-  }) {
-    if (items.isEmpty) {
-      return _buildEmptyCard(
-        title: '成员回收站为空',
-        subtitle: '移入回收站的成员恢复后即可重新用于记账归属。',
-        surfaces: surfaces,
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        for (final FortuneMemberVo item in items)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8.0),
-            child: _buildFlatRecycleCard(
-              domain: DictionaryDomainKind.member,
-              bookId: item.bookId,
-              recordId: item.memberId,
-              name: item.memberName,
-              canWrite: canWrite,
-              surfaces: surfaces,
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildFlatRecycleCard({
+  Widget _buildFlatRecycleRow({
     required DictionaryDomainKind domain,
     required int bookId,
     required int recordId,
@@ -1590,113 +1537,60 @@ class _DictionariesGovernanceViewState
     required bool canWrite,
     required FortuneSurfacePalette surfaces,
   }) {
-    return DecoratedBox(
+    return Padding(
       key: ValueKey<String>('recycled_flat_card_${domain.name}_$recordId'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(14.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-        child: Wrap(
-          spacing: 10.0,
-          runSpacing: 8.0,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            Text(
-              name,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w600,
-                color: surfaces.primaryInk,
-              ),
+      padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
+      child: Wrap(
+        spacing: 10.0,
+        runSpacing: 8.0,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          Text(
+            name,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
+              color: surfaces.primaryInk,
             ),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigButton(
-                  key: ValueKey<String>(
-                    'recycle_flat_restore_${domain.name}_$recordId',
-                  ),
-                  label: '恢复',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: canWrite
-                      ? () => widget.cubit.restoreFlatRecycledItem(
-                            domain: domain,
-                            bookId: bookId,
-                            recordId: recordId,
-                            displayName: name,
-                          )
-                      : null,
-                ),
-                HigButton(
-                  key: ValueKey<String>(
-                    'recycle_hard_delete_${domain.name}_$recordId',
-                  ),
-                  label: '彻底删除',
-                  variant: HigButtonVariant.danger,
-                  onPressed: canWrite
-                      ? () => widget.cubit.openHardDeleteModal(
-                            domain: domain,
-                            bookId: bookId,
-                            recordId: recordId,
-                            recordName: name,
-                          )
-                      : null,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGroupScopedRecycleRedirectCard({
-    required String title,
-    required String description,
-    required Key buttonKey,
-    required String buttonLabel,
-    required VoidCallback? onTap,
-    required FortuneSurfacePalette surfaces,
-  }) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(16.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            BalancedCjkLabel(
-              title,
-              style: TextStyle(
-                fontSize: 15.0,
-                fontWeight: FontWeight.w700,
-                color: surfaces.primaryInk,
-              ),
-            ),
-            const SizedBox(height: 6.0),
-            Text(
-              description,
-              style: TextStyle(fontSize: 13.0, color: surfaces.secondaryInk),
-            ),
-            if (onTap != null) ...<Widget>[
-              const SizedBox(height: 12.0),
+          ),
+          Wrap(
+            spacing: 8.0,
+            runSpacing: 8.0,
+            children: <Widget>[
               HigButton(
-                key: buttonKey,
-                label: buttonLabel,
-                onPressed: onTap,
+                key: ValueKey<String>(
+                  'recycle_flat_restore_${domain.name}_$recordId',
+                ),
+                label: '恢复',
+                variant: HigButtonVariant.secondary,
+                onPressed: canWrite
+                    ? () => widget.cubit.restoreFlatRecycledItem(
+                          domain: domain,
+                          bookId: bookId,
+                          recordId: recordId,
+                          displayName: name,
+                        )
+                    : null,
+              ),
+              HigButton(
+                key: ValueKey<String>(
+                  'recycle_hard_delete_${domain.name}_$recordId',
+                ),
+                label: '彻底删除',
+                variant: HigButtonVariant.danger,
+                onPressed: canWrite
+                    ? () => widget.cubit.openHardDeleteModal(
+                          domain: domain,
+                          bookId: bookId,
+                          recordId: recordId,
+                          recordName: name,
+                        )
+                    : null,
               ),
             ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

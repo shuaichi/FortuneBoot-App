@@ -182,15 +182,7 @@ class _BillImportExportCenterViewState
                       ? semantic.systemSuccessTeal
                       : semantic.pendingAmber,
                 ),
-                if (widget.onBackToBillsStream != null)
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'view_5_2_back_to_bills_stream_chip',
-                    ),
-                    label: '返回主流水',
-                    leadingIcon: Icons.arrow_back_outlined,
-                    onTap: widget.onBackToBillsStream,
-                  ),
+
               ],
             ),
             const SizedBox(height: 8.0),
@@ -700,30 +692,15 @@ class _BillImportExportCenterViewState
     required String hint,
     required FortuneSurfacePalette surfaces,
   }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: HigTouchTargets.minInteractiveDimension,
-      ),
-      child: TextField(
-        key: key,
-        controller: controller,
-        onSubmitted: (_) => _applySegmentedDateRange(),
-        style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          filled: true,
-          fillColor: surfaces.insetSurface,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12.0,
-            vertical: 10.0,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.inputBorder),
-          ),
-        ),
-      ),
+    return HigCupertinoTextFieldRow(
+      textFieldKey: key,
+      controller: controller,
+      label: label,
+      hintText: hint,
+      labelMinWidth: 56.0,
+      labelMaxWidth: 72.0,
+      useInsetBackground: true,
+      onSubmitted: (_) => _applySegmentedDateRange(),
     );
   }
 

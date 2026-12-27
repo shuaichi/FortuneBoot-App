@@ -131,13 +131,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     ),
                     const SizedBox(height: 12.0),
                   ],
-                  _buildIdentityShortcutCard(
-                    scopeState: scopeState,
-                    semantic: semantic,
-                    surfaces: surfaces,
-                    textStyles: textStyles,
-                  ),
-                  const SizedBox(height: 14.0),
+
                   _buildBillingAndMonthStartDayCard(
                     context: context,
                     prefs: prefs,
@@ -285,110 +279,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
     );
   }
 
-  Widget _buildIdentityShortcutCard({
-    required ActiveScopeState scopeState,
-    required FortuneSemanticTheme semantic,
-    required FortuneSurfacePalette surfaces,
-    required HigTextStyles textStyles,
-  }) {
-    final UserDto? user = scopeState.currentUser?.userInfo;
-    final String displayUsername = user?.username.isNotEmpty == true
-        ? user!.username
-        : (scopeState.username.isEmpty ? '已登录用户' : scopeState.username);
-    final String displayNickname =
-        user?.nickname.isNotEmpty == true ? user!.nickname : displayUsername;
-    final String roleLabel = user?.roleName.isNotEmpty == true
-        ? user!.roleName
-        : (scopeState.roleKey.isEmpty ? '普通成员' : scopeState.roleKey);
-    final String avatarInitial = displayNickname.characters.isEmpty
-        ? '好'
-        : displayNickname.characters.first.toUpperCase();
 
-    return HigGroupedSectionCard(
-      key: const ValueKey<String>('prefs_identity_shortcut_card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Wrap(
-              spacing: 12.0,
-              runSpacing: 10.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Container(
-                  width: 48.0,
-                  height: 48.0,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: semantic.focusBlue.tintSurface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    avatarInitial,
-                    style: TextStyle(
-                      fontSize: 18.0,
-                      fontWeight: FontWeight.w700,
-                      color: semantic.focusBlue.foreground,
-                    ),
-                  ),
-                ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      BalancedCjkLabel(
-                        '$displayNickname (@$displayUsername)',
-                        style: textStyles.cardTitle(color: surfaces.primaryInk),
-                      ),
-                      const SizedBox(height: 4.0),
-                      Text(
-                        '角色：$roleLabel · 本位币：${scopeState.snapshot.baseCurrency} · 时区：${scopeState.snapshot.serverTimezone}',
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          color: surfaces.secondaryInk,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                if (widget.onOpenUserProfile != null)
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'prefs_open_user_profile_view_btn',
-                    ),
-                    label: '个人资料与账号安全',
-                    semanticCard: semantic.focusBlue,
-                    onTap: widget.onOpenUserProfile,
-                  ),
-                if (widget.onOpenPasswordChangeModal != null)
-                  HigActionChip(
-                    key: const ValueKey<String>('prefs_open_pwd_change_btn'),
-                    label: '修改登录密码',
-                    onTap: widget.onOpenPasswordChangeModal,
-                  ),
-                if (widget.onSafeLogout != null)
-                  HigActionChip(
-                    key: const ValueKey<String>('prefs_safe_logout_btn'),
-                    label: '安全退出登录',
-                    semanticCard: semantic.dangerCrimson,
-                    onTap: widget.onSafeLogout,
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _buildBillingAndMonthStartDayCard({
     required BuildContext context,
@@ -1080,39 +971,16 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
     required String label,
     required FortuneSurfacePalette surfaces,
   }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: HigTouchTargets.minInteractiveDimension,
-      ),
-      child: TextField(
-        key: ValueKey<String>(fieldKey),
-        controller: controller,
-        obscureText: true,
-        keyboardType: TextInputType.number,
-        style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-        decoration: InputDecoration(
-          labelText: label,
-          labelStyle: TextStyle(fontSize: 12.5, color: surfaces.secondaryInk),
-          filled: true,
-          fillColor: surfaces.cardPrimary,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12.0,
-            vertical: 12.0,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide.none,
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.primaryInk),
-          ),
-        ),
-      ),
+    return HigCupertinoTextFieldRow(
+      textFieldKey: ValueKey<String>(fieldKey),
+      controller: controller,
+      label: label,
+      hintText: '6~12 位数字 PIN',
+      obscureText: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      keyboardType: TextInputType.number,
+      wrapInGroupedCard: true,
     );
   }
 
@@ -1190,15 +1058,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                   label: '清空桌面小组件缓存',
                   onTap: () => widget.cubit.purgeOhosDesktopWidgetsManually(),
                 ),
-                if (widget.onOpenDiagnosticsAuditCenter != null)
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'open_diagnostics_audit_from_prefs_btn',
-                    ),
-                    label: '审计日志与本机诊断记录',
-                    semanticCard: semantic.systemSuccessTeal,
-                    onTap: widget.onOpenDiagnosticsAuditCenter,
-                  ),
+
               ],
             ),
             const SizedBox(height: 14.0),

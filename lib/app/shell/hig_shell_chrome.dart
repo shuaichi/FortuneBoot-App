@@ -793,14 +793,33 @@ class HigIpad214Sidebar extends StatelessWidget {
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6.0),
-          child: BalancedCjkLabel(
-            '分组 ▸ 账本',
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              height: 1.2,
-              color: surfaces.mutedInk,
-            ),
+          child: Wrap(
+            spacing: 3.0,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              BalancedCjkLabel(
+                '分组',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                  color: surfaces.mutedInk,
+                ),
+              ),
+              HigCupertinoChevron(
+                size: 10.5,
+                color: surfaces.mutedInk,
+              ),
+              BalancedCjkLabel(
+                '账本',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                  color: surfaces.mutedInk,
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 6.0),
@@ -969,17 +988,25 @@ class HigIpad214Sidebar extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: BalancedCjkLabel(
-              '▸ $bookTitle',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                height: 1.25,
+          child: Row(
+            children: <Widget>[
+              HigCupertinoChevron(
+                size: 11.5,
                 color: fg,
               ),
-            ),
+              const SizedBox(width: 4.0),
+              Expanded(
+                child: BalancedCjkLabel(
+                  bookTitle,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    height: 1.25,
+                    color: fg,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1040,6 +1067,7 @@ class HigPageHeader extends StatelessWidget {
     this.onToggleRightPaneCollapse,
     this.isSecondarySubView = false,
     this.onBackFromSubView,
+    this.subViewTrailingAction,
     this.insightsTrailingTools,
   });
 
@@ -1066,6 +1094,7 @@ class HigPageHeader extends StatelessWidget {
 
   final bool isSecondarySubView;
   final VoidCallback? onBackFromSubView;
+  final Widget? subViewTrailingAction;
   final Widget? insightsTrailingTools;
 
   @override
@@ -1077,6 +1106,114 @@ class HigPageHeader extends StatelessWidget {
     final bool expandedScale = scaler is HigTypographyScale
         ? scaler.isExpandedAccessibilityLayout
         : (scaler.scale(10.0) / 10.0) >= 1.35;
+
+    // 【UI-P6A 规格 2.1】全局二级子页统一采用单层沉浸式 iOS 毛玻璃导航顶栏：
+    // 隐藏主舞台顶栏 [分组·账本 ⌄] [👁️] [头像]（杜绝双层叠罗汉与设置内再点头像无限套娃），
+    // 仅渲染 左侧 >=44×44pt 「‹ 返回」+ 居中页面标题 + 右侧按需单个主操作或 ⋯。
+    if (isSecondarySubView && onBackFromSubView != null) {
+      final Color navGlassFill = (isDark
+              ? HigColorTokens.elevatedBarDark
+              : HigColorTokens.sheetNeutralLight)
+          .withValues(alpha: 0.92);
+      final Color navHairline = isDark
+          ? HigColorTokens.borderSubtleDark
+          : HigColorTokens.cardDividerLight;
+
+      final Widget backBtn = HigTouchTarget(
+        key: const ValueKey<String>('hig_header_subview_back_btn'),
+        semanticsLabel: '返回上一页',
+        onTap: onBackFromSubView,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 8.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.chevron_left_rounded,
+                size: 22.0,
+                color: semantic.focusBlue.foreground,
+              ),
+              BalancedCjkLabel(
+                '返回',
+                style: TextStyle(
+                  fontSize: 15.0,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                  color: semantic.focusBlue.foreground,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final Widget titleLabel = BalancedCjkLabel(
+        largeTitle,
+        key: const ValueKey<String>('hig_header_large_title'),
+        textAlign: expandedScale ? TextAlign.start : TextAlign.center,
+        maxLines: expandedScale ? 2 : 1,
+        style: TextStyle(
+          fontSize: 16.5,
+          fontWeight: FontWeight.w700,
+          height: 1.22,
+          color: surfaces.headlineInk,
+        ),
+      );
+
+      return ClipRect(
+        key: const ValueKey<String>('hig_page_header'),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
+          child: DecoratedBox(
+            key: const ValueKey<String>('hig_secondary_cupertino_nav_bar'),
+            decoration: BoxDecoration(
+              color: navGlassFill,
+              border: Border(
+                bottom: BorderSide(
+                  color: navHairline,
+                  width: HigCupertinoMetrics.hairlineThickness,
+                ),
+              ),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                child: expandedScale
+                    ? Wrap(
+                        spacing: 8.0,
+                        runSpacing: 4.0,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.spaceBetween,
+                        children: <Widget>[
+                          backBtn,
+                          titleLabel,
+                          ?subViewTrailingAction,
+                        ],
+                      )
+                    : Row(
+                        children: <Widget>[
+                          backBtn,
+                          Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6.0),
+                              child: titleLabel,
+                            ),
+                          ),
+                          if (subViewTrailingAction != null)
+                            subViewTrailingAction!
+                          else
+                            const SizedBox(width: 56.0),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     final Color pillBg = isDark
         ? HigColorTokens.cardPrimaryDark

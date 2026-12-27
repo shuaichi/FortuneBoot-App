@@ -92,9 +92,12 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
         final GroupCapabilities groupCaps = cubit.selectedGroupCapabilities;
         final BookCapabilities bookCaps = cubit.selectedBookCapabilities;
 
-        return SingleChildScrollView(
-          key: const ValueKey<String>('groups_books_governance_scroll'),
-          padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 28.0),
+        return RefreshIndicator(
+          onRefresh: cubit.reloadAll,
+          child: SingleChildScrollView(
+            key: const ValueKey<String>('groups_books_governance_scroll'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 36.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -177,6 +180,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
               },
             ],
           ),
+          ),
         );
       },
     );
@@ -233,26 +237,14 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                     ),
                   ],
                 ),
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: <Widget>[
-                    HigButton(
-                      key: const ValueKey<String>(
-                        'groups_open_create_modal_btn',
-                      ),
-                      label: '新建分组',
-                      onPressed: (!state.isMutating && canCreateGroup)
-                          ? cubit.openCreateGroupModal
-                          : null,
-                    ),
-                    HigButton(
-                      key: const ValueKey<String>('groups_books_refresh_btn'),
-                      label: '刷新数据',
-                      variant: HigButtonVariant.secondary,
-                      onPressed: state.isLoading ? null : cubit.reloadAll,
-                    ),
-                  ],
+                HigButton(
+                  key: const ValueKey<String>(
+                    'groups_open_create_modal_btn',
+                  ),
+                  label: '新建分组',
+                  onPressed: (!state.isMutating && canCreateGroup)
+                      ? cubit.openCreateGroupModal
+                      : null,
                 ),
               ],
             ),
@@ -557,24 +549,14 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 const SizedBox(height: 10.0),
-                TextField(
-                  key: const ValueKey<String>('member_invite_username_field'),
+                HigCupertinoTextFieldRow(
+                  textFieldKey:
+                      const ValueKey<String>('member_invite_username_field'),
                   controller: _inviteUsernameCtrl,
                   enabled: isOwner && !state.isMutating,
-                  style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-                  decoration: InputDecoration(
-                    labelText: '受邀成员登录用户名',
-                    hintText: '输入已注册成员的用户名',
-                    hintMaxLines: 2,
-                    filled: true,
-                    fillColor: isOwner
-                        ? surfaces.insetSurface
-                        : surfaces.disabledContainer,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12.0),
-                      borderSide: BorderSide(color: surfaces.inputBorder),
-                    ),
-                  ),
+                  label: '受邀用户名',
+                  hintText: '输入已注册成员的登录用户名',
+                  useInsetBackground: true,
                 ),
                 const SizedBox(height: 10.0),
                 Wrap(
@@ -759,6 +741,9 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
           )
         else
           ...state.activeBooks.map((FortuneBookDetailVo book) {
+            final int? activeScopeBookId =
+                context.watch<ActiveScopeCubit>().state.snapshot.bookId;
+            final bool isCurrentActiveBook = activeScopeBookId == book.bookId;
             final bool isGroupDefaultBook =
                 selectedGroup?.defaultBookId == book.bookId;
             final bool canRecycleThisBook =
@@ -770,144 +755,241 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 12.0),
-              child: DecoratedBox(
+              child: HigGroupedSectionCard(
                 key: ValueKey<String>('book_card_${book.bookId}'),
-                decoration: BoxDecoration(
-                  color: surfaces.cardPrimary,
-                  borderRadius: BorderRadius.circular(20.0),
-                  border: Border.all(color: surfaces.cardDivider),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Wrap(
-                        spacing: 8.0,
-                        runSpacing: 6.0,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                          BalancedCjkLabel(
-                            '${book.bookName} (${book.defaultCurrency})',
-                            style:
-                                textStyles.cardTitle(color: surfaces.primaryInk),
-                          ),
-                          Wrap(
-                            spacing: 6.0,
-                            runSpacing: 6.0,
+                child: HigCupertinoPressableRow(
+                  rowKey: ValueKey<String>('book_card_tap_row_${book.bookId}'),
+                  semanticsLabel: isCurrentActiveBook
+                      ? '${book.bookName}（当前使用中）'
+                      : '切换至账本 ${book.bookName}',
+                  onTap: (!isCurrentActiveBook && book.enable)
+                      ? () => cubit.activateBookInCurrentGroup(book)
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16.0, 14.0, 10.0, 14.0),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              if (isGroupDefaultBook)
-                                _StatusPillBadge(
-                                  label: '组默认账本',
-                                  card: semantic.focusBlue,
-                                ),
-                              _StatusPillBadge(
-                                label: book.enable ? '已启用' : '已停用',
-                                card: book.enable
-                                    ? semantic.systemSuccessTeal
-                                    : semantic.pendingAmber,
+                              Wrap(
+                                spacing: 6.0,
+                                runSpacing: 6.0,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: <Widget>[
+                                  BalancedCjkLabel(
+                                    '${book.bookName} (${FbCurrencyDisplayHelper.extractCleanIsoCode(book.defaultCurrency)})',
+                                    style: textStyles.cardTitle(
+                                      color: surfaces.primaryInk,
+                                    ),
+                                  ),
+                                  if (isCurrentActiveBook)
+                                    _StatusPillBadge(
+                                      label: '当前使用中',
+                                      card: semantic.systemSuccessTeal,
+                                    ),
+                                  if (isGroupDefaultBook)
+                                    _StatusPillBadge(
+                                      label: '默认账本',
+                                      card: semantic.focusBlue,
+                                    ),
+                                  if (!book.enable)
+                                    _StatusPillBadge(
+                                      label: '已停用',
+                                      card: semantic.pendingAmber,
+                                    ),
+                                  if (book.hasBillsOrOrders)
+                                    _StatusPillBadge(
+                                      label: '已锁币种',
+                                      card: semantic.neutralGraphite,
+                                    ),
+                                ],
                               ),
-                              if (book.hasBillsOrOrders)
-                                _StatusPillBadge(
-                                  label: '已有流水锁币种',
-                                  card: semantic.neutralGraphite,
+                              const SizedBox(height: 6.0),
+                              Text(
+                                _formatFourDefaultAccountsSummary(
+                                  book,
+                                  state.enabledAccountsInGroup,
                                 ),
+                                key: ValueKey<String>(
+                                  'book_default_accounts_summary_${book.bookId}',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12.0,
+                                  color: surfaces.secondaryInk,
+                                ),
+                              ),
+                              if (book.remark.isNotEmpty) ...<Widget>[
+                                const SizedBox(height: 4.0),
+                                Text(
+                                  '备注：${book.remark}',
+                                  style: TextStyle(
+                                    fontSize: 12.0,
+                                    color: surfaces.mutedInk,
+                                  ),
+                                ),
+                              ],
+                              if (!isCurrentActiveBook && book.enable) ...<Widget>[
+                                const SizedBox(height: 4.0),
+                                Text(
+                                  '轻点卡片即可切换至此账本',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: semantic.focusBlue.foreground,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 8.0),
-                      Text(
-                        _formatFourDefaultAccountsSummary(
-                          book,
-                          state.enabledAccountsInGroup,
                         ),
-                        key: ValueKey<String>(
-                          'book_default_accounts_summary_${book.bookId}',
-                        ),
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          color: surfaces.secondaryInk,
-                        ),
-                      ),
-                      if (book.remark.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 4.0),
-                        Text(
-                          '备注：${book.remark}',
-                          style: TextStyle(
-                            fontSize: 12.0,
-                            color: surfaces.mutedInk,
+                        const SizedBox(width: 4.0),
+                        HigIconButton(
+                          key: ValueKey<String>(
+                            'book_more_actions_btn_${book.bookId}',
+                          ),
+                          icon: Icons.more_horiz_rounded,
+                          semanticsLabel: '账本更多操作 ${book.bookName}',
+                          onPressed: () => _openBookActionsBottomSheet(
+                            context: context,
+                            cubit: cubit,
+                            book: book,
+                            isCurrentActiveBook: isCurrentActiveBook,
+                            isGroupDefaultBook: isGroupDefaultBook,
+                            canCreateOrEditBook: canCreateOrEditBook,
+                            canSetDefaultBook: canSetDefaultBook,
+                            canToggleBookEnable: canToggleBookEnable,
+                            canRecycleThisBook: canRecycleThisBook,
+                            surfaces: surfaces,
                           ),
                         ),
                       ],
-                      const SizedBox(height: 12.0),
-                      Wrap(
-                        spacing: 8.0,
-                        runSpacing: 8.0,
-                        children: <Widget>[
-                          HigButton(
-                            key: ValueKey<String>(
-                              'book_activate_btn_${book.bookId}',
-                            ),
-                            label: '设为当前账本',
-                            variant: HigButtonVariant.secondary,
-                            onPressed: book.enable
-                                ? () => cubit.activateBookInCurrentGroup(book)
-                                : null,
-                          ),
-                          HigButton(
-                            key: ValueKey<String>(
-                              'book_edit_btn_${book.bookId}',
-                            ),
-                            label: '编辑四向账户',
-                            variant: HigButtonVariant.secondary,
-                            onPressed: canCreateOrEditBook
-                                ? () => cubit.startEditingBook(book)
-                                : null,
-                          ),
-                          HigButton(
-                            key: ValueKey<String>(
-                              'book_set_default_btn_${book.bookId}',
-                            ),
-                            label: isGroupDefaultBook ? '已是组默认' : '设为组默认',
-                            variant: HigButtonVariant.secondary,
-                            onPressed: canSetDefaultBook
-                                ? () => cubit.setGroupDefaultBook(book)
-                                : null,
-                          ),
-                          HigButton(
-                            key: ValueKey<String>(
-                              'book_toggle_enable_btn_${book.bookId}',
-                            ),
-                            label: book.enable ? '停用账本' : '启用账本',
-                            variant: HigButtonVariant.secondary,
-                            onPressed: canToggleBookEnable
-                                ? () => cubit.toggleBookEnable(
-                                      book,
-                                      nextEnable: !book.enable,
-                                    )
-                                : null,
-                          ),
-                          HigButton(
-                            key: ValueKey<String>(
-                              'book_recycle_btn_${book.bookId}',
-                            ),
-                            label: '移入回收站',
-                            variant: HigButtonVariant.danger,
-                            onPressed: canRecycleThisBook
-                                ? () => cubit.moveBookToRecycleBin(book)
-                                : null,
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             );
           }),
       ],
+    );
+  }
+
+  Future<void> _openBookActionsBottomSheet({
+    required BuildContext context,
+    required GroupsBooksCubit cubit,
+    required FortuneBookDetailVo book,
+    required bool isCurrentActiveBook,
+    required bool isGroupDefaultBook,
+    required bool canCreateOrEditBook,
+    required bool canSetDefaultBook,
+    required bool canToggleBookEnable,
+    required bool canRecycleThisBook,
+    required FortuneSurfacePalette surfaces,
+  }) async {
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        book.bookName,
+                        style: TextStyle(
+                          fontSize: 16.0,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                    ),
+                    HigSheetCloseButton(
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12.0),
+                if (!isCurrentActiveBook && book.enable) ...<Widget>[
+                  HigButton(
+                    key: ValueKey<String>('book_activate_btn_${book.bookId}'),
+                    label: '切换为当前账本',
+                    variant: HigButtonVariant.secondary,
+                    expandFullWidth: true,
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      cubit.activateBookInCurrentGroup(book);
+                    },
+                  ),
+                  const SizedBox(height: 8.0),
+                ],
+                HigButton(
+                  key: ValueKey<String>('book_edit_btn_${book.bookId}'),
+                  label: '默认收支账户',
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canCreateOrEditBook
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          cubit.startEditingBook(book);
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>('book_set_default_btn_${book.bookId}'),
+                  label:
+                      isGroupDefaultBook ? '已是分组默认账本' : '设为分组默认账本',
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canSetDefaultBook
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          cubit.setGroupDefaultBook(book);
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>(
+                    'book_toggle_enable_btn_${book.bookId}',
+                  ),
+                  label: book.enable ? '停用账本' : '启用账本',
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canToggleBookEnable
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          cubit.toggleBookEnable(
+                            book,
+                            nextEnable: !book.enable,
+                          );
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>('book_recycle_btn_${book.bookId}'),
+                  label: '移入回收站',
+                  variant: HigButtonVariant.danger,
+                  expandFullWidth: true,
+                  onPressed: canRecycleThisBook
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          cubit.moveBookToRecycleBin(book);
+                        }
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1191,7 +1273,7 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '编辑账本与四向默认账户绑定：${widget.book.bookName}',
+              '默认收支账户与账本设置：${widget.book.bookName}',
               style: TextStyle(
                 fontSize: 15.0,
                 fontWeight: FontWeight.w700,
@@ -1199,22 +1281,13 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
               ),
             ),
             const SizedBox(height: 12.0),
-            TextField(
-              key: const ValueKey<String>('book_modify_name_field'),
+            HigCupertinoTextFieldRow(
+              textFieldKey: const ValueKey<String>('book_modify_name_field'),
               controller: _nameCtrl,
               enabled: !widget.isMutating && widget.canEdit,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '账本名称',
-                hintText: '输入账本名称',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
-              ),
+              label: '账本名称',
+              hintText: '输入账本名称',
+              useInsetBackground: true,
             ),
             const SizedBox(height: 12.0),
             if (widget.book.hasBillsOrOrders)
@@ -1317,23 +1390,14 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
               surfaces: surfaces,
             ),
             const SizedBox(height: 12.0),
-            TextField(
-              key: const ValueKey<String>('book_modify_remark_field'),
+            HigCupertinoTextFieldRow(
+              textFieldKey: const ValueKey<String>('book_modify_remark_field'),
               controller: _remarkCtrl,
               enabled: !widget.isMutating && widget.canEdit,
               maxLines: 2,
-              style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '账本备注（选填）',
-                hintText: '输入账本备注说明',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
-              ),
+              label: '账本备注',
+              hintText: '选填，输入账本用途说明',
+              useInsetBackground: true,
             ),
             const SizedBox(height: 14.0),
             Wrap(

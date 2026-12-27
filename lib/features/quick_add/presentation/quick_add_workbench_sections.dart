@@ -451,6 +451,7 @@ class QuickAddStructuredFormSections extends StatefulWidget {
     this.onDiscardCopyFallback,
     this.onNonAmountControlInteract,
     this.onAmountSlotInteract,
+    this.onCreateFirstAccountRequested,
   });
 
   final QuickAddState state;
@@ -461,6 +462,10 @@ class QuickAddStructuredFormSections extends StatefulWidget {
   final VoidCallback? onDiscardCopyFallback;
   final VoidCallback? onNonAmountControlInteract;
   final VoidCallback? onAmountSlotInteract;
+
+  /// 记账台 0 账户闭环直通回调：点击「+ 创建首个资金账户 ›」直接弹出新建账户模态 Sheet 并回填。
+  final Future<void> Function({required bool forTransferTarget})?
+      onCreateFirstAccountRequested;
 
   /// 将扁平/带 `parentId` 的分类或标签列表还原为三级树节点列表供 `FbHierarchicalPickerSheet` 渲染。
   static List<FbTreePickerNode<int>> buildDictionaryTreeNodes(
@@ -1299,30 +1304,55 @@ class _QuickAddStructuredFormSectionsState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _buildGroupedDisclosureRow(
-              rowKey: const ValueKey<String>(
-                'quick_add_primary_account_picker_row',
-              ),
-              surfaces: surfaces,
-              expandedScale: expandedScale,
-              icon: Icons.arrow_upward_rounded,
-              label: '转出账户',
-              valueText: _formatAccountSummary(
-                options: state.eligiblePrimaryAccounts,
-                selectedId: state.selectedAccountId,
-                diag: primaryDiag,
-                emptyHint: '暂无可用转出账户',
-              ),
-              isPlaceholder: state.selectedAccountId == null,
-              onTap: state.eligiblePrimaryAccounts.isEmpty
-                  ? () => widget.onNonAmountControlInteract?.call()
-                  : () => _openAccountPickerSheet(
-                        context: context,
-                        title: '选择转出账户',
-                        options: state.eligiblePrimaryAccounts,
-                        selectedAccountId: state.selectedAccountId,
-                        onSelected: (int id) => cubit.selectPrimaryAccount(id),
-                      ),
+            Builder(
+              builder: (BuildContext context) {
+                final bool canDirectCreateSource =
+                    state.eligiblePrimaryAccounts.isEmpty &&
+                        !primaryDiag.isRevokedOrInvalidLocked &&
+                        state.selectedAccountId == null &&
+                        !state.isVisitorDraftFrozen &&
+                        widget.onCreateFirstAccountRequested != null;
+                return _buildGroupedDisclosureRow(
+                  rowKey: const ValueKey<String>(
+                    'quick_add_primary_account_picker_row',
+                  ),
+                  surfaces: surfaces,
+                  expandedScale: expandedScale,
+                  icon: Icons.arrow_upward_rounded,
+                  label: '转出账户',
+                  valueText: canDirectCreateSource
+                      ? '+ 创建首个资金账户'
+                      : _formatAccountSummary(
+                          options: state.eligiblePrimaryAccounts,
+                          selectedId: state.selectedAccountId,
+                          diag: primaryDiag,
+                          emptyHint: '暂无可用转出账户',
+                        ),
+                  isPlaceholder:
+                      !canDirectCreateSource && state.selectedAccountId == null,
+                  isEmphasizedValue: canDirectCreateSource,
+                  customValueColor: canDirectCreateSource
+                      ? semantic.focusBlue.foreground
+                      : null,
+                  onTap: canDirectCreateSource
+                      ? () {
+                          widget.onNonAmountControlInteract?.call();
+                          widget.onCreateFirstAccountRequested!(
+                            forTransferTarget: false,
+                          );
+                        }
+                      : (state.eligiblePrimaryAccounts.isEmpty
+                          ? () => widget.onNonAmountControlInteract?.call()
+                          : () => _openAccountPickerSheet(
+                                context: context,
+                                title: '选择转出账户',
+                                options: state.eligiblePrimaryAccounts,
+                                selectedAccountId: state.selectedAccountId,
+                                onSelected: (int id) =>
+                                    cubit.selectPrimaryAccount(id),
+                              )),
+                );
+              },
             ),
             // 56pt 缩进 0.5pt 极细线配精致圆润互换方向按钮 `⇅`（>= 44×44pt 热区）
             Padding(
@@ -1375,31 +1405,55 @@ class _QuickAddStructuredFormSectionsState
                 ],
               ),
             ),
-            _buildGroupedDisclosureRow(
-              rowKey: const ValueKey<String>(
-                'quick_add_target_account_picker_row',
-              ),
-              surfaces: surfaces,
-              expandedScale: expandedScale,
-              icon: Icons.arrow_downward_rounded,
-              badgeTone: HigBadgeTone.transferPurple,
-              label: '转入账户',
-              valueText: _formatAccountSummary(
-                options: state.eligibleTransferTargetAccounts,
-                selectedId: state.selectedToAccountId,
-                diag: toDiag,
-                emptyHint: '暂无可用转入账户',
-              ),
-              isPlaceholder: state.selectedToAccountId == null,
-              onTap: state.eligibleTransferTargetAccounts.isEmpty
-                  ? () => widget.onNonAmountControlInteract?.call()
-                  : () => _openAccountPickerSheet(
-                        context: context,
-                        title: '选择转入账户',
-                        options: state.eligibleTransferTargetAccounts,
-                        selectedAccountId: state.selectedToAccountId,
-                        onSelected: cubit.selectTransferTargetAccount,
-                      ),
+            Builder(
+              builder: (BuildContext context) {
+                final bool canDirectCreateTarget =
+                    state.eligibleTransferTargetAccounts.isEmpty &&
+                        !toDiag.isRevokedOrInvalidLocked &&
+                        state.selectedToAccountId == null &&
+                        !state.isVisitorDraftFrozen &&
+                        widget.onCreateFirstAccountRequested != null;
+                return _buildGroupedDisclosureRow(
+                  rowKey: const ValueKey<String>(
+                    'quick_add_target_account_picker_row',
+                  ),
+                  surfaces: surfaces,
+                  expandedScale: expandedScale,
+                  icon: Icons.arrow_downward_rounded,
+                  badgeTone: HigBadgeTone.transferPurple,
+                  label: '转入账户',
+                  valueText: canDirectCreateTarget
+                      ? '+ 创建首个资金账户'
+                      : _formatAccountSummary(
+                          options: state.eligibleTransferTargetAccounts,
+                          selectedId: state.selectedToAccountId,
+                          diag: toDiag,
+                          emptyHint: '暂无可用转入账户',
+                        ),
+                  isPlaceholder: !canDirectCreateTarget &&
+                      state.selectedToAccountId == null,
+                  isEmphasizedValue: canDirectCreateTarget,
+                  customValueColor: canDirectCreateTarget
+                      ? semantic.focusBlue.foreground
+                      : null,
+                  onTap: canDirectCreateTarget
+                      ? () {
+                          widget.onNonAmountControlInteract?.call();
+                          widget.onCreateFirstAccountRequested!(
+                            forTransferTarget: true,
+                          );
+                        }
+                      : (state.eligibleTransferTargetAccounts.isEmpty
+                          ? () => widget.onNonAmountControlInteract?.call()
+                          : () => _openAccountPickerSheet(
+                                context: context,
+                                title: '选择转入账户',
+                                options: state.eligibleTransferTargetAccounts,
+                                selectedAccountId: state.selectedToAccountId,
+                                onSelected: cubit.selectTransferTargetAccount,
+                              )),
+                );
+              },
             ),
             if (state.liveEquationSummary.isCrossCurrencyTransfer) ...<Widget>[
               const HigInsetHairline(),
@@ -1496,6 +1550,12 @@ class _QuickAddStructuredFormSectionsState
           ),
         );
       } else {
+        final bool canDirectCreatePrimary =
+            state.eligiblePrimaryAccounts.isEmpty &&
+                !primaryDiag.isRevokedOrInvalidLocked &&
+                state.selectedAccountId == null &&
+                !state.isVisitorDraftFrozen &&
+                widget.onCreateFirstAccountRequested != null;
         children.add(
           _buildGroupedDisclosureRow(
             rowKey: const ValueKey<String>(
@@ -1506,24 +1566,38 @@ class _QuickAddStructuredFormSectionsState
             icon: Icons.account_balance_wallet_rounded,
             badgeTone: HigBadgeTone.successTeal,
             label: '账户',
-            valueText: _formatAccountSummary(
-              options: state.eligiblePrimaryAccounts,
-              selectedId: state.selectedAccountId,
-              diag: primaryDiag,
-              emptyHint: primaryDiag.isRevokedOrInvalidLocked
-                  ? '暂无可选替代账户'
-                  : '暂无可用账户',
-            ),
-            isPlaceholder: state.selectedAccountId == null,
-            onTap: state.eligiblePrimaryAccounts.isEmpty
-                ? () => widget.onNonAmountControlInteract?.call()
-                : () => _openAccountPickerSheet(
-                      context: context,
-                      title: '选择资金账户',
-                      options: state.eligiblePrimaryAccounts,
-                      selectedAccountId: state.selectedAccountId,
-                      onSelected: (int id) => cubit.selectPrimaryAccount(id),
-                    ),
+            valueText: canDirectCreatePrimary
+                ? '+ 创建首个资金账户'
+                : _formatAccountSummary(
+                    options: state.eligiblePrimaryAccounts,
+                    selectedId: state.selectedAccountId,
+                    diag: primaryDiag,
+                    emptyHint: primaryDiag.isRevokedOrInvalidLocked
+                        ? '暂无可选替代账户'
+                        : '暂无可用账户',
+                  ),
+            isPlaceholder:
+                !canDirectCreatePrimary && state.selectedAccountId == null,
+            isEmphasizedValue: canDirectCreatePrimary,
+            customValueColor:
+                canDirectCreatePrimary ? semantic.focusBlue.foreground : null,
+            onTap: canDirectCreatePrimary
+                ? () {
+                    widget.onNonAmountControlInteract?.call();
+                    widget.onCreateFirstAccountRequested!(
+                      forTransferTarget: false,
+                    );
+                  }
+                : (state.eligiblePrimaryAccounts.isEmpty
+                    ? () => widget.onNonAmountControlInteract?.call()
+                    : () => _openAccountPickerSheet(
+                          context: context,
+                          title: '选择资金账户',
+                          options: state.eligiblePrimaryAccounts,
+                          selectedAccountId: state.selectedAccountId,
+                          onSelected: (int id) =>
+                              cubit.selectPrimaryAccount(id),
+                        )),
           ),
         );
       }
@@ -2524,11 +2598,13 @@ class _QuickAddStructuredFormSectionsState
     HigBadgeTone badgeTone = HigBadgeTone.focusBlue,
     bool chevronExpanded = false,
     bool isEmphasizedValue = false,
+    Color? customValueColor,
     String? semanticsLabel,
   }) {
-    final Color valueColor = isPlaceholder
-        ? surfaces.placeholderInk
-        : (isEmphasizedValue ? surfaces.primaryInk : surfaces.secondaryInk);
+    final Color valueColor = customValueColor ??
+        (isPlaceholder
+            ? surfaces.placeholderInk
+            : (isEmphasizedValue ? surfaces.primaryInk : surfaces.secondaryInk));
 
     return HigCupertinoPressableRow(
       rowKey: rowKey,
@@ -3246,47 +3322,23 @@ class _QuickAddOrderBindingSheetState
                         ),
                     ] else ...<Widget>[
                       HigGroupedSectionCard(
-                        child: Padding(
-                          padding: const EdgeInsets.all(14.0),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              TextField(
-                                key: const ValueKey<String>(
-                                  'quick_add_order_create_title',
-                                ),
-                                controller: _quickTitleCtrl,
-                                style: TextStyle(
-                                  fontSize: 14.0,
-                                  color: surfaces.primaryInk,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: '请输入单据标题（例如：杭州出差报销）',
-                                  hintMaxLines: 2,
-                                  hintStyle: TextStyle(
-                                    fontSize: 13.0,
-                                    color: surfaces.placeholderInk,
-                                  ),
-                                  filled: true,
-                                  fillColor: surfaces.insetSurface,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12.0,
-                                    vertical: 11.0,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12.0),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12.0),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            HigCupertinoTextFieldRow(
+                              textFieldKey: const ValueKey<String>(
+                                'quick_add_order_create_title',
                               ),
-                              const SizedBox(height: 10.0),
-                              if (enabledPayees.isNotEmpty) ...<Widget>[
-                                FbPickerSummaryRow(
+                              label: '单据标题',
+                              controller: _quickTitleCtrl,
+                              hintText: '例如：杭州出差报销',
+                            ),
+                            if (enabledPayees.isNotEmpty) ...<Widget>[
+                              const HigInsetHairline(indent: 16.0),
+                              Padding(
+                                padding: const EdgeInsets.all(10.0),
+                                child: FbPickerSummaryRow(
                                   key: const ValueKey<String>(
                                     'quick_add_order_create_payee_picker',
                                   ),
@@ -3324,47 +3376,30 @@ class _QuickAddOrderBindingSheetState
                                     }
                                   },
                                 ),
-                                const SizedBox(height: 10.0),
-                              ],
-                              TextField(
-                                key: const ValueKey<String>(
-                                  'quick_add_order_create_counterparty',
-                                ),
-                                controller: _quickCounterpartyCtrl,
-                                onChanged: (_) {
-                                  if (_selectedPayeeId != null) {
-                                    setState(() => _selectedPayeeId = null);
-                                  }
-                                },
-                                style: TextStyle(
-                                  fontSize: 14.0,
-                                  color: surfaces.primaryInk,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: '请输入商户或往来对象名称',
-                                  hintMaxLines: 2,
-                                  hintStyle: TextStyle(
-                                    fontSize: 13.0,
-                                    color: surfaces.placeholderInk,
-                                  ),
-                                  filled: true,
-                                  fillColor: surfaces.insetSurface,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12.0,
-                                    vertical: 11.0,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12.0),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12.0),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
                               ),
-                              const SizedBox(height: 14.0),
-                              HigButton(
+                            ],
+                            const HigInsetHairline(indent: 16.0),
+                            HigCupertinoTextFieldRow(
+                              textFieldKey: const ValueKey<String>(
+                                'quick_add_order_create_counterparty',
+                              ),
+                              label: '往来对象',
+                              controller: _quickCounterpartyCtrl,
+                              hintText: '商户或往来对象名称',
+                              onChanged: (_) {
+                                if (_selectedPayeeId != null) {
+                                  setState(() => _selectedPayeeId = null);
+                                }
+                              },
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                14.0,
+                                8.0,
+                                14.0,
+                                14.0,
+                              ),
+                              child: HigButton(
                                 key: const ValueKey<String>(
                                   'quick_add_order_create_submit_btn',
                                 ),
@@ -3384,8 +3419,8 @@ class _QuickAddOrderBindingSheetState
                                   }
                                 },
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ],

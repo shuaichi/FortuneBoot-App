@@ -1758,7 +1758,8 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.textContaining('成员：未指定'), findsNWidgets(2));
+          // UI-P6A 规格 4.2：主流水行当成员为空/未指定时直接省略冗余的「成员：未指定」，且绝不回退为「本人」
+          expect(find.textContaining('成员：未指定'), findsNothing);
           for (final String txt in _collectAllVisibleTexts(tester)) {
             expect(txt.contains('本人'), isFalse);
           }
@@ -1794,6 +1795,15 @@ void main() {
           await tester.pumpAndSettle();
           harness.recordedCalls.clear();
 
+          // UI-P6A 规格 4.2：行内展示安静琥珀色「待确认」小微标，点击行打开详情操作单顶部主按钮「确认此笔入账」
+          expect(
+            find.byKey(const ValueKey<String>('bill_pending_badge_710')),
+            findsOneWidget,
+          );
+          await tester.tap(
+            find.byKey(const ValueKey<String>('bill_row_card_710')),
+          );
+          await tester.pumpAndSettle();
           await _tapAndWaitSocket(
             tester,
             find.byKey(const ValueKey<String>('bill_action_confirm_710')),

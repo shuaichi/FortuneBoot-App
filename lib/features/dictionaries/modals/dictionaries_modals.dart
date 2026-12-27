@@ -409,15 +409,17 @@ class _DictFormModalState extends State<DictFormModal> {
               const SizedBox(height: 10.0),
             ],
 
-            // 第一行：名称输入框（聚焦核心操作，零协议字段名与 <=50 字样）
-            _buildLabeledTextField(
-              key: const ValueKey<String>('dict_form_name_field'),
-              controller: _nameCtrl,
-              enabled: hasActorPerm,
-              labelText: '$_shortNoun名称',
-              hintText: '请输入$_shortNoun名称',
-              surfaces: surfaces,
-              semantic: semantic,
+            // 第一行：名称无框分组输入卡（聚焦核心操作，零协议字段名、零 OutlineInputBorder 与浮动重影）
+            HigGroupedSectionCard(
+              child: _buildLabeledTextField(
+                key: const ValueKey<String>('dict_form_name_field'),
+                controller: _nameCtrl,
+                enabled: hasActorPerm,
+                labelText: '$_shortNoun名称',
+                hintText: '请输入$_shortNoun名称',
+                surfaces: surfaces,
+                semantic: semantic,
+              ),
             ),
 
             // 分类收支类型切换（仅未锁定时开放）
@@ -542,36 +544,44 @@ class _DictFormModalState extends State<DictFormModal> {
                 ],
               ),
               const SizedBox(height: 8.0),
-              _buildLabeledTextField(
-                key: const ValueKey<String>('dict_form_icon_field'),
-                controller: _iconCtrl,
-                enabled: hasActorPerm,
-                labelText: '图标代号（选填）',
-                hintText: '可点选上方预设图标',
-                surfaces: surfaces,
-                semantic: semantic,
-              ),
-              const SizedBox(height: 8.0),
-              _buildLabeledTextField(
-                key: const ValueKey<String>('dict_form_sort_field'),
-                controller: _sortCtrl,
-                enabled: hasActorPerm,
-                keyboardType: TextInputType.number,
-                labelText: '排序序号',
-                hintText: '数字越小越靠前，默认为 0',
-                surfaces: surfaces,
-                semantic: semantic,
-              ),
-              const SizedBox(height: 8.0),
-              _buildLabeledTextField(
-                key: const ValueKey<String>('dict_form_remark_field'),
-                controller: _remarkCtrl,
-                enabled: hasActorPerm,
-                maxLines: 2,
-                labelText: '备注（选填）',
-                hintText: '补充备注说明',
-                surfaces: surfaces,
-                semantic: semantic,
+              HigGroupedSectionCard(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _buildLabeledTextField(
+                      key: const ValueKey<String>('dict_form_icon_field'),
+                      controller: _iconCtrl,
+                      enabled: hasActorPerm,
+                      labelText: '图标代号',
+                      hintText: '可点选上方预设图标',
+                      surfaces: surfaces,
+                      semantic: semantic,
+                    ),
+                    const HigInsetHairline(indent: 16.0),
+                    _buildLabeledTextField(
+                      key: const ValueKey<String>('dict_form_sort_field'),
+                      controller: _sortCtrl,
+                      enabled: hasActorPerm,
+                      keyboardType: TextInputType.number,
+                      labelText: '排序序号',
+                      hintText: '数字越小越靠前，默认为 0',
+                      surfaces: surfaces,
+                      semantic: semantic,
+                    ),
+                    const HigInsetHairline(indent: 16.0),
+                    _buildLabeledTextField(
+                      key: const ValueKey<String>('dict_form_remark_field'),
+                      controller: _remarkCtrl,
+                      enabled: hasActorPerm,
+                      maxLines: 2,
+                      labelText: '备注说明',
+                      hintText: '选填',
+                      surfaces: surfaces,
+                      semantic: semantic,
+                    ),
+                  ],
+                ),
               ),
             ],
 
@@ -611,50 +621,14 @@ class _DictFormModalState extends State<DictFormModal> {
     TextInputType keyboardType = TextInputType.text,
     int maxLines = 1,
   }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: HigTouchTargets.minInteractiveDimension,
-        minHeight: HigTouchTargets.minInteractiveDimension,
-      ),
-      child: TextField(
-        key: key,
-        controller: controller,
-        enabled: enabled,
-        keyboardType: keyboardType,
-        maxLines: maxLines,
-        style: TextStyle(
-          fontSize: 14.0,
-          color: surfaces.primaryInk,
-        ),
-        decoration: InputDecoration(
-          labelText: labelText,
-          labelStyle: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-          hintText: hintText,
-          hintMaxLines: 2,
-          hintStyle: TextStyle(fontSize: 13.0, color: surfaces.placeholderInk),
-          filled: true,
-          fillColor: surfaces.insetSurface,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12.0,
-            vertical: 11.0,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.inputBorder),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(
-              color: semantic.focusBlue.foreground,
-              width: 1.5,
-            ),
-          ),
-          disabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.cardDivider),
-          ),
-        ),
-      ),
+    return HigCupertinoTextFieldRow(
+      textFieldKey: key,
+      label: labelText,
+      controller: controller,
+      enabled: enabled,
+      keyboardType: keyboardType,
+      maxLines: maxLines,
+      hintText: hintText,
     );
   }
 }

@@ -151,78 +151,19 @@ class _DiagnosticsAuditCenterViewState
                               color: surfaces.secondaryInk,
                             ),
                           ),
-                          if (widget.onOpenUserProfile != null ||
-                              widget.onOpenGlobalPreferences != null ||
-                              widget.onOpenPasswordChangeModal != null ||
-                              widget.onOpenHandshakeDetailModal != null ||
-                              widget.onOpenImportExportCenter != null ||
-                              widget.onOpenRecurringBillsCenter != null ||
-                              widget.onSafeLogout != null) ...<Widget>[
-                            const SizedBox(height: 12.0),
-                            Wrap(
-                              spacing: 8.0,
-                              runSpacing: 8.0,
-                              children: <Widget>[
-                                if (widget.onOpenUserProfile != null)
-                                  HigActionChip(
-                                    key: const ValueKey<String>(
-                                      'settings_open_user_profile_btn',
-                                    ),
-                                    label: '个人资料与账号安全',
-                                    semanticCard: semantic.focusBlue,
-                                    onTap: widget.onOpenUserProfile,
-                                  ),
-                                if (widget.onOpenGlobalPreferences != null)
-                                  HigActionChip(
-                                    key: const ValueKey<String>(
-                                      'settings_open_global_prefs_btn',
-                                    ),
-                                    label: '全局偏好设置',
-                                    onTap: widget.onOpenGlobalPreferences,
-                                  ),
-                                if (widget.onOpenPasswordChangeModal != null)
-                                  HigActionChip(
-                                    key: const ValueKey<String>(
-                                      'settings_open_pwd_change_btn',
-                                    ),
-                                    label: '修改登录密码',
-                                    onTap: widget.onOpenPasswordChangeModal,
-                                  ),
-                                if (widget.onOpenHandshakeDetailModal != null)
-                                  HigActionChip(
-                                    key: const ValueKey<String>(
-                                      'settings_open_handshake_btn',
-                                    ),
-                                    label: '节点握手诊断',
-                                    semanticCard: semantic.systemSuccessTeal,
-                                    onTap: widget.onOpenHandshakeDetailModal,
-                                  ),
-                                if (widget.onOpenImportExportCenter != null)
-                                  HigActionChip(
-                                    key: const ValueKey<String>(
-                                      'settings_open_import_export_btn',
-                                    ),
-                                    label: '账单数据导入导出',
-                                    onTap: widget.onOpenImportExportCenter,
-                                  ),
-                                if (widget.onOpenRecurringBillsCenter != null)
-                                  HigActionChip(
-                                    key: const ValueKey<String>(
-                                      'settings_open_recurring_bills_btn',
-                                    ),
-                                    label: '周期自动记账',
-                                    onTap: widget.onOpenRecurringBillsCenter,
-                                  ),
-                                if (widget.onSafeLogout != null)
-                                  HigActionChip(
-                                    key: const ValueKey<String>(
-                                      'settings_safe_logout_btn',
-                                    ),
-                                    label: '安全退出登录',
-                                    semanticCard: semantic.dangerCrimson,
-                                    onTap: widget.onSafeLogout,
-                                  ),
-                              ],
+                          if (widget.onOpenHandshakeDetailModal != null) ...<Widget>[
+                            const SizedBox(height: 10.0),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: HigActionChip(
+                                key: const ValueKey<String>(
+                                  'settings_open_handshake_btn',
+                                ),
+                                label: '查看服务器连接与证书状态',
+                                leadingIcon: Icons.verified_user_outlined,
+                                semanticCard: semantic.systemSuccessTeal,
+                                onTap: widget.onOpenHandshakeDetailModal,
+                              ),
                             ),
                           ],
                           const SizedBox(height: 14.0),
@@ -310,41 +251,31 @@ class _DiagnosticsAuditCenterViewState
       key: const ValueKey<String>('login_logs_authorized_panel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TextField(
-          key: const ValueKey<String>('login_logs_username_filter_field'),
-          controller: _loginUserFilterCtrl,
-          onChanged: (String val) =>
-              widget.cubit.updateLoginSearchDebounced(username: val),
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '按登录账号筛选',
-            hintText: '输入账号用户名检索登录记录',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('login_logs_ip_filter_field'),
-          controller: _loginIpFilterCtrl,
-          onChanged: (String val) =>
-              widget.cubit.updateLoginSearchDebounced(ipAddress: val),
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '按来源 IP 筛选',
-            hintText: '输入来源 IP 过滤',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
+        HigGroupedSectionCard(
+          child: Column(
+            children: <Widget>[
+              HigCupertinoTextFieldRow(
+                textFieldKey:
+                    const ValueKey<String>('login_logs_username_filter_field'),
+                controller: _loginUserFilterCtrl,
+                label: '登录账号',
+                hintText: '输入账号用户名检索登录记录',
+                onChanged: (String val) =>
+                    widget.cubit.updateLoginSearchDebounced(username: val),
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey:
+                    const ValueKey<String>('login_logs_ip_filter_field'),
+                controller: _loginIpFilterCtrl,
+                label: '来源 IP',
+                hintText: '输入来源 IP 过滤',
+                onChanged: (String val) =>
+                    widget.cubit.updateLoginSearchDebounced(ipAddress: val),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12.0),
@@ -464,41 +395,33 @@ class _DiagnosticsAuditCenterViewState
       key: const ValueKey<String>('operation_logs_authorized_panel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TextField(
-          key: const ValueKey<String>('operation_logs_username_filter_field'),
-          controller: _operUserFilterCtrl,
-          onChanged: (String val) =>
-              widget.cubit.updateOperationSearchDebounced(username: val),
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '按操作账号筛选',
-            hintText: '输入操作人用户名过滤',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10.0),
-        TextField(
-          key: const ValueKey<String>('operation_logs_module_filter_field'),
-          controller: _operModuleFilterCtrl,
-          onChanged: (String val) =>
-              widget.cubit.updateOperationSearchDebounced(requestModule: val),
-          style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-          decoration: InputDecoration(
-            labelText: '按功能模块筛选',
-            hintText: '输入模块名称过滤，例如 账单管理',
-            hintMaxLines: 2,
-            filled: true,
-            fillColor: surfaces.insetSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              borderSide: BorderSide(color: surfaces.inputBorder),
-            ),
+        HigGroupedSectionCard(
+          child: Column(
+            children: <Widget>[
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>(
+                  'operation_logs_username_filter_field',
+                ),
+                controller: _operUserFilterCtrl,
+                label: '操作账号',
+                hintText: '输入操作人用户名过滤',
+                onChanged: (String val) =>
+                    widget.cubit.updateOperationSearchDebounced(username: val),
+              ),
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>(
+                  'operation_logs_module_filter_field',
+                ),
+                controller: _operModuleFilterCtrl,
+                label: '功能模块',
+                hintText: '输入模块名称过滤，例如 账单管理',
+                onChanged: (String val) => widget.cubit
+                    .updateOperationSearchDebounced(requestModule: val),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12.0),

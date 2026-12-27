@@ -18,10 +18,180 @@ class AccountsCenterView extends StatefulWidget {
     super.key,
     this.cubit,
     this.autoLoadOnMount = true,
+    this.showInlineTopActionBar = true,
   });
 
   final AccountsCubit? cubit;
   final bool autoLoadOnMount;
+  final bool showInlineTopActionBar;
+
+  /// 构建资产页顶栏右上角紧凑操作组（`+` 新建账户 + `⋯` 展开余额校准与账户回收站）。
+  static Widget buildTopBarActions({
+    required BuildContext context,
+    required AccountsCubit cubit,
+  }) {
+    return BlocBuilder<AccountsCubit, AccountsCenterState>(
+      bloc: cubit,
+      builder: (BuildContext context, AccountsCenterState state) {
+        final GroupCapabilities groupCaps = cubit.currentGroupCapabilities;
+        final BookCapabilities bookCaps = cubit.currentBookCapabilities;
+        final bool canMutateAccount =
+            !state.isMutating && groupCaps.groupActorPermission;
+        final bool canAdjustBalance = !state.isMutating &&
+            bookCaps.bookActorPermission &&
+            (cubit.currentBookId != null && cubit.currentBookId! > 0);
+
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            HigIconButton(
+              key: const ValueKey<String>('accounts_open_create_form_btn'),
+              icon: Icons.add_rounded,
+              semanticsLabel: '新建账户',
+              onPressed: canMutateAccount
+                  ? () => cubit.openCreateAccountForm()
+                  : null,
+            ),
+            const SizedBox(width: 4.0),
+            HigIconButton(
+              key: const ValueKey<String>('accounts_more_actions_menu_btn'),
+              icon: Icons.more_horiz_rounded,
+              semanticsLabel: '更多账户工具',
+              onPressed: () => _showAccountsTopMoreSheet(
+                context: context,
+                cubit: cubit,
+                state: state,
+                canAdjustBalance: canAdjustBalance,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// 跨舞台（如总览 0 账户新手引导卡、记账台 0 账户闭环直通）直接弹出独立 Cupertino 新建资金账户模态 Sheet，
+  /// 创建成功后返回新建的 [FortuneAccountVo] 以便记账台自动选中回填。
+  static Future<FortuneAccountVo?> showCreateAccountModalSheet({
+    required BuildContext context,
+    required AccountsCubit cubit,
+    AccountTypeEnum initialType = AccountTypeEnum.current,
+  }) async {
+    final FortuneSurfacePalette surfaces =
+        FortuneSemanticTheme.of(context).surfaces;
+    FortuneAccountVo? createdResult;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: surfaces.sheetNeutral,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26.0)),
+      ),
+      builder: (BuildContext sheetCtx) {
+        final double bottomInset = MediaQuery.viewInsetsOf(sheetCtx).bottom;
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: FractionallySizedBox(
+            heightFactor: 0.88,
+            child: BlocBuilder<AccountsCubit, AccountsCenterState>(
+              bloc: cubit,
+              builder: (BuildContext ctx, AccountsCenterState state) {
+                return _AccountFormEditorCard(
+                  key: const ValueKey<String>('account_modal_sheet_create_form'),
+                  groupId: cubit.currentGroupId ?? 1,
+                  defaultCurrency: cubit.currentBaseCurrency,
+                  mode: AccountEditorMode.creating,
+                  initialCreateType: initialType,
+                  editingAccount: null,
+                  isMutating: state.isMutating,
+                  canMutate: cubit.currentGroupCapabilities.groupActorPermission,
+                  onCancel: () => Navigator.of(sheetCtx).pop(),
+                  onSubmitCreate: (FortuneAccountAddCommand cmd) async {
+                    final FortuneAccountVo? created =
+                        await cubit.submitCreateAccount(cmd);
+                    createdResult = created;
+                    if (created != null && sheetCtx.mounted) {
+                      Navigator.of(sheetCtx).pop();
+                    }
+                  },
+                  onSubmitModify: cubit.submitModifyAccount,
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+    return createdResult;
+  }
+
+  static Future<void> _showAccountsTopMoreSheet({
+    required BuildContext context,
+    required AccountsCubit cubit,
+    required AccountsCenterState state,
+    required bool canAdjustBalance,
+  }) async {
+    final FortuneSurfacePalette surfaces =
+        FortuneSemanticTheme.of(context).surfaces;
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: BalancedCjkLabel(
+                      '资金账户管理',
+                      style: TextStyle(
+                        fontSize: 16.0,
+                        fontWeight: FontWeight.w700,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ),
+                  HigSheetCloseButton(
+                    onPressed: () => Navigator.of(sheetCtx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12.0),
+              HigButton(
+                key: const ValueKey<String>('accounts_open_balance_adjust_btn'),
+                label: '账户余额校准',
+                variant: HigButtonVariant.secondary,
+                expandFullWidth: true,
+                onPressed: canAdjustBalance
+                    ? () {
+                        Navigator.of(sheetCtx).pop();
+                        cubit.openBalanceAdjustModal();
+                      }
+                    : null,
+              ),
+              const SizedBox(height: 8.0),
+              HigButton(
+                key: const ValueKey<String>('accounts_toggle_recycle_bin_btn'),
+                label: state.isRecycleBinOpen
+                    ? '收起账户回收站 (${state.recycledAccounts.length})'
+                    : '账户回收站 (${state.recycledAccounts.length})',
+                variant: HigButtonVariant.secondary,
+                expandFullWidth: true,
+                onPressed: () {
+                  Navigator.of(sheetCtx).pop();
+                  cubit.toggleRecycleBinSection();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   @override
   State<AccountsCenterView> createState() => _AccountsCenterViewState();
@@ -82,116 +252,176 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
 
         final double textScale =
             MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
-        final double bottomDockSafePad =
-            118.0 + (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
-        return SingleChildScrollView(
-          key: const ValueKey<String>('accounts_center_scroll'),
-          padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, bottomDockSafePad),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              _buildNetWorthHeroSummaryCard(
-                cubit: cubit,
-                state: state,
-                baseCurrency: baseCurrency,
-                canMutateAccount: canMutateAccount,
-                canAdjustBalance: canAdjustBalance,
-                surfaces: surfaces,
-                textStyles: textStyles,
+        final double safeBottom = MediaQuery.paddingOf(context).bottom;
+        final double bottomDockSafePad = 118.0 +
+            safeBottom +
+            (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
+
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            RefreshIndicator(
+              onRefresh: cubit.loadAccountsForCurrentGroup,
+              child: SingleChildScrollView(
+                key: const ValueKey<String>('accounts_center_scroll'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  16.0,
+                  10.0,
+                  16.0,
+                  bottomDockSafePad,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (widget.showInlineTopActionBar) ...<Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: BalancedCjkLabel(
+                              '资金账户',
+                              style: textStyles.cardTitle(
+                                color: surfaces.primaryInk,
+                              ),
+                            ),
+                          ),
+                          AccountsCenterView.buildTopBarActions(
+                            context: context,
+                            cubit: cubit,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8.0),
+                    ],
+                    _buildNetWorthHeroSummaryCard(
+                      state: state,
+                      baseCurrency: baseCurrency,
+                      surfaces: surfaces,
+                      textStyles: textStyles,
+                    ),
+                    if (state.errorMessage != null) ...<Widget>[
+                      const SizedBox(height: 12.0),
+                      _AccountsBanner(
+                        bannerKey:
+                            const ValueKey<String>('accounts_error_banner'),
+                        message: state.errorMessage!,
+                        card: semantic.dangerCrimson,
+                      ),
+                    ],
+                    if (state.statusNotice != null) ...<Widget>[
+                      const SizedBox(height: 12.0),
+                      _AccountsBanner(
+                        bannerKey:
+                            const ValueKey<String>('accounts_status_banner'),
+                        message: state.statusNotice!,
+                        card: semantic.systemSuccessTeal,
+                      ),
+                    ],
+                    if (state.isRecycleBinOpen) ...<Widget>[
+                      const SizedBox(height: 14.0),
+                      _buildRecycleBinSection(
+                        cubit: cubit,
+                        state: state,
+                        canMutateAccount: canMutateAccount,
+                        semantic: semantic,
+                        surfaces: surfaces,
+                        textStyles: textStyles,
+                      ),
+                    ],
+                    const SizedBox(height: 14.0),
+                    for (final AccountTypeEnum type in AccountTypeEnum.values)
+                      _buildTypeGroupSection(
+                        type: type,
+                        accounts: state.accountsForType(type),
+                        cubit: cubit,
+                        state: state,
+                        canMutateAccount: canMutateAccount,
+                        canAdjustBalance: canAdjustBalance,
+                        semantic: semantic,
+                        surfaces: surfaces,
+                        textStyles: textStyles,
+                      ),
+                    if (state.archivedDisabledAccounts.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 8.0),
+                      _buildArchivedDisabledSection(
+                        cubit: cubit,
+                        state: state,
+                        canMutateAccount: canMutateAccount,
+                        semantic: semantic,
+                        surfaces: surfaces,
+                        textStyles: textStyles,
+                      ),
+                    ],
+                  ],
+                ),
               ),
-              if (state.errorMessage != null) ...<Widget>[
-                const SizedBox(height: 12.0),
-                _AccountsBanner(
-                  bannerKey: const ValueKey<String>('accounts_error_banner'),
-                  message: state.errorMessage!,
-                  card: semantic.dangerCrimson,
-                ),
-              ],
-              if (state.statusNotice != null) ...<Widget>[
-                const SizedBox(height: 12.0),
-                _AccountsBanner(
-                  bannerKey: const ValueKey<String>('accounts_status_banner'),
-                  message: state.statusNotice!,
-                  card: semantic.systemSuccessTeal,
-                ),
-              ],
-              if (state.editorMode != AccountEditorMode.hidden) ...<Widget>[
-                const SizedBox(height: 14.0),
-                _AccountFormEditorCard(
-                  key: ValueKey<String>(
-                    'account_form_${state.editorMode.name}_${state.editingAccount?.accountId ?? 0}',
+            ),
+            if (state.editorMode != AccountEditorMode.hidden) ...<Widget>[
+              Positioned.fill(
+                child: GestureDetector(
+                  key: const ValueKey<String>('account_editor_modal_scrim'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: state.isMutating ? null : cubit.closeAccountForm,
+                  child: ColoredBox(
+                    color:
+                        HigColorTokens.oledCanvasDark.withValues(alpha: 0.36),
                   ),
-                  groupId: state.editingAccount?.groupId ??
-                      cubit.currentGroupId ??
-                      1,
-                  defaultCurrency: baseCurrency,
-                  mode: state.editorMode,
-                  initialCreateType: state.initialCreateType,
-                  editingAccount: state.editingAccount,
-                  isMutating: state.isMutating,
-                  canMutate: groupCaps.groupActorPermission,
-                  onCancel: cubit.closeAccountForm,
-                  onSubmitCreate: cubit.submitCreateAccount,
-                  onSubmitModify: cubit.submitModifyAccount,
                 ),
-              ],
-              if (state.isRecycleBinOpen) ...<Widget>[
-                const SizedBox(height: 14.0),
-                _buildRecycleBinSection(
-                  cubit: cubit,
-                  state: state,
-                  canMutateAccount: canMutateAccount,
-                  semantic: semantic,
-                  surfaces: surfaces,
-                  textStyles: textStyles,
+              ),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  heightFactor: 0.90,
+                  widthFactor: 1.0,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560.0),
+                    child: ClipRRect(
+                      key: const ValueKey<String>('account_editor_modal_sheet'),
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(26.0),
+                      ),
+                      child: ColoredBox(
+                        color: surfaces.sheetNeutral,
+                        child: _AccountFormEditorCard(
+                          key: ValueKey<String>(
+                            'account_form_${state.editorMode.name}_${state.editingAccount?.accountId ?? 0}',
+                          ),
+                          groupId: state.editingAccount?.groupId ??
+                              cubit.currentGroupId ??
+                              1,
+                          defaultCurrency: baseCurrency,
+                          mode: state.editorMode,
+                          initialCreateType: state.initialCreateType,
+                          editingAccount: state.editingAccount,
+                          isMutating: state.isMutating,
+                          canMutate: groupCaps.groupActorPermission,
+                          onCancel: cubit.closeAccountForm,
+                          onSubmitCreate: (FortuneAccountAddCommand cmd) async {
+                            await cubit.submitCreateAccount(cmd);
+                          },
+                          onSubmitModify: cubit.submitModifyAccount,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ],
-              const SizedBox(height: 14.0),
-              for (final AccountTypeEnum type in AccountTypeEnum.values)
-                _buildTypeGroupSection(
-                  type: type,
-                  accounts: state.accountsForType(type),
-                  cubit: cubit,
-                  state: state,
-                  canMutateAccount: canMutateAccount,
-                  canAdjustBalance: canAdjustBalance,
-                  semantic: semantic,
-                  surfaces: surfaces,
-                  textStyles: textStyles,
-                ),
-              if (state.archivedDisabledAccounts.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 8.0),
-                _buildArchivedDisabledSection(
-                  cubit: cubit,
-                  state: state,
-                  canMutateAccount: canMutateAccount,
-                  semantic: semantic,
-                  surfaces: surfaces,
-                  textStyles: textStyles,
-                ),
-              ],
+              ),
             ],
-          ),
+          ],
         );
       },
     );
   }
 
   Widget _buildNetWorthHeroSummaryCard({
-    required AccountsCubit cubit,
     required AccountsCenterState state,
     required String baseCurrency,
-    required bool canMutateAccount,
-    required bool canAdjustBalance,
     required FortuneSurfacePalette surfaces,
     required HigTextStyles textStyles,
   }) {
     final FortuneAssetsLiabilitiesVo summary = state.assetsLiabilitiesSummary;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        DecoratedBox(
+    return DecoratedBox(
           key: const ValueKey<String>('accounts_net_worth_hero_card'),
           decoration: BoxDecoration(
             gradient: LinearGradient(colors: surfaces.heroNavyGradientStops),
@@ -275,44 +505,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 12.0),
-        Wrap(
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: <Widget>[
-            HigButton(
-              key: const ValueKey<String>('accounts_open_create_form_btn'),
-              label: '新建账户',
-              onPressed:
-                  canMutateAccount ? () => cubit.openCreateAccountForm() : null,
-            ),
-            HigButton(
-              key: const ValueKey<String>('accounts_open_balance_adjust_btn'),
-              label: '余额校准',
-              variant: HigButtonVariant.secondary,
-              onPressed:
-                  canAdjustBalance ? () => cubit.openBalanceAdjustModal() : null,
-            ),
-            HigButton(
-              key: const ValueKey<String>('accounts_toggle_recycle_bin_btn'),
-              label: state.isRecycleBinOpen
-                  ? '收起回收站 (${state.recycledAccounts.length})'
-                  : '账户回收站 (${state.recycledAccounts.length})',
-              variant: HigButtonVariant.secondary,
-              onPressed: cubit.toggleRecycleBinSection,
-            ),
-            HigButton(
-              key: const ValueKey<String>('accounts_refresh_btn'),
-              label: '刷新账户',
-              variant: HigButtonVariant.secondary,
-              onPressed:
-                  state.isLoading ? null : cubit.loadAccountsForCurrentGroup,
-            ),
-          ],
-        ),
-      ],
-    );
+        );
   }
 
   Widget _buildTypeGroupSection({
@@ -1337,496 +1530,495 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
         ? widget.defaultCurrency
         : _currencyCtrl.text.trim().toUpperCase();
 
-    return DecoratedBox(
+    final bool canSaveNow = !widget.isMutating &&
+        widget.canMutate &&
+        _nameCtrl.text.trim().isNotEmpty;
+
+    return Column(
       key: const ValueKey<String>('account_form_editor_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(
-          color: semantic.focusBlue.foreground,
-          width: 1.5,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            BalancedCjkLabel(
-              _isEditing
-                  ? '编辑资金账户：${widget.editingAccount!.accountName}'
-                  : '新建资金账户',
-              style: TextStyle(
-                fontSize: 15.0,
-                fontWeight: FontWeight.w700,
-                color: surfaces.primaryInk,
-              ),
-            ),
-            const SizedBox(height: 12.0),
-            if (!_isEditing) ...<Widget>[
-              Wrap(
-                key: const ValueKey<String>('account_form_type_wrap'),
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: AccountTypeEnum.values.map((AccountTypeEnum t) {
-                  return HigActionChip(
-                    key: ValueKey<String>('account_form_type_chip_${t.code}'),
-                    label: t.labelZh,
-                    selected: _selectedType == t,
-                    onTap: widget.isMutating
-                        ? null
-                        : () => setState(() => _selectedType = t),
-                  );
-                }).toList(growable: false),
-              ),
-              const SizedBox(height: 12.0),
-            ] else ...<Widget>[
-              // 编辑态只读锁定实时余额（调余额必须走 balanceAdjust，且通过 SensitiveAmountText 100% 防窥掩码）
-              DecoratedBox(
-                key: const ValueKey<String>(
-                  'account_form_locked_live_balance_box',
-                ),
-                decoration: BoxDecoration(
-                  color: surfaces.disabledContainer,
-                  borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: surfaces.cardDivider),
-                ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        HigVibrancySheetHeader(
+          child: Row(
+            children: <Widget>[
+              HigTouchTarget(
+                key: const ValueKey<String>('account_form_cancel_btn'),
+                semanticsLabel: '取消',
+                onTap: widget.isMutating ? null : widget.onCancel,
                 child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8.0,
-                    runSpacing: 4.0,
-                    children: <Widget>[
-                      Text(
-                        '当前实时余额（只读锁定 · 调平请走余额校准）',
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          fontWeight: FontWeight.w700,
-                          color: surfaces.disabledForeground,
-                        ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8.0,
+                    vertical: 8.0,
+                  ),
+                  child: BalancedCjkLabel(
+                    '取消',
+                    style: TextStyle(
+                      fontSize: 15.0,
+                      fontWeight: FontWeight.w500,
+                      color: surfaces.secondaryInk,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: BalancedCjkLabel(
+                  _isEditing ? '编辑账户' : '新建账户',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16.0,
+                    fontWeight: FontWeight.w700,
+                    color: surfaces.primaryInk,
+                  ),
+                ),
+              ),
+              HigTouchTarget(
+                key: const ValueKey<String>('account_form_header_save_btn'),
+                semanticsLabel: '保存',
+                onTap: canSaveNow ? _handleSubmit : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8.0,
+                    vertical: 8.0,
+                  ),
+                  child: BalancedCjkLabel(
+                    '保存',
+                    style: TextStyle(
+                      fontSize: 15.0,
+                      fontWeight: FontWeight.w700,
+                      color: canSaveNow
+                          ? semantic.focusBlue.foreground
+                          : surfaces.disabledForeground,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 24.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (!_isEditing) ...<Widget>[
+                  HigSegmentedControl<AccountTypeEnum>(
+                    key: const ValueKey<String>('account_form_type_wrap'),
+                    selectedValue: _selectedType,
+                    onChanged: (AccountTypeEnum t) {
+                      if (!widget.isMutating) {
+                        setState(() => _selectedType = t);
+                      }
+                    },
+                    items: AccountTypeEnum.values
+                        .map(
+                          (AccountTypeEnum t) =>
+                              HigSegmentItem<AccountTypeEnum>(
+                            value: t,
+                            label: t.labelZh,
+                            itemKey: ValueKey<String>(
+                              'account_form_type_chip_${t.code}',
+                            ),
+                            enabled: !widget.isMutating,
+                          ),
+                        )
+                        .toList(growable: false),
+                  ),
+                  const SizedBox(height: 14.0),
+                ] else ...<Widget>[
+                  // 编辑态只读锁定实时余额（调余额必须走 balanceAdjust，且通过 SensitiveAmountText 100% 防窥掩码）
+                  DecoratedBox(
+                    key: const ValueKey<String>(
+                      'account_form_locked_live_balance_box',
+                    ),
+                    decoration: BoxDecoration(
+                      color: surfaces.disabledContainer,
+                      borderRadius: BorderRadius.circular(14.0),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12.0),
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8.0,
+                        runSpacing: 4.0,
+                        children: <Widget>[
+                          Text(
+                            '账本记录余额（只读 · 调平请走余额校准）',
+                            style: TextStyle(
+                              fontSize: 12.0,
+                              fontWeight: FontWeight.w600,
+                              color: surfaces.disabledForeground,
+                            ),
+                          ),
+                          SensitiveAmountText(
+                            key: const ValueKey<String>(
+                              'account_form_locked_live_balance_text',
+                            ),
+                            money: widget.editingAccount!.balance,
+                            currencyPrefix: currencyPrefix,
+                          ),
+                        ],
                       ),
-                      SensitiveAmountText(
+                    ),
+                  ),
+                  const SizedBox(height: 14.0),
+                ],
+                HigGroupedSectionCard(
+                  child: Column(
+                    children: <Widget>[
+                      HigCupertinoTextFieldRow(
+                        textFieldKey:
+                            const ValueKey<String>('account_form_name_field'),
+                        controller: _nameCtrl,
+                        enabled: !widget.isMutating && widget.canMutate,
+                        label: '账户名称',
+                        hintText: '如 微信零钱、招商银行储蓄卡',
+                      ),
+                      const HigInsetHairline(
+                        indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                      ),
+                      // 【G-M2-03/04 核心门禁】期初余额必须使用 SensitiveAmountField，hideAmounts 下底层 .value 100% 无明文残留！
+                      SensitiveAmountField(
                         key: const ValueKey<String>(
-                          'account_form_locked_live_balance_text',
+                          'account_form_initial_balance_field',
                         ),
-                        money: widget.editingAccount!.balance,
+                        controller: _initialBalanceCtrl,
                         currencyPrefix: currencyPrefix,
+                        enabled: !widget.isMutating && widget.canMutate,
+                        embeddedInGroupedCard: true,
+                        labelText: _isEditing ? '期初余额' : '当前余额',
+                        hintText: '0.00（支持正负与小数）',
                       ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 12.0),
-            ],
-            TextField(
-              key: const ValueKey<String>('account_form_name_field'),
-              controller: _nameCtrl,
-              enabled: !widget.isMutating && widget.canMutate,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '账户名称',
-                hintText: '例如 招商银行储蓄卡 或 蚂蚁花呗',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12.0),
-            FbPickerSummaryRow(
-              key: const ValueKey<String>('account_form_currency_picker_row'),
-              label: '账户币种',
-              leadingIcon: Icons.currency_exchange,
-              summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
-                rawCode: currencyPrefix,
-              ),
-              onTap: (widget.isMutating || !widget.canMutate)
-                  ? null
-                  : () async {
-                      final List<String> candidates = <String>{
-                        currencyPrefix,
-                        ...FbCurrencyDisplayHelper.commonPriorityIsoCodes,
-                        'AED',
-                        'IDR',
-                        'VND',
-                        'PHP',
-                        'INR',
-                        'RUB',
-                        'BRL',
-                        'ZAR',
-                        'SEK',
-                        'NOK',
-                        'DKK',
-                        'PLN',
-                        'TRY',
-                        'SAR',
-                        'MXN',
-                      }.toList(growable: false);
-                      final FbPickerOption<String>? picked =
-                          await FbSearchablePickerSheet.showSingle<String>(
-                        context: context,
-                        title: '选择账户币种',
-                        initialSelectedValue: currencyPrefix,
-                        options: candidates
-                            .map(
-                              (String c) => FbPickerOption<String>(
-                                value: c,
-                                label:
-                                    FbCurrencyDisplayHelper.formatDisplayLabel(
-                                  rawCode: c,
-                                ),
-                                groupLabel:
-                                    FbCurrencyDisplayHelper.isCommonCurrency(c)
-                                        ? '常用币种'
-                                        : '更多币种',
-                                searchKeywords: FbCurrencyDisplayHelper
-                                    .buildSearchKeywords(rawCode: c),
-                              ),
-                            )
-                            .toList(growable: false),
-                        searchHintText: '搜索货币代码或中文名...',
-                      );
-                      if (picked != null && mounted) {
-                        setState(() => _currencyCtrl.text = picked.value);
-                      }
-                    },
-            ),
-            const SizedBox(height: 8.0),
-            Wrap(
-              key: const ValueKey<String>('account_form_currency_quick_wrap'),
-              spacing: 6.0,
-              runSpacing: 6.0,
-              children: FbCurrencyDisplayHelper.defaultQuickIsoCodes
-                  .map((String code) {
-                return HigActionChip(
-                  key: ValueKey<String>('account_form_currency_chip_$code'),
-                  label: FbCurrencyDisplayHelper.formatQuickChipLabel(
-                    rawCode: code,
+                const SizedBox(height: 12.0),
+                FbPickerSummaryRow(
+                  key: const ValueKey<String>(
+                    'account_form_currency_picker_row',
                   ),
-                  selected: currencyPrefix == code,
+                  label: '账户币种',
+                  leadingIcon: Icons.currency_exchange,
+                  summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
+                    rawCode: currencyPrefix,
+                  ),
                   onTap: (widget.isMutating || !widget.canMutate)
                       ? null
-                      : () => setState(() => _currencyCtrl.text = code),
-                );
-              }).toList(growable: false),
-            ),
-            const SizedBox(height: 12.0),
-            // 【G-M2-04 核心门禁】期初余额输入框必须使用 SensitiveAmountField，hideAmounts 下底层 .value 100% 无明文残留！
-            SensitiveAmountField(
-              key: const ValueKey<String>('account_form_initial_balance_field'),
-              controller: _initialBalanceCtrl,
-              currencyPrefix: currencyPrefix,
-              enabled: !widget.isMutating && widget.canMutate,
-              labelText: _isEditing
-                  ? '期初余额'
-                  : '初始账户余额（支持正负数与小数）',
-              hintText: '0.00',
-            ),
-            if (_selectedType == AccountTypeEnum.credit) ...<Widget>[
-              const SizedBox(height: 12.0),
-              // 【G-M2-04 核心门禁】信用额度输入框必须使用 SensitiveAmountField！
-              SensitiveAmountField(
-                key: const ValueKey<String>('account_form_credit_limit_field'),
-                controller: _creditLimitCtrl,
-                currencyPrefix: currencyPrefix,
-                enabled: !widget.isMutating && widget.canMutate,
-                labelText: '信用总额度',
-                hintText: '输入信用总额度',
-              ),
-              const SizedBox(height: 12.0),
-              Wrap(
-                spacing: 12.0,
-                runSpacing: 12.0,
-                children: <Widget>[
-                  SizedBox(
-                    width: 210.0,
-                    child: TextField(
-                      key: const ValueKey<String>('account_form_bill_day_field'),
-                      controller: _billDayCtrl,
-                      enabled: !widget.isMutating && widget.canMutate,
-                      style: TextStyle(
-                        fontSize: 13.0,
-                        color: surfaces.primaryInk,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: '账单日',
-                        hintText: '例如 2026-12-05',
-                        hintMaxLines: 2,
-                        filled: true,
-                        fillColor: surfaces.insetSurface,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12.0),
-                          borderSide: BorderSide(color: surfaces.inputBorder),
+                      : () async {
+                          final List<String> candidates = <String>{
+                            currencyPrefix,
+                            ...FbCurrencyDisplayHelper.commonPriorityIsoCodes,
+                            'AED',
+                            'IDR',
+                            'VND',
+                            'PHP',
+                            'INR',
+                            'RUB',
+                            'BRL',
+                            'ZAR',
+                            'SEK',
+                            'NOK',
+                            'DKK',
+                            'PLN',
+                            'TRY',
+                            'SAR',
+                            'MXN',
+                          }.toList(growable: false);
+                          final FbPickerOption<String>? picked =
+                              await FbSearchablePickerSheet.showSingle<String>(
+                            context: context,
+                            title: '选择账户币种',
+                            initialSelectedValue: currencyPrefix,
+                            options: candidates
+                                .map(
+                                  (String c) => FbPickerOption<String>(
+                                    value: c,
+                                    label: FbCurrencyDisplayHelper
+                                        .formatDisplayLabel(
+                                      rawCode: c,
+                                    ),
+                                    groupLabel: FbCurrencyDisplayHelper
+                                            .isCommonCurrency(c)
+                                        ? '常用币种'
+                                        : '更多币种',
+                                    searchKeywords: FbCurrencyDisplayHelper
+                                        .buildSearchKeywords(rawCode: c),
+                                  ),
+                                )
+                                .toList(growable: false),
+                            searchHintText: '搜索货币代码或中文名...',
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _currencyCtrl.text = picked.value);
+                          }
+                        },
+                ),
+                if (_selectedType == AccountTypeEnum.credit) ...<Widget>[
+                  const SizedBox(height: 12.0),
+                  HigGroupedSectionCard(
+                    child: Column(
+                      children: <Widget>[
+                        SensitiveAmountField(
+                          key: const ValueKey<String>(
+                            'account_form_credit_limit_field',
+                          ),
+                          controller: _creditLimitCtrl,
+                          currencyPrefix: currencyPrefix,
+                          enabled: !widget.isMutating && widget.canMutate,
+                          embeddedInGroupedCard: true,
+                          labelText: '信用总额度',
+                          hintText: '输入信用总额度',
                         ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 210.0,
-                    child: TextField(
-                      key:
-                          const ValueKey<String>('account_form_repay_day_field'),
-                      controller: _repayDayCtrl,
-                      enabled: !widget.isMutating && widget.canMutate,
-                      style: TextStyle(
-                        fontSize: 13.0,
-                        color: surfaces.primaryInk,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: '还款日',
-                        hintText: '例如 2026-12-25',
-                        hintMaxLines: 2,
-                        filled: true,
-                        fillColor: surfaces.insetSurface,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12.0),
-                          borderSide: BorderSide(color: surfaces.inputBorder),
+                        const HigInsetHairline(
+                          indent: HigCupertinoMetrics.plainRowHairlineIndent,
                         ),
-                      ),
+                        HigCupertinoTextFieldRow(
+                          textFieldKey: const ValueKey<String>(
+                            'account_form_bill_day_field',
+                          ),
+                          controller: _billDayCtrl,
+                          enabled: !widget.isMutating && widget.canMutate,
+                          label: '账单日',
+                          hintText: '选填，例如 2026-12-05',
+                        ),
+                        const HigInsetHairline(
+                          indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                        ),
+                        HigCupertinoTextFieldRow(
+                          textFieldKey: const ValueKey<String>(
+                            'account_form_repay_day_field',
+                          ),
+                          controller: _repayDayCtrl,
+                          enabled: !widget.isMutating && widget.canMutate,
+                          label: '还款日',
+                          hintText: '选填，例如 2026-12-25',
+                        ),
+                      ],
                     ),
                   ),
                 ],
-              ),
-            ],
-            if (_selectedType == AccountTypeEnum.loan ||
-                _selectedType == AccountTypeEnum.credit) ...<Widget>[
-              const SizedBox(height: 12.0),
-              // 【G-M2-04 核心门禁】贷款/信用年化利率 apr 输入框必须使用 SensitiveAmountField(isPercentageField: true)，隐藏态 .value 为 "••%"！
-              SensitiveAmountField(
-                key: const ValueKey<String>('account_form_apr_field'),
-                controller: _aprCtrl,
-                isPercentageField: true,
-                enabled: !widget.isMutating && widget.canMutate,
-                labelText: '年化利率 (%)',
-                hintText: '例如 3.85',
-              ),
-            ],
-            const SizedBox(height: 12.0),
-            FbPickerSummaryRow(
-              key: const ValueKey<String>('account_form_bank_icon_picker_row'),
-              label: '银行或渠道图标',
-              placeholder: _iconCtrl.text.trim().isEmpty,
-              summaryText: _iconCtrl.text.trim().isEmpty
-                  ? '可自动匹配或点击选择'
-                  : (BankIconCatalog.findByIconKey(_iconCtrl.text.trim())
-                          ?.fullNameZh ??
-                      _iconCtrl.text.trim()),
-              onTap: (widget.isMutating || !widget.canMutate)
-                  ? null
-                  : () async {
-                      final FbPickerOption<BankIconDescriptor>? picked =
-                          await FbSearchablePickerSheet.showSingle<
-                              BankIconDescriptor>(
-                        context: context,
-                        title: '选择银行或支付渠道图标',
-                        options: BankIconCatalog.builtIn19BankIcons
-                            .map(
-                              (BankIconDescriptor desc) =>
-                                  FbPickerOption<BankIconDescriptor>(
-                                value: desc,
-                                label: desc.fullNameZh,
-                                trailingBadgeText: desc.shortLabelZh,
-                                searchKeywords: <String>[
-                                  desc.shortLabelZh,
-                                  desc.iconKey,
-                                ],
-                              ),
-                            )
-                            .toList(growable: false),
-                        searchHintText: '搜索银行或支付渠道名称...',
-                      );
-                      if (picked != null && mounted) {
-                        setState(() {
-                          _userManuallyEditedIcon = true;
-                          _iconCtrl.text = picked.value.iconKey;
-                        });
-                      }
-                    },
-            ),
-            const SizedBox(height: 8.0),
-            Wrap(
-              key: const ValueKey<String>('account_form_bank_icons_wrap'),
-              spacing: 6.0,
-              runSpacing: 6.0,
-              children: BankIconCatalog.builtIn19BankIcons
-                  .take(6)
-                  .map((BankIconDescriptor desc) {
-                final bool selected =
-                    _iconCtrl.text.trim().toLowerCase() == desc.iconKey;
-                return HigActionChip(
-                  key: ValueKey<String>(
-                    'account_form_bank_icon_${desc.iconKey}',
+                if (_selectedType == AccountTypeEnum.loan ||
+                    _selectedType == AccountTypeEnum.credit) ...<Widget>[
+                  const SizedBox(height: 12.0),
+                  HigGroupedSectionCard(
+                    child: SensitiveAmountField(
+                      key: const ValueKey<String>('account_form_apr_field'),
+                      controller: _aprCtrl,
+                      isPercentageField: true,
+                      enabled: !widget.isMutating && widget.canMutate,
+                      embeddedInGroupedCard: true,
+                      labelText: '年化利率 (%)',
+                      hintText: '选填，例如 3.85',
+                    ),
                   ),
-                  label: desc.shortLabelZh,
-                  selected: selected,
-                  onTap: widget.isMutating
+                ],
+                const SizedBox(height: 12.0),
+                FbPickerSummaryRow(
+                  key: const ValueKey<String>(
+                    'account_form_bank_icon_picker_row',
+                  ),
+                  label: '银行或渠道图标',
+                  placeholder: _iconCtrl.text.trim().isEmpty,
+                  summaryText: _iconCtrl.text.trim().isEmpty
+                      ? '可自动匹配或点击选择'
+                      : (BankIconCatalog.findByIconKey(_iconCtrl.text.trim())
+                              ?.fullNameZh ??
+                          _iconCtrl.text.trim()),
+                  onTap: (widget.isMutating || !widget.canMutate)
                       ? null
-                      : () {
-                          setState(() {
-                            _userManuallyEditedIcon = true;
-                            _iconCtrl.text = desc.iconKey;
-                          });
+                      : () async {
+                          final FbPickerOption<BankIconDescriptor>? picked =
+                              await FbSearchablePickerSheet.showSingle<
+                                  BankIconDescriptor>(
+                            context: context,
+                            title: '选择银行或支付渠道图标',
+                            options: BankIconCatalog.builtIn19BankIcons
+                                .map(
+                                  (BankIconDescriptor desc) =>
+                                      FbPickerOption<BankIconDescriptor>(
+                                    value: desc,
+                                    label: desc.fullNameZh,
+                                    trailingBadgeText: desc.shortLabelZh,
+                                    searchKeywords: <String>[
+                                      desc.shortLabelZh,
+                                      desc.iconKey,
+                                    ],
+                                  ),
+                                )
+                                .toList(growable: false),
+                            searchHintText: '搜索银行或支付渠道名称...',
+                          );
+                          if (picked != null && mounted) {
+                            setState(() {
+                              _userManuallyEditedIcon = true;
+                              _iconCtrl.text = picked.value.iconKey;
+                            });
+                          }
                         },
-                );
-              }).toList(growable: false),
-            ),
-            const SizedBox(height: 10.0),
-            TextField(
-              key: const ValueKey<String>('account_form_custom_icon_field'),
-              controller: _iconCtrl,
-              enabled: !widget.isMutating && widget.canMutate,
-              onChanged: (_) => _userManuallyEditedIcon = true,
-              style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '自定义图标代号（选填）',
-                hintText: '可点选上方常用银行与支付图标',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
                 ),
-              ),
-            ),
-            const SizedBox(height: 12.0),
-            TextField(
-              key: const ValueKey<String>('account_form_card_no_field'),
-              controller: _cardNoCtrl,
-              enabled: !widget.isMutating && widget.canMutate,
-              style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '卡号 / 账号标识（选填）',
-                hintText: '输入卡号或尾号备注',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
+                const SizedBox(height: 8.0),
+                Wrap(
+                  key: const ValueKey<String>('account_form_bank_icons_wrap'),
+                  spacing: 6.0,
+                  runSpacing: 6.0,
+                  children: BankIconCatalog.builtIn19BankIcons
+                      .take(6)
+                      .map((BankIconDescriptor desc) {
+                    final bool selected =
+                        _iconCtrl.text.trim().toLowerCase() == desc.iconKey;
+                    return HigActionChip(
+                      key: ValueKey<String>(
+                        'account_form_bank_icon_${desc.iconKey}',
+                      ),
+                      label: desc.shortLabelZh,
+                      selected: selected,
+                      onTap: widget.isMutating
+                          ? null
+                          : () {
+                              setState(() {
+                                _userManuallyEditedIcon = true;
+                                _iconCtrl.text = desc.iconKey;
+                              });
+                            },
+                    );
+                  }).toList(growable: false),
                 ),
-              ),
-            ),
-            const SizedBox(height: 12.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('account_form_include_chip'),
-                  label: _include ? '计入净资产' : '不计入净资产',
-                  selected: _include,
-                  onTap: widget.isMutating
-                      ? null
-                      : () => setState(() => _include = !_include),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('account_form_enable_chip'),
-                  label: _enable ? '状态：启用' : '状态：停用',
-                  selected: _enable,
-                  onTap: widget.isMutating
-                      ? null
-                      : () => setState(() => _enable = !_enable),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('account_form_can_expense_chip'),
-                  label: '可支出',
-                  selected: _canExpense,
-                  onTap: widget.isMutating
-                      ? null
-                      : () => setState(() => _canExpense = !_canExpense),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('account_form_can_income_chip'),
-                  label: '可收入',
-                  selected: _canIncome,
-                  onTap: widget.isMutating
-                      ? null
-                      : () => setState(() => _canIncome = !_canIncome),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'account_form_can_transfer_out_chip',
+                const SizedBox(height: 12.0),
+                HigGroupedSectionCard(
+                  child: Column(
+                    children: <Widget>[
+                      HigCupertinoTextFieldRow(
+                        textFieldKey: const ValueKey<String>(
+                          'account_form_card_no_field',
+                        ),
+                        controller: _cardNoCtrl,
+                        enabled: !widget.isMutating && widget.canMutate,
+                        label: '卡号尾号',
+                        hintText: '选填，卡号或账号标识',
+                      ),
+                      const HigInsetHairline(
+                        indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                      ),
+                      HigCupertinoTextFieldRow(
+                        textFieldKey: const ValueKey<String>(
+                          'account_form_custom_icon_field',
+                        ),
+                        controller: _iconCtrl,
+                        enabled: !widget.isMutating && widget.canMutate,
+                        onChanged: (_) => _userManuallyEditedIcon = true,
+                        label: '图标代号',
+                        hintText: '选填，自动匹配',
+                      ),
+                      const HigInsetHairline(
+                        indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                      ),
+                      HigCupertinoTextFieldRow(
+                        textFieldKey: const ValueKey<String>(
+                          'account_form_remark_field',
+                        ),
+                        controller: _remarkCtrl,
+                        enabled: !widget.isMutating && widget.canMutate,
+                        maxLines: 2,
+                        label: '账户备注',
+                        hintText: '选填，用途说明',
+                      ),
+                    ],
                   ),
-                  label: '可转出',
-                  selected: _canTransferOut,
-                  onTap: widget.isMutating
-                      ? null
-                      : () =>
-                          setState(() => _canTransferOut = !_canTransferOut),
                 ),
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'account_form_can_transfer_in_chip',
+                const SizedBox(height: 12.0),
+                Wrap(
+                  spacing: 8.0,
+                  runSpacing: 8.0,
+                  children: <Widget>[
+                    HigActionChip(
+                      key: const ValueKey<String>('account_form_include_chip'),
+                      label: _include ? '计入净资产' : '不计入净资产',
+                      selected: _include,
+                      onTap: widget.isMutating
+                          ? null
+                          : () => setState(() => _include = !_include),
+                    ),
+                    HigActionChip(
+                      key: const ValueKey<String>('account_form_enable_chip'),
+                      label: _enable ? '状态：启用' : '状态：停用',
+                      selected: _enable,
+                      onTap: widget.isMutating
+                          ? null
+                          : () => setState(() => _enable = !_enable),
+                    ),
+                    HigActionChip(
+                      key: const ValueKey<String>(
+                        'account_form_can_expense_chip',
+                      ),
+                      label: '可支出',
+                      selected: _canExpense,
+                      onTap: widget.isMutating
+                          ? null
+                          : () => setState(() => _canExpense = !_canExpense),
+                    ),
+                    HigActionChip(
+                      key: const ValueKey<String>(
+                        'account_form_can_income_chip',
+                      ),
+                      label: '可收入',
+                      selected: _canIncome,
+                      onTap: widget.isMutating
+                          ? null
+                          : () => setState(() => _canIncome = !_canIncome),
+                    ),
+                    HigActionChip(
+                      key: const ValueKey<String>(
+                        'account_form_can_transfer_out_chip',
+                      ),
+                      label: '可转出',
+                      selected: _canTransferOut,
+                      onTap: widget.isMutating
+                          ? null
+                          : () => setState(
+                                () => _canTransferOut = !_canTransferOut,
+                              ),
+                    ),
+                    HigActionChip(
+                      key: const ValueKey<String>(
+                        'account_form_can_transfer_in_chip',
+                      ),
+                      label: '可转入',
+                      selected: _canTransferIn,
+                      onTap: widget.isMutating
+                          ? null
+                          : () =>
+                              setState(() => _canTransferIn = !_canTransferIn),
+                    ),
+                  ],
+                ),
+                if (_validationError != null) ...<Widget>[
+                  const SizedBox(height: 10.0),
+                  _AccountsBanner(
+                    bannerKey:
+                        const ValueKey<String>('account_form_error_banner'),
+                    message: _validationError!,
+                    card: semantic.dangerCrimson,
                   ),
-                  label: '可转入',
-                  selected: _canTransferIn,
-                  onTap: widget.isMutating
-                      ? null
-                      : () => setState(() => _canTransferIn = !_canTransferIn),
+                ],
+                const SizedBox(height: 16.0),
+                SafeArea(
+                  top: false,
+                  child: HigButton(
+                    key: const ValueKey<String>('account_form_submit_btn'),
+                    label: _isEditing
+                        ? (widget.isMutating ? '正在保存修改…' : '保存账户修改')
+                        : (widget.isMutating ? '正在创建账户…' : '保存并创建账户'),
+                    isBlindHighFrequency: true,
+                    expandFullWidth: true,
+                    onPressed: canSaveNow ? _handleSubmit : null,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 12.0),
-            TextField(
-              key: const ValueKey<String>('account_form_remark_field'),
-              controller: _remarkCtrl,
-              enabled: !widget.isMutating && widget.canMutate,
-              maxLines: 2,
-              style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '账户备注（选填）',
-                hintText: '输入账户用途或办卡信息备注',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
-              ),
-            ),
-            if (_validationError != null) ...<Widget>[
-              const SizedBox(height: 10.0),
-              _AccountsBanner(
-                bannerKey: const ValueKey<String>('account_form_error_banner'),
-                message: _validationError!,
-                card: semantic.dangerCrimson,
-              ),
-            ],
-            const SizedBox(height: 14.0),
-            Wrap(
-              spacing: 10.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigButton(
-                  key: const ValueKey<String>('account_form_submit_btn'),
-                  label: _isEditing
-                      ? (widget.isMutating ? '正在保存修改' : '保存账户修改')
-                      : (widget.isMutating ? '正在创建账户' : '确认创建账户'),
-                  isBlindHighFrequency: true,
-                  onPressed: (!widget.isMutating &&
-                          widget.canMutate &&
-                          _nameCtrl.text.trim().isNotEmpty)
-                      ? _handleSubmit
-                      : null,
-                ),
-                HigButton(
-                  key: const ValueKey<String>('account_form_cancel_btn'),
-                  label: '取消',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: widget.isMutating ? null : widget.onCancel,
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

@@ -524,11 +524,17 @@ void main() {
             }
 
             if (scale == HigTypographyScale.ax3x) {
+              final Finder key8Finder =
+                  find.byKey(const ValueKey<String>('keypad_key_8'));
               final Finder key0Finder =
                   find.byKey(const ValueKey<String>('keypad_key_0'));
               final Finder commitFinder =
                   find.byKey(const ValueKey<String>('keypad_key_commit'));
 
+              await tester.ensureVisible(key8Finder);
+              await tester.pumpAndSettle();
+              await tester.tap(key8Finder);
+              await tester.pump();
               await tester.ensureVisible(key0Finder);
               await tester.pumpAndSettle();
               await tester.tap(key0Finder);

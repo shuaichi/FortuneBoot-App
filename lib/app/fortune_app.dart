@@ -39,7 +39,7 @@ class FortuneApp extends StatefulWidget {
     super.key,
     this.themeMode = ThemeMode.system,
     this.financeColorMode = FinanceColorMode.modeA,
-    this.locale = const Locale('zh'),
+    this.locale = const Locale('zh', 'CN'),
     this.scaleOverride,
     this.activeScopeCubit,
     this.receiptOwnerCubit,
@@ -159,10 +159,11 @@ class FortuneApp extends StatefulWidget {
         ConvergedFinanceColorMode.modeD => FinanceColorMode.modeD,
       };
 
-  static Locale? _mapLocale(AppLocalePreference pref) => switch (pref) {
+  static Locale _mapLocale(AppLocalePreference pref) => switch (pref) {
         AppLocalePreference.en => const Locale('en'),
-        AppLocalePreference.zh => const Locale('zh'),
-        AppLocalePreference.system => null,
+        AppLocalePreference.zh ||
+        AppLocalePreference.system =>
+          const Locale('zh', 'CN'),
       };
 
   final ThemeMode themeMode;
@@ -397,7 +398,7 @@ class _FortuneAppState extends State<FortuneApp> {
       debugShowCheckedModeBanner: false,
       onGenerateTitle: (BuildContext ctx) =>
           AppLocalizations.of(ctx).appTitle,
-      locale: resolvedLocale,
+      locale: resolvedLocale ?? const Locale('zh', 'CN'),
       themeMode: resolvedThemeMode,
       theme: lightTheme,
       darkTheme: darkTheme,

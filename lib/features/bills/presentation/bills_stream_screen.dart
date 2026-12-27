@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/core.dart';
@@ -5,17 +7,19 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/bills/application/bills_stream_cubit.dart';
 
-/// `L2` 主流水时间轴与大额平铺分析台（13 项 `>= 44×44pt` 筛选控件映射 17 参数 + 双同向键集分页 + `#billId` 青绿聚焦）。
+/// `L2` 主流水高密度果味工作台（1 行检索排序筛选栏 + 36×36pt 分类彩底语义图标 + 双同向键集分页 + `#billId` 青绿聚焦）。
 ///
-/// 【UI-P2 重构不变量 / 防误报】
-/// 筛选抽屉内全部高基数集合（账户、12 类流水类型、三级收支分类、三级交易标签、记账成员、交易对象）
-/// 统一采用 `FbPickerSummaryRow` 按需唤起 `FbSearchablePickerSheet` / `FbHierarchicalPickerSheet`，
-/// 17 个查询与排序参数契约 100% 保持不变，彻底消灭抽屉内平铺百枚药丸墙。
+/// 【UI-P6A 重构不变量 / 防误报】
+/// 1. 顶部工具栏压缩为 1 行：`HigCupertinoSearchField`（防抖即搜）+ 排序胶囊（按时间 / 按金额）+ 筛选漏斗微标，
+///    低频「账单回收站」与「导出账单明细 (CSV)」统一收纳至顶栏右上角 `⋯` 更多菜单（完整保留导出与回收站功能及测试 Key）；
+/// 2. 账单行左侧图标按分类语义/流水类型映射 58 色白名单 `36×36pt` 彩底超椭圆徽章；未确认账单移除行右侧宽框按钮，
+///    改为副标题旁紧凑琥珀微标 `待确认` + 左滑快捷确认 + 详情操作单顶部主按钮「确认此笔入账」；空或「未指定」成员自动省略。
 class BillsStreamScreen extends StatefulWidget {
   const BillsStreamScreen({
     required this.cubit,
     super.key,
     this.topHeaderSlot,
+    this.showInlineTopMoreButton = true,
     this.onOpenQuickAddSheet,
     this.onOpenImportExportCenter,
     this.onOpenRecurringBillsCenter,
@@ -23,9 +27,322 @@ class BillsStreamScreen extends StatefulWidget {
 
   final BillsStreamCubit cubit;
   final Widget? topHeaderSlot;
+  final bool showInlineTopMoreButton;
   final VoidCallback? onOpenQuickAddSheet;
   final VoidCallback? onOpenImportExportCenter;
   final VoidCallback? onOpenRecurringBillsCenter;
+
+  /// 构建流水页顶栏右上角 `⋯` 更多菜单按钮（收纳账单回收站与导出账单明细 CSV）。
+  static Widget buildTopMoreMenuButton({
+    required BuildContext context,
+    required BillsStreamCubit cubit,
+    VoidCallback? onOpenImportExportCenter,
+    VoidCallback? onOpenRecurringBillsCenter,
+  }) {
+    return BlocBuilder<BillsStreamCubit, BillsStreamState>(
+      bloc: cubit,
+      builder: (BuildContext context, BillsStreamState state) {
+        return HigIconButton(
+          key: const ValueKey<String>('bills_top_more_menu_btn'),
+          icon: Icons.more_horiz_rounded,
+          semanticsLabel: '更多账单工具',
+          onPressed: () => _showBillsTopMoreMenuSheet(
+            context: context,
+            cubit: cubit,
+            onOpenImportExportCenter: onOpenImportExportCenter,
+            onOpenRecurringBillsCenter: onOpenRecurringBillsCenter,
+          ),
+        );
+      },
+    );
+  }
+
+  static Future<void> _showBillsTopMoreMenuSheet({
+    required BuildContext context,
+    required BillsStreamCubit cubit,
+    VoidCallback? onOpenImportExportCenter,
+    VoidCallback? onOpenRecurringBillsCenter,
+  }) async {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return BlocBuilder<BillsStreamCubit, BillsStreamState>(
+          bloc: cubit,
+          builder: (BuildContext ctx, BillsStreamState state) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            BalancedCjkLabel(
+                              '账单更多操作',
+                              style: TextStyle(
+                                fontSize: 16.0,
+                                fontWeight: FontWeight.w700,
+                                color: surfaces.primaryInk,
+                              ),
+                            ),
+                            const SizedBox(height: 2.0),
+                            Text(
+                              '共 ${state.totalCount} 笔${state.recycleBinMode ? "（回收站）" : ""}',
+                              key: const ValueKey<String>(
+                                'bills_total_count_badge',
+                              ),
+                              style: TextStyle(
+                                fontSize: 12.0,
+                                color: surfaces.mutedInk,
+                                fontFeatures:
+                                    HigTextStyles.tabularFigureFeatures,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      HigSheetCloseButton(
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12.0),
+                  HigGroupedSectionCard(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Semantics(
+                          button: true,
+                          enabled: !state.isExportingDualCurrencyCsv,
+                          excludeSemantics: true,
+                          label: '导出当前筛选流水双币种对账 CSV',
+                          child: HigCupertinoPressableRow(
+                            rowKey: const ValueKey<String>(
+                              'bills_export_dual_currency_csv_btn',
+                            ),
+                            onTap: state.isExportingDualCurrencyCsv
+                                ? null
+                                : () {
+                                    Navigator.of(sheetCtx).pop();
+                                    cubit
+                                        .exportCurrentFilteredDualCurrencyCsv();
+                                  },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                              vertical: 12.0,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                const HigSquircleIconBadge(
+                                  icon: Icons.download_rounded,
+                                  tone: HigBadgeTone.successTeal,
+                                ),
+                                const SizedBox(width: 12.0),
+                                Expanded(
+                                  child: BalancedCjkLabel(
+                                    state.isExportingDualCurrencyCsv
+                                        ? '正在导出账单明细...'
+                                        : '导出账单明细 (CSV)',
+                                    style: TextStyle(
+                                      fontSize: 15.0,
+                                      fontWeight: FontWeight.w500,
+                                      color: surfaces.primaryInk,
+                                    ),
+                                  ),
+                                ),
+                                const HigCupertinoChevron(),
+                              ],
+                            ),
+                          ),
+                        ),
+                        ),
+                        const HigInsetHairline(),
+                        HigCupertinoPressableRow(
+                          rowKey: const ValueKey<String>(
+                            'bills_toggle_recycle_bin_view_chip',
+                          ),
+                          semanticsLabel: state.recycleBinMode
+                              ? '退出账单回收站'
+                              : '账单回收站',
+                          onTap: () {
+                            Navigator.of(sheetCtx).pop();
+                            cubit.setRecycleBinViewMode(!state.recycleBinMode);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                              vertical: 12.0,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                HigSquircleIconBadge(
+                                  icon: state.recycleBinMode
+                                      ? Icons.restore_page_rounded
+                                      : Icons.delete_outline_rounded,
+                                  tone: state.recycleBinMode
+                                      ? HigBadgeTone.focusBlue
+                                      : HigBadgeTone.pendingAmber,
+                                ),
+                                const SizedBox(width: 12.0),
+                                Expanded(
+                                  child: BalancedCjkLabel(
+                                    state.recycleBinMode
+                                        ? '退出账单回收站'
+                                        : '账单回收站',
+                                    style: TextStyle(
+                                      fontSize: 15.0,
+                                      fontWeight: FontWeight.w500,
+                                      color: surfaces.primaryInk,
+                                    ),
+                                  ),
+                                ),
+                                const HigCupertinoChevron(),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (onOpenImportExportCenter != null) ...<Widget>[
+                          const HigInsetHairline(),
+                          HigCupertinoPressableRow(
+                            rowKey: const ValueKey<String>(
+                              'bills_more_open_import_export_btn',
+                            ),
+                            semanticsLabel: '账单导入与对账中心',
+                            onTap: () {
+                              Navigator.of(sheetCtx).pop();
+                              onOpenImportExportCenter();
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16.0,
+                                vertical: 12.0,
+                              ),
+                              child: Row(
+                                children: <Widget>[
+                                  const HigSquircleIconBadge(
+                                    icon: Icons.upload_file_rounded,
+                                  ),
+                                  const SizedBox(width: 12.0),
+                                  Expanded(
+                                    child: BalancedCjkLabel(
+                                      '批量导入账单 (Excel / CSV)',
+                                      style: TextStyle(
+                                        fontSize: 15.0,
+                                        fontWeight: FontWeight.w500,
+                                        color: surfaces.primaryInk,
+                                      ),
+                                    ),
+                                  ),
+                                  const HigCupertinoChevron(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 根据账单分类名称与流水类型自动映射 58 色白名单 36×36pt 彩底圆角语义图标（彻底淘汰千篇一律红绿斜箭头）。
+  static (IconData, HigBadgeTone) resolveBillCategoryBadge(
+    FortuneBillDto bill,
+  ) {
+    if (bill.billType == 3) {
+      return (Icons.swap_horiz_rounded, HigBadgeTone.transferPurple);
+    }
+    if (bill.billType == 4) {
+      return (Icons.tune_rounded, HigBadgeTone.neutralSlate);
+    }
+    if (bill.billType >= 7) {
+      return (Icons.receipt_long_rounded, HigBadgeTone.orderIndigo);
+    }
+
+    final String text =
+        '${bill.displayCategorySummary} ${bill.title}'.toLowerCase();
+    bool hasAny(List<String> words) {
+      for (final String w in words) {
+        if (text.contains(w)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    if (hasAny(const <String>[
+      '餐', '吃', '饭', '食', '外卖', '奶茶', '咖啡', '水果',
+      '零食', '菜', '酒', '饮', '早', '午', '晚', '宵夜', '火锅', '餐厅',
+    ])) {
+      return (Icons.restaurant_rounded, HigBadgeTone.pendingAmber);
+    }
+    if (hasAny(const <String>[
+      '购', '买', '商', '超市', '服饰', '衣', '鞋', '包',
+      '美妆', '护肤', '数码', '电器', '百货', '日用', '网购', '淘宝', '京东',
+    ])) {
+      return (Icons.shopping_bag_rounded, HigBadgeTone.negativeOutflow);
+    }
+    if (hasAny(const <String>[
+      '交通', '车', '打车', '地铁', '公交', '高铁', '火车',
+      '机票', '飞机', '加油', '停车', '高速', '出行', '差旅', '酒店', '旅行',
+    ])) {
+      return (Icons.directions_car_rounded, HigBadgeTone.focusBlue);
+    }
+    if (hasAny(const <String>[
+      '居家', '房', '租', '物业', '水电', '燃气', '宽带', '话费',
+      '通讯', '维修', '家政', '家具', '云服务', '服务器',
+    ])) {
+      return (Icons.home_rounded, HigBadgeTone.orderIndigo);
+    }
+    if (hasAny(const <String>[
+      '医', '药', '看病', '挂号', '体检', '牙', '保健', '健康', '医院', '诊所',
+    ])) {
+      return (Icons.medical_services_rounded, HigBadgeTone.dangerCrimson);
+    }
+    if (hasAny(const <String>[
+      '娱', '游戏', '电影', '影音', '会员', '订阅', '运动',
+      '健身', '玩', '宠物', '猫', '狗', '休闲',
+    ])) {
+      return (Icons.sports_esports_rounded, HigBadgeTone.transferPurple);
+    }
+    if (hasAny(const <String>[
+      '教', '学', '书', '课', '培训', '考试', '文具', '育儿', '学费',
+    ])) {
+      return (Icons.menu_book_rounded, HigBadgeTone.focusBlue);
+    }
+    if (hasAny(const <String>['人情', '红包', '礼', '孝敬', '请客', '捐赠'])) {
+      return (Icons.card_giftcard_rounded, HigBadgeTone.negativeOutflow);
+    }
+    if (hasAny(const <String>[
+      '薪', '工资', '奖金', '年终', '兼职', '报酬', '补贴', '公积金', '退款', '返现',
+    ])) {
+      return (Icons.payments_rounded, HigBadgeTone.positiveInflow);
+    }
+    if (hasAny(const <String>[
+      '理财', '收益', '基金', '股票', '利息', '分红', '投资',
+    ])) {
+      return (Icons.trending_up_rounded, HigBadgeTone.successTeal);
+    }
+
+    if (bill.billType == 2 || bill.billType == 5) {
+      return (Icons.account_balance_wallet_rounded, HigBadgeTone.positiveInflow);
+    }
+    return (Icons.local_offer_rounded, HigBadgeTone.focusBlue);
+  }
 
   @override
   State<BillsStreamScreen> createState() => _BillsStreamScreenState();
@@ -55,6 +372,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
   bool? _draftFileInclude;
 
   BillStreamFilterQuery? _lastSyncedFilter;
+  Timer? _quickSearchDebounce;
 
   @override
   void initState() {
@@ -73,6 +391,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
 
   @override
   void dispose() {
+    _quickSearchDebounce?.cancel();
     _scrollController
       ..removeListener(_onScrollNotification)
       ..dispose();
@@ -103,8 +422,12 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       return;
     }
     _lastSyncedFilter = q;
-    _quickTitleController.text = q.title;
-    _drawerTitleController.text = q.title;
+    if (_quickTitleController.text != q.title) {
+      _quickTitleController.text = q.title;
+    }
+    if (_drawerTitleController.text != q.title) {
+      _drawerTitleController.text = q.title;
+    }
     _drawerRemarkController.text = q.remark;
     _startDateController.text = q.tradeTimeStartTime ?? '';
     _endDateController.text = q.tradeTimeEndTime ?? '';
@@ -246,14 +569,19 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
 
           final double textScale =
               MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
-          final double bottomDockSafePad =
-              118.0 + (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
+          final double safeBottom = MediaQuery.paddingOf(context).bottom;
+          final double bottomDockSafePad = 118.0 +
+              safeBottom +
+              (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
 
-          final Widget streamScroll = SingleChildScrollView(
-            key: const ValueKey<String>('bills_stream_stage_scroll'),
-            controller: _scrollController,
-            padding:
-                EdgeInsets.fromLTRB(16.0, 16.0, 16.0, bottomDockSafePad),
+          final Widget streamScroll = RefreshIndicator(
+            onRefresh: () => widget.cubit.loadFirstPage(),
+            child: SingleChildScrollView(
+              key: const ValueKey<String>('bills_stream_stage_scroll'),
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding:
+                  EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -430,10 +758,27 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         ? null
                         : () => widget.cubit.loadNextPage(),
                   ),
+                ] else if (!state.isLoadingFirstPage &&
+                    state.items.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 8.0),
+                  Center(
+                    child: Text(
+                      '已加载全部 · 共 ${state.totalCount} 笔',
+                      key: const ValueKey<String>(
+                        'bills_footer_total_count_text',
+                      ),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: surfaces.mutedInk,
+                        fontFeatures: HigTextStyles.tabularFigureFeatures,
+                      ),
+                    ),
+                  ),
                 ],
               ],
             ),
-          );
+          ),
+        );
 
           return Stack(
             fit: StackFit.expand,
@@ -455,6 +800,145 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     );
   }
 
+  void _applyImmediateQuickTitleSearch(String raw) {
+    _quickSearchDebounce?.cancel();
+    final String trimmed = raw.trim();
+    _drawerTitleController.text = trimmed;
+    widget.cubit.updateQuickSearchTitle(trimmed);
+  }
+
+  void _onQuickTitleSearchChanged(String raw) {
+    _quickSearchDebounce?.cancel();
+    _quickSearchDebounce = Timer(const Duration(milliseconds: 280), () {
+      if (!mounted) {
+        return;
+      }
+      final String trimmed = raw.trim();
+      if (widget.cubit.state.filter.title != trimmed) {
+        _drawerTitleController.text = trimmed;
+        widget.cubit.updateQuickSearchTitle(trimmed);
+      }
+    });
+  }
+
+  Future<void> _showBillsSortSheet(BuildContext context) async {
+    final FortuneSurfacePalette surfaces =
+        FortuneSemanticTheme.of(context).surfaces;
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return BlocBuilder<BillsStreamCubit, BillsStreamState>(
+          bloc: widget.cubit,
+          builder: (BuildContext ctx, BillsStreamState state) {
+            final bool byAmount =
+                state.filter.orderColumn == BillSortColumn.convertedAmount;
+            final bool isAsc =
+                state.filter.orderDirection == BillSortDirection.ascending;
+            final String dirText = byAmount
+                ? (isAsc ? '金额从低到高（升序）' : '金额从高到低（降序）')
+                : (isAsc ? '时间从早到晚（升序）' : '时间从新到旧（降序）');
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          '账单排序方式',
+                          style: TextStyle(
+                            fontSize: 16.0,
+                            fontWeight: FontWeight.w700,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                      HigSheetCloseButton(
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12.0),
+                  HigSegmentedControl<BillSortColumn>(
+                    key: const ValueKey<String>(
+                      'bills_sort_segmented_control',
+                    ),
+                    selectedValue: state.filter.orderColumn,
+                    onChanged: (BillSortColumn col) {
+                      widget.cubit.switchSortColumn(col);
+                    },
+                    items: const <HigSegmentItem<BillSortColumn>>[
+                      HigSegmentItem<BillSortColumn>(
+                        value: BillSortColumn.tradeTime,
+                        label: '按时间',
+                        itemKey: ValueKey<String>(
+                          'bills_sort_trade_time_chip',
+                        ),
+                      ),
+                      HigSegmentItem<BillSortColumn>(
+                        value: BillSortColumn.convertedAmount,
+                        label: '按金额',
+                        itemKey: ValueKey<String>(
+                          'bills_sort_converted_amount_chip',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12.0),
+                  HigGroupedSectionCard(
+                    child: HigCupertinoPressableRow(
+                      rowKey: const ValueKey<String>(
+                        'bills_sort_direction_chip',
+                      ),
+                      semanticsLabel: '切换升降序：$dirText',
+                      onTap: () => widget.cubit.toggleSortDirection(),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16.0,
+                          vertical: 12.0,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            HigSquircleIconBadge(
+                              icon: isAsc
+                                  ? Icons.arrow_upward_rounded
+                                  : Icons.arrow_downward_rounded,
+                            ),
+                            const SizedBox(width: 12.0),
+                            Expanded(
+                              child: BalancedCjkLabel(
+                                dirText,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: surfaces.primaryInk,
+                                ),
+                              ),
+                            ),
+                            BalancedCjkLabel(
+                              '点击切换',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: surfaces.mutedInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildQuickSearchAndControlsHeader({
     required BuildContext context,
     required BillsStreamState state,
@@ -462,241 +946,252 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     required FortuneSurfacePalette surfaces,
   }) {
     final int activeFilters = state.filter.activeFilterControlCount;
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 120.0,
-                      minHeight: HigTouchTargets.minInteractiveDimension,
-                    ),
-                    child: TextField(
-                      key: const ValueKey<String>(
-                        'bills_quick_title_search_field',
-                      ),
-                      controller: _quickTitleController,
-                      onSubmitted: (String v) {
-                        _drawerTitleController.text = v.trim();
-                        widget.cubit.updateQuickSearchTitle(v);
-                      },
-                      style: TextStyle(
-                        fontSize: 14.0,
-                        color: surfaces.primaryInk,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: '标题搜索',
-                        hintText: '搜索账单标题关键字',
-                        hintMaxLines: 2,
-                        filled: true,
-                        fillColor: surfaces.insetSurface,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12.0,
-                          vertical: 10.0,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12.0),
-                          borderSide: BorderSide(color: surfaces.inputBorder),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8.0),
-                HigIconButton(
-                  key: const ValueKey<String>('bills_quick_title_search_btn'),
-                  icon: Icons.search_outlined,
-                  semanticsLabel: '按标题搜索流水',
-                  onPressed: () {
-                    final String text = _quickTitleController.text.trim();
-                    _drawerTitleController.text = text;
-                    widget.cubit.updateQuickSearchTitle(text);
-                  },
-                ),
-                const SizedBox(width: 8.0),
-                HigActionChip(
-                  key: const ValueKey<String>('bills_toggle_13_filters_chip'),
-                  label: activeFilters > 0 ? '筛选 ($activeFilters)' : '筛选',
-                  selected: state.isFilterPanelExpanded || activeFilters > 0,
-                  leadingIcon: Icons.tune_rounded,
-                  onTap: () => widget.cubit.toggleFilterPanelExpanded(),
-                ),
-              ],
+    final bool byAmount =
+        state.filter.orderColumn == BillSortColumn.convertedAmount;
+    final bool isAsc = state.filter.orderDirection == BillSortDirection.ascending;
+    final String sortShortLabel = byAmount ? '按金额' : '按时间';
+
+    final Widget searchField = HigCupertinoSearchField(
+      textFieldKey: const ValueKey<String>('bills_quick_title_search_field'),
+      controller: _quickTitleController,
+      hintText: '搜索账单标题',
+      onChanged: _onQuickTitleSearchChanged,
+      onSubmitted: _applyImmediateQuickTitleSearch,
+      onClear: () => _applyImmediateQuickTitleSearch(''),
+    );
+
+    final Widget sortControl = state.timeoutFlatVerifyMode
+        ? HigActionChip(
+            key: const ValueKey<String>(
+              'bills_sort_locked_flat_verify_pill',
             ),
-            const SizedBox(height: 10.0),
-            if (state.timeoutFlatVerifyMode)
-              HigActionChip(
-                key: const ValueKey<String>(
-                  'bills_sort_locked_flat_verify_pill',
+            label: '排序：最新交易时间（核对中）',
+            selected: true,
+            semanticCard: semantic.pendingAmber,
+          )
+        : HigTouchTarget(
+            key: const ValueKey<String>('bills_sort_menu_btn'),
+            semanticsLabel:
+                '排序：$sortShortLabel ${state.filter.orderDirection.labelZh}',
+            onTap: () => _showBillsSortSheet(context),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: byAmount
+                    ? semantic.focusBlue.tintSurface
+                    : surfaces.cardPrimary,
+                borderRadius: BorderRadius.circular(12.0),
+                border: Border.all(
+                  color: byAmount
+                      ? semantic.focusBlue.foreground.withValues(alpha: 0.45)
+                      : surfaces.cardDivider,
+                  width: HigCupertinoMetrics.hairlineThickness,
                 ),
-                label: '排序：最新交易时间（核对中）',
-                selected: true,
-                semanticCard: semantic.pendingAmber,
-              )
-            else
-              HigSegmentedControl<BillSortColumn>(
-                key: const ValueKey<String>('bills_sort_segmented_control'),
-                selectedValue: state.filter.orderColumn,
-                onChanged: widget.cubit.switchSortColumn,
-                items: const <HigSegmentItem<BillSortColumn>>[
-                  HigSegmentItem<BillSortColumn>(
-                    value: BillSortColumn.tradeTime,
-                    label: '按日分组',
-                    itemKey: ValueKey<String>('bills_sort_trade_time_chip'),
-                  ),
-                  HigSegmentItem<BillSortColumn>(
-                    value: BillSortColumn.convertedAmount,
-                    label: '大额平铺',
-                    itemKey: ValueKey<String>(
-                      'bills_sort_converted_amount_chip',
-                    ),
-                  ),
-                ],
               ),
-            const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Text(
-                  '共 ${state.totalCount} 笔${state.recycleBinMode ? "（回收站）" : ""}',
-                  key: const ValueKey<String>('bills_total_count_badge'),
-                  style: TextStyle(
-                    fontSize: 12.0,
-                    fontWeight: FontWeight.w600,
-                    color: surfaces.mutedInk,
-                    fontFeatures: HigTextStyles.tabularFigureFeatures,
-                  ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10.0,
+                  vertical: 9.0,
                 ),
-                Wrap(
-                  spacing: 6.0,
-                  runSpacing: 6.0,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    if (!state.timeoutFlatVerifyMode)
-                      HigActionChip(
-                        key: const ValueKey<String>(
-                          'bills_sort_direction_chip',
-                        ),
-                        label: state.filter.orderDirection.labelZh,
-                        onTap: () => widget.cubit.toggleSortDirection(),
-                      ),
-                    HigActionChip(
-                      key: const ValueKey<String>(
-                        'bills_toggle_recycle_bin_view_chip',
-                      ),
-                      label: state.recycleBinMode ? '返回主流水' : '回收站',
-                      selected: state.recycleBinMode,
-                      onTap: () => widget.cubit
-                          .setRecycleBinViewMode(!state.recycleBinMode),
+                    Icon(
+                      isAsc
+                          ? Icons.arrow_upward_rounded
+                          : Icons.arrow_downward_rounded,
+                      size: 14.5,
+                      color: byAmount
+                          ? semantic.focusBlue.foreground
+                          : surfaces.secondaryInk,
                     ),
-                    Semantics(
-                      button: true,
-                      enabled: !state.isExportingDualCurrencyCsv,
-                      excludeSemantics: true,
-                      label: '导出当前筛选流水双币种对账 CSV',
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minWidth: HigTouchTargets.minInteractiveDimension,
-                          minHeight: HigTouchTargets.minInteractiveDimension,
-                        ),
-                        child: Material(
-                          color: semantic.systemSuccessTeal.tintSurface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12.0),
-                            side: BorderSide(
-                              color: semantic.systemSuccessTeal.foreground,
-                            ),
-                          ),
-                          child: InkWell(
-                            key: const ValueKey<String>(
-                              'bills_export_dual_currency_csv_btn',
-                            ),
-                            borderRadius: BorderRadius.circular(12.0),
-                            onTap: state.isExportingDualCurrencyCsv
-                                ? null
-                                : () => widget.cubit
-                                    .exportCurrentFilteredDualCurrencyCsv(),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12.0,
-                                vertical: 10.0,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Icon(
-                                    Icons.download_outlined,
-                                    size: 16.0,
-                                    color:
-                                        semantic.systemSuccessTeal.foreground,
-                                  ),
-                                  const SizedBox(width: 6.0),
-                                  BalancedCjkLabel(
-                                    state.isExportingDualCurrencyCsv
-                                        ? '正在导出...'
-                                        : '导出对账 CSV',
-                                    style: TextStyle(
-                                      fontSize: 12.0,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.25,
-                                      color:
-                                          semantic.systemSuccessTeal.foreground,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
+                    const SizedBox(width: 3.0),
+                    Text(
+                      sortShortLabel,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: byAmount
+                            ? semantic.focusBlue.foreground
+                            : surfaces.primaryInk,
                       ),
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
-            if (activeFilters > 0) ...<Widget>[
-              const SizedBox(height: 8.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 6.0,
+          );
+
+    final Widget filterFunnelBtn = HigTouchTarget(
+      key: const ValueKey<String>('bills_toggle_13_filters_chip'),
+      semanticsLabel:
+          activeFilters > 0 ? '筛选流水（已激活 $activeFilters 项）' : '筛选流水',
+      onTap: () => widget.cubit.toggleFilterPanelExpanded(),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: <Widget>[
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: (state.isFilterPanelExpanded || activeFilters > 0)
+                  ? semantic.focusBlue.tintSurface
+                  : surfaces.cardPrimary,
+              borderRadius: BorderRadius.circular(12.0),
+              border: Border.all(
+                color: (state.isFilterPanelExpanded || activeFilters > 0)
+                    ? semantic.focusBlue.foreground.withValues(alpha: 0.45)
+                    : surfaces.cardDivider,
+                width: HigCupertinoMetrics.hairlineThickness,
+              ),
+            ),
+            child: SizedBox(
+              width: 38.0,
+              height: 38.0,
+              child: Icon(
+                Icons.filter_alt_outlined,
+                size: 19.0,
+                color: (state.isFilterPanelExpanded || activeFilters > 0)
+                    ? semantic.focusBlue.foreground
+                    : surfaces.secondaryInk,
+              ),
+            ),
+          ),
+          if (activeFilters > 0)
+            Positioned(
+              right: -2.0,
+              top: -2.0,
+              child: DecoratedBox(
+                key: const ValueKey<String>('bills_active_filters_count_badge'),
+                decoration: BoxDecoration(
+                  color: semantic.focusBlue.solidFill,
+                  borderRadius: BorderRadius.circular(999.0),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5.0,
+                    vertical: 1.0,
+                  ),
+                  child: Text(
+                    '$activeFilters',
+                    style: TextStyle(
+                      fontSize: 10.0,
+                      fontWeight: FontWeight.w700,
+                      color: semantic.focusBlue.onSolidForeground,
+                      fontFeatures: HigTextStyles.tabularFigureFeatures,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    final Widget? inlineMoreBtn = widget.showInlineTopMoreButton
+        ? BillsStreamScreen.buildTopMoreMenuButton(
+            context: context,
+            cubit: widget.cubit,
+            onOpenImportExportCenter: widget.onOpenImportExportCenter,
+            onOpenRecurringBillsCenter: widget.onOpenRecurringBillsCenter,
+          )
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (expandedScale) ...<Widget>[
+          searchField,
+          const SizedBox(height: 8.0),
+          Wrap(
+            spacing: 8.0,
+            runSpacing: 6.0,
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              sortControl,
+              filterFunnelBtn,
+              ?inlineMoreBtn,
+            ],
+          ),
+        ] else
+          Row(
+            children: <Widget>[
+              Expanded(child: searchField),
+              const SizedBox(width: 8.0),
+              sortControl,
+              const SizedBox(width: 6.0),
+              filterFunnelBtn,
+              if (inlineMoreBtn != null) ...<Widget>[
+                const SizedBox(width: 4.0),
+                inlineMoreBtn,
+              ],
+            ],
+          ),
+        if (state.recycleBinMode) ...<Widget>[
+          const SizedBox(height: 8.0),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: semantic.pendingAmber.tintSurface,
+              borderRadius: BorderRadius.circular(12.0),
+            ),
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8.0,
+                runSpacing: 4.0,
                 children: <Widget>[
                   Text(
-                    '已启用 $activeFilters 项筛选条件',
+                    '当前正在查看账单回收站（共 ${state.totalCount} 笔）',
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 12.0,
                       fontWeight: FontWeight.w600,
-                      color: semantic.focusBlue.foreground,
+                      color: semantic.pendingAmber.foreground,
                     ),
                   ),
                   HigActionChip(
-                    key: const ValueKey<String>(
-                      'bills_clear_all_13_filters_chip',
-                    ),
-                    label: '清除筛选',
+                    label: '退出回收站',
                     semanticCard: semantic.pendingAmber,
-                    onTap: () => widget.cubit.clearAll13Filters(),
+                    onTap: () => widget.cubit.setRecycleBinViewMode(false),
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
+        if (activeFilters > 0) ...<Widget>[
+          const SizedBox(height: 8.0),
+          Wrap(
+            spacing: 8.0,
+            runSpacing: 6.0,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(
+                '已筛 $activeFilters 项',
+                style: TextStyle(
+                  fontSize: 12.0,
+                  fontWeight: FontWeight.w600,
+                  color: semantic.focusBlue.foreground,
+                ),
+              ),
+              HigActionChip(
+                key: const ValueKey<String>(
+                  'bills_clear_all_13_filters_chip',
+                ),
+                label: '清除筛选',
+                semanticCard: semantic.pendingAmber,
+                onTap: () => widget.cubit.clearAll13Filters(),
+              ),
             ],
-          ],
-        ),
-      ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -757,16 +1252,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                 ),
                               ),
                             ),
-                            HigActionChip(
-                              key: const ValueKey<String>(
-                                'bills_drawer_header_reset_chip',
-                              ),
-                              label: '清空',
-                              onTap: () async {
-                                await widget.cubit.clearAll13Filters();
-                              },
-                            ),
-                            const SizedBox(width: 6.0),
+
                             HigTouchTarget(
                               key: const ValueKey<String>(
                                 'bills_close_13_filters_btn',
@@ -810,31 +1296,28 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
 
             _buildFilterSectionLabel(surfaces: surfaces, normal: '起止交易日期'),
             const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                SizedBox(
-                  width: 200.0,
-                  child: _buildPlainTextField(
+            HigGroupedSectionCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_1_start_date'),
                     controller: _startDateController,
                     label: '起始日期',
                     hint: '如 2026-01-01',
                     surfaces: surfaces,
                   ),
-                ),
-                SizedBox(
-                  width: 200.0,
-                  child: _buildPlainTextField(
+                  const HigInsetHairline(indent: 16.0),
+                  _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_1_end_date'),
                     controller: _endDateController,
                     label: '结束日期',
                     hint: '如 2026-12-31',
                     surfaces: surfaces,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 12.0),
 
@@ -843,31 +1326,30 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               normal: '金额区间（支持负数筛退款）',
             ),
             const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                SizedBox(
-                  width: 200.0,
-                  child: SensitiveAmountField(
+            HigGroupedSectionCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  SensitiveAmountField(
                     key: const ValueKey<String>('bills_filter_2_amount_min'),
                     controller: _amountMinController,
                     currencyPrefix: prefix,
-                    labelText: '最小原币金额',
+                    labelText: '最低金额',
                     hintText: '支持负数如 -500.00',
+                    embeddedInGroupedCard: true,
                   ),
-                ),
-                SizedBox(
-                  width: 200.0,
-                  child: SensitiveAmountField(
+                  const HigInsetHairline(indent: 16.0),
+                  SensitiveAmountField(
                     key: const ValueKey<String>('bills_filter_2_amount_max'),
                     controller: _amountMaxController,
                     currencyPrefix: prefix,
-                    labelText: '最大原币金额',
+                    labelText: '最高金额',
                     hintText: '输入上限金额',
+                    embeddedInGroupedCard: true,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 12.0),
 
@@ -968,31 +1450,28 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               normal: '标题与备注关键字',
             ),
             const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                SizedBox(
-                  width: 220.0,
-                  child: _buildPlainTextField(
+            HigGroupedSectionCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_9_title'),
                     controller: _drawerTitleController,
                     label: '标题关键字',
                     hint: '仅匹配账单标题',
                     surfaces: surfaces,
                   ),
-                ),
-                SizedBox(
-                  width: 220.0,
-                  child: _buildPlainTextField(
+                  const HigInsetHairline(indent: 16.0),
+                  _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_10_remark'),
                     controller: _drawerRemarkController,
                     label: '备注关键字',
                     hint: '仅匹配账单备注',
                     surfaces: surfaces,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 12.0),
 
@@ -1051,31 +1530,27 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               normal: '关联报销/借贷单据与附件',
             ),
             const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                SizedBox(
-                  width: 200.0,
-                  child: _buildPlainTextField(
-                    key: const ValueKey<String>('bills_filter_13_order_id'),
-                    controller: _orderIdController,
-                    label: '关联单据编号',
-                    hint: '输入单据数字编号',
-                    keyboardType: TextInputType.number,
-                    surfaces: surfaces,
-                  ),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('bills_filter_13_has_file_chip'),
-                  label: '仅看含票据附件',
-                  selected: _draftFileInclude == true,
-                  onTap: () => setState(() {
-                    _draftFileInclude = _draftFileInclude == true ? null : true;
-                  }),
-                ),
-              ],
+            HigGroupedSectionCard(
+              child: _buildPlainTextField(
+                key: const ValueKey<String>('bills_filter_13_order_id'),
+                controller: _orderIdController,
+                label: '关联单据编号',
+                hint: '输入单据数字编号',
+                keyboardType: TextInputType.number,
+                surfaces: surfaces,
+              ),
+            ),
+            const SizedBox(height: 8.0),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: HigActionChip(
+                key: const ValueKey<String>('bills_filter_13_has_file_chip'),
+                label: '仅看含票据附件',
+                selected: _draftFileInclude == true,
+                onTap: () => setState(() {
+                  _draftFileInclude = _draftFileInclude == true ? null : true;
+                }),
+              ),
             ),
                             ],
                           ),
@@ -1084,10 +1559,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       Divider(height: 1.0, color: surfaces.cardDivider),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 12.0),
-                        child: Wrap(
-                          spacing: 10.0,
-                          runSpacing: 8.0,
-                          alignment: WrapAlignment.end,
+                        child: Row(
                           children: <Widget>[
                             HigButton(
                               key: const ValueKey<String>(
@@ -1099,13 +1571,16 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                 await widget.cubit.clearAll13Filters();
                               },
                             ),
-                            HigButton(
-                              key: const ValueKey<String>(
-                                'bills_apply_13_filters_btn',
+                            const SizedBox(width: 10.0),
+                            Expanded(
+                              child: HigButton(
+                                key: const ValueKey<String>(
+                                  'bills_apply_13_filters_btn',
+                                ),
+                                label: '查看结果',
+                                expandFullWidth: true,
+                                onPressed: _submitDraft13Filters,
                               ),
-                              label: '应用筛选',
-                              leadingIcon: Icons.check_outlined,
-                              onPressed: _submitDraft13Filters,
                             ),
                           ],
                         ),
@@ -1574,24 +2049,31 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     ),
                   ),
                   const SizedBox(height: 4.0),
-                  Text(
-                    <String>[
-                      bill.tradeTime,
-                      bill.capability.labelZh,
-                      bill.displayCategorySummary,
-                      if (bill.accountName.isNotEmpty &&
-                          bill.billType == 3 &&
-                          bill.toAccountName.isNotEmpty)
-                        '${bill.accountName} → ${bill.toAccountName}'
-                      else if (bill.accountName.isNotEmpty)
-                        bill.accountName,
-                      if (bill.payeeName.isNotEmpty) bill.payeeName,
-                      '成员：${bill.displayMemberNames}',
-                    ].join(' · '),
-                    style: TextStyle(
-                      fontSize: 12.0,
-                      color: surfaces.secondaryInk,
-                    ),
+                  Builder(
+                    builder: (BuildContext context) {
+                      final String rawMem = bill.displayMemberNames.trim();
+                      final bool showMem =
+                          rawMem.isNotEmpty && rawMem != '未指定';
+                      return Text(
+                        <String>[
+                          bill.tradeTime,
+                          bill.capability.labelZh,
+                          bill.displayCategorySummary,
+                          if (bill.accountName.isNotEmpty &&
+                              bill.billType == 3 &&
+                              bill.toAccountName.isNotEmpty)
+                            '${bill.accountName} → ${bill.toAccountName}'
+                          else if (bill.accountName.isNotEmpty)
+                            bill.accountName,
+                          if (bill.payeeName.isNotEmpty) bill.payeeName,
+                          if (showMem) '成员：$rawMem',
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          color: surfaces.secondaryInk,
+                        ),
+                      );
+                    },
                   ),
                   if (bill.tagList.isNotEmpty || bill.orderId != null) ...<
                       Widget>[
@@ -1661,6 +2143,23 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     ),
                   ],
                   const SizedBox(height: 14.0),
+                  if (!isAdjustImmutable && !bill.confirm) ...<Widget>[
+                    HigButton(
+                      key: ValueKey<String>(
+                        'bill_action_confirm_${bill.billId}',
+                      ),
+                      label: '确认此笔入账',
+                      leadingIcon: Icons.check_circle_outline_rounded,
+                      expandFullWidth: true,
+                      onPressed: (!canMutate || isMutating)
+                          ? null
+                          : () {
+                              Navigator.of(sheetContext).pop();
+                              widget.cubit.toggleBillConfirm(bill);
+                            },
+                    ),
+                    const SizedBox(height: 10.0),
+                  ],
                   Wrap(
                     spacing: 8.0,
                     runSpacing: 8.0,
@@ -1804,18 +2303,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         ? semantic.systemSuccessTeal.foreground
         : surfaces.cardDivider;
 
-    final SemanticColorCard directionAccent = switch (accounting.flowDirection) {
-      AccountingFlowDirection.inflow => semantic.positiveInflow,
-      AccountingFlowDirection.outflow => semantic.negativeOutflow,
-      AccountingFlowDirection.transfer => semantic.transferPurple,
-      AccountingFlowDirection.neutral => semantic.neutralGraphite,
-    };
-    final IconData leadingIcon = switch (bill.billType) {
-      2 || 5 => Icons.south_west_rounded,
-      3 => Icons.swap_horiz_rounded,
-      4 => Icons.tune_rounded,
-      _ => Icons.north_east_rounded,
-    };
+    final (IconData categoryIcon, HigBadgeTone categoryTone) =
+        BillsStreamScreen.resolveBillCategoryBadge(bill);
     final String accountShort = bill.accountName.isEmpty
         ? ''
         : (bill.billType == 3 && bill.toAccountName.isNotEmpty
@@ -1839,9 +2328,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       );
     }
 
-    return KeyedSubtree(
-      key: _keyForBillRow(bill.billId),
-      child: DecoratedBox(
+    final bool canSwipeQuickConfirm = !state.recycleBinMode &&
+        !isAdjustImmutable &&
+        !bill.confirm &&
+        canMutate &&
+        !isMutating;
+
+    final Widget rowCard = DecoratedBox(
         key: ValueKey<String>('bill_row_card_${bill.billId}'),
         decoration: BoxDecoration(
           color: cardBg,
@@ -1900,40 +2393,74 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         ? scaler.isExpandedAccessibilityLayout
                         : (scaler.scale(10.0) / 10.0) >= 1.35;
 
-                    final Widget leadingBadge = Container(
-                      width: 34.0,
-                      height: 34.0,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: directionAccent.tintSurface,
-                        borderRadius: BorderRadius.circular(10.0),
+                    final Widget leadingBadge = HigSquircleIconBadge(
+                      key: ValueKey<String>(
+                        'bill_category_icon_badge_${bill.billId}',
                       ),
-                      child: Icon(
-                        leadingIcon,
-                        size: 17.0,
-                        color: directionAccent.foreground,
-                      ),
+                      icon: categoryIcon,
+                      tone: categoryTone,
+                      dimension: 36.0,
+                      iconSize: 18.5,
+                      squircleRadius: 11.0,
                     );
+
+                    final String rawMember = bill.displayMemberNames.trim();
+                    final bool showExplicitMember =
+                        rawMember.isNotEmpty && rawMember != '未指定';
+                    final String metaSubtitle = <String>[
+                      compactClock,
+                      bill.displayCategorySummary,
+                      if (accountShort.isNotEmpty) accountShort,
+                      if (bill.payeeName.isNotEmpty) bill.payeeName,
+                      if (showExplicitMember) '成员：$rawMember',
+                    ].join(' · ');
+
+                    final Widget? pendingMicroBadge =
+                        (!isAdjustImmutable && !bill.confirm)
+                            ? DecoratedBox(
+                                key: ValueKey<String>(
+                                  'bill_pending_badge_${bill.billId}',
+                                ),
+                                decoration: BoxDecoration(
+                                  color: semantic.pendingAmber.tintSurface,
+                                  borderRadius: BorderRadius.circular(6.0),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5.5,
+                                    vertical: 1.5,
+                                  ),
+                                  child: Text(
+                                    '待确认',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: semantic.pendingAmber.foreground,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : null;
 
                     final Widget titleAndMeta = Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Wrap(
-                          spacing: 6.0,
-                          runSpacing: 2.0,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                        Row(
                           children: <Widget>[
-                            Text(
-                              bill.title,
-                              maxLines: isExpandedScale ? 2 : 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: surfaces.primaryInk,
+                            Flexible(
+                              child: Text(
+                                bill.title,
+                                maxLines: isExpandedScale ? 2 : 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: surfaces.primaryInk,
+                                ),
                               ),
                             ),
-                            if (!bill.include)
+                            if (!bill.include) ...<Widget>[
+                              const SizedBox(width: 6.0),
                               DecoratedBox(
                                 decoration: BoxDecoration(
                                   color: surfaces.insetSurface,
@@ -1954,28 +2481,58 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                   ),
                                 ),
                               ),
+                            ],
                           ],
                         ),
-                        const SizedBox(height: 2.5),
-                        Text(
-                          <String>[
-                            compactClock,
-                            bill.displayCategorySummary,
-                            if (accountShort.isNotEmpty) accountShort,
-                            if (bill.payeeName.isNotEmpty) bill.payeeName,
-                            '成员：${bill.displayMemberNames}',
-                          ].join(' · '),
-                          key: ValueKey<String>(
-                            'bill_meta_line_${bill.billId}',
+                        const SizedBox(height: 3.0),
+                        if (isExpandedScale && pendingMicroBadge != null)
+                          Wrap(
+                            spacing: 6.0,
+                            runSpacing: 3.0,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: <Widget>[
+                              pendingMicroBadge,
+                              Text(
+                                metaSubtitle,
+                                key: ValueKey<String>(
+                                  'bill_meta_line_${bill.billId}',
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: surfaces.secondaryInk,
+                                  fontFeatures:
+                                      HigTextStyles.tabularFigureFeatures,
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          Row(
+                            children: <Widget>[
+                              if (pendingMicroBadge != null) ...<Widget>[
+                                pendingMicroBadge,
+                                const SizedBox(width: 5.0),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  metaSubtitle,
+                                  key: ValueKey<String>(
+                                    'bill_meta_line_${bill.billId}',
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: surfaces.secondaryInk,
+                                    fontFeatures:
+                                        HigTextStyles.tabularFigureFeatures,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          maxLines: isExpandedScale ? 2 : 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: surfaces.secondaryInk,
-                            fontFeatures: HigTextStyles.tabularFigureFeatures,
-                          ),
-                        ),
                       ],
                     );
 
@@ -2100,20 +2657,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       ],
                     );
 
-                    final Widget? confirmAction =
-                        (!isAdjustImmutable && !bill.confirm)
-                            ? HigActionChip(
-                                key: ValueKey<String>(
-                                  'bill_action_confirm_${bill.billId}',
-                                ),
-                                label: '确认',
-                                semanticCard: semantic.pendingAmber,
-                                onTap: (!canMutate || isMutating)
-                                    ? null
-                                    : () => widget.cubit.toggleBillConfirm(bill),
-                              )
-                            : null;
-
                     final Widget? attachmentAction = bill.hasFile
                         ? HigTouchTarget(
                             key: ValueKey<String>(
@@ -2159,12 +2702,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                           Expanded(child: titleAndMeta),
                           const SizedBox(width: 8.0),
                           amountColumn,
-                          if (confirmAction != null) ...<Widget>[
-                            const SizedBox(width: 6.0),
-                            confirmAction,
-                          ],
                           if (attachmentAction != null) ...<Widget>[
-                            const SizedBox(width: 4.0),
+                            const SizedBox(width: 2.0),
                             attachmentAction,
                           ],
                           const SizedBox(width: 2.0),
@@ -2194,15 +2733,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
                             amountColumn,
-                            Wrap(
-                              spacing: 6.0,
-                              runSpacing: 4.0,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: <Widget>[
-                                ?confirmAction,
-                                ?attachmentAction,
-                              ],
-                            ),
+                            ?attachmentAction,
                           ],
                         ),
                       ],
@@ -2241,7 +2772,52 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             ),
           ),
         ),
-      ),
+      );
+
+    return KeyedSubtree(
+      key: _keyForBillRow(bill.billId),
+      child: canSwipeQuickConfirm
+          ? Dismissible(
+              key: ValueKey<String>('bill_swipe_confirm_${bill.billId}'),
+              direction: DismissDirection.endToStart,
+              confirmDismiss: (_) async {
+                await widget.cubit.toggleBillConfirm(bill);
+                return false;
+              },
+              background: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: semantic.systemSuccessTeal.tintSurface,
+                  borderRadius: BorderRadius.circular(14.0),
+                ),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.check_circle_outline_rounded,
+                          size: 18.0,
+                          color: semantic.systemSuccessTeal.foreground,
+                        ),
+                        const SizedBox(width: 6.0),
+                        Text(
+                          '确认入账',
+                          style: TextStyle(
+                            fontSize: 13.0,
+                            fontWeight: FontWeight.w700,
+                            color: semantic.systemSuccessTeal.foreground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              child: rowCard,
+            )
+          : rowCard,
     );
   }
 
@@ -2267,30 +2843,12 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     required FortuneSurfacePalette surfaces,
     TextInputType? keyboardType,
   }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: 120.0,
-        minHeight: HigTouchTargets.minInteractiveDimension,
-      ),
-      child: TextField(
-        key: key,
-        controller: controller,
-        keyboardType: keyboardType,
-        style: TextStyle(fontSize: 13.0, color: surfaces.primaryInk),
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          hintMaxLines: 2,
-          filled: true,
-          fillColor: surfaces.insetSurface,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.inputBorder),
-          ),
-        ),
-      ),
+    return HigCupertinoTextFieldRow(
+      textFieldKey: key,
+      label: label,
+      controller: controller,
+      hintText: hint,
+      keyboardType: keyboardType ?? TextInputType.text,
     );
   }
 

@@ -17,7 +17,7 @@ enum BusinessModalKind {
     1,
     'handshake_detail',
     'View 1.1',
-    '服务器连接与证书安全诊断',
+    '首次连接安全确认',
   ),
   pwdChange(
     2,
