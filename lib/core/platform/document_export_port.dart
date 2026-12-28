@@ -11,7 +11,10 @@ enum ExportDocumentFormat {
     'xlsx',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ),
-  diagnosticLogTxt('txt', 'text/plain;charset=utf-8');
+  diagnosticLogTxt('txt', 'text/plain;charset=utf-8'),
+  pdfDocument('pdf', 'application/pdf'),
+  zipArchive('zip', 'application/zip'),
+  genericBinary('bin', 'application/octet-stream');
 
   const ExportDocumentFormat(this.extension, this.mimeType);
 

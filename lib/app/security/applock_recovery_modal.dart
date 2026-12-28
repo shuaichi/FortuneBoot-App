@@ -208,44 +208,61 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
               ),
             ),
             const SizedBox(height: 12.0),
-            TextField(
-              key: const ValueKey<String>('modal_applock_password_field'),
-              controller: _passwordCtrl,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              enabled: !state.isBusy,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '当前账号登录密码',
-                hintText: '请输入登录密码验证身份',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: surfaces.insetSurface,
+                borderRadius: BorderRadius.circular(12.0),
+                border: Border.all(
+                  color: surfaces.cardDivider,
+                  width: HigCupertinoMetrics.hairlineThickness,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                child: TextField(
+                  key: const ValueKey<String>('modal_applock_password_field'),
+                  controller: _passwordCtrl,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enabled: !state.isBusy,
+                  style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
+                  decoration: const InputDecoration(
+                    labelText: '当前账号登录密码',
+                    hintText: '请输入登录密码验证身份',
+                    hintMaxLines: 2,
+                    border: InputBorder.none,
+                  ),
                 ),
               ),
             ),
             if (state.isCaptchaRequired) ...<Widget>[
               const SizedBox(height: 10.0),
-              TextField(
-                key: const ValueKey<String>('modal_applock_captcha_field'),
-                controller: _captchaCtrl,
-                autocorrect: false,
-                enableSuggestions: false,
-                enabled: !state.isBusy,
-                style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-                decoration: InputDecoration(
-                  labelText: '图形验证码',
-                  hintText: '输入下方图形验证码',
-                  hintMaxLines: 2,
-                  filled: true,
-                  fillColor: surfaces.insetSurface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12.0),
-                    borderSide: BorderSide(color: surfaces.inputBorder),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: surfaces.insetSurface,
+                  borderRadius: BorderRadius.circular(12.0),
+                  border: Border.all(
+                    color: surfaces.cardDivider,
+                    width: HigCupertinoMetrics.hairlineThickness,
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                  child: TextField(
+                    key: const ValueKey<String>('modal_applock_captcha_field'),
+                    controller: _captchaCtrl,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enabled: !state.isBusy,
+                    style:
+                        TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
+                    decoration: const InputDecoration(
+                      labelText: '图形验证码',
+                      hintText: '输入下方图形验证码',
+                      hintMaxLines: 2,
+                      border: InputBorder.none,
+                    ),
                   ),
                 ),
               ),

@@ -9,7 +9,9 @@ const String kUnicodeWordJoiner = '\u2060';
 /// 1. 仅当容器可用内宽 `>= 2.5 × 当前缩放后实际字号` 时启用尾双字黏合，防止极窄单字列发生横向溢出；
 /// 2. 通过 `LayoutBuilder` + `TextPainter` 实时测量：先尝试插入 `U+2060 WORD JOINER` 黏合末尾双字，
 ///    若在测试字体（如 `Ahem` 将控制符渲染为方块宽）或极端混合标点下导致单行超宽，则自动按精确可用行宽计算平衡软换行，
-///    确保真实环境与 `flutter test` 在 `3.0x` 窄容器下同时达成「`0` 末行中文单字孤行 + `0` 横向/纵向越界」。
+///    确保真实环境与 `flutter test` 在 `3.0x` 窄容器下同时达成「`0` 末行中文单字孤行 + `0` 横向/纵向越界」；
+/// 3. 当调用方指定了有限 `maxLines`（如顶栏胶囊单行 `maxLines: 1`）且未显式传入 `overflow` 时，默认采用 `TextOverflow.ellipsis`，
+///    确保超长账本名称优雅呈现 `…` 省略号，绝不出现生硬的半字硬裁切（`P2-UI-02`）。
 class BalancedCjkLabel extends StatelessWidget {
   const BalancedCjkLabel(
     this.text, {
@@ -17,6 +19,7 @@ class BalancedCjkLabel extends StatelessWidget {
     this.style,
     this.textAlign = TextAlign.start,
     this.maxLines,
+    this.overflow,
     this.semanticsLabel,
   });
 
@@ -24,6 +27,7 @@ class BalancedCjkLabel extends StatelessWidget {
   final TextStyle? style;
   final TextAlign textAlign;
   final int? maxLines;
+  final TextOverflow? overflow;
   final String? semanticsLabel;
 
   /// 在末尾两个中日韩表意字符（或末尾数字+量词）之间插入 `U+2060 WORD JOINER`。
@@ -111,11 +115,12 @@ class BalancedCjkLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DefaultTextStyle defaultTextStyle = DefaultTextStyle.of(context);
-    final TextStyle effectiveStyle =
-        defaultTextStyle.style.merge(style);
+    final TextStyle effectiveStyle = defaultTextStyle.style.merge(style);
     final TextScaler textScaler = MediaQuery.textScalerOf(context);
     final TextDirection textDirection =
         Directionality.maybeOf(context) ?? TextDirection.ltr;
+    final TextOverflow? effectiveOverflow =
+        overflow ?? (maxLines != null ? TextOverflow.ellipsis : null);
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -132,7 +137,8 @@ class BalancedCjkLabel extends StatelessWidget {
           style: effectiveStyle,
           textAlign: textAlign,
           maxLines: maxLines,
-          softWrap: true,
+          overflow: effectiveOverflow,
+          softWrap: maxLines == null || maxLines! > 1,
           semanticsLabel: semanticsLabel ?? text,
         );
       },
@@ -153,7 +159,9 @@ class BalancedCjkLabel extends StatelessWidget {
     TextDirection textDirection = TextDirection.ltr,
     int? maxLines,
   }) {
-    if (!maxWidth.isFinite || rawText.trim().runes.length < 3) {
+    if (!maxWidth.isFinite ||
+        rawText.trim().runes.length < 3 ||
+        (maxLines != null && maxLines <= 1)) {
       return rawText;
     }
     final double baseFontSize = effectiveStyle.fontSize ?? 14.0;
@@ -170,8 +178,7 @@ class BalancedCjkLabel extends StatelessWidget {
       textDirection: textDirection,
       maxLines: maxLines,
     );
-    if (naturalLines.length <= 1 ||
-        naturalLines.last.runes.length >= 2) {
+    if (naturalLines.length <= 1 || naturalLines.last.runes.length >= 2) {
       return rawText;
     }
 
@@ -271,7 +278,8 @@ class BalancedCjkLabel extends StatelessWidget {
     if (prevLine.runes.length < 2) {
       return null;
     }
-    final List<int> allRunes = rawText.trimRight().runes.toList(growable: false);
+    final List<int> allRunes =
+        rawText.trimRight().runes.toList(growable: false);
     if (allRunes.length < 3) {
       return null;
     }

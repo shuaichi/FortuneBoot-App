@@ -256,11 +256,22 @@ final class DictionaryIconPresetCatalog {
   ];
 }
 
-/// 服务端 `FortuneFileVo` JSON + Base64 票据/铭牌附件安全值对象（对齐《卷 B-02 §5 第三段 & §6.4 #12》）。
+/// 附件文件大类枚举（供账单详情与归物灯箱精确分流 `88x88pt` 图像缩略图 vs Apple Files 风格文件卡片）。
+enum FortuneAttachmentFileKind {
+  image,
+  pdf,
+  archive,
+  spreadsheet,
+  document,
+  genericFile,
+}
+
+/// 服务端 `FortuneFileVo` JSON + Base64 票据/铭牌/文档附件安全值对象（对齐《卷 B-02 §5 第三段 & §6.4 #12》与 `UI-P7A` 规格 2）。
 ///
 /// 【工程约束 / 防误报】
-/// - 服务端通过 `ResponseDTO<List<FortuneFileVo>>` 返回 JSON 对象（`fileData` 为 Base64 编码字节串），非裸二进制流；
-/// - 仅信任受控 7 扩展名与 MIME 元信息，损坏 Base64 由 [tryDecodeBytes] 优雅返回 `null` 触发降级占位卡片，绝不闪退。
+/// 1. 服务端通过 `ResponseDTO<List<FortuneFileVo>>` 返回 JSON 对象（`fileData` 为 Base64 编码字节串），兼容纯 Base64、多行换行 Base64、URL-safe Base64、缺省 `=` 填充以及 `data:<mime>;base64,...` URI；
+/// 2. 精确按 MIME `image/*`、图像后缀（`jpg/jpeg/png/gif/bmp/webp`）或 PNG/JPEG/GIF/WEBP/BMP 字节头魔数判定 [isRasterImage]：
+///    绝不将 `.zip/.rar/.7z/.xlsx/.xls/.csv/.docx/.doc/.txt` 等非图像文件误判为光栅图像送入 `Image.memory` 解码报错！
 @immutable
 class FortuneFileVo extends Equatable {
   const FortuneFileVo({
@@ -274,21 +285,40 @@ class FortuneFileVo extends Equatable {
   });
 
   factory FortuneFileVo.fromJson(Map<String, Object?> json) {
-    final String rawMime =
-        (json['contentType'] ?? json['mimeType'])?.toString().trim() ??
-            'application/octet-stream';
+    final String rawB64 = (json['fileData'] ??
+                json['data'] ??
+                json['fileDataBase64'] ??
+                json['base64Data'])
+            ?.toString()
+            .trim() ??
+        '';
+    String rawMime =
+        (json['contentType'] ?? json['mimeType'])?.toString().trim() ?? '';
+    if ((rawMime.isEmpty || rawMime.toLowerCase() == 'application/octet-stream') &&
+        rawB64.toLowerCase().startsWith('data:')) {
+      final int semiIdx = rawB64.indexOf(';');
+      final int commaIdx = rawB64.indexOf(',');
+      final int endIdx = (semiIdx > 5 && (commaIdx < 0 || semiIdx < commaIdx))
+          ? semiIdx
+          : commaIdx;
+      if (endIdx > 5) {
+        final String uriMime = rawB64.substring(5, endIdx).trim();
+        if (uriMime.isNotEmpty) {
+          rawMime = uriMime;
+        }
+      }
+    }
     final String rawName =
         (json['originalName'] ?? json['fileName'] ?? json['name'])
                 ?.toString()
                 .trim() ??
             'attachment';
-    final String rawB64 =
-        (json['fileData'] ?? json['data'])?.toString().trim() ?? '';
     return FortuneFileVo(
       fileId: _parseInt(json['fileId'] ?? json['id']) ?? 0,
       contentType: rawMime.isEmpty ? 'application/octet-stream' : rawMime,
       fileDataBase64: rawB64,
-      sizeBytes: _parseInt(json['size'] ?? json['fileSize']) ?? 0,
+      sizeBytes:
+          _parseInt(json['size'] ?? json['fileSize'] ?? json['sizeBytes']) ?? 0,
       originalName: rawName.isEmpty ? 'attachment' : rawName,
       billId: _parseInt(json['billId']),
       goodsKeeperId: _parseInt(json['goodsKeeperId']),
@@ -305,6 +335,37 @@ class FortuneFileVo extends Equatable {
     'pdf',
   };
 
+  static const Set<String> rasterImageExtensions = <String>{
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'webp',
+    'bmp',
+  };
+
+  static const Set<String> _archiveExtensions = <String>{
+    'zip',
+    'rar',
+    '7z',
+    'tar',
+    'gz',
+  };
+
+  static const Set<String> _spreadsheetExtensions = <String>{
+    'xlsx',
+    'xls',
+    'csv',
+  };
+
+  static const Set<String> _documentExtensions = <String>{
+    'docx',
+    'doc',
+    'txt',
+    'rtf',
+    'md',
+  };
+
   final int fileId;
   final String contentType;
   final String fileDataBase64;
@@ -316,7 +377,11 @@ class FortuneFileVo extends Equatable {
   String get normalizedExtension {
     final int dotIdx = originalName.lastIndexOf('.');
     if (dotIdx < 0 || dotIdx == originalName.length - 1) {
-      return isPdf ? 'pdf' : '';
+      if (contentType.toLowerCase().contains('application/pdf') ||
+          contentType.toLowerCase().endsWith('/pdf')) {
+        return 'pdf';
+      }
+      return '';
     }
     return originalName.substring(dotIdx + 1).trim().toLowerCase();
   }
@@ -326,34 +391,166 @@ class FortuneFileVo extends Equatable {
       contentType.toLowerCase().endsWith('/pdf') ||
       originalName.toLowerCase().endsWith('.pdf');
 
-  bool get isRasterImage => !isPdf;
-
-  String get formattedSizeText {
-    if (sizeBytes <= 0) {
-      return '0 B';
+  /// 检测字节头魔数是否属于标准光栅图像（PNG / JPEG / GIF / WEBP / BMP）。
+  static bool hasRasterImageMagicBytes(Uint8List? bytes) {
+    if (bytes == null || bytes.length < 4) {
+      return false;
     }
-    if (sizeBytes < 1024) {
-      return '$sizeBytes B';
+    // PNG: 89 50 4E 47
+    if (bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return true;
     }
-    if (sizeBytes < 1024 * 1024) {
-      return '${(sizeBytes / 1024.0).toStringAsFixed(1)} KB';
+    // JPEG: FF D8 FF
+    if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+      return true;
     }
-    return '${(sizeBytes / (1024.0 * 1024.0)).toStringAsFixed(2)} MB';
+    // GIF: 'GIF8' (47 49 46 38)
+    if (bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x38) {
+      return true;
+    }
+    // BMP: 'BM' (42 4D)
+    if (bytes[0] == 0x42 && bytes[1] == 0x4D) {
+      return true;
+    }
+    // WEBP: 'RIFF' .... 'WEBP'
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return true;
+    }
+    return false;
   }
 
-  /// 安全解码 Base64 字节数组；若空串、非标准填充或损坏 Base64 则捕获 `FormatException` 返回 `null` 永不崩溃。
+  /// 仅当 MIME 为 `image/*`、扩展名为明确光栅图片后缀，或无扩展名但字节魔数为图片头时返回 `true`。
+  bool get isRasterImage {
+    if (isPdf) {
+      return false;
+    }
+    final String lowerMime =
+        contentType.trim().toLowerCase().split(';').first.trim();
+    if (lowerMime.startsWith('image/')) {
+      return true;
+    }
+    final String ext = normalizedExtension;
+    if (rasterImageExtensions.contains(ext)) {
+      return true;
+    }
+    if (ext.isNotEmpty) {
+      return false;
+    }
+    if (lowerMime.isEmpty || lowerMime == 'application/octet-stream') {
+      return hasRasterImageMagicBytes(tryDecodeBytes());
+    }
+    return false;
+  }
+
+  FortuneAttachmentFileKind get fileKind {
+    if (isRasterImage) {
+      return FortuneAttachmentFileKind.image;
+    }
+    if (isPdf) {
+      return FortuneAttachmentFileKind.pdf;
+    }
+    final String ext = normalizedExtension;
+    final String lowerMime = contentType.toLowerCase();
+    if (_archiveExtensions.contains(ext) ||
+        lowerMime.contains('zip') ||
+        lowerMime.contains('rar') ||
+        lowerMime.contains('7z') ||
+        lowerMime.contains('compressed')) {
+      return FortuneAttachmentFileKind.archive;
+    }
+    if (_spreadsheetExtensions.contains(ext) ||
+        lowerMime.contains('spreadsheet') ||
+        lowerMime.contains('excel') ||
+        lowerMime.contains('csv')) {
+      return FortuneAttachmentFileKind.spreadsheet;
+    }
+    if (_documentExtensions.contains(ext) ||
+        lowerMime.contains('word') ||
+        lowerMime.startsWith('text/')) {
+      return FortuneAttachmentFileKind.document;
+    }
+    return FortuneAttachmentFileKind.genericFile;
+  }
+
+  /// Apple Files 风格 `36x36pt` 徽标短码（如 `PDF`、`ZIP`、`XLS`、`DOC`、`FILE`）。
+  String get badgeShortCode {
+    final String ext = normalizedExtension.toUpperCase();
+    return switch (fileKind) {
+      FortuneAttachmentFileKind.image => ext.isEmpty ? 'IMG' : ext,
+      FortuneAttachmentFileKind.pdf => 'PDF',
+      FortuneAttachmentFileKind.archive =>
+        (ext == 'RAR' || ext == '7Z') ? ext : 'ZIP',
+      FortuneAttachmentFileKind.spreadsheet => ext == 'CSV' ? 'CSV' : 'XLS',
+      FortuneAttachmentFileKind.document => ext == 'TXT' ? 'TXT' : 'DOC',
+      FortuneAttachmentFileKind.genericFile =>
+        (ext.isNotEmpty && ext.length <= 4) ? ext : 'FILE',
+    };
+  }
+
+  int get effectiveSizeBytes {
+    if (sizeBytes > 0) {
+      return sizeBytes;
+    }
+    return tryDecodeBytes()?.length ?? 0;
+  }
+
+  static String formatByteCount(int bytes) {
+    if (bytes <= 0) {
+      return '0 B';
+    }
+    if (bytes < 1024) {
+      return '$bytes B';
+    }
+    if (bytes < 1024 * 1024) {
+      final double kb = bytes / 1024.0;
+      return kb >= 100.0
+          ? '${kb.round()} KB'
+          : '${kb.toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024.0 * 1024.0)).toStringAsFixed(2)} MB';
+  }
+
+  String get formattedSizeText => formatByteCount(effectiveSizeBytes);
+
+  /// 安全解码 Base64 字节数组（兼容 `data:<mime>;base64,`、多行空白符、URL-safe `-`/`_` 与缺失 `=` 填充）；损坏 Base64 返回 `null` 永不崩溃。
   Uint8List? tryDecodeBytes() {
     String cleaned = fileDataBase64.trim();
     if (cleaned.isEmpty) {
       return null;
     }
     final int commaIdx = cleaned.indexOf(',');
-    if (cleaned.startsWith('data:') && commaIdx >= 0) {
+    if (cleaned.toLowerCase().startsWith('data:') && commaIdx >= 0) {
       cleaned = cleaned.substring(commaIdx + 1);
     }
-    cleaned = cleaned.replaceAll(RegExp(r'\s+'), '');
+    cleaned = cleaned
+        .replaceAll(RegExp(r'\s+'), '')
+        .replaceAll('-', '+')
+        .replaceAll('_', '/');
     if (cleaned.isEmpty) {
       return null;
+    }
+    final int mod4 = cleaned.length % 4;
+    if (mod4 == 1) {
+      return null;
+    }
+    if (mod4 == 2) {
+      cleaned = '$cleaned==';
+    } else if (mod4 == 3) {
+      cleaned = '$cleaned=';
     }
     try {
       final Uint8List bytes = base64Decode(cleaned);

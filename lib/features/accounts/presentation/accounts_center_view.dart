@@ -448,11 +448,13 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                   ),
                 ),
                 const SizedBox(height: 10.0),
-                Wrap(
-                  spacing: 16.0,
-                  runSpacing: 8.0,
-                  children: <Widget>[
-                    Wrap(
+                LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    final double scale =
+                        MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+                    final bool stackSingle =
+                        scale >= 1.75 || constraints.maxWidth < 230.0;
+                    final Widget assetsPair = Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
                         const Text(
@@ -475,8 +477,8 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                           ),
                         ),
                       ],
-                    ),
-                    Wrap(
+                    );
+                    final Widget liabilitiesPair = Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
                         const Text(
@@ -499,8 +501,25 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                           ),
                         ),
                       ],
-                    ),
-                  ],
+                    );
+                    if (stackSingle) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          assetsPair,
+                          const SizedBox(height: 6.0),
+                          liabilitiesPair,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: <Widget>[
+                        Expanded(child: assetsPair),
+                        const SizedBox(width: 12.0),
+                        Expanded(child: liabilitiesPair),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
@@ -808,6 +827,9 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                     final Widget avatar = _BankAvatarBadge(
                       descriptor: bankIcon,
                       rawIconKey: account.icon,
+                      accountName: account.accountName,
+                      cardNo: account.cardNo,
+                      accountTypeCode: account.accountType.code,
                       surfaces: surfaces,
                       semantic: semantic,
                     );
@@ -919,13 +941,17 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
+                          // 【工程约束 / 防误报】P1-UI-01：将内层 Row 升级为自适应 Wrap，
+                          // 确保 390x844 @ 3.0x 无障碍超大字阶下「额度 + 可用」0px 溢出。
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
                             spacing: 8.0,
                             runSpacing: 2.0,
                             children: <Widget>[
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
+                              Wrap(
+                                spacing: 4.0,
+                                runSpacing: 2.0,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: <Widget>[
                                   Text(
                                     '额度 ',
@@ -947,7 +973,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                   ),
                                   if (availCredit != null) ...<Widget>[
                                     Text(
-                                      ' · 可用 ',
+                                      '· 可用 ',
                                       style: TextStyle(
                                         fontSize: 11.0,
                                         color: surfaces.mutedInk,
@@ -2027,51 +2053,31 @@ class _BankAvatarBadge extends StatelessWidget {
   const _BankAvatarBadge({
     required this.descriptor,
     required this.rawIconKey,
+    required this.accountName,
+    required this.cardNo,
+    required this.accountTypeCode,
     required this.surfaces,
     required this.semantic,
   });
 
   final BankIconDescriptor? descriptor;
   final String? rawIconKey;
+  final String accountName;
+  final String? cardNo;
+  final int accountTypeCode;
   final FortuneSurfacePalette surfaces;
   final FortuneSemanticTheme semantic;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 40.0,
-      height: 40.0,
-      decoration: BoxDecoration(
-        color: surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(12.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      alignment: Alignment.center,
-      child: descriptor != null
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(8.0),
-              child: Image.asset(
-                descriptor!.assetPath,
-                width: 26.0,
-                height: 26.0,
-                fit: BoxFit.contain,
-                errorBuilder: (BuildContext ctx, Object err, StackTrace? st) {
-                  return Text(
-                    descriptor!.shortLabelZh.substring(0, 1),
-                    style: TextStyle(
-                      fontSize: 13.0,
-                      fontWeight: FontWeight.w700,
-                      color: semantic.focusBlue.foreground,
-                    ),
-                  );
-                },
-              ),
-            )
-          : Icon(
-              Icons.account_balance_wallet_outlined,
-              size: 20.0,
-              color: semantic.focusBlue.foreground,
-            ),
+    return FbAccountBrandAvatar(
+      icon: descriptor?.assetPath ?? rawIconKey,
+      accountName: accountName,
+      cardNo: cardNo,
+      accountTypeCode: accountTypeCode,
+      dimension: 40.0,
+      squircleRadius: 12.0,
+      fallbackIcon: Icons.account_balance_wallet_outlined,
     );
   }
 }

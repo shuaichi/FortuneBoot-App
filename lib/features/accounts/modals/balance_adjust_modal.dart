@@ -506,6 +506,14 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                       'balance_adjust_account_picker_row',
                     ),
                     label: '校准账户',
+                    leadingWidget: currentAcc == null
+                        ? null
+                        : FbAccountBrandAvatar(
+                            icon: currentAcc.icon,
+                            accountName: currentAcc.accountName,
+                            cardNo: currentAcc.cardNo,
+                            accountTypeCode: currentAcc.accountType.code,
+                          ),
                     summaryText: currentAcc == null
                         ? '请选择账户'
                         : '${currentAcc.accountName} · $currencyPrefix',
@@ -537,6 +545,14 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                                     label: acc.accountName,
                                     groupLabel: acc.accountType.labelZh,
                                     trailingBadgeText: effIso,
+                                    leadingWidget: FbAccountBrandAvatar(
+                                      icon: acc.icon,
+                                      accountName: acc.accountName,
+                                      cardNo: acc.cardNo,
+                                      accountTypeCode: acc.accountType.code,
+                                      dimension: 30.0,
+                                      squircleRadius: 8.0,
+                                    ),
                                     subtitleWidget: SensitiveAmountText(
                                       money: acc.balance,
                                       currencyPrefix: effIso,

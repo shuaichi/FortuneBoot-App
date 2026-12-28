@@ -150,7 +150,12 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   bool _isThreeColumnRightCollapsed = false;
   final bool _isSheetExpanded93 = false;
   ShellSecondarySubView _activeSubView = ShellSecondarySubView.none;
+  final List<ShellSecondarySubView> _subViewHistory =
+      <ShellSecondarySubView>[];
   int _assetsTabSegmentIndex = 0;
+
+  List<ShellSecondarySubView> get subViewHistory =>
+      List<ShellSecondarySubView>.unmodifiable(_subViewHistory);
 
   EditorControllerRegistry get controllers =>
       widget.editorRegistry ?? _internalRegistry;
@@ -637,27 +642,85 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     });
   }
 
+  void _applySubViewTransition(
+    ShellSecondarySubView next, {
+    required bool resetHistoryFromTopEntry,
+  }) {
+    if (next == ShellSecondarySubView.none || resetHistoryFromTopEntry) {
+      _subViewHistory.clear();
+    } else if (_activeSubView != ShellSecondarySubView.none &&
+        _activeSubView != next) {
+      if (_subViewHistory.isEmpty || _subViewHistory.last != _activeSubView) {
+        _subViewHistory.add(_activeSubView);
+      }
+    }
+    _activeSubView = next;
+  }
+
+  void _popSubViewOrReturnToMainStage() {
+    _dismissActiveReceiptBanner();
+    setState(() {
+      if (_subViewHistory.isNotEmpty) {
+        _activeSubView = _subViewHistory.removeLast();
+      } else {
+        _activeSubView = ShellSecondarySubView.none;
+      }
+    });
+  }
+
+  void _handleSettingsHubConfirmedSafeLogout(BuildContext context) {
+    setState(() {
+      _isSettingsHubOpen = false;
+      _isBookSwitcherOpen = false;
+      _isQuickActionMenuOpen = false;
+      _subViewHistory.clear();
+      _activeSubView = ShellSecondarySubView.none;
+    });
+    if (widget.onSafeLogout != null) {
+      widget.onSafeLogout!();
+    } else {
+      context.read<ActiveScopeCubit>().invalidateSessionEpoch(reason: 'USER_LOGOUT');
+    }
+  }
+
   void openBillImportExportCenter(BuildContext context) {
     _dismissActiveReceiptBanner();
     final BillsStreamCubit billsCubit = _resolveBillsStreamCubit(context);
     final BillImportExportCubit ieCubit = _resolveBillImportExportCubit(context);
     ieCubit.syncExportFilter(billsCubit.state.filter);
+    final bool fromTopOverlay = _isSettingsHubOpen || _isBookSwitcherOpen;
     setState(() {
       _isSettingsHubOpen = false;
       _isBookSwitcherOpen = false;
-      _activeSubView = ShellSecondarySubView.billImportExportCenter;
+      _applySubViewTransition(
+        ShellSecondarySubView.billImportExportCenter,
+        resetHistoryFromTopEntry:
+            fromTopOverlay || _activeSubView == ShellSecondarySubView.none,
+      );
     });
   }
 
-  void showSecondarySubView(ShellSecondarySubView target) {
+  void showSecondarySubView(
+    ShellSecondarySubView target, {
+    bool forceResetHistory = false,
+  }) {
     _dismissActiveReceiptBanner();
-    final ShellSecondarySubView next =
-        _activeSubView == target ? ShellSecondarySubView.none : target;
+    final bool fromTopOverlay =
+        forceResetHistory || _isSettingsHubOpen || _isBookSwitcherOpen;
+    final ShellSecondarySubView next = (!fromTopOverlay &&
+            _activeSubView == target &&
+            _subViewHistory.isEmpty)
+        ? ShellSecondarySubView.none
+        : target;
     setState(() {
       _isSettingsHubOpen = false;
       _isBookSwitcherOpen = false;
       _isQuickActionMenuOpen = false;
-      _activeSubView = next;
+      _applySubViewTransition(
+        next,
+        resetHistoryFromTopEntry:
+            fromTopOverlay || _activeSubView == ShellSecondarySubView.none,
+      );
     });
     if (next == ShellSecondarySubView.currenciesCenter && mounted) {
       unawaited(_resolveCurrenciesCubit(context).loadRates());
@@ -683,6 +746,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     _dismissActiveReceiptBanner();
     setState(() {
       _selectedNavIndex = index;
+      _subViewHistory.clear();
       _activeSubView = ShellSecondarySubView.none;
       _isQuickActionMenuOpen = false;
     });
@@ -803,7 +867,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
 
     if (_activeSubView != ShellSecondarySubView.none) {
-      setState(() => _activeSubView = ShellSecondarySubView.none);
+      _popSubViewOrReturnToMainStage();
       return true;
     }
     return false;
@@ -966,7 +1030,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   String _subViewTitle(ShellSecondarySubView subView) {
     return switch (subView) {
       ShellSecondarySubView.none => '',
-      ShellSecondarySubView.userProfileCenter => '个人资料与账号安全',
+      ShellSecondarySubView.userProfileCenter => '个人资料',
       ShellSecondarySubView.globalPreferencesCenter => '偏好设置与应用锁',
       ShellSecondarySubView.groupsBooksGovernance => '分组、成员与账本管理',
       ShellSecondarySubView.dictionariesGovernance => '分类、标签、商户与成员',
@@ -1059,6 +1123,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 _assetsTabSegmentIndex != 1 ||
                 _activeSubView != ShellSecondarySubView.none) {
               setState(() {
+                _subViewHistory.clear();
                 _activeSubView = ShellSecondarySubView.none;
                 _selectedNavIndex = 2;
                 _assetsTabSegmentIndex = 1;
@@ -1251,6 +1316,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                       onOpenDiagnosticsAudit: () => showSecondarySubView(
                         ShellSecondarySubView.diagnosticsAuditCenter,
                       ),
+                      onSafeLogout: () =>
+                          _handleSettingsHubConfirmedSafeLogout(context),
                     ),
                   ),
 
@@ -1838,9 +1905,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                       onToggleRightPaneCollapse: toggleThreeColumnRightPane,
                       isSecondarySubView: isSecondarySubView,
                       onBackFromSubView: isSecondarySubView
-                          ? () => setState(
-                                () => _activeSubView = ShellSecondarySubView.none,
-                              )
+                          ? _popSubViewOrReturnToMainStage
                           : null,
                       subViewTrailingAction: subViewTrailingAction,
                       insightsTrailingTools: insightsTrailingTools,
@@ -2194,12 +2259,11 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           isSecondarySubView: true,
           child: DictionariesGovernanceView(
             cubit: _resolveDictionariesCubit(context),
-            onNavigateToBooksRecycleBin: () => setState(
-              () =>
-                  _activeSubView = ShellSecondarySubView.groupsBooksGovernance,
+            onNavigateToBooksRecycleBin: () => showSecondarySubView(
+              ShellSecondarySubView.groupsBooksGovernance,
             ),
-            onNavigateToAccountsRecycleBin: () => setState(
-              () => _activeSubView = ShellSecondarySubView.accountsCenter,
+            onNavigateToAccountsRecycleBin: () => showSecondarySubView(
+              ShellSecondarySubView.accountsCenter,
             ),
           ),
         );

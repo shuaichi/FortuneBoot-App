@@ -3,12 +3,17 @@ import 'dart:typed_data';
 import 'package:equatable/equatable.dart';
 import 'package:meta/meta.dart';
 
-/// 票据附件五重前置门禁规范常量与校验器（严格对齐《卷 A-02 §6》《卷 B-02 §3.2》《卷 C-01 §2.3 & §4.1》）。
+/// 票据与文档附件五重前置门禁规范常量与校验器（严格对齐《卷 A-02 §6》《卷 B-02 §3.2》《卷 C-01 §2.3 & §4.1》及 `UI-P7A` 全类型非图片附件兼容规格）。
+///
+/// 【工程约束 / 防误报】
+/// 1. 在保留 7 类核心图像与 PDF（`jpg/jpeg/png/gif/bmp/webp/pdf`）基础上，兼容压缩归档与常用办公票据文档（`zip/rar/7z/xlsx/xls/csv/docx/doc/txt`），
+///    同时持续硬性阻断可执行脚本/网页与未知高危扩展名（如 `.exe`、`.html`、`.js`、`.sh`、`.heic` 等）；
+/// 2. 仍严格执行 `<= 10` 件上限、单件 `> 0 && <= 5MB`、单次批次总计 `<= 18MB`、文件名 `1..127` 字符五重边界校验。
 @immutable
 class AttachmentConstraints {
   const AttachmentConstraints();
 
-  /// 服务端 `FortuneFileModel.java:35-47` 法定 7 类票据扩展名白名单。
+  /// 允许作为账单或归物凭证上传/保留的安全图像、PDF、归档与办公文档扩展名白名单。
   static const Set<String> allowedReceiptExtensions = <String>{
     'jpg',
     'jpeg',
@@ -17,6 +22,25 @@ class AttachmentConstraints {
     'bmp',
     'webp',
     'pdf',
+    'zip',
+    'rar',
+    '7z',
+    'xlsx',
+    'xls',
+    'csv',
+    'docx',
+    'doc',
+    'txt',
+  };
+
+  /// 纯光栅图像扩展名集合（仅此类扩展名或 `image/*` 走光栅解码缩略图，其余非图像附件一律走 Apple Files 文件卡片，杜绝解码报错）。
+  static const Set<String> rasterImageExtensions = <String>{
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'bmp',
+    'webp',
   };
 
   /// 导入账单 Excel 允许扩展名。

@@ -1731,60 +1731,78 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                 ),
               ],
               const SizedBox(height: 12.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  if (detail.effectiveCanEdit && state.canWriteOrders)
-                    HigButton(
-                      key: const ValueKey<String>(
-                        'finance_order_edit_metadata_btn',
+              LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  final double scale =
+                      MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+                  final List<Widget> orderHeaderButtons = <Widget>[
+                    if (detail.effectiveCanEdit && state.canWriteOrders)
+                      HigButton(
+                        key: const ValueKey<String>(
+                          'finance_order_edit_metadata_btn',
+                        ),
+                        label: '编辑单据信息',
+                        variant: HigButtonVariant.secondary,
+                        expandFullWidth: true,
+                        onPressed: () => _openEditMetadataPanel(detail),
                       ),
-                      label: '编辑单据信息',
+                    if (detail.effectiveCanClose && state.canWriteOrders)
+                      HigButton(
+                        key: const ValueKey<String>('finance_order_close_btn'),
+                        label: '关闭归档',
+                        variant: HigButtonVariant.secondary,
+                        expandFullWidth: true,
+                        onPressed: () => setState(() {
+                          _subPanelMode = _InlineSubPanelMode.confirmCloseOrder;
+                        }),
+                      ),
+                    if (detail.effectiveCanReopen && state.canWriteOrders)
+                      HigButton(
+                        key: const ValueKey<String>('finance_order_reopen_btn'),
+                        label: '重新开启',
+                        expandFullWidth: true,
+                        onPressed: state.isSubmittingMutation
+                            ? null
+                            : () => cubit.transitionSelectedOrder(
+                                  FinanceOrderTransitionAction.reopen,
+                                ),
+                      ),
+                    if (detail.effectiveCanDelete && state.canWriteOrders)
+                      HigButton(
+                        key: const ValueKey<String>('finance_order_remove_btn'),
+                        label: '删除单据',
+                        variant: HigButtonVariant.danger,
+                        expandFullWidth: true,
+                        onPressed: () => setState(() {
+                          _subPanelMode =
+                              _InlineSubPanelMode.confirmDeleteEmptyOrder;
+                        }),
+                      ),
+                    HigButton(
+                      key: const ValueKey<String>('finance_order_audit_btn'),
+                      label: '变更记录',
                       variant: HigButtonVariant.secondary,
-                      onPressed: () => _openEditMetadataPanel(detail),
+                      expandFullWidth: true,
+                      onPressed: () {
+                        setState(() {
+                          _subPanelMode = _InlineSubPanelMode.auditTimeline;
+                        });
+                        cubit.loadSelectedOrderAuditLogs();
+                      },
                     ),
-                  if (detail.effectiveCanClose && state.canWriteOrders)
-                    HigButton(
-                      key: const ValueKey<String>('finance_order_close_btn'),
-                      label: '关闭归档',
-                      variant: HigButtonVariant.secondary,
-                      onPressed: () => setState(() {
-                        _subPanelMode = _InlineSubPanelMode.confirmCloseOrder;
-                      }),
-                    ),
-                  if (detail.effectiveCanReopen && state.canWriteOrders)
-                    HigButton(
-                      key: const ValueKey<String>('finance_order_reopen_btn'),
-                      label: '重新开启',
-                      onPressed: state.isSubmittingMutation
-                          ? null
-                          : () => cubit.transitionSelectedOrder(
-                                FinanceOrderTransitionAction.reopen,
-                              ),
-                    ),
-                  if (detail.effectiveCanDelete && state.canWriteOrders)
-                    HigButton(
-                      key: const ValueKey<String>('finance_order_remove_btn'),
-                      label: '删除单据',
-                      variant: HigButtonVariant.danger,
-                      onPressed: () => setState(() {
-                        _subPanelMode =
-                            _InlineSubPanelMode.confirmDeleteEmptyOrder;
-                      }),
-                    ),
-                  HigButton(
-                    key: const ValueKey<String>('finance_order_audit_btn'),
-                    label: '变更记录',
-                    variant: HigButtonVariant.secondary,
-                    onPressed: () {
-                      setState(() {
-                        _subPanelMode = _InlineSubPanelMode.auditTimeline;
-                      });
-                      cubit.loadSelectedOrderAuditLogs();
-                    },
-                  ),
-                ],
+                  ];
+                  return _buildEqualColumnChunkedRows(
+                    items: orderHeaderButtons,
+                    columns: (scale >= 2.0 || constraints.maxWidth < 260.0)
+                        ? 1
+                        : (constraints.maxWidth >= 560.0 &&
+                                orderHeaderButtons.length >= 3 &&
+                                scale < 1.35)
+                            ? 3
+                            : 2,
+                    gap: 8.0,
+                  );
+                },
               ),
             ],
           ),
@@ -2099,44 +2117,62 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ),
           ),
           const SizedBox(height: 10.0),
-          Wrap(
-            spacing: 10.0,
-            runSpacing: 10.0,
-            children: <Widget>[
-              for (final (String label, DecimalMoney? val, AmountSemanticTone t)
-                  in tenMetrics)
-                Container(
-                  constraints: const BoxConstraints(minWidth: 126.0),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10.0,
-                    vertical: 8.0,
-                  ),
-                  decoration: BoxDecoration(
-                    color: surfaces.insetSurface,
-                    borderRadius: BorderRadius.circular(10.0),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: surfaces.mutedInk,
+          // 【工程约束 / 防误报】规格 7：单据资金明细汇总 10 项指标采用 100% 满宽等宽网格
+          // （手机 2 列等宽、平板宽屏 5 列等宽、>=2.0x 超大字阶 1 列满宽），彻底消灭右侧 1/3 空白残缺半边卡。
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double scale =
+                  MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+              final int cols = (scale >= 2.0 || constraints.maxWidth < 250.0)
+                  ? 1
+                  : (constraints.maxWidth >= 680.0 && scale < 1.35)
+                      ? 5
+                      : 2;
+              final List<Widget> metricCells = <Widget>[
+                for (final (
+                  String label,
+                  DecimalMoney? val,
+                  AmountSemanticTone t,
+                ) in tenMetrics)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12.0,
+                      vertical: 10.0,
+                    ),
+                    decoration: BoxDecoration(
+                      color: surfaces.insetSurface,
+                      borderRadius: BorderRadius.circular(12.0),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        BalancedCjkLabel(
+                          label,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: surfaces.mutedInk,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4.0),
-                      _buildNullableMetricAmount(
-                        money: val,
-                        currencyCode: curr,
-                        tone: t,
-                        semantic: semantic,
-                      ),
-                    ],
+                        const SizedBox(height: 4.0),
+                        _buildNullableMetricAmount(
+                          money: val,
+                          currencyCode: curr,
+                          tone: t,
+                          semantic: semantic,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-            ],
+              ];
+              return _buildEqualColumnChunkedRows(
+                items: metricCells,
+                columns: cols,
+                gap: 10.0,
+              );
+            },
           ),
         ],
       ),
@@ -2199,7 +2235,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              '单据记账动作已暂停',
+              '记账操作已暂停',
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -2277,7 +2313,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            '单据记账动作（${detail.displayTypeLabel}）',
+            '记账操作',
             style: TextStyle(
               fontSize: 14.0,
               fontWeight: FontWeight.w700,
@@ -2285,20 +2321,84 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ),
           ),
           const SizedBox(height: 10.0),
-          Wrap(
-            spacing: 8.0,
-            runSpacing: 8.0,
-            children: <Widget>[
-              for (final EnrichedOrderActionCapsuleDto capsule in capsules)
-                _buildSingleActionCapsule(
-                  context,
-                  capsule: capsule,
-                  semantic: semantic,
-                ),
-            ],
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double scale =
+                  MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+              final int cols = (scale >= 2.0 || constraints.maxWidth < 250.0)
+                  ? 1
+                  : 2;
+              final List<Widget> actionTiles = <Widget>[
+                for (final EnrichedOrderActionCapsuleDto capsule in capsules)
+                  _buildSingleActionCapsule(
+                    context,
+                    capsule: capsule,
+                    semantic: semantic,
+                  ),
+              ];
+              return _buildEqualColumnChunkedRows(
+                items: actionTiles,
+                columns: cols,
+                gap: 10.0,
+              );
+            },
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildEqualColumnChunkedRows({
+    required List<Widget> items,
+    required int columns,
+    required double gap,
+  }) {
+    if (items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (columns <= 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (int i = 0; i < items.length; i++) ...<Widget>[
+            if (i > 0) SizedBox(height: gap),
+            items[i],
+          ],
+        ],
+      );
+    }
+    final List<Widget> rows = <Widget>[];
+    for (int start = 0; start < items.length; start += columns) {
+      final int end =
+          (start + columns < items.length) ? start + columns : items.length;
+      final List<Widget> slice = items.sublist(start, end);
+      if (rows.isNotEmpty) {
+        rows.add(SizedBox(height: gap));
+      }
+      // 当末行仅剩 1 个动作（如 5 项动作的第 5 项「差额核销」）且为 2 列网格时，
+      // 让末项横跨全宽（100% 满宽对称），避免右侧悬空；若为 >2 列（如 5 列指标网格整除 10 项）则补齐等宽占位。
+      if (columns == 2 && slice.length == 1) {
+        rows.add(slice.first);
+      } else {
+        rows.add(
+          Row(
+            children: <Widget>[
+              for (int j = 0; j < columns; j++) ...<Widget>[
+                if (j > 0) SizedBox(width: gap),
+                Expanded(
+                  child: j < slice.length
+                      ? slice[j]
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          ),
+        );
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
     );
   }
 
@@ -2329,25 +2429,31 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           : '${cap.labelZh}（暂不可用：${capsule.disabledReasonZh}）',
       onTap: () =>
           context.read<FinanceOrdersCubit>().launchOrderActionQuickAdd(capsule),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12.0),
-          border: Border.all(
-            color: enabled ? fg : surfaces.cardDivider,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48.0),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(14.0),
+            border: Border.all(
+              color: enabled
+                  ? fg.withValues(alpha: 0.28)
+                  : surfaces.cardDivider,
+              width: HigCupertinoMetrics.hairlineThickness,
+            ),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-          child: Center(
-            widthFactor: 1.0,
-            child: BalancedCjkLabel(
-              cap.labelZh,
-              maxLines: 2,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: fg,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+            child: Center(
+              child: BalancedCjkLabel(
+                cap.labelZh,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                ),
               ),
             ),
           ),

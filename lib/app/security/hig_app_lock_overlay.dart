@@ -37,14 +37,32 @@ class _LockedOverlayHost extends StatefulWidget {
 }
 
 class _LockedOverlayHostState extends State<_LockedOverlayHost> {
+  late final FocusScopeNode _lockFocusScopeNode;
+  late final FocusNode _lockSentinelFocusNode;
   late final OverlayEntry _overlayEntry;
 
   @override
   void initState() {
     super.initState();
+    // 【P1-SEC-01】底层业务树已被 ExcludeFocus(excluding: true) 禁用焦点请求（其 enclosingScope.canRequestFocus == false，
+    // 直接调用 primaryFocus.unfocus() 会因 scope 不可聚焦而空转）；通过锁盾独立 FocusScope + 哨兵 FocusNode 主动接管 primaryFocus，
+    // 同一帧强制剥夺底层 EditableText 的 primaryFocus 并关闭系统软键盘/物理键盘输入通道。
+    _lockFocusScopeNode = FocusScopeNode(debugLabel: 'HigAppLockFocusScope');
+    _lockSentinelFocusNode = FocusNode(debugLabel: 'HigAppLockFocusSentinel');
     _overlayEntry = OverlayEntry(
-      builder: (BuildContext _) => const _LockedOverlayContent(),
+      builder: (BuildContext _) => _LockedOverlayContent(
+        sentinelFocusNode: _lockSentinelFocusNode,
+      ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final AppLockViewState s = context.read<AppLockController>().state;
+      if (s.isLocked && s.overlayMode != AppLockOverlayMode.onlineRecovery) {
+        _lockSentinelFocusNode.requestFocus();
+      }
+    });
   }
 
   @override
@@ -52,19 +70,32 @@ class _LockedOverlayHostState extends State<_LockedOverlayHost> {
     _overlayEntry
       ..remove()
       ..dispose();
+    _lockSentinelFocusNode.dispose();
+    _lockFocusScopeNode.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Overlay(
-      initialEntries: <OverlayEntry>[_overlayEntry],
+    return FocusScope(
+      node: _lockFocusScopeNode,
+      child: Focus(
+        focusNode: _lockSentinelFocusNode,
+        autofocus: true,
+        child: Overlay(
+          initialEntries: <OverlayEntry>[_overlayEntry],
+        ),
+      ),
     );
   }
 }
 
 class _LockedOverlayContent extends StatefulWidget {
-  const _LockedOverlayContent();
+  const _LockedOverlayContent({
+    required this.sentinelFocusNode,
+  });
+
+  final FocusNode sentinelFocusNode;
 
   @override
   State<_LockedOverlayContent> createState() => _LockedOverlayContentState();
@@ -84,10 +115,13 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
         return;
       }
       final AppLockController ctrl = context.read<AppLockController>();
+      if (ctrl.state.isLocked &&
+          ctrl.state.overlayMode != AppLockOverlayMode.onlineRecovery) {
+        widget.sentinelFocusNode.requestFocus();
+      }
       if (!ctrl.state.hasLockedOnlineSession) {
         ctrl.hydrateSessionAnchorFromVaultIfNeeded(forceReloadFromVault: true);
       }
-
     });
   }
 
@@ -108,10 +142,18 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
           prev.overlayMode != curr.overlayMode ||
           prev.onlineRecoveryStage != curr.onlineRecoveryStage,
       listener: (BuildContext context, AppLockViewState state) {
+        if (state.isLocked &&
+            state.overlayMode != AppLockOverlayMode.onlineRecovery) {
+          widget.sentinelFocusNode.requestFocus();
+        }
         if (!state.isLocked ||
             state.onlineRecoveryStage ==
                 OnlineRecoveryStage.setNewPinAfterOnlineAuth) {
-          FocusManager.instance.primaryFocus?.unfocus();
+          if (state.isLocked) {
+            widget.sentinelFocusNode.requestFocus();
+          } else {
+            FocusManager.instance.primaryFocus?.unfocus();
+          }
           _passwordCtrl.clear();
           _captchaCtrl.clear();
         }
@@ -501,43 +543,59 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
             surfaces: surfaces,
           ),
           const SizedBox(height: 12.0),
-          TextField(
-            key: const ValueKey<String>('applock_recovery_password_field'),
-            controller: _passwordCtrl,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            enabled: !state.isBusy,
-            style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-            decoration: InputDecoration(
-              labelText: '当前账号登录密码',
-              hintMaxLines: 2,
-              filled: true,
-              fillColor: surfaces.insetSurface,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12.0),
-                borderSide: BorderSide(color: surfaces.inputBorder),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: surfaces.insetSurface,
+              borderRadius: BorderRadius.circular(12.0),
+              border: Border.all(
+                color: surfaces.cardDivider,
+                width: HigCupertinoMetrics.hairlineThickness,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12.0),
+              child: TextField(
+                key: const ValueKey<String>('applock_recovery_password_field'),
+                controller: _passwordCtrl,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !state.isBusy,
+                style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
+                decoration: const InputDecoration(
+                  labelText: '当前账号登录密码',
+                  hintMaxLines: 2,
+                  border: InputBorder.none,
+                ),
               ),
             ),
           ),
           if (state.isCaptchaRequired) ...<Widget>[
             const SizedBox(height: 10.0),
-            TextField(
-              key: const ValueKey<String>('applock_recovery_captcha_field'),
-              controller: _captchaCtrl,
-              autocorrect: false,
-              enableSuggestions: false,
-              enabled: !state.isBusy,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
-                labelText: '图形验证码',
-                hintText: '输入下方图形验证码',
-                hintMaxLines: 2,
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: surfaces.insetSurface,
+                borderRadius: BorderRadius.circular(12.0),
+                border: Border.all(
+                  color: surfaces.cardDivider,
+                  width: HigCupertinoMetrics.hairlineThickness,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                child: TextField(
+                  key: const ValueKey<String>('applock_recovery_captcha_field'),
+                  controller: _captchaCtrl,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enabled: !state.isBusy,
+                  style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
+                  decoration: const InputDecoration(
+                    labelText: '图形验证码',
+                    hintText: '输入下方图形验证码',
+                    hintMaxLines: 2,
+                    border: InputBorder.none,
+                  ),
                 ),
               ),
             ),

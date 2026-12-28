@@ -1,6 +1,7 @@
 /// L4A 设计系统层统一导出入口（严格仅依赖 Flutter SDK 与 L4B `lib/core/`，零 L1/L2/L3 依赖）。
 library;
 
+export 'components/fb_account_brand_avatar.dart';
 export 'components/fb_currency_display_helper.dart';
 export 'components/fb_searchable_pickers.dart';
 export 'components/fb_svg_captcha_picture.dart';

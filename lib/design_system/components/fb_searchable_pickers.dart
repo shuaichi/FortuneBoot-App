@@ -22,6 +22,7 @@ class FbPickerOption<T> {
     this.trailingBadgeText,
     this.trailingWidget,
     this.leadingIcon,
+    this.leadingWidget,
     this.searchKeywords = const <String>[],
     this.enabled = true,
     this.optionKey,
@@ -36,6 +37,7 @@ class FbPickerOption<T> {
   final String? trailingBadgeText;
   final Widget? trailingWidget;
   final IconData? leadingIcon;
+  final Widget? leadingWidget;
   final List<String> searchKeywords;
   final bool enabled;
   final Key? optionKey;
@@ -54,6 +56,7 @@ class FbPickerOption<T> {
       trailingBadgeText: trailingBadgeText,
       trailingWidget: trailingWidget,
       leadingIcon: leadingIcon,
+      leadingWidget: leadingWidget,
       searchKeywords: searchKeywords,
       enabled: enabled,
       optionKey: fallbackKey,
@@ -146,6 +149,7 @@ class FbPickerSummaryRow extends StatelessWidget {
     this.rowKey,
     this.onTap,
     this.leadingIcon,
+    this.leadingWidget,
     this.placeholder = false,
     this.isPlaceholder,
     this.enabled = true,
@@ -161,6 +165,7 @@ class FbPickerSummaryRow extends StatelessWidget {
   final Key? rowKey;
   final VoidCallback? onTap;
   final IconData? leadingIcon;
+  final Widget? leadingWidget;
   final bool placeholder;
   final bool? isPlaceholder;
   final bool enabled;
@@ -239,6 +244,13 @@ class FbPickerSummaryRow extends StatelessWidget {
             final bool stackVertically = expandedScale ||
                 (constraints.maxWidth.isFinite &&
                     constraints.maxWidth < 250.0);
+            final Widget? resolvedLeading = leadingWidget ??
+                (leadingIcon != null
+                    ? HigSquircleIconBadge(
+                        icon: leadingIcon!,
+                        customCard: effectiveAccent ?? semantic.focusBlue,
+                      )
+                    : null);
             if (stackVertically) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -246,11 +258,8 @@ class FbPickerSummaryRow extends StatelessWidget {
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      if (leadingIcon != null) ...<Widget>[
-                        HigSquircleIconBadge(
-                          icon: leadingIcon!,
-                          customCard: effectiveAccent ?? semantic.focusBlue,
-                        ),
+                      if (resolvedLeading != null) ...<Widget>[
+                        resolvedLeading,
                         const SizedBox(width: 10.0),
                       ],
                       Expanded(
@@ -274,17 +283,18 @@ class FbPickerSummaryRow extends StatelessWidget {
               );
             }
 
+            // 【P2-UI-02 防折行修复】按标题自然宽度收缩、最大允许 58% 行宽，确保 390pt 1.0x 下「每月账期起始日」等 7 字标题单行完整不折成两行。
+            final double maxLabelWidth = constraints.maxWidth.isFinite
+                ? constraints.maxWidth * 0.58
+                : 200.0;
             return Row(
               children: <Widget>[
-                if (leadingIcon != null) ...<Widget>[
-                  HigSquircleIconBadge(
-                    icon: leadingIcon!,
-                    customCard: effectiveAccent ?? semantic.focusBlue,
-                  ),
+                if (resolvedLeading != null) ...<Widget>[
+                  resolvedLeading,
                   const SizedBox(width: 10.0),
                 ],
-                Flexible(
-                  flex: 4,
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxLabelWidth),
                   child: BalancedCjkLabel(
                     label,
                     style: TextStyle(
@@ -297,7 +307,6 @@ class FbPickerSummaryRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 10.0),
                 Expanded(
-                  flex: 6,
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: summaryBody,
@@ -918,12 +927,14 @@ class _FbSearchablePickerSheetState<T>
                                     i++) ...<Widget>[
                                   if (i > 0)
                                     HigInsetHairline(
-                                      indent:
-                                          section.items[i].leadingIcon != null
-                                              ? HigCupertinoMetrics
-                                                  .badgedRowHairlineIndent
-                                              : HigCupertinoMetrics
-                                                  .plainRowHairlineIndent,
+                                      indent: (section.items[i].leadingWidget !=
+                                                  null ||
+                                              section.items[i].leadingIcon !=
+                                                  null)
+                                          ? HigCupertinoMetrics
+                                              .badgedRowHairlineIndent
+                                          : HigCupertinoMetrics
+                                              .plainRowHairlineIndent,
                                     ),
                                   _buildOptionTile(
                                     context: context,
@@ -1029,7 +1040,10 @@ class _FbSearchablePickerSheetState<T>
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 11.0),
         child: Row(
           children: <Widget>[
-            if (item.leadingIcon != null) ...<Widget>[
+            if (item.leadingWidget != null) ...<Widget>[
+              item.leadingWidget!,
+              const SizedBox(width: 12.0),
+            ] else if (item.leadingIcon != null) ...<Widget>[
               HigSquircleIconBadge(
                 icon: item.leadingIcon!,
                 tone: selected
@@ -1374,21 +1388,17 @@ class _FbHierarchicalPickerSheetState<T>
     _labelByValue = labels;
   }
 
+  /// 【UI-P7A 规格 4 硬契约】
+  /// 全仓所有树形选择器（多选标签/分类树、双栏分类树、单栏上级节点树）100% 严格「默认全部收起，点哪个展开哪个」：
+  /// - `_expandedNodes` 与 `_expandedSplitL2Nodes` 初始恒为空集；
+  /// - 双栏模式仅将左侧活跃一级锚点定位到含当前选中项的一级大类，右侧所有含三级子项的二级分类仍严格默认收起。
   void _initializeDefaultExpansionAndActiveRoot() {
+    _expandedNodes.clear();
+    _expandedSplitL2Nodes.clear();
     for (int i = 0; i < widget.roots.length; i++) {
-      final FbTreePickerNode<T> r = widget.roots[i];
-      if (r.children.isNotEmpty) {
-        _expandedNodes.add(r.value);
-      }
-      if (_subtreeContainsTarget(r)) {
+      if (_subtreeContainsTarget(widget.roots[i])) {
         _activeRootIndex = i;
-        _expandSubtreePath(r);
-        // 双栏分类模式：所有二级默认收起；仅当初始选中项恰好是某个二级节点下的三级子项时，自动展开该二级节点定位
-        for (final FbTreePickerNode<T> l2 in r.children) {
-          if (l2.children.any(_subtreeContainsTarget)) {
-            _expandedSplitL2Nodes.add(l2.value);
-          }
-        }
+        break;
       }
     }
   }
@@ -1409,19 +1419,6 @@ class _FbHierarchicalPickerSheetState<T>
       }
     }
     return false;
-  }
-
-  bool _expandSubtreePath(FbTreePickerNode<T> node) {
-    bool hit = _isValueSelected(node.value);
-    for (final FbTreePickerNode<T> c in node.children) {
-      if (_expandSubtreePath(c)) {
-        hit = true;
-      }
-    }
-    if (hit && node.children.isNotEmpty) {
-      _expandedNodes.add(node.value);
-    }
-    return hit;
   }
 
   void _handleSelectValue(T value) {
@@ -2337,56 +2334,188 @@ class _FbHierarchicalPickerSheetState<T>
       );
     }
 
+    final bool isDark = semantic.brightness == Brightness.dark;
+
     void appendVisibleNodes(FbTreePickerNode<T> node, int depth) {
       final bool hasChildren = node.children.isNotEmpty;
       final bool isExpanded = _expandedNodes.contains(node.value);
       final bool isSelected = _isValueSelected(node.value);
+      final bool hasSelectedDescendant =
+          hasChildren && node.children.any(_subtreeContainsTarget);
       final double indent =
           depth * (expandedScale ? 12.0 : 18.0).clamp(0.0, 36.0);
 
-      appendCardRow(
-        Padding(
-          padding: EdgeInsets.only(left: indent),
-          child: Row(
-            children: <Widget>[
-              if (hasChildren)
-                HigCupertinoPressableRow(
-                  minHeight: 48.0,
-                  semanticsLabel:
-                      isExpanded ? '收起 ${node.label}' : '展开 ${node.label}',
-                  onTap: () {
-                    setState(() {
-                      if (isExpanded) {
-                        _expandedNodes.remove(node.value);
-                      } else {
-                        _expandedNodes.add(node.value);
-                      }
-                    });
-                  },
-                  child: Center(
-                    child: HigCupertinoChevron(
-                      expanded: isExpanded,
-                      size: 14.5,
+      if (!hasChildren) {
+        appendCardRow(
+          Padding(
+            padding: EdgeInsets.only(left: indent + 16.0),
+            child: _buildTreeSelectableTile(
+              semantic: semantic,
+              surfaces: surfaces,
+              node: node,
+              displayTitle: node.label,
+              subtitle: node.subtitle,
+              selected: isSelected,
+            ),
+          ),
+          hairlineIndent: 16.0 + indent,
+        );
+      } else {
+        // 父节点行：点击左中主体展开/收起子级（符合「点哪个一级节点展开哪个二级，点二级展开三级」直觉）；右侧独立 >=48x48pt 热区支持直选父节点本身
+        appendCardRow(
+          Padding(
+            padding: EdgeInsets.only(left: indent),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: HigCupertinoPressableRow(
+                    rowKey:
+                        ValueKey<String>('fb_tree_node_toggle_${node.value}'),
+                    minHeight: 48.0,
+                    semanticsLabel:
+                        '${isExpanded ? "收起" : "展开"} ${node.label}（共${node.children.length}项）',
+                    onTap: () {
+                      setState(() {
+                        if (isExpanded) {
+                          _expandedNodes.remove(node.value);
+                        } else {
+                          _expandedNodes.add(node.value);
+                        }
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12.0, 10.5, 6.0, 10.5),
+                      child: Row(
+                        children: <Widget>[
+                          HigCupertinoChevron(
+                            expanded: isExpanded,
+                            size: 14.5,
+                            color: (isSelected || hasSelectedDescendant)
+                                ? semantic.focusBlue.foreground
+                                : surfaces.secondaryInk,
+                          ),
+                          const SizedBox(width: 8.0),
+                          if (node.leadingIcon != null) ...<Widget>[
+                            Icon(
+                              node.leadingIcon,
+                              size: 17.0,
+                              color: (isSelected || hasSelectedDescendant)
+                                  ? semantic.focusBlue.foreground
+                                  : surfaces.primaryInk,
+                            ),
+                            const SizedBox(width: 8.0),
+                          ],
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                BalancedCjkLabel(
+                                  node.label,
+                                  style: TextStyle(
+                                    fontSize: 14.0,
+                                    fontWeight:
+                                        (isSelected || hasSelectedDescendant)
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                    height: 1.28,
+                                    color: (isSelected || hasSelectedDescendant)
+                                        ? semantic.focusBlue.foreground
+                                        : surfaces.primaryInk,
+                                  ),
+                                ),
+                                if (node.subtitle != null &&
+                                    node.subtitle!.trim().isNotEmpty) ...<
+                                    Widget>[
+                                  const SizedBox(height: 2.0),
+                                  BalancedCjkLabel(
+                                    node.subtitle!,
+                                    style: TextStyle(
+                                      fontSize: 11.0,
+                                      color: surfaces.mutedInk,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6.0),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: hasSelectedDescendant
+                                  ? semantic.focusBlue.tintSurface
+                                  : surfaces.insetSurface,
+                              borderRadius: BorderRadius.circular(999.0),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6.5,
+                                vertical: 1.5,
+                              ),
+                              child: Text(
+                                '${node.children.length}',
+                                style: TextStyle(
+                                  fontSize: 11.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: hasSelectedDescendant
+                                      ? semantic.focusBlue.foreground
+                                      : surfaces.mutedInk,
+                                  fontFeatures:
+                                      HigTextStyles.tabularFigureFeatures,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                )
-              else
-                const SizedBox(width: 16.0),
-              Expanded(
-                child: _buildTreeSelectableTile(
-                  semantic: semantic,
-                  surfaces: surfaces,
-                  node: node,
-                  displayTitle: node.label,
-                  subtitle: node.subtitle,
-                  selected: isSelected,
                 ),
-              ),
-            ],
+                if (node.selectable)
+                  HigCupertinoPressableRow(
+                    rowKey: node.nodeKey ??
+                        ValueKey<String>('fb_tree_node_select_${node.value}'),
+                    minWidth: 48.0,
+                    minHeight: 48.0,
+                    selected: isSelected,
+                    semanticsLabel: '选择 ${node.label}',
+                    onTap: () => _handleSelectValue(node.value),
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        width: 24.0,
+                        height: 24.0,
+                        decoration: ShapeDecoration(
+                          color: isSelected
+                              ? semantic.focusBlue.solidFill
+                              : (isDark
+                                  ? HigColorTokens.insetSecondaryDark
+                                  : HigColorTokens.insetSlateLight),
+                          shape: ContinuousRectangleBorder(
+                            borderRadius: BorderRadius.circular(14.0),
+                          ),
+                        ),
+                        child: Center(
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 14.5,
+                            color: isSelected
+                                ? semantic.focusBlue.onSolidForeground
+                                : (isDark
+                                    ? HigColorTokens.mutedSlateLight
+                                    : HigColorTokens.inputSlateLight),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-        hairlineIndent: 16.0 + indent,
-      );
+          hairlineIndent: 16.0 + indent,
+        );
+      }
 
       if (hasChildren && isExpanded) {
         for (final FbTreePickerNode<T> child in node.children) {

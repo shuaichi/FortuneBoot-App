@@ -1243,6 +1243,22 @@ void main() {
           );
           await _pumpAndDrainRealIo(tester);
 
+          // UI-P7A 规格 4：初入字典分类树 10 个一级父节点默认全部收起；点击「全部展开」后核验 70 节点三级高密度几何
+          final Iterable<Element> initialCollapsedRoots = find
+              .byWidgetPredicate(
+                (Widget w) =>
+                    w.key is ValueKey<String> &&
+                    (w.key! as ValueKey<String>)
+                        .value
+                        .startsWith('tree_node_card_category_'),
+              )
+              .evaluate();
+          expect(initialCollapsedRoots.length, equals(10));
+          await tester.tap(
+            find.byKey(const ValueKey<String>('dict_toggle_expand_all_btn')),
+          );
+          await tester.pumpAndSettle();
+
           final Iterable<Element> categoryTreeCards = find
               .byWidgetPredicate(
                 (Widget w) =>

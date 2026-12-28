@@ -1816,6 +1816,12 @@ void main() {
             ),
             isTrue,
           );
+          await tester.tap(
+            find.byKey(
+              const ValueKey<String>('bill_detail_sheet_header_close_btn'),
+            ),
+          );
+          await tester.pumpAndSettle();
 
           await tester.tap(
             find.byKey(const ValueKey<String>('bill_action_more_708')),
@@ -1833,6 +1839,12 @@ void main() {
             ),
             isTrue,
           );
+          await tester.tap(
+            find.byKey(
+              const ValueKey<String>('bill_detail_sheet_header_close_btn'),
+            ),
+          );
+          await tester.pumpAndSettle();
           final OrderVersionRefreshNotice? orderNotice =
               harness.coordinationCubit.state.latestOrderVersionNotice;
           expect(orderNotice, isNotNull);
@@ -1896,11 +1908,12 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.tap(
-            find.byKey(
-              const ValueKey<String>('bill_action_delete_request_710'),
-            ),
+          final Finder deleteReq710 = find.byKey(
+            const ValueKey<String>('bill_action_delete_request_710'),
           );
+          await tester.ensureVisible(deleteReq710);
+          await tester.pumpAndSettle();
+          await tester.tap(deleteReq710);
           await tester.pumpAndSettle();
           expect(harness.recordedCalls, isEmpty);
 

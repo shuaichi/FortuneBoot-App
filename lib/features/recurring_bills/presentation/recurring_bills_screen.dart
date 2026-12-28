@@ -304,6 +304,14 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             rawLabel: acc.accountName,
           ),
           leadingIcon: Icons.account_balance_wallet_outlined,
+          leadingWidget: FbAccountBrandAvatar(
+            icon: acc.icon,
+            accountName: acc.accountName,
+            cardNo: acc.cardNo,
+            accountTypeCode: acc.accountType.code,
+            dimension: 30.0,
+            squircleRadius: 8.0,
+          ),
         ),
     ];
     final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
@@ -2520,6 +2528,14 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             FbPickerSummaryRow(
               rowKey: const ValueKey<String>('recurring_account_picker_row'),
               leadingIcon: Icons.account_balance_wallet_outlined,
+              leadingWidget: selectedPrimaryAcc == null
+                  ? null
+                  : FbAccountBrandAvatar(
+                      icon: selectedPrimaryAcc.icon,
+                      accountName: selectedPrimaryAcc.accountName,
+                      cardNo: selectedPrimaryAcc.cardNo,
+                      accountTypeCode: selectedPrimaryAcc.accountType.code,
+                    ),
               label: form.isTransferTemplate ? '转出账户' : '资金账户',
               summaryText: primarySummary,
               isPlaceholder:
@@ -2543,6 +2559,14 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 rowKey:
                     const ValueKey<String>('recurring_to_account_picker_row'),
                 leadingIcon: Icons.input_outlined,
+                leadingWidget: selectedTargetAcc == null
+                    ? null
+                    : FbAccountBrandAvatar(
+                        icon: selectedTargetAcc.icon,
+                        accountName: selectedTargetAcc.accountName,
+                        cardNo: selectedTargetAcc.cardNo,
+                        accountTypeCode: selectedTargetAcc.accountType.code,
+                      ),
                 label: '转入目标账户',
                 summaryText: targetSummary,
                 isPlaceholder:

@@ -706,6 +706,14 @@ class _QuickAddStructuredFormSectionsState
             groupLabel: acc.accountType.labelZh,
             trailingBadgeText: cleanIso,
             leadingIcon: Icons.account_balance_wallet_rounded,
+            leadingWidget: FbAccountBrandAvatar(
+              icon: acc.icon,
+              accountName: acc.accountName,
+              cardNo: acc.cardNo,
+              accountTypeCode: acc.accountType.code,
+              dimension: 30.0,
+              squircleRadius: 8.0,
+            ),
             subtitleWidget: SensitiveAmountText(
               money: acc.balance,
               currencyPrefix: cleanIso,
@@ -936,6 +944,38 @@ class _QuickAddStructuredFormSectionsState
       return t.substring(5, 16);
     }
     return t.isEmpty ? '今天' : t;
+  }
+
+  Widget? _buildSelectedAccountAvatar({
+    required List<EnabledAccountOptionDto> options,
+    required int? selectedId,
+    required AccountSlotDiagnostic diag,
+    required IconData fallbackIcon,
+    HigBadgeTone fallbackTone = HigBadgeTone.focusBlue,
+  }) {
+    if (selectedId == null) {
+      return null;
+    }
+    for (final EnabledAccountOptionDto acc in options) {
+      if (acc.accountId == selectedId) {
+        return FbAccountBrandAvatar(
+          icon: acc.icon,
+          accountName: acc.accountName,
+          cardNo: acc.cardNo,
+          accountTypeCode: acc.accountType.code,
+          fallbackIcon: fallbackIcon,
+          fallbackTone: fallbackTone,
+        );
+      }
+    }
+    if (diag.boundAccountName.trim().isNotEmpty) {
+      return FbAccountBrandAvatar(
+        accountName: diag.boundAccountName,
+        fallbackIcon: fallbackIcon,
+        fallbackTone: fallbackTone,
+      );
+    }
+    return null;
   }
 
   String _formatAccountSummary({
@@ -1319,6 +1359,12 @@ class _QuickAddStructuredFormSectionsState
                   surfaces: surfaces,
                   expandedScale: expandedScale,
                   icon: Icons.arrow_upward_rounded,
+                  leadingWidget: _buildSelectedAccountAvatar(
+                    options: state.eligiblePrimaryAccounts,
+                    selectedId: state.selectedAccountId,
+                    diag: primaryDiag,
+                    fallbackIcon: Icons.arrow_upward_rounded,
+                  ),
                   label: '转出账户',
                   valueText: canDirectCreateSource
                       ? '+ 创建首个资金账户'
@@ -1421,6 +1467,13 @@ class _QuickAddStructuredFormSectionsState
                   expandedScale: expandedScale,
                   icon: Icons.arrow_downward_rounded,
                   badgeTone: HigBadgeTone.transferPurple,
+                  leadingWidget: _buildSelectedAccountAvatar(
+                    options: state.eligibleTransferTargetAccounts,
+                    selectedId: state.selectedToAccountId,
+                    diag: toDiag,
+                    fallbackIcon: Icons.arrow_downward_rounded,
+                    fallbackTone: HigBadgeTone.transferPurple,
+                  ),
                   label: '转入账户',
                   valueText: canDirectCreateTarget
                       ? '+ 创建首个资金账户'
@@ -1565,6 +1618,13 @@ class _QuickAddStructuredFormSectionsState
             expandedScale: expandedScale,
             icon: Icons.account_balance_wallet_rounded,
             badgeTone: HigBadgeTone.successTeal,
+            leadingWidget: _buildSelectedAccountAvatar(
+              options: state.eligiblePrimaryAccounts,
+              selectedId: state.selectedAccountId,
+              diag: primaryDiag,
+              fallbackIcon: Icons.account_balance_wallet_rounded,
+              fallbackTone: HigBadgeTone.successTeal,
+            ),
             label: '账户',
             valueText: canDirectCreatePrimary
                 ? '+ 创建首个资金账户'
@@ -2595,6 +2655,7 @@ class _QuickAddStructuredFormSectionsState
     required bool isPlaceholder,
     required VoidCallback onTap,
     IconData? icon,
+    Widget? leadingWidget,
     HigBadgeTone badgeTone = HigBadgeTone.focusBlue,
     bool chevronExpanded = false,
     bool isEmphasizedValue = false,
@@ -2605,6 +2666,7 @@ class _QuickAddStructuredFormSectionsState
         (isPlaceholder
             ? surfaces.placeholderInk
             : (isEmphasizedValue ? surfaces.primaryInk : surfaces.secondaryInk));
+    final bool hasLeading = leadingWidget != null || icon != null;
 
     return HigCupertinoPressableRow(
       rowKey: rowKey,
@@ -2613,7 +2675,7 @@ class _QuickAddStructuredFormSectionsState
       onTap: onTap,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          icon != null
+          hasLeading
               ? 16.0
               : HigCupertinoMetrics.badgedRowHairlineIndent,
           10.0,
@@ -2632,7 +2694,10 @@ class _QuickAddStructuredFormSectionsState
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      if (icon != null) ...<Widget>[
+                      if (leadingWidget != null) ...<Widget>[
+                        leadingWidget,
+                        const SizedBox(width: 12.0),
+                      ] else if (icon != null) ...<Widget>[
                         HigSquircleIconBadge(icon: icon, tone: badgeTone),
                         const SizedBox(width: 12.0),
                       ],
@@ -2666,7 +2731,10 @@ class _QuickAddStructuredFormSectionsState
 
             return Row(
               children: <Widget>[
-                if (icon != null) ...<Widget>[
+                if (leadingWidget != null) ...<Widget>[
+                  leadingWidget,
+                  const SizedBox(width: 12.0),
+                ] else if (icon != null) ...<Widget>[
                   HigSquircleIconBadge(icon: icon, tone: badgeTone),
                   const SizedBox(width: 12.0),
                 ],
@@ -2902,7 +2970,7 @@ class _QuickAddStructuredFormSectionsState
               children: <Widget>[
                 Expanded(
                   child: BalancedCjkLabel(
-                    '${state.newAttachments[i].fileName} (${state.newAttachments[i].sizeBytes} B)',
+                    '${state.newAttachments[i].fileName} (${FortuneFileVo.formatByteCount(state.newAttachments[i].sizeBytes)})',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: surfaces.secondaryInk,

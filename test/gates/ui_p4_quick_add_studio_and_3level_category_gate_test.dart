@@ -812,9 +812,14 @@ void main() {
         expect(harness.quickAddCubit.state.selectedPrimaryCategoryId, 111);
         expect(find.text('餐饮 / 正餐 / 午餐'), findsOneWidget);
 
-        // ④ 当初始选中项为三级子项「午餐」时重开面板：自动展开其所属的二级「正餐」定位；且即时搜索拉平显示「一级 / 二级 / 三级」
+        // ④ UI-P7A 规格 4：即使初始选中项为三级子项「午餐」，重开面板时右栏所有二级分类亦严格默认收起，点击二级「正餐」才展开三级「午餐」
         await tester.tap(
           find.byKey(const ValueKey<String>('quick_add_category_row')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('午餐'), findsNothing);
+        await tester.tap(
+          find.byKey(const ValueKey<String>('fb_tree_l2_toggle_110')),
         );
         await tester.pumpAndSettle();
         expect(find.text('午餐'), findsOneWidget);

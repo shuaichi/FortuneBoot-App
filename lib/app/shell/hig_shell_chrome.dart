@@ -1862,6 +1862,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
     required this.onOpenGlobalPreferences,
     required this.onOpenPasswordChange,
     required this.onOpenDiagnosticsAudit,
+    this.onSafeLogout,
     super.key,
   });
 
@@ -1876,6 +1877,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
   final VoidCallback onOpenGlobalPreferences;
   final VoidCallback onOpenPasswordChange;
   final VoidCallback onOpenDiagnosticsAudit;
+  final VoidCallback? onSafeLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -1987,8 +1989,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
               key: const ValueKey<String>('top_open_user_profile_chip'),
               icon: Icons.person_rounded,
               tone: HigBadgeTone.focusBlue,
-              title: '个人资料与账号管理',
-              subtitle: '昵称头像、联系方式与安全退出',
+              title: '个人资料',
+              subtitle: '头像、昵称、手机与邮箱信息',
               surfaces: surfaces,
               onTap: onOpenUserProfile,
             ),
@@ -2021,8 +2023,183 @@ class HigSettingsHubModalBody extends StatelessWidget {
             ),
           ],
         ),
+        // 【UI-P7A 规格 5.2】设置中心最底部独立纯白超椭圆分组卡承载绯红居中「退出登录」（与上方分组保持 16pt 呼吸间距，点击触发二次确认）。
+        const SizedBox(height: 16.0),
+        HigGroupedSectionCard(
+          key: const ValueKey<String>('settings_hub_safe_logout_card'),
+          child: HigCupertinoPressableRow(
+            rowKey: const ValueKey<String>('settings_hub_safe_logout_btn'),
+            minHeight: 50.0,
+            semanticsLabel: '退出登录',
+            onTap: () => _confirmAndTriggerSafeLogout(
+              context: context,
+              semantic: semantic,
+              surfaces: surfaces,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 12.0,
+              ),
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      Icons.logout_rounded,
+                      size: 18.0,
+                      color: semantic.dangerCrimson.foreground,
+                    ),
+                    const SizedBox(width: 8.0),
+                    BalancedCjkLabel(
+                      '退出登录',
+                      style: TextStyle(
+                        fontSize: 15.0,
+                        fontWeight: FontWeight.w600,
+                        color: semantic.dangerCrimson.foreground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
+  }
+
+  Future<void> _confirmAndTriggerSafeLogout({
+    required BuildContext context,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) async {
+    final ThemeData hostTheme = Theme.of(context);
+    final bool? confirmed = await showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: '取消退出登录',
+      barrierColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.42),
+      transitionDuration: const Duration(milliseconds: 160),
+      pageBuilder: (
+        BuildContext dialogCtx,
+        Animation<double> animation,
+        Animation<double> secondaryAnimation,
+      ) {
+        return Theme(
+          data: hostTheme,
+          child: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28.0),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 332.0),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: HigGroupedSectionCard(
+                      key: const ValueKey<String>(
+                        'settings_hub_logout_confirm_dialog',
+                      ),
+                      squircleRadius: 22.0,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          20.0,
+                          20.0,
+                          20.0,
+                          16.0,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            BalancedCjkLabel(
+                              '确认退出当前账号？',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 16.0,
+                                fontWeight: FontWeight.w700,
+                                color: surfaces.primaryInk,
+                              ),
+                            ),
+                            const SizedBox(height: 8.0),
+                            BalancedCjkLabel(
+                              '退出后将返回登录与服务器连接页；本地未提交的加密草稿仍受当前账号作用域隔离保护。',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.4,
+                                color: surfaces.secondaryInk,
+                              ),
+                            ),
+                            const SizedBox(height: 18.0),
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: HigCupertinoPressableRow(
+                                    rowKey: const ValueKey<String>(
+                                      'settings_hub_logout_cancel_btn',
+                                    ),
+                                    minHeight: 46.0,
+                                    restingColor: surfaces.insetSurface,
+                                    borderRadius: BorderRadius.circular(13.0),
+                                    semanticsLabel: '取消',
+                                    onTap: () =>
+                                        Navigator.of(dialogCtx).pop(false),
+                                    child: Center(
+                                      child: BalancedCjkLabel(
+                                        '取消',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: surfaces.primaryInk,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10.0),
+                                Expanded(
+                                  child: HigCupertinoPressableRow(
+                                    rowKey: const ValueKey<String>(
+                                      'settings_hub_logout_confirm_btn',
+                                    ),
+                                    minHeight: 46.0,
+                                    restingColor:
+                                        semantic.dangerCrimson.tintSurface,
+                                    borderRadius: BorderRadius.circular(13.0),
+                                    semanticsLabel: '确认退出登录',
+                                    onTap: () =>
+                                        Navigator.of(dialogCtx).pop(true),
+                                    child: Center(
+                                      child: BalancedCjkLabel(
+                                        '退出登录',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w700,
+                                          color:
+                                              semantic.dangerCrimson.foreground,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (confirmed == true) {
+      onSafeLogout?.call();
+    }
   }
 
   Widget _buildGroupedCard({

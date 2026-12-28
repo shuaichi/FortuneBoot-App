@@ -188,17 +188,9 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                     surfaces: surfaces,
                     textStyles: textStyles,
                   ),
-                  const SizedBox(height: 14.0),
+                  const SizedBox(height: 16.0),
 
-                  // 3. 登录密码安全与会话操作卡（#2 pwd_change & 安全退出）
-                  _buildPasswordAndSessionCard(
-                    semantic: semantic,
-                    surfaces: surfaces,
-                    textStyles: textStyles,
-                  ),
-                  const SizedBox(height: 14.0),
-
-                  // 4. 账号自助注销高危区（内置超管物理隐藏入口 vs 非内置超管逐组三分支预检 + RSA 验密）
+                  // 3. 账号自助注销低调管理区（【UI-P7A 规格 5.1】已移除重复的「修改登录密码」与「安全退出登录」，保持 G-M5-04 注销契约不退化）
                   if (isBuiltInSuperAdmin)
                     _buildBuiltInSuperAdminProtectedNotice(
                       surfaces: surfaces,
@@ -546,58 +538,6 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
     );
   }
 
-  Widget _buildPasswordAndSessionCard({
-    required FortuneSemanticTheme semantic,
-    required FortuneSurfacePalette surfaces,
-    required HigTextStyles textStyles,
-  }) {
-    return DecoratedBox(
-      key: const ValueKey<String>('profile_security_actions_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            BalancedCjkLabel(
-              '密码与登录安全',
-              style: textStyles.cardTitle(color: surfaces.primaryInk),
-            ),
-            const SizedBox(height: 6.0),
-            Text(
-              '修改登录密码后需使用新密码重新登录；本机设置的应用锁密码不会受影响。',
-              style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
-            ),
-            const SizedBox(height: 12.0),
-            Wrap(
-              spacing: 10.0,
-              runSpacing: 10.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('profile_open_pwd_change_btn'),
-                  label: '修改登录密码',
-                  semanticCard: semantic.focusBlue,
-                  onTap: widget.cubit.openPasswordChangeModal,
-                ),
-                if (widget.onSafeLogout != null)
-                  HigActionChip(
-                    key: const ValueKey<String>('profile_safe_logout_btn'),
-                    label: '安全退出登录',
-                    semanticCard: semantic.pendingAmber,
-                    onTap: widget.onSafeLogout,
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildBuiltInSuperAdminProtectedNotice({
     required FortuneSurfacePalette surfaces,
     required FortuneSemanticTheme semantic,
@@ -647,7 +587,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
       decoration: BoxDecoration(
         color: surfaces.cardPrimary,
         borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: semantic.dangerCrimson.foreground),
+        border: Border.all(color: surfaces.cardDivider),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),

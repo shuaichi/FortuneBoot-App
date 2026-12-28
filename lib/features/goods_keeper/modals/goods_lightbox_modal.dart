@@ -183,10 +183,23 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
   }
 
   Future<void> _handleExportPdf(FortuneFileVo file, Uint8List? bytes) async {
+    await _handleExportDocumentAttachment(
+      file,
+      bytes,
+      kindLabel: 'PDF 文档',
+    );
+  }
+
+  Future<void> _handleExportDocumentAttachment(
+    FortuneFileVo file,
+    Uint8List? bytes, {
+    String? kindLabel,
+  }) async {
+    final String label = kindLabel ?? '${file.badgeShortCode} 附件';
     if (bytes == null) {
       setState(() {
         _isStatusError = true;
-        _statusMessage = 'PDF 附件内容损坏，无法打开预览';
+        _statusMessage = '$label内容损坏，无法打开预览';
       });
       return;
     }
@@ -195,7 +208,8 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     if (fn == null) {
       setState(() {
         _isStatusError = false;
-        _statusMessage = '已准备 PDF 文档「${file.originalName}」（${file.formattedSizeText}）';
+        _statusMessage =
+            '已准备 $label「${file.originalName}」（${file.formattedSizeText}）';
       });
       return;
     }
@@ -211,7 +225,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
       if (mounted) {
         setState(() {
           _isStatusError = true;
-          _statusMessage = '导出 PDF 失败：$e';
+          _statusMessage = '导出 $label 失败：$e';
         });
       }
     }
@@ -395,6 +409,21 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     );
   }
 
+  SemanticColorCard _resolveFileBadgeSemantic(
+    FortuneAttachmentFileKind kind,
+    FortuneSemanticTheme semantic,
+  ) {
+    return switch (kind) {
+      FortuneAttachmentFileKind.pdf => semantic.dangerCrimson,
+      FortuneAttachmentFileKind.archive => semantic.orderIndigo,
+      FortuneAttachmentFileKind.spreadsheet => semantic.systemSuccessTeal,
+      FortuneAttachmentFileKind.document => semantic.focusBlue,
+      FortuneAttachmentFileKind.image ||
+      FortuneAttachmentFileKind.genericFile =>
+        semantic.focusBlue,
+    };
+  }
+
   Widget _buildActiveAttachmentStage({
     required FortuneFileVo file,
     required FortuneSemanticTheme semantic,
@@ -403,39 +432,157 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     final Uint8List? decodedBytes = file.tryDecodeBytes();
 
     if (file.isPdf) {
+      final SemanticColorCard badgeTone = semantic.dangerCrimson;
       return DecoratedBox(
         key: ValueKey<String>('goods_lightbox_pdf_card_${file.fileId}'),
         decoration: BoxDecoration(
           color: surfaces.insetSurface,
           borderRadius: BorderRadius.circular(14.0),
-          border: Border.all(color: semantic.focusBlue.foreground),
+          border: Border.all(color: surfaces.cardDivider),
         ),
         child: Padding(
           padding: const EdgeInsets.all(14.0),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              BalancedCjkLabel(
-                'PDF 票据文档：${file.originalName}',
-                style: TextStyle(
-                  fontSize: 14.0,
-                  fontWeight: FontWeight.w700,
-                  color: surfaces.primaryInk,
-                ),
-              ),
-              const SizedBox(height: 6.0),
-              Text(
-                '类型：${file.contentType} · 大小：${file.formattedSizeText}'
-                '${decodedBytes == null ? ' · 文件内容暂不可用' : ' · 已就绪'}',
-                style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 36.0,
+                    height: 36.0,
+                    decoration: BoxDecoration(
+                      color: badgeTone.tintSurface,
+                      borderRadius: BorderRadius.circular(10.0),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      'PDF',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: badgeTone.foreground,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12.0),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        BalancedCjkLabel(
+                          'PDF 票据文档：${file.originalName}',
+                          maxLines: 2,
+                          style: TextStyle(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w700,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                        const SizedBox(height: 3.0),
+                        Text(
+                          '类型：${file.contentType} · 大小：${file.formattedSizeText}'
+                          '${decodedBytes == null ? ' · 文件内容暂不可用' : ' · 已就绪'}',
+                          style: TextStyle(
+                            fontSize: 12.0,
+                            color: surfaces.secondaryInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12.0),
               HigButton(
                 key: const ValueKey<String>('goods_lightbox_export_pdf_btn'),
                 label: '系统预览或导出 PDF',
+                expandFullWidth: true,
                 onPressed: decodedBytes == null
                     ? null
                     : () => _handleExportPdf(file, decodedBytes),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // 【工程约束 / 防误报】规格 2：对 ZIP/RAR/7Z/XLSX/CSV/DOCX/TXT 等任意非光栅图像附件，
+    // 绝不送入 Image.memory 光栅解码导致异常或丢弃，统一以 Apple Files 风格文件卡片展示并支持导出。
+    if (!file.isRasterImage) {
+      final SemanticColorCard badgeTone = _resolveFileBadgeSemantic(
+        file.fileKind,
+        semantic,
+      );
+      return DecoratedBox(
+        key: ValueKey<String>('goods_lightbox_file_card_${file.fileId}'),
+        decoration: BoxDecoration(
+          color: surfaces.insetSurface,
+          borderRadius: BorderRadius.circular(14.0),
+          border: Border.all(color: surfaces.cardDivider),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 36.0,
+                    height: 36.0,
+                    decoration: BoxDecoration(
+                      color: badgeTone.tintSurface,
+                      borderRadius: BorderRadius.circular(10.0),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      file.badgeShortCode,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: badgeTone.foreground,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12.0),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        BalancedCjkLabel(
+                          file.originalName,
+                          maxLines: 2,
+                          style: TextStyle(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w700,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                        const SizedBox(height: 3.0),
+                        Text(
+                          '${file.badgeShortCode} 附件 · ${file.formattedSizeText}'
+                          '${decodedBytes == null ? ' · 文件内容暂不可用' : ' · 已就绪'}',
+                          style: TextStyle(
+                            fontSize: 12.0,
+                            color: surfaces.secondaryInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12.0),
+              HigButton(
+                key: ValueKey<String>(
+                  'goods_lightbox_export_file_btn_${file.fileId}',
+                ),
+                label: '系统预览或导出附件',
+                expandFullWidth: true,
+                onPressed: decodedBytes == null
+                    ? null
+                    : () => _handleExportDocumentAttachment(file, decodedBytes),
               ),
             ],
           ),
@@ -587,7 +734,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
       child: Padding(
         padding: const EdgeInsets.all(18.0),
         child: Text(
-          '当前归物或账单尚未绑定票据/铭牌附件（支持 jpg/jpeg/png/gif/webp/bmp/pdf 7 类格式）。',
+          '当前归物或账单尚未绑定票据或文档附件（支持图片、PDF、ZIP 与常见表格文档格式）。',
           style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
         ),
       ),

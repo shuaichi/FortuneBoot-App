@@ -177,14 +177,14 @@ class _DiagnosticsAuditCenterViewState
                                 itemKey: const ValueKey<String>(
                                   'diagnostics_tab_login_logs',
                                 ),
-                                label: canLoginLogs ? '登录日志' : '登录日志 (无权限)',
+                                label: canLoginLogs ? '登录日志' : '🔒 登录日志',
                               ),
                               HigSegmentItem<DiagnosticsCenterTab>(
                                 value: DiagnosticsCenterTab.operationLogs,
                                 itemKey: const ValueKey<String>(
                                   'diagnostics_tab_operation_logs',
                                 ),
-                                label: canOperLogs ? '操作日志' : '操作日志 (无权限)',
+                                label: canOperLogs ? '操作日志' : '🔒 操作日志',
                               ),
                               const HigSegmentItem<DiagnosticsCenterTab>(
                                 value: DiagnosticsCenterTab.localSanitizedLogs,

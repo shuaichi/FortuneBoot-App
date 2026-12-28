@@ -50,10 +50,10 @@ class ManagedExistingAttachment extends Equatable {
       ];
 }
 
-/// `L3` 票据与归物实景凭证五重前置校验及 Base64 整组重装器（严格对齐《卷 B-02 §5 第三段》与《卷 C-01 §2.3》）。
+/// `L3` 票据与归物实景凭证五重前置校验及 Base64 整组重装器（严格对齐《卷 B-02 §5 第三段》《卷 C-01 §2.3》及 `UI-P7A` 全类型附件兼容规格）。
 ///
 /// 五重前置门禁（任一违规 100% 本地硬拦截，0 网络字节外发）：
-/// 1. 7 类法定扩展名（`jpg/jpeg/png/gif/bmp/webp/pdf`）与可信 MIME 白名单；
+/// 1. 受控安全扩展名（图像 `jpg/jpeg/png/gif/bmp/webp` + 文档/归档 `pdf/zip/rar/7z/xlsx/xls/csv/docx/doc/txt`）与一致的可信 MIME 白名单（严防 `spoofed.png` 挂载 `text/html` 等伪装）；
 /// 2. 单归物/单账单最多 `<= 10` 件附件（保留旧件 + 新增件合计）；
 /// 3. 单个附件原始字节 `<= 5MB`（`5,242,880` bytes）且 `> 0`；
 /// 4. 单次请求全部附件原始字节总计 `<= 18MB`（预留 `>= 2MB` Multipart 边界兼容网关 `20MB` 上限）；
@@ -64,7 +64,7 @@ class MultipartAttachmentReassembler {
 
   static const AttachmentConstraints _constraints = AttachmentConstraints();
 
-  static const Map<String, String> _canonicalMimeByExtension = <String, String>{
+  static const Map<String, String> canonicalMimeByExtension = <String, String>{
     'jpg': 'image/jpeg',
     'jpeg': 'image/jpeg',
     'png': 'image/png',
@@ -72,9 +72,20 @@ class MultipartAttachmentReassembler {
     'bmp': 'image/bmp',
     'webp': 'image/webp',
     'pdf': 'application/pdf',
+    'zip': 'application/zip',
+    'rar': 'application/vnd.rar',
+    '7z': 'application/x-7z-compressed',
+    'xlsx':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'xls': 'application/vnd.ms-excel',
+    'csv': 'text/csv',
+    'docx':
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'doc': 'application/msword',
+    'txt': 'text/plain',
   };
 
-  static const Set<String> _allowedExplicitMimes = <String>{
+  static const Set<String> _allowedImageMimes = <String>{
     'image/jpeg',
     'image/jpg',
     'image/pjpeg',
@@ -83,9 +94,46 @@ class MultipartAttachmentReassembler {
     'image/bmp',
     'image/x-ms-bmp',
     'image/webp',
+  };
+
+  static const Set<String> allowedExplicitMimes = <String>{
+    ..._allowedImageMimes,
     'application/pdf',
+    'application/zip',
+    'application/x-zip-compressed',
+    'multipart/x-zip',
+    'application/vnd.rar',
+    'application/x-rar-compressed',
+    'application/x-7z-compressed',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-excel',
+    'text/csv',
+    'application/csv',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/msword',
+    'text/plain',
     'application/octet-stream',
   };
+
+  /// 校验扩展名与显式 MIME 是否兼容（例如 `.png` 绝不允许配 `text/html` 或 `text/plain` 伪装）。
+  static bool isExplicitMimeCompatibleWithExtension({
+    required String extension,
+    required String cleanMime,
+  }) {
+    if (!allowedExplicitMimes.contains(cleanMime)) {
+      return false;
+    }
+    if (cleanMime == 'application/octet-stream') {
+      return true;
+    }
+    if (AttachmentConstraints.rasterImageExtensions.contains(extension)) {
+      return _allowedImageMimes.contains(cleanMime);
+    }
+    if (extension == 'pdf') {
+      return cleanMime == 'application/pdf';
+    }
+    return !_allowedImageMimes.contains(cleanMime);
+  }
 
   /// 校验「未标记移除的存量 Base64 附件 + 新选本地附件」合并批次；合法返回 `null`，违规返回具体 [ValidationFailure]。
   ValidationFailure? validateCombined({
@@ -112,11 +160,13 @@ class MultipartAttachmentReassembler {
           '原有附件「${retained.vo.originalName}」内容无法读取，请移除后重新上传',
         );
       }
-      final int effectiveSize = math.max(retained.vo.sizeBytes, decoded.length);
+      final int effectiveSize =
+          math.max(retained.vo.sizeBytes, decoded.length);
       final ValidationFailure? itemErr = validateSingleFileMeta(
         fileName: retained.vo.originalName,
         sizeBytes: effectiveSize,
         rawMimeType: retained.vo.contentType,
+        isExistingServerAttachment: true,
       );
       if (itemErr != null) {
         return itemErr;
@@ -210,6 +260,7 @@ class MultipartAttachmentReassembler {
     required String fileName,
     required int sizeBytes,
     String? rawMimeType,
+    bool isExistingServerAttachment = false,
   }) {
     final String trimmed = fileName.trim();
     if (trimmed.isEmpty ||
@@ -221,16 +272,22 @@ class MultipartAttachmentReassembler {
     }
 
     final String ext = _constraints.extractLowerExtension(trimmed);
-    if (!AttachmentConstraints.allowedReceiptExtensions.contains(ext)) {
+    if (!isExistingServerAttachment &&
+        !AttachmentConstraints.allowedReceiptExtensions.contains(ext)) {
       return ValidationFailure(
-        '不支持的附件格式「${ext.isEmpty ? trimmed : ".$ext"}」，仅允许 jpg/jpeg/png/gif/bmp/webp/pdf',
+        '不支持的附件格式「${ext.isEmpty ? trimmed : ".$ext"}」',
       );
     }
 
-    if (rawMimeType != null && rawMimeType.trim().isNotEmpty) {
+    if (!isExistingServerAttachment &&
+        rawMimeType != null &&
+        rawMimeType.trim().isNotEmpty) {
       final String cleanMime =
           rawMimeType.trim().toLowerCase().split(';').first.trim();
-      if (!_allowedExplicitMimes.contains(cleanMime)) {
+      if (!isExplicitMimeCompatibleWithExtension(
+        extension: ext,
+        cleanMime: cleanMime,
+      )) {
         return ValidationFailure(
           '附件「$trimmed」的文件格式不受支持，已跳过上传',
         );
@@ -255,9 +312,9 @@ class MultipartAttachmentReassembler {
         (explicitMime ?? '').trim().toLowerCase().split(';').first.trim();
     if (cleanExplicit.isNotEmpty &&
         cleanExplicit != 'application/octet-stream' &&
-        _allowedExplicitMimes.contains(cleanExplicit)) {
+        allowedExplicitMimes.contains(cleanExplicit)) {
       return cleanExplicit;
     }
-    return _canonicalMimeByExtension[extension] ?? 'application/octet-stream';
+    return canonicalMimeByExtension[extension] ?? 'application/octet-stream';
   }
 }

@@ -485,6 +485,13 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
   bool _suppressScopeResetDuringWeakNetStep1 = false;
   LegacyMergedBillsSnapshot? _cachedLegacyMergedSnapshot;
   final Map<String, bool> _probedMultiBillTypesCache = <String, bool>{};
+  final Map<int, List<FortuneFileVo>> _billFilesMemoryCache =
+      <int, List<FortuneFileVo>>{};
+
+  bool get hasConnectedApiClient => _apiService.hasConnectedClient;
+
+  List<FortuneFileVo>? getCachedBillFiles(int billId) =>
+      _billFilesMemoryCache[billId];
 
   void _onScopeChanged(ActiveScopeState nextScope) {
     final int rev = nextScope.snapshot.scopeRevision;
@@ -493,6 +500,7 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
     }
     _lastObservedScopeRevision = rev;
     _cachedLegacyMergedSnapshot = null;
+    _billFilesMemoryCache.clear();
     if (_suppressScopeResetDuringWeakNetStep1) {
       return;
     }
@@ -560,6 +568,7 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
               coord.lastMutationAction.startsWith('bill_import_')) &&
           (activeBookId == null || coord.lastMutatedBookId == activeBookId)) {
         _cachedLegacyMergedSnapshot = null;
+        _billFilesMemoryCache.clear();
         unawaited(loadFirstPage());
       }
     }
@@ -978,6 +987,88 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
       state.copyWith(
         highlightedBillId: billId,
         clearHighlightedBillId: billId == null,
+      ),
+    );
+  }
+
+  /// 规格 6：点击回执定位条右侧 `✕`、3.5 秒自动消隐超时，或用户主动滑动列表/点击搜索框时，立即清除定位条与目标流水高亮。
+  void dismissHighlightedBill() {
+    if (state.highlightedBillId == null && state.detailSheetBillId == null) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        clearHighlightedBillId: true,
+        clearDetailSheetBillId: true,
+      ),
+    );
+  }
+
+  /// 规格 1：从账单详情抽屉「关联报销/借贷单」整行直达对应单据详情页。
+  void navigateToRelatedFinanceOrder(FortuneBillDto bill) {
+    final int? orderId = bill.orderId;
+    if (orderId == null || orderId <= 0) {
+      return;
+    }
+    final int bookId =
+        _activeScopeCubit.currentScopeSnapshot.bookId ?? bill.bookId;
+    _coordinationCubit?.requestNavigateToFinanceOrders(
+      bookId: bookId,
+      focusOrderId: orderId,
+      focusEntryBillId: bill.billId,
+      sourceLabel: '账单详情关联单据穿透',
+    );
+  }
+
+  /// 规格 2：打开账单详情抽屉时异步拉取 `GET /fortune/bill/file/{billId}/getByBillId`，支持缓存命中与失败轻量重试。
+  Future<List<FortuneFileVo>> loadBillAttachmentFiles(
+    int billId, {
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _billFilesMemoryCache.containsKey(billId)) {
+      return _billFilesMemoryCache[billId]!;
+    }
+    final ActiveScopeState scopeState = _activeScopeCubit.state;
+    final List<FortuneFileVo> loaded = await _apiService.fetchBillFiles(
+      billId: billId,
+      authorizer: scopeState.authorizer,
+      targetGroupRole: scopeState.groupRole,
+    );
+    final List<FortuneFileVo> immutable =
+        List<FortuneFileVo>.unmodifiable(loaded);
+    _billFilesMemoryCache[billId] = immutable;
+    return immutable;
+  }
+
+  /// 规格 2：导出或系统分享账单非图片/PDF/压缩包/表格附件。
+  Future<DocumentExportResult?> exportSingleBillAttachment(
+    FortuneFileVo file,
+    Uint8List bytes,
+  ) async {
+    final DocumentExportPort? port = _documentExportPort;
+    if (port == null) {
+      return null;
+    }
+    final ExportDocumentFormat fmt = switch (file.fileKind) {
+      FortuneAttachmentFileKind.pdf => ExportDocumentFormat.pdfDocument,
+      FortuneAttachmentFileKind.archive => ExportDocumentFormat.zipArchive,
+      FortuneAttachmentFileKind.spreadsheet =>
+        file.normalizedExtension == 'csv'
+            ? ExportDocumentFormat.utf8BomCsv
+            : ExportDocumentFormat.excelXlsx,
+      FortuneAttachmentFileKind.document =>
+        file.normalizedExtension == 'txt'
+            ? ExportDocumentFormat.diagnosticLogTxt
+            : ExportDocumentFormat.genericBinary,
+      FortuneAttachmentFileKind.image ||
+      FortuneAttachmentFileKind.genericFile =>
+        ExportDocumentFormat.genericBinary,
+    };
+    return await port.exportOrShareDocument(
+      DocumentExportRequest(
+        suggestedFileName: file.originalName,
+        format: fmt,
+        bytes: bytes,
       ),
     );
   }
@@ -1973,8 +2064,12 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
     }
   }
 
-  /// 点击票据徽章（`bill.hasFile == true`）：拉取 `GET /fortune/bill/file/{billId}/getByBillId` 并唤起 `#12 goods_lightbox` 生产弹窗。
-  void openBillAttachmentsLightbox(FortuneBillDto bill) {
+  /// 点击票据徽章或详情抽屉内的缩略图/文件卡：唤起 `#12 goods_lightbox` 生产弹窗（支持预加载列表直开与系统导出）。
+  void openBillAttachmentsLightbox(
+    FortuneBillDto bill, {
+    List<FortuneFileVo> initialFiles = const <FortuneFileVo>[],
+    int initialIndex = 0,
+  }) {
     final ActiveScopeState scopeState = _activeScopeCubit.state;
     final int bookId = scopeState.snapshot.bookId ?? bill.bookId;
     _modalHostCubit?.openModal(
@@ -1983,13 +2078,18 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
         bookId: bookId,
         billId: bill.billId,
         subjectTitle: '${bill.title}（#${bill.billId}）票据附件',
+        initialFiles: initialFiles,
+        initialIndex: initialIndex,
         referenceAmount: bill.amount,
         currencyPrefix: bill.currencyCode,
-        onLoadAttachmentFiles: () => _apiService.fetchBillFiles(
-          billId: bill.billId,
-          authorizer: scopeState.authorizer,
-          targetGroupRole: scopeState.groupRole,
-        ),
+        onLoadAttachmentFiles: initialFiles.isNotEmpty
+            ? null
+            : () => loadBillAttachmentFiles(bill.billId, forceRefresh: true),
+        onExportPdfOrAttachment: _documentExportPort == null
+            ? null
+            : (FortuneFileVo file, Uint8List bytes) async {
+                await exportSingleBillAttachment(file, bytes);
+              },
       ),
     );
   }

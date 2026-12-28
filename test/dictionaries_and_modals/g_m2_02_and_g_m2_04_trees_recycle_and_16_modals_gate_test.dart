@@ -1250,7 +1250,15 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          // 1) 三级树 L1 / L2 / L3 导轨核验，且 L3 硬隐藏“新增子项”
+          // 1) UI-P7A 规格 4：初始进入分类树默认全部收起，点击「全部展开」后核验 L1 / L2 / L3 导轨，且 L3 硬隐藏“新增子项”
+          expect(
+            find.byKey(const ValueKey<String>('tree_guide_rail_category_2')),
+            findsNothing,
+          );
+          await tester.tap(
+            find.byKey(const ValueKey<String>('dict_toggle_expand_all_btn')),
+          );
+          await tester.pumpAndSettle();
           expect(
             find.byKey(const ValueKey<String>('tree_guide_rail_category_2')),
             findsOneWidget,
@@ -1376,9 +1384,13 @@ void main() {
             equals('未指定'),
           );
 
-          // 5) 360x780 × 3.0x AX5 极限字阶下三级分类树自动收窄导轨缩进：0 横向溢出且三级节点完整挂载
+          // 5) 360x780 × 3.0x AX5 极限字阶下三级分类树自动收窄导轨缩进：展开全树后 0 横向溢出且三级节点完整挂载
           await tester.tap(
             find.byKey(const ValueKey<String>('dict_center_tab_categories')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey<String>('dict_toggle_expand_all_btn')),
           );
           await tester.pumpAndSettle();
           _setTestViewport(tester, const Size(360.0, 780.0));

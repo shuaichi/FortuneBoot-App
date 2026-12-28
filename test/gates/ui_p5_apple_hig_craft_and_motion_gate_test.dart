@@ -698,15 +698,23 @@ void main() {
           expect(shapeDeco.shadows, isNotEmpty);
         }
 
-        // ② 表单行前置 28×28pt 超椭圆彩底图标徽章 + 左侧严格 56pt 缩进的 0.5pt 发丝分割线
+        // ② 表单行前置 28×28pt 超椭圆彩底图标徽章 + 28×28pt FbAccountBrandAvatar 真实银行品牌图标 + 左侧严格 56pt 缩进的 0.5pt 发丝分割线
         final Finder badges = find.descendant(
           of: find.byType(StableEditorHost),
           matching: find.byType(HigSquircleIconBadge),
         );
-        expect(badges, findsAtLeastNWidgets(5));
+        expect(badges, findsAtLeastNWidgets(4));
         final Size badgeSize = tester.getSize(badges.first);
         expect(badgeSize.width, equals(28.0));
         expect(badgeSize.height, equals(28.0));
+        final Finder bankAvatars = find.descendant(
+          of: find.byType(StableEditorHost),
+          matching: find.byType(FbAccountBrandAvatar),
+        );
+        expect(bankAvatars, findsAtLeastNWidgets(1));
+        final Size avatarSize = tester.getSize(bankAvatars.first);
+        expect(avatarSize.width, equals(28.0));
+        expect(avatarSize.height, equals(28.0));
 
         final Finder hairlines = find.descendant(
           of: find.byType(StableEditorHost),
@@ -1127,9 +1135,14 @@ void main() {
           '/tmp/ui_p5_shots/04_dark_quick_add_default.png',
         );
 
-        // 暗色双栏三级分类面板截图与校验（首开时默认已定位并展开当前选中三级「午餐」所在二级「正餐」）
+        // 暗色双栏三级分类面板截图与校验（UI-P7A 规格 4：首开时右栏二级严格默认收起，点击二级「正餐」后展开三级「午餐/晚餐」）
         await tester.tap(
           find.byKey(const ValueKey<String>('quick_add_category_row')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('午餐'), findsNothing);
+        await tester.tap(
+          find.byKey(const ValueKey<String>('fb_tree_l2_toggle_110')),
         );
         await tester.pumpAndSettle();
         expect(find.text('午餐'), findsOneWidget);

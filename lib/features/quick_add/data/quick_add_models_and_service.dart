@@ -52,28 +52,11 @@ class BillAttachmentValidator {
 
   static const AttachmentConstraints _constraints = AttachmentConstraints();
 
-  static const Map<String, String> _canonicalMimeByExtension = <String, String>{
-    'jpg': 'image/jpeg',
-    'jpeg': 'image/jpeg',
-    'png': 'image/png',
-    'gif': 'image/gif',
-    'bmp': 'image/bmp',
-    'webp': 'image/webp',
-    'pdf': 'application/pdf',
-  };
+  static const Map<String, String> _canonicalMimeByExtension =
+      MultipartAttachmentReassembler.canonicalMimeByExtension;
 
-  static const Set<String> _allowedExplicitMimes = <String>{
-    'image/jpeg',
-    'image/jpg',
-    'image/pjpeg',
-    'image/png',
-    'image/gif',
-    'image/bmp',
-    'image/x-ms-bmp',
-    'image/webp',
-    'application/pdf',
-    'application/octet-stream',
-  };
+  static const Set<String> _allowedExplicitMimes =
+      MultipartAttachmentReassembler.allowedExplicitMimes;
 
   /// 校验单批次新选或合并后的附件列表（返回首个违规原因，合法返回 `null`）。
   ValidationFailure? validateCombinedDescriptors({
@@ -105,6 +88,7 @@ class BillAttachmentValidator {
         fileName: retained.vo.originalName,
         sizeBytes: effectiveSize,
         rawMimeType: retained.vo.contentType,
+        isExistingServerAttachment: true,
       );
       if (itemErr != null) {
         return itemErr;
@@ -198,6 +182,7 @@ class BillAttachmentValidator {
     required String fileName,
     required int sizeBytes,
     String? rawMimeType,
+    bool isExistingServerAttachment = false,
   }) {
     final String trimmed = fileName.trim();
     if (trimmed.isEmpty ||
@@ -209,16 +194,22 @@ class BillAttachmentValidator {
     }
 
     final String ext = _constraints.extractLowerExtension(trimmed);
-    if (!AttachmentConstraints.allowedReceiptExtensions.contains(ext)) {
+    if (!isExistingServerAttachment &&
+        !AttachmentConstraints.allowedReceiptExtensions.contains(ext)) {
       return ValidationFailure(
-        '不支持的附件格式「${ext.isEmpty ? trimmed : ".$ext"}」，仅允许 jpg/jpeg/png/gif/bmp/webp/pdf',
+        '不支持的附件格式「${ext.isEmpty ? trimmed : ".$ext"}」',
       );
     }
 
-    if (rawMimeType != null && rawMimeType.trim().isNotEmpty) {
+    if (!isExistingServerAttachment &&
+        rawMimeType != null &&
+        rawMimeType.trim().isNotEmpty) {
       final String cleanMime =
           rawMimeType.trim().toLowerCase().split(';').first.trim();
-      if (!_allowedExplicitMimes.contains(cleanMime)) {
+      if (!MultipartAttachmentReassembler.isExplicitMimeCompatibleWithExtension(
+        extension: ext,
+        cleanMime: cleanMime,
+      )) {
         return ValidationFailure(
           '附件「$trimmed」的文件格式不受支持，已跳过上传',
         );

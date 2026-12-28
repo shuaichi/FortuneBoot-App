@@ -374,45 +374,88 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               ],
             ),
             const SizedBox(height: 12.0),
-            Wrap(
-              spacing: 12.0,
-              runSpacing: 10.0,
-              children: <Widget>[
-                _buildStatMetricTile(
-                  tileKey: 'goods_stat_tile_all_price',
-                  amountKey: 'goods_stat_all_price',
-                  label: '全部物品总成本',
-                  money: stats.allPrice,
-                  currencyPrefix: currencyPrefix,
-                  surfaces: surfaces,
-                ),
-                _buildStatMetricTile(
-                  tileKey: 'goods_stat_tile_all_daily',
-                  amountKey: 'goods_stat_all_daily_price',
-                  label: '全部日均成本',
-                  money: stats.allDailyPrice,
-                  currencyPrefix: currencyPrefix,
-                  surfaces: surfaces,
-                  tone: AmountSemanticTone.orderIndigo,
-                ),
-                _buildStatMetricTile(
-                  tileKey: 'goods_stat_tile_active_price',
-                  amountKey: 'goods_stat_active_price',
-                  label: '使用中总成本',
-                  money: stats.activePrice,
-                  currencyPrefix: currencyPrefix,
-                  surfaces: surfaces,
-                ),
-                _buildStatMetricTile(
-                  tileKey: 'goods_stat_tile_active_daily',
-                  amountKey: 'goods_stat_active_daily_price',
-                  label: '使用中日均成本',
-                  money: stats.activeDailyPrice,
-                  currencyPrefix: currencyPrefix,
-                  surfaces: surfaces,
-                  tone: AmountSemanticTone.positiveInflow,
-                ),
-              ],
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final double scale =
+                    MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+                final List<Widget> tiles = <Widget>[
+                  _buildStatMetricTile(
+                    tileKey: 'goods_stat_tile_all_price',
+                    amountKey: 'goods_stat_all_price',
+                    label: '全部物品总成本',
+                    money: stats.allPrice,
+                    currencyPrefix: currencyPrefix,
+                    surfaces: surfaces,
+                  ),
+                  _buildStatMetricTile(
+                    tileKey: 'goods_stat_tile_all_daily',
+                    amountKey: 'goods_stat_all_daily_price',
+                    label: '全部日均成本',
+                    money: stats.allDailyPrice,
+                    currencyPrefix: currencyPrefix,
+                    surfaces: surfaces,
+                    tone: AmountSemanticTone.orderIndigo,
+                  ),
+                  _buildStatMetricTile(
+                    tileKey: 'goods_stat_tile_active_price',
+                    amountKey: 'goods_stat_active_price',
+                    label: '使用中总成本',
+                    money: stats.activePrice,
+                    currencyPrefix: currencyPrefix,
+                    surfaces: surfaces,
+                  ),
+                  _buildStatMetricTile(
+                    tileKey: 'goods_stat_tile_active_daily',
+                    amountKey: 'goods_stat_active_daily_price',
+                    label: '使用中日均成本',
+                    money: stats.activeDailyPrice,
+                    currencyPrefix: currencyPrefix,
+                    surfaces: surfaces,
+                    tone: AmountSemanticTone.positiveInflow,
+                  ),
+                ];
+                if (scale >= 2.0 || constraints.maxWidth < 250.0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (int i = 0; i < tiles.length; i++) ...<Widget>[
+                        if (i > 0) const SizedBox(height: 10.0),
+                        tiles[i],
+                      ],
+                    ],
+                  );
+                }
+                if (constraints.maxWidth >= 680.0 && scale < 1.35) {
+                  return Row(
+                    children: <Widget>[
+                      for (int i = 0; i < tiles.length; i++) ...<Widget>[
+                        if (i > 0) const SizedBox(width: 10.0),
+                        Expanded(child: tiles[i]),
+                      ],
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(child: tiles[0]),
+                        const SizedBox(width: 10.0),
+                        Expanded(child: tiles[1]),
+                      ],
+                    ),
+                    const SizedBox(height: 10.0),
+                    Row(
+                      children: <Widget>[
+                        Expanded(child: tiles[2]),
+                        const SizedBox(width: 10.0),
+                        Expanded(child: tiles[3]),
+                      ],
+                    ),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -429,10 +472,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
     required FortuneSurfacePalette surfaces,
     AmountSemanticTone tone = AmountSemanticTone.neutral,
   }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 136.0),
-      child: DecoratedBox(
-        key: ValueKey<String>(tileKey),
+    return DecoratedBox(
+      key: ValueKey<String>(tileKey),
         decoration: BoxDecoration(
           color: surfaces.insetSurface,
           borderRadius: BorderRadius.circular(12.0),
@@ -465,7 +506,6 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             ],
           ),
         ),
-      ),
     );
   }
 

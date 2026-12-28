@@ -1438,9 +1438,11 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
         .toList(growable: false);
 
     String summary = '未绑定';
+    EnabledAccountOptionDto? selectedAcc;
     if (selectedAccountId != null) {
       for (final EnabledAccountOptionDto acc in eligible) {
         if (acc.accountId == selectedAccountId) {
+          selectedAcc = acc;
           summary =
               '${acc.accountName} · ${FbCurrencyDisplayHelper.extractCleanIsoCode(acc.currencyCode)}';
           break;
@@ -1451,6 +1453,14 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
     return FbPickerSummaryRow(
       key: ValueKey<String>('book_modify_slot_${slot.jsonFieldKey}_picker'),
       label: slot.labelZh,
+      leadingWidget: selectedAcc == null
+          ? null
+          : FbAccountBrandAvatar(
+              icon: selectedAcc.icon,
+              accountName: selectedAcc.accountName,
+              cardNo: selectedAcc.cardNo,
+              accountTypeCode: selectedAcc.accountType.code,
+            ),
       placeholder: selectedAccountId == null,
       summaryText: summary,
       onTap: widget.isMutating
@@ -1470,6 +1480,14 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
                         value: acc.accountId,
                         label: acc.accountName,
                         groupLabel: acc.accountType.labelZh,
+                        leadingWidget: FbAccountBrandAvatar(
+                          icon: acc.icon,
+                          accountName: acc.accountName,
+                          cardNo: acc.cardNo,
+                          accountTypeCode: acc.accountType.code,
+                          dimension: 30.0,
+                          squircleRadius: 8.0,
+                        ),
                         trailingBadgeText:
                             FbCurrencyDisplayHelper.extractCleanIsoCode(
                           acc.currencyCode,

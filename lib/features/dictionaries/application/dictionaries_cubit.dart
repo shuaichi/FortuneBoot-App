@@ -90,6 +90,32 @@ class DictionariesState extends Equatable {
         searchQuery: searchQuery,
       );
 
+  bool get hasCollapsedCurrentCategoryNodes {
+    bool check(DictionaryTreeNode<FortuneCategoryVo> n) {
+      if (!n.hasChildren) {
+        return false;
+      }
+      if (collapsedCategoryIds.contains(n.nodeId)) {
+        return true;
+      }
+      return n.children.any(check);
+    }
+    return currentCategoryForest.any(check);
+  }
+
+  bool get hasCollapsedTagNodes {
+    bool check(DictionaryTreeNode<FortuneTagVo> n) {
+      if (!n.hasChildren) {
+        return false;
+      }
+      if (collapsedTagIds.contains(n.nodeId)) {
+        return true;
+      }
+      return n.children.any(check);
+    }
+    return currentTagForest.any(check);
+  }
+
   List<FortunePayeeVo> get visiblePayees {
     final String q = searchQuery.trim().toLowerCase();
     if (q.isEmpty) {
@@ -278,45 +304,80 @@ class DictionariesCubit extends Cubit<DictionariesState> {
     }
   }
 
+  static Set<int> collectAllCategoryParentIds(List<FortuneCategoryVo> flat) {
+    final Set<int> parentIds = <int>{};
+    void collect(DictionaryTreeNode<FortuneCategoryVo> n) {
+      if (n.hasChildren) {
+        parentIds.add(n.nodeId);
+        for (final DictionaryTreeNode<FortuneCategoryVo> c in n.children) {
+          collect(c);
+        }
+      }
+    }
+    for (final CategoryTypeEnum type in CategoryTypeEnum.values) {
+      final List<DictionaryTreeNode<FortuneCategoryVo>> forest =
+          DictionaryHierarchyEngine.buildForest<FortuneCategoryVo>(
+        flat,
+        categoryTypeFilter: type,
+      );
+      for (final DictionaryTreeNode<FortuneCategoryVo> r in forest) {
+        collect(r);
+      }
+    }
+    return parentIds;
+  }
+
+  static Set<int> collectAllTagParentIds(List<FortuneTagVo> flat) {
+    final Set<int> parentIds = <int>{};
+    void collect(DictionaryTreeNode<FortuneTagVo> n) {
+      if (n.hasChildren) {
+        parentIds.add(n.nodeId);
+        for (final DictionaryTreeNode<FortuneTagVo> c in n.children) {
+          collect(c);
+        }
+      }
+    }
+    for (final DictionaryTreeNode<FortuneTagVo> r
+        in DictionaryHierarchyEngine.buildForest<FortuneTagVo>(flat)) {
+      collect(r);
+    }
+    return parentIds;
+  }
+
   /// 一键展开或折叠当前树形页签下的全部有子节点条目。
   void toggleExpandOrCollapseAll(DictionaryDomainKind domain) {
     if (domain == DictionaryDomainKind.category) {
-      if (state.collapsedCategoryIds.isNotEmpty) {
-        emit(state.copyWith(collapsedCategoryIds: const <int>{}));
-      } else {
-        final Set<int> parentIds = <int>{};
-        void collectParents(DictionaryTreeNode<FortuneCategoryVo> n) {
-          if (n.hasChildren) {
-            parentIds.add(n.nodeId);
-            for (final DictionaryTreeNode<FortuneCategoryVo> c in n.children) {
-              collectParents(c);
-            }
+      final Set<int> currentTabParents = <int>{};
+      void collectParents(DictionaryTreeNode<FortuneCategoryVo> n) {
+        if (n.hasChildren) {
+          currentTabParents.add(n.nodeId);
+          for (final DictionaryTreeNode<FortuneCategoryVo> c in n.children) {
+            collectParents(c);
           }
         }
-        for (final DictionaryTreeNode<FortuneCategoryVo> r
-            in state.currentCategoryForest) {
-          collectParents(r);
-        }
-        emit(state.copyWith(collapsedCategoryIds: parentIds));
+      }
+      for (final DictionaryTreeNode<FortuneCategoryVo> r
+          in state.currentCategoryForest) {
+        collectParents(r);
+      }
+      if (state.hasCollapsedCurrentCategoryNodes) {
+        final Set<int> next = Set<int>.of(state.collapsedCategoryIds)
+          ..removeAll(currentTabParents);
+        emit(state.copyWith(collapsedCategoryIds: next));
+      } else {
+        final Set<int> next = Set<int>.of(state.collapsedCategoryIds)
+          ..addAll(currentTabParents);
+        emit(state.copyWith(collapsedCategoryIds: next));
       }
     } else if (domain == DictionaryDomainKind.tag) {
-      if (state.collapsedTagIds.isNotEmpty) {
+      if (state.hasCollapsedTagNodes) {
         emit(state.copyWith(collapsedTagIds: const <int>{}));
       } else {
-        final Set<int> parentIds = <int>{};
-        void collectParents(DictionaryTreeNode<FortuneTagVo> n) {
-          if (n.hasChildren) {
-            parentIds.add(n.nodeId);
-            for (final DictionaryTreeNode<FortuneTagVo> c in n.children) {
-              collectParents(c);
-            }
-          }
-        }
-        for (final DictionaryTreeNode<FortuneTagVo> r
-            in state.currentTagForest) {
-          collectParents(r);
-        }
-        emit(state.copyWith(collapsedTagIds: parentIds));
+        emit(
+          state.copyWith(
+            collapsedTagIds: collectAllTagParentIds(state.activeTagsFlat),
+          ),
+        );
       }
     }
   }
@@ -406,9 +467,13 @@ class DictionariesCubit extends Cubit<DictionariesState> {
         return;
       }
 
+      // 【工程约束 / 防误报】规格 4：进入字典分类树 / 标签树页面时，
+      // 所有含子节点的父节点 100% 默认处于收起（collapsed）状态，点哪个展开哪个。
       emit(
         state.copyWith(
           isLoading: false,
+          collapsedCategoryIds: collectAllCategoryParentIds(activeCatsFlat),
+          collapsedTagIds: collectAllTagParentIds(activeTagsFlat),
           activeCategoriesFlat: activeCatsFlat,
           activeTagsFlat: activeTagsFlat,
           activePayees: activePayeesPage.rows,

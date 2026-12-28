@@ -1399,9 +1399,11 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
         .toList(growable: false);
 
     String summary = '未指定';
+    EnabledAccountOptionDto? selectedAcc;
     if (selectedAccountId != null) {
       for (final EnabledAccountOptionDto acc in eligible) {
         if (acc.accountId == selectedAccountId) {
+          selectedAcc = acc;
           summary =
               '${acc.accountName} · ${FbCurrencyDisplayHelper.extractCleanIsoCode(acc.currencyCode)}';
           break;
@@ -1412,6 +1414,14 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
     return FbPickerSummaryRow(
       key: ValueKey<String>('book_create_${slot.name}_picker_row'),
       label: slot.labelZh,
+      leadingWidget: selectedAcc == null
+          ? null
+          : FbAccountBrandAvatar(
+              icon: selectedAcc.icon,
+              accountName: selectedAcc.accountName,
+              cardNo: selectedAcc.cardNo,
+              accountTypeCode: selectedAcc.accountType.code,
+            ),
       placeholder: selectedAccountId == null,
       summaryText: summary,
       onTap: !enabled
@@ -1431,6 +1441,14 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
                         value: acc.accountId,
                         label: acc.accountName,
                         groupLabel: acc.accountType.labelZh,
+                        leadingWidget: FbAccountBrandAvatar(
+                          icon: acc.icon,
+                          accountName: acc.accountName,
+                          cardNo: acc.cardNo,
+                          accountTypeCode: acc.accountType.code,
+                          dimension: 30.0,
+                          squircleRadius: 8.0,
+                        ),
                         trailingBadgeText:
                             FbCurrencyDisplayHelper.extractCleanIsoCode(
                           acc.currencyCode,

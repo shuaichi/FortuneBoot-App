@@ -432,38 +432,42 @@ class _FortuneAppState extends State<FortuneApp> {
                   key: const ValueKey<String>('fortune_root_security_stack'),
                   fit: StackFit.expand,
                   children: <Widget>[
-                    ExcludeSemantics(
+                    // 【P1-SEC-01 安全修复 / 防误报】仅在 isLocked == true 硬锁定态下挂载 ExcludeFocus 阻断底层物理键盘与输入法通道（瞬态后台模糊不触发 isLocked，保留原焦点体验）。
+                    ExcludeFocus(
                       excluding: lockState.isLocked,
-                      child: IgnorePointer(
-                        ignoring: lockState.isLocked,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: <Widget>[
-                            child ?? const SizedBox.shrink(),
-                            if (upgradeState != null)
-                              Positioned(
-                                left: 16.0,
-                                right: 16.0,
-                                top: 16.0,
-                                child: SafeArea(
-                                  bottom: false,
-                                  child: Align(
-                                    alignment: Alignment.topCenter,
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 520.0,
-                                      ),
-                                      child: LegacyHttpUpgradeBanner(
-                                        upgradeState: upgradeState,
-                                        onStartHttpsPinningTap: widget
-                                            .authOnboardingCubit
-                                            ?.applyHttps8443QuickCorrection,
+                      child: ExcludeSemantics(
+                        excluding: lockState.isLocked,
+                        child: IgnorePointer(
+                          ignoring: lockState.isLocked,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: <Widget>[
+                              child ?? const SizedBox.shrink(),
+                              if (upgradeState != null)
+                                Positioned(
+                                  left: 16.0,
+                                  right: 16.0,
+                                  top: 16.0,
+                                  child: SafeArea(
+                                    bottom: false,
+                                    child: Align(
+                                      alignment: Alignment.topCenter,
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 520.0,
+                                        ),
+                                        child: LegacyHttpUpgradeBanner(
+                                          upgradeState: upgradeState,
+                                          onStartHttpsPinningTap: widget
+                                              .authOnboardingCubit
+                                              ?.applyHttps8443QuickCorrection,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

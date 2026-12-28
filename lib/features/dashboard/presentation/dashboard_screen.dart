@@ -1086,25 +1086,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
             const SizedBox(height: 12.0),
-            Wrap(
-              spacing: 18.0,
-              runSpacing: 6.0,
-              children: <Widget>[
-                _buildHeroMetricPair(
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final double scale =
+                    MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+                final bool stackSingle =
+                    scale >= 1.75 || constraints.maxWidth < 230.0;
+                final Widget a = _buildHeroMetricPair(
                   label: '总资产',
                   amountKey: const ValueKey<String>('hero_total_assets_amount'),
                   money: state.overview.totalAssets,
                   currencyPrefix: currencyPrefix,
-                ),
-                _buildHeroMetricPair(
+                );
+                final Widget b = _buildHeroMetricPair(
                   label: '总负债',
                   amountKey: const ValueKey<String>(
                     'hero_total_liabilities_amount',
                   ),
                   money: state.overview.totalLiabilities,
                   currencyPrefix: currencyPrefix,
-                ),
-              ],
+                );
+                if (stackSingle) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[a, const SizedBox(height: 6.0), b],
+                  );
+                }
+                return Row(
+                  children: <Widget>[
+                    Expanded(child: a),
+                    const SizedBox(width: 12.0),
+                    Expanded(child: b),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 12.0),
             SizedBox(
@@ -1113,26 +1128,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: ColoredBox(color: dividerColor),
             ),
             const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 16.0,
-              runSpacing: 6.0,
-              children: <Widget>[
-                _buildHeroMetricPair(
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final double scale =
+                    MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+                final bool stackSingle =
+                    scale >= 1.65 || constraints.maxWidth < 280.0;
+                final Widget inc = _buildHeroMetricPair(
                   label: '本期收入',
                   money: state.overview.period.income,
                   currencyPrefix: currencyPrefix,
-                ),
-                _buildHeroMetricPair(
+                );
+                final Widget exp = _buildHeroMetricPair(
                   label: '本期支出',
                   money: state.overview.period.expense,
                   currencyPrefix: currencyPrefix,
-                ),
-                _buildHeroMetricPair(
+                );
+                final Widget sur = _buildHeroMetricPair(
                   label: '本期结余',
                   money: state.overview.period.surplus,
                   currencyPrefix: currencyPrefix,
-                ),
-              ],
+                );
+                if (stackSingle) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      inc,
+                      const SizedBox(height: 6.0),
+                      exp,
+                      const SizedBox(height: 6.0),
+                      sur,
+                    ],
+                  );
+                }
+                return Row(
+                  children: <Widget>[
+                    Expanded(child: inc),
+                    const SizedBox(width: 8.0),
+                    Expanded(child: exp),
+                    const SizedBox(width: 8.0),
+                    Expanded(child: sur),
+                  ],
+                );
+              },
             ),
           ],
         ),

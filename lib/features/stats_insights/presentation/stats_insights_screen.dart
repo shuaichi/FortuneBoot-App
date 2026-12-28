@@ -38,6 +38,14 @@ class StatsInsightsScreen extends StatelessWidget {
             rawLabel: acct.accountName,
           ),
           leadingIcon: Icons.account_balance_wallet_outlined,
+          leadingWidget: FbAccountBrandAvatar(
+            icon: acct.icon,
+            accountName: acct.accountName,
+            cardNo: acct.cardNo,
+            accountTypeCode: acct.accountType.code,
+            dimension: 30.0,
+            squircleRadius: 8.0,
+          ),
         ),
     ];
 
@@ -176,59 +184,78 @@ class StatsInsightsScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10.0),
+            // 【工程约束 / 防误报】P2-UI-02：收紧方向分段宽度并将 (i) 口径说明按钮与辅助动作
+            // 紧凑收束在同一控制行，彻底消除 390pt 窄屏下 (i) 按钮孤零零掉到第三行的碎片排版；
+            // 同时严守 GET /fortune/include/exportReport 面向三角色全开放 >= 44x44pt 热区。
             Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
+              spacing: 6.0,
+              runSpacing: 6.0,
+              alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220.0),
-                  child: HigSegmentedControl<int>(
-                    selectedValue: state.isIncomeDirection ? 2 : 1,
-                    onChanged: cubit.switchDirectionBillType,
-                    items: const <HigSegmentItem<int>>[
-                      HigSegmentItem<int>(
-                        value: 1,
-                        label: '支出',
-                        itemKey: ValueKey<String>('insights_dir_expense_btn'),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 122.0),
+                      child: HigSegmentedControl<int>(
+                        selectedValue: state.isIncomeDirection ? 2 : 1,
+                        onChanged: cubit.switchDirectionBillType,
+                        items: const <HigSegmentItem<int>>[
+                          HigSegmentItem<int>(
+                            value: 1,
+                            label: '支出',
+                            itemKey: ValueKey<String>(
+                              'insights_dir_expense_btn',
+                            ),
+                          ),
+                          HigSegmentItem<int>(
+                            value: 2,
+                            label: '收入',
+                            itemKey: ValueKey<String>(
+                              'insights_dir_income_btn',
+                            ),
+                          ),
+                        ],
                       ),
-                      HigSegmentItem<int>(
-                        value: 2,
-                        label: '收入',
-                        itemKey: ValueKey<String>('insights_dir_income_btn'),
-                      ),
-                    ],
-                  ),
-                ),
-                // 【工程约束 / 防误报】GET /fortune/include/exportReport 鉴权为 bookVisitorPermission，
-                // 因此 OWNER / ACTOR / VISITOR 三角色均开放可见可点的 >= 44x44pt 报表导出按钮！
-                HigActionChip(
-                  key: const ValueKey<String>('insights_export_report_btn'),
-                  label: state.isExportingReport ? '导出中...' : '导出报表',
-                  leadingIcon: Icons.download_outlined,
-                  semanticCard: semantic.systemSuccessTeal,
-                  onTap: state.isExportingReport
-                      ? null
-                      : () => cubit.exportMultiSheetReport(),
-                ),
-                HigIconButton(
-                  key: const ValueKey<String>(
-                    'insights_open_include_policy_btn',
-                  ),
-                  icon: Icons.info_outline_rounded,
-                  semanticsLabel: '统计口径说明',
-                  onPressed: cubit.openIncludePolicyModal,
-                ),
-                if (state.activeTab == InsightsSubViewTab.mainStage)
-                  HigActionChip(
-                    key: const ValueKey<String>(
-                      'insights_toggle_layout_edit_btn',
                     ),
-                    label: state.isLayoutEditing ? '完成布局' : '卡片布局',
-                    leadingIcon: Icons.dashboard_customize_outlined,
-                    selected: state.isLayoutEditing,
-                    onTap: cubit.toggleLayoutEditing,
-                  ),
+                    const SizedBox(width: 2.0),
+                    HigIconButton(
+                      key: const ValueKey<String>(
+                        'insights_open_include_policy_btn',
+                      ),
+                      icon: Icons.info_outline_rounded,
+                      semanticsLabel: '统计口径说明',
+                      onPressed: cubit.openIncludePolicyModal,
+                    ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 6.0,
+                  runSpacing: 6.0,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    HigActionChip(
+                      key: const ValueKey<String>('insights_export_report_btn'),
+                      label: state.isExportingReport ? '导出中...' : '导出',
+                      leadingIcon: Icons.download_outlined,
+                      semanticCard: semantic.systemSuccessTeal,
+                      onTap: state.isExportingReport
+                          ? null
+                          : () => cubit.exportMultiSheetReport(),
+                    ),
+                    if (state.activeTab == InsightsSubViewTab.mainStage)
+                      HigActionChip(
+                        key: const ValueKey<String>(
+                          'insights_toggle_layout_edit_btn',
+                        ),
+                        label: state.isLayoutEditing ? '完成' : '布局',
+                        leadingIcon: Icons.dashboard_customize_outlined,
+                        selected: state.isLayoutEditing,
+                        onTap: cubit.toggleLayoutEditing,
+                      ),
+                  ],
+                ),
               ],
             ),
             const SizedBox(height: 6.0),
@@ -533,10 +560,8 @@ class StatsInsightsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Wrap(
-                spacing: 16.0,
-                runSpacing: 10.0,
-                children: <Widget>[
+              _buildEqualMetricGrid(
+                tiles: <Widget>[
                   _buildMetricTile(
                     label: '当期总收入',
                     money: state.billStatistics.income,
@@ -1401,8 +1426,10 @@ class StatsInsightsScreen extends StatelessWidget {
           )
         : '';
 
+    // 【工程约束 / 防误报】P2-PRIV-01：当 hideAmounts == true 时，日历格底色与脱敏占位符文字色
+    // 100% 退回中性灰（surfaces.subtleRowSurface / surfaces.mutedInk），消除红绿极性侧信道泄漏。
     return Material(
-      color: cell.hasActivity
+      color: (!maskState.hideAmounts && cell.hasActivity)
           ? semantic.focusBlue.tintSurface
           : surfaces.subtleRowSurface,
       borderRadius: BorderRadius.circular(8.0),
@@ -1448,9 +1475,11 @@ class StatsInsightsScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w600,
-                          color: isIncomeCell
-                              ? semantic.positiveInflow.foreground
-                              : semantic.negativeOutflow.foreground,
+                          color: maskState.hideAmounts
+                              ? surfaces.mutedInk
+                              : (isIncomeCell
+                                  ? semantic.positiveInflow.foreground
+                                  : semantic.negativeOutflow.foreground),
                           fontFeatures: HigTextStyles.tabularFigureFeatures,
                         ),
                       ),
@@ -1471,10 +1500,12 @@ class StatsInsightsScreen extends StatelessWidget {
     required FortuneSurfacePalette surfaces,
     required String currencyPrefix,
   }) {
-    return Material(
-      color: cell.hasActivity
-          ? semantic.focusBlue.tintSurface
-          : surfaces.subtleRowSurface,
+    return BlocBuilder<AmountMaskCubit, AmountMaskState>(
+      builder: (BuildContext context, AmountMaskState maskState) {
+        return Material(
+          color: (!maskState.hideAmounts && cell.hasActivity)
+              ? semantic.focusBlue.tintSurface
+              : surfaces.subtleRowSurface,
       borderRadius: BorderRadius.circular(10.0),
       child: InkWell(
         key: ValueKey<String>('calendar_day_cell_${cell.isoDateText}'),
@@ -1501,7 +1532,9 @@ class StatsInsightsScreen extends StatelessWidget {
                     currencyPrefix: currencyPrefix,
                     style: TextStyle(
                       fontSize: 11.0,
-                      color: semantic.negativeOutflow.foreground,
+                      color: maskState.hideAmounts
+                          ? surfaces.mutedInk
+                          : semantic.negativeOutflow.foreground,
                     ),
                   ),
                 if (!cell.income.isZero)
@@ -1510,7 +1543,9 @@ class StatsInsightsScreen extends StatelessWidget {
                     currencyPrefix: currencyPrefix,
                     style: TextStyle(
                       fontSize: 11.0,
-                      color: semantic.positiveInflow.foreground,
+                      color: maskState.hideAmounts
+                          ? surfaces.mutedInk
+                          : semantic.positiveInflow.foreground,
                     ),
                   ),
               ],
@@ -1518,6 +1553,8 @@ class StatsInsightsScreen extends StatelessWidget {
           ),
         ),
       ),
+        );
+      },
     );
   }
 
@@ -1687,10 +1724,8 @@ class StatsInsightsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Wrap(
-                spacing: 16.0,
-                runSpacing: 10.0,
-                children: <Widget>[
+              _buildEqualMetricGrid(
+                tiles: <Widget>[
                   _buildMetricTile(
                     label: '总资产',
                     money: state.groupAssetsLiabilities.totalAssets,
@@ -1955,6 +1990,15 @@ class StatsInsightsScreen extends StatelessWidget {
                   FbPickerSummaryRow(
                     rowKey: const ValueKey<String>('account_trend_picker_row'),
                     leadingIcon: Icons.account_balance_wallet_outlined,
+                    leadingWidget: selectedTrendAccount == null
+                        ? null
+                        : FbAccountBrandAvatar(
+                            icon: selectedTrendAccount.icon,
+                            accountName: selectedTrendAccount.accountName,
+                            cardNo: selectedTrendAccount.cardNo,
+                            accountTypeCode:
+                                selectedTrendAccount.accountType.code,
+                          ),
                     label: '资金账户',
                     summaryText: selectedTrendAccount != null
                         ? '${selectedTrendAccount.accountName} (${FbCurrencyDisplayHelper.cleanCurrencyCode(selectedTrendAccount.currencyCode)})'
@@ -2163,10 +2207,8 @@ class StatsInsightsScreen extends StatelessWidget {
                                 ],
                               ),
                               const SizedBox(height: 4.0),
-                              Wrap(
-                                spacing: 14.0,
-                                runSpacing: 6.0,
-                                children: <Widget>[
+                              _buildEqualMetricGrid(
+                                tiles: <Widget>[
                                   _buildMetricTile(
                                     label: '投入本金',
                                     money: fp.outAmount,
@@ -2522,10 +2564,8 @@ class StatsInsightsScreen extends StatelessWidget {
           : const ValueKey<String>('dual_source_loan_order_board'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Wrap(
-          spacing: 14.0,
-          runSpacing: 10.0,
-          children: <Widget>[
+        _buildEqualMetricGrid(
+          tiles: <Widget>[
             _buildMetricTile(
               label: '应收借出 (${loan.receivableCount}笔)',
               money: loan.totalReceivable,
@@ -2552,10 +2592,8 @@ class StatsInsightsScreen extends StatelessWidget {
         ),
         if (ord != null) ...<Widget>[
           const SizedBox(height: 8.0),
-          Wrap(
-            spacing: 14.0,
-            runSpacing: 8.0,
-            children: <Widget>[
+          _buildEqualMetricGrid(
+            tiles: <Widget>[
               _buildMetricTile(
                 label: '逾期应收',
                 money: ord.overdueReceivableMoney,
@@ -2700,15 +2738,32 @@ class StatsInsightsScreen extends StatelessWidget {
               spacing: 8.0,
               runSpacing: 4.0,
               children: <Widget>[
-                Text(
-                  bankDesc != null
-                      ? '${bankDesc.shortLabelZh} · ${cc.accountName}'
-                      : cc.accountName,
-                  style: TextStyle(
-                    fontSize: 13.0,
-                    fontWeight: FontWeight.w700,
-                    color: surfaces.primaryInk,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    FbAccountBrandAvatar(
+                      icon: cc.icon,
+                      accountName: cc.accountName,
+                      accountTypeCode: 2,
+                      dimension: 26.0,
+                    ),
+                    const SizedBox(width: 8.0),
+                    Flexible(
+                      child: Text(
+                        bankDesc != null &&
+                                !cc.accountName.contains(bankDesc.shortLabelZh)
+                            ? '${bankDesc.shortLabelZh} · ${cc.accountName}'
+                            : cc.accountName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 Wrap(
                   spacing: 6.0,
@@ -2733,10 +2788,8 @@ class StatsInsightsScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 14.0,
-              runSpacing: 6.0,
-              children: <Widget>[
+            _buildEqualMetricGrid(
+              tiles: <Widget>[
                 _buildMetricTile(
                   label: '已用',
                   money: cc.usedAmount,
@@ -2830,6 +2883,38 @@ class StatsInsightsScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildEqualMetricGrid({required List<Widget> tiles}) {
+    if (tiles.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double scale =
+            MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
+        if (scale >= 1.9 || constraints.maxWidth < 250.0 || tiles.length == 1) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (int i = 0; i < tiles.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: 8.0),
+                tiles[i],
+              ],
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            for (int i = 0; i < tiles.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: 10.0),
+              Expanded(child: tiles[i]),
+            ],
+          ],
+        );
+      },
     );
   }
 

@@ -621,8 +621,8 @@ class _DictionariesGovernanceViewState
     };
 
     final bool hasCollapsedNodes = domain == DictionaryDomainKind.category
-        ? state.collapsedCategoryIds.isNotEmpty
-        : state.collapsedTagIds.isNotEmpty;
+        ? state.hasCollapsedCurrentCategoryNodes
+        : state.hasCollapsedTagNodes;
 
     final Widget searchBox = HigCupertinoSearchField(
       textFieldKey: const ValueKey<String>('dict_search_field'),
