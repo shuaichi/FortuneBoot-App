@@ -90,7 +90,11 @@ class StatsInsightsScreen extends StatelessWidget {
           }
 
           final double scaleFactor = scaler.scale(10.0) / 10.0;
-          final double safeBottom = MediaQuery.paddingOf(context).bottom;
+          final MediaQueryData mq = MediaQuery.of(context);
+          final double safeTop = HigSafeAreaMetrics.topInsetFrom(mq);
+          final double safeBottom = HigSafeAreaMetrics.bottomInsetFrom(mq);
+          final double topScrollPad =
+              (topHeaderSlot == null && safeTop > 0.0) ? safeTop + 6.0 : 12.0;
           final double bottomDockSafePad = 118.0 +
               safeBottom +
               (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 58.0 : 0.0);
@@ -99,7 +103,12 @@ class StatsInsightsScreen extends StatelessWidget {
             child: ListView(
               key: const ValueKey<String>('stats_insights_scroll_root'),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
+              padding: EdgeInsets.fromLTRB(
+                16.0,
+                topScrollPad,
+                16.0,
+                bottomDockSafePad,
+              ),
             children: <Widget>[
               if (topHeaderSlot != null) ...<Widget>[
                 topHeaderSlot!,
@@ -295,13 +304,20 @@ class StatsInsightsScreen extends StatelessWidget {
   }) {
     final List<StatsCardId> visible = state.layoutConfig.visibleCards;
     final List<StatsCardId> hidden = state.layoutConfig.hiddenCards;
-    final double safeBottom = MediaQuery.paddingOf(context).bottom;
+    final MediaQueryData mq = MediaQuery.of(context);
+    final double safeTop = HigSafeAreaMetrics.topInsetFrom(mq);
+    final double safeBottom = HigSafeAreaMetrics.bottomInsetFrom(mq);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 8.0),
+          padding: EdgeInsets.fromLTRB(
+            16.0,
+            safeTop > 0.0 ? safeTop + 6.0 : 12.0,
+            16.0,
+            8.0,
+          ),
           child: HigGroupedSectionCard(
             child: Padding(
               padding: const EdgeInsets.all(12.0),

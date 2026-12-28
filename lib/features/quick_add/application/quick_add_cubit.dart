@@ -224,6 +224,7 @@ class QuickAddState extends Equatable {
     this.existingAttachments = const <RetainedExistingAttachment>[],
     this.newAttachments = const <PickedAttachmentDescriptor>[],
     this.isLoadingAttachments = false,
+    this.attachmentLoadError,
     this.dictionaries = BookFilterDictionariesSnapshot.empty,
     this.accountsSnapshot = GroupQuickAddAccountsSnapshot.empty,
     this.accountsLoaded = false,
@@ -337,6 +338,7 @@ class QuickAddState extends Equatable {
   final List<RetainedExistingAttachment> existingAttachments;
   final List<PickedAttachmentDescriptor> newAttachments;
   final bool isLoadingAttachments;
+  final String? attachmentLoadError;
 
   final BookFilterDictionariesSnapshot dictionaries;
   final GroupQuickAddAccountsSnapshot accountsSnapshot;
@@ -534,6 +536,11 @@ class QuickAddState extends Equatable {
   ///   使提交键呈现柔和低对比禁用视觉态，有效非零金额且必填项就绪后立即点亮为品牌蓝。
   bool isCommitReady({required bool hasAuthenticatedSession}) {
     if (isCommitHardDisabled) {
+      return false;
+    }
+    // 【UI-P8 修复 4 数据安全门禁】服务端 `PUT /fortune/bill/modify` 会按 Multipart `files` 全量重建附件，
+    // 编辑态在历史附件异步拉取未完成或拉取失败尚未重试成功前，硬禁用底部「保存修改」以防误清空原有票据。
+    if (isEditMode && (isLoadingAttachments || attachmentLoadError != null)) {
       return false;
     }
     if (!capability.requiresEmptyCategoryPair && isMultiSplitMode) {
@@ -862,6 +869,7 @@ class QuickAddState extends Equatable {
     List<RetainedExistingAttachment>? existingAttachments,
     List<PickedAttachmentDescriptor>? newAttachments,
     bool? isLoadingAttachments,
+    Object? attachmentLoadError = _unset,
     BookFilterDictionariesSnapshot? dictionaries,
     GroupQuickAddAccountsSnapshot? accountsSnapshot,
     bool? accountsLoaded,
@@ -1007,6 +1015,9 @@ class QuickAddState extends Equatable {
       existingAttachments: existingAttachments ?? this.existingAttachments,
       newAttachments: newAttachments ?? this.newAttachments,
       isLoadingAttachments: isLoadingAttachments ?? this.isLoadingAttachments,
+      attachmentLoadError: identical(attachmentLoadError, _unset)
+          ? this.attachmentLoadError
+          : attachmentLoadError as String?,
       dictionaries: dictionaries ?? this.dictionaries,
       accountsSnapshot: accountsSnapshot ?? this.accountsSnapshot,
       accountsLoaded: accountsLoaded ?? this.accountsLoaded,
@@ -1149,6 +1160,7 @@ class QuickAddState extends Equatable {
         existingAttachments,
         newAttachments,
         isLoadingAttachments,
+        attachmentLoadError,
         dictionaries,
         accountsSnapshot,
         accountsLoaded,
@@ -1927,7 +1939,8 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         include: bill.include,
         existingAttachments: const <RetainedExistingAttachment>[],
         newAttachments: const <PickedAttachmentDescriptor>[],
-        isLoadingAttachments: bill.hasFile,
+        isLoadingAttachments: apiService.hasActiveClient && bill.billId > 0,
+        attachmentLoadError: null,
         keypadFocusSlot: QuickAddKeypadFocusSlot.mainAmount,
         inlineValidationError: null,
         controllerSyncNonce: state.controllerSyncNonce + 1,
@@ -1938,46 +1951,101 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       if (bill.accountId != null) bill.accountId!,
       if (bill.toAccountId != null) bill.toAccountId!,
     };
-    await refreshBookAndGroupMetadata(inspectAccountIds: inspectIds);
-
-    if (bill.hasFile && apiService.hasActiveClient) {
-      try {
-        final List<FortuneFileVo> files =
-            await apiService.fetchExistingBillAttachments(
+    final bool shouldFetchAttachments =
+        apiService.hasActiveClient && bill.billId > 0;
+    await Future.wait<void>(<Future<void>>[
+      refreshBookAndGroupMetadata(inspectAccountIds: inspectIds),
+      if (shouldFetchAttachments)
+        _fetchAndHydrateEditAttachments(
           billId: bill.billId,
-          authorizer: activeScopeCubit.authorizer,
-          targetGroupRole: activeScopeCubit.state.groupRole,
-        );
-        if (!isClosed &&
-            state.isEditMode &&
-            state.editingBillId == bill.billId) {
-          emit(
-            state.copyWith(
-              existingAttachments: files
-                  .map(
-                    (FortuneFileVo f) => RetainedExistingAttachment(vo: f),
-                  )
-                  .toList(growable: false),
-              isLoadingAttachments: false,
-            ),
-          );
-        }
-      } on Object catch (e) {
-        if (!isClosed &&
-            state.isEditMode &&
-            state.editingBillId == bill.billId) {
-          emit(
-            state.copyWith(
-              isLoadingAttachments: false,
-              inlineValidationError: '读取存量票据附件失败：$e',
-            ),
-          );
-        }
-      }
-    } else if (!isClosed && state.isLoadingAttachments) {
-      emit(state.copyWith(isLoadingAttachments: false));
-    }
+          declaredHasFile: bill.hasFile,
+        ),
+    ]);
     return true;
+  }
+
+  /// 【UI-P8 修复 4】统一从主流水列表、账单详情或单据分录拉起编辑态时可靠拉取
+  /// `GET /fortune/bill/file/{billId}/getByBillId` 历史附件，并支持失败手动重试。
+  Future<bool> retryLoadExistingAttachments() async {
+    final int? targetBillId = state.editingBillId;
+    if (!state.isEditMode || targetBillId == null || targetBillId <= 0) {
+      return false;
+    }
+    if (!apiService.hasActiveClient) {
+      emit(
+        state.copyWith(
+          isLoadingAttachments: false,
+          attachmentLoadError: null,
+        ),
+      );
+      return true;
+    }
+    emit(
+      state.copyWith(
+        isLoadingAttachments: true,
+        attachmentLoadError: null,
+        inlineValidationError: null,
+      ),
+    );
+    return await _fetchAndHydrateEditAttachments(
+      billId: targetBillId,
+      declaredHasFile: true,
+    );
+  }
+
+  Future<bool> _fetchAndHydrateEditAttachments({
+    required int billId,
+    required bool declaredHasFile,
+  }) async {
+    try {
+      final List<FortuneFileVo> files =
+          await apiService.fetchExistingBillAttachments(
+        billId: billId,
+        authorizer: activeScopeCubit.authorizer,
+        targetGroupRole: activeScopeCubit.state.groupRole,
+      );
+      if (!isClosed && state.isEditMode && state.editingBillId == billId) {
+        emit(
+          state.copyWith(
+            existingAttachments: files
+                .map(
+                  (FortuneFileVo f) => RetainedExistingAttachment(vo: f),
+                )
+                .toList(growable: false),
+            isLoadingAttachments: false,
+            attachmentLoadError: null,
+          ),
+        );
+      }
+      return true;
+    } on Object catch (e) {
+      // 仅针对离线测试桩未注册 `/fortune/bill/file/...` 返回 404 且源流水显式 `hasFile == false` 时视作无附件；
+      // 任何真实服务端异常或 `hasFile == true` 均硬锁保存按钮并提示重试，严防覆盖清空存量票据。
+      final String errStr = e.toString();
+      if (!declaredHasFile && errStr.contains('404')) {
+        if (!isClosed && state.isEditMode && state.editingBillId == billId) {
+          emit(
+            state.copyWith(
+              existingAttachments: const <RetainedExistingAttachment>[],
+              isLoadingAttachments: false,
+              attachmentLoadError: null,
+            ),
+          );
+        }
+        return true;
+      }
+      if (!isClosed && state.isEditMode && state.editingBillId == billId) {
+        final String errMsg = '读取存量票据附件失败：$e';
+        emit(
+          state.copyWith(
+            isLoadingAttachments: false,
+            attachmentLoadError: errMsg,
+            inlineValidationError: errMsg,
+          ),
+        );
+      }
+      return false;
+    }
   }
 
   /// 进入「复制同款」态：
@@ -2169,6 +2237,7 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         existingAttachments: const <RetainedExistingAttachment>[],
         newAttachments: const <PickedAttachmentDescriptor>[],
         isLoadingAttachments: false,
+        attachmentLoadError: null,
         keypadFocusSlot: QuickAddKeypadFocusSlot.mainAmount,
         inlineValidationError: null,
         controllerSyncNonce: state.controllerSyncNonce + 1,
@@ -3150,6 +3219,19 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       // 1C. G-M3-04 未决提交持久化锁互斥门禁：存在未决记录时严禁重复提交产生双记！
       if (state.activePendingSubmission != null) {
         const String msg = '当前账本存在弱网未决提交锁，请先执行恢复重放或在流水页完成两步人工核对';
+        _emitBlockedToast(msg);
+        emit(state.copyWith(inlineValidationError: msg));
+        return null;
+      }
+
+      // 1D. UI-P8 修复 4：编辑态历史附件尚未加载完成或拉取失败未重试前严禁发包，杜绝 Multipart 全量重建意外清空存量票据！
+      if (state.isEditMode && state.isLoadingAttachments) {
+        const String msg = '正在加载原有附件，请稍候再保存修改';
+        _emitBlockedToast(msg);
+        return null;
+      }
+      if (state.isEditMode && state.attachmentLoadError != null) {
+        const String msg = '原有票据附件尚未加载成功，请点击重试后再保存，以免丢失原有附件';
         _emitBlockedToast(msg);
         emit(state.copyWith(inlineValidationError: msg));
         return null;

@@ -49,6 +49,11 @@ class GroupsBooksGovernanceState extends Equatable {
     this.activeBooks = const <FortuneBookDetailVo>[],
     this.recycledBooks = const <FortuneBookDetailVo>[],
     this.enabledBooksInGroup = const <FortuneBookDetailVo>[],
+    this.booksByGroupId = const <int, List<FortuneBookDetailVo>>{},
+    this.loadingGroupBookIds = const <int>{},
+    this.switchingGroupId,
+    this.isSwitcherLoadingGroups = false,
+    this.switcherErrorMessage,
     this.enabledAccountsInGroup = const <EnabledAccountOptionDto>[],
     this.currencyTemplates = const <SelectOptionDto>[],
     this.bookTemplates = const <SelectOptionDto>[],
@@ -69,6 +74,14 @@ class GroupsBooksGovernanceState extends Equatable {
   final List<FortuneBookDetailVo> activeBooks;
   final List<FortuneBookDetailVo> recycledBooks;
   final List<FortuneBookDetailVo> enabledBooksInGroup;
+
+  /// 按 `groupId` 缓存的各分组账本列表（供顶栏「分组·账本」快切面板跨分组展开与一键点选具体账本）。
+  final Map<int, List<FortuneBookDetailVo>> booksByGroupId;
+  final Set<int> loadingGroupBookIds;
+  final int? switchingGroupId;
+  final bool isSwitcherLoadingGroups;
+  final String? switcherErrorMessage;
+
   final List<EnabledAccountOptionDto> enabledAccountsInGroup;
   final List<SelectOptionDto> currencyTemplates;
   final List<SelectOptionDto> bookTemplates;
@@ -111,6 +124,13 @@ class GroupsBooksGovernanceState extends Equatable {
     List<FortuneBookDetailVo>? activeBooks,
     List<FortuneBookDetailVo>? recycledBooks,
     List<FortuneBookDetailVo>? enabledBooksInGroup,
+    Map<int, List<FortuneBookDetailVo>>? booksByGroupId,
+    Set<int>? loadingGroupBookIds,
+    int? switchingGroupId,
+    bool clearSwitchingGroupId = false,
+    bool? isSwitcherLoadingGroups,
+    String? switcherErrorMessage,
+    bool clearSwitcherErrorMessage = false,
     List<EnabledAccountOptionDto>? enabledAccountsInGroup,
     List<SelectOptionDto>? currencyTemplates,
     List<SelectOptionDto>? bookTemplates,
@@ -139,6 +159,16 @@ class GroupsBooksGovernanceState extends Equatable {
       activeBooks: activeBooks ?? this.activeBooks,
       recycledBooks: recycledBooks ?? this.recycledBooks,
       enabledBooksInGroup: enabledBooksInGroup ?? this.enabledBooksInGroup,
+      booksByGroupId: booksByGroupId ?? this.booksByGroupId,
+      loadingGroupBookIds: loadingGroupBookIds ?? this.loadingGroupBookIds,
+      switchingGroupId: clearSwitchingGroupId
+          ? null
+          : (switchingGroupId ?? this.switchingGroupId),
+      isSwitcherLoadingGroups:
+          isSwitcherLoadingGroups ?? this.isSwitcherLoadingGroups,
+      switcherErrorMessage: clearSwitcherErrorMessage
+          ? null
+          : (switcherErrorMessage ?? this.switcherErrorMessage),
       enabledAccountsInGroup:
           enabledAccountsInGroup ?? this.enabledAccountsInGroup,
       currencyTemplates: currencyTemplates ?? this.currencyTemplates,
@@ -168,6 +198,11 @@ class GroupsBooksGovernanceState extends Equatable {
         activeBooks,
         recycledBooks,
         enabledBooksInGroup,
+        booksByGroupId,
+        loadingGroupBookIds,
+        switchingGroupId,
+        isSwitcherLoadingGroups,
+        switcherErrorMessage,
         enabledAccountsInGroup,
         currencyTemplates,
         bookTemplates,
@@ -404,8 +439,194 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
     }
   }
 
-  /// 切换当前活跃分组并同步至全局 `ActiveScopeCubit`（驱动 `scopeRevision++` 与当前组 RBAC 刷新）。
-  Future<void> selectAndActivateGroup(int groupId) async {
+  /// 【UI-P8 修复 2】打开顶栏「分组·账本」切换面板时自动拉取 `/fortune/group/getEnableList` 全量启用分组，
+  /// 绝不仅依赖冷启动单组缓存，并确保当前活跃分组的启用账本已就绪。
+  Future<void> ensureSwitcherGroupsLoaded() async {
+    if (!authorizer.isAuthenticated || !_apiService.hasActiveClient) {
+      return;
+    }
+    if (state.isSwitcherLoadingGroups) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        isSwitcherLoadingGroups: true,
+        clearSwitcherErrorMessage: true,
+      ),
+    );
+    try {
+      final List<FortuneGroupDetailVo> enabledList =
+          await _apiService.getEnabledGroups();
+      final Map<int, FortuneGroupDetailVo> enabledById =
+          <int, FortuneGroupDetailVo>{
+        for (final FortuneGroupDetailVo g in enabledList) g.groupId: g,
+      };
+
+      // 合并治理页可能已加载的停用分组，同时确保服务端最新启用分组全量入列。
+      final List<FortuneGroupDetailVo> merged = <FortuneGroupDetailVo>[];
+      final Set<int> seenIds = <int>{};
+      for (final FortuneGroupDetailVo existing in state.groups) {
+        final FortuneGroupDetailVo? fresh = enabledById[existing.groupId];
+        if (fresh != null) {
+          merged.add(fresh.withFallbackRoleFrom(existing));
+        } else {
+          merged.add(existing);
+        }
+        seenIds.add(existing.groupId);
+      }
+      for (final FortuneGroupDetailVo g in enabledList) {
+        if (seenIds.add(g.groupId)) {
+          merged.add(g);
+        }
+      }
+
+      final int? activeGid = _activeScopeCubit.currentScopeSnapshot.groupId ??
+          state.selectedGroupId ??
+          (merged.isNotEmpty ? merged.first.groupId : null);
+
+      if (isClosed) {
+        return;
+      }
+      emit(
+        state.copyWith(
+          isSwitcherLoadingGroups: false,
+          groups: merged,
+          selectedGroupId: state.selectedGroupId ?? activeGid,
+        ),
+      );
+
+      if (activeGid != null &&
+          (state.booksByGroupId[activeGid]?.isEmpty ?? true)) {
+        await preloadBooksForGroup(activeGid);
+      }
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isSwitcherLoadingGroups: false,
+            switcherErrorMessage: '加载启用分组列表失败: $e',
+          ),
+        );
+      }
+    }
+  }
+
+  /// 按需预拉取任意分组的启用账本列表（`GET /fortune/book/base/{groupId}/getEnableList`），
+  /// 支持在顶栏切换面板中展开非当前分组并直接点选该分组下任意具体账本。
+  Future<List<FortuneBookDetailVo>> preloadBooksForGroup(
+    int groupId, {
+    bool forceRefresh = false,
+  }) async {
+    final List<FortuneBookDetailVo>? cached = state.booksByGroupId[groupId];
+    if (!forceRefresh && cached != null && cached.isNotEmpty) {
+      return cached;
+    }
+    if (!authorizer.isAuthenticated || !_apiService.hasActiveClient) {
+      return cached ?? const <FortuneBookDetailVo>[];
+    }
+
+    FortuneGroupDetailVo? group;
+    for (final FortuneGroupDetailVo g in state.groups) {
+      if (g.groupId == groupId) {
+        group = g;
+        break;
+      }
+    }
+    final GroupRole effectiveRole = await _resolveEffectiveGroupRole(group);
+
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          loadingGroupBookIds: <int>{...state.loadingGroupBookIds, groupId},
+          clearSwitcherErrorMessage: true,
+        ),
+      );
+    }
+
+    try {
+      final List<FortuneBookDetailVo> books = await _apiService.getEnabledBooks(
+        groupId,
+        authorizer: authorizer,
+        targetGroupRole: effectiveRole,
+      );
+      if (!isClosed) {
+        final Set<int> nextLoading = Set<int>.of(state.loadingGroupBookIds)
+          ..remove(groupId);
+        final Map<int, List<FortuneBookDetailVo>> nextMap =
+            <int, List<FortuneBookDetailVo>>{
+          ...state.booksByGroupId,
+          groupId: books,
+        };
+        final bool isCurrentSelected = state.selectedGroupId == groupId;
+        emit(
+          state.copyWith(
+            loadingGroupBookIds: nextLoading,
+            booksByGroupId: nextMap,
+            activeBooks: isCurrentSelected && state.activeBooks.isEmpty
+                ? books
+                : null,
+            enabledBooksInGroup: isCurrentSelected ? books : null,
+          ),
+        );
+      }
+      return books;
+    } on Object catch (e) {
+      if (!isClosed) {
+        final Set<int> nextLoading = Set<int>.of(state.loadingGroupBookIds)
+          ..remove(groupId);
+        emit(
+          state.copyWith(
+            loadingGroupBookIds: nextLoading,
+            switcherErrorMessage: '加载分组账本列表失败: $e',
+          ),
+        );
+      }
+      return cached ?? const <FortuneBookDetailVo>[];
+    }
+  }
+
+  /// 解析当前登录用户在目标分组内的有效角色：
+  /// 1. 优先取 `group.roleType`（已兼容 `roleType` + `roleTypeDesc`）；
+  /// 2. 若仍缺失且客户端在线，尝试从 `/fortune/group/{groupId}/getGroupUser` 匹配当前登录用户；
+  /// 3. 兜底降级为最小权限 `GroupRole.visitor`（只读，绝不越权提权），同时杜绝点击切换分组静默假死。
+  Future<GroupRole> _resolveEffectiveGroupRole(
+    FortuneGroupDetailVo? group,
+  ) async {
+    if (group?.roleType != null) {
+      return group!.roleType!;
+    }
+    final RequestScopeSnapshot snap = _activeScopeCubit.currentScopeSnapshot;
+    if (group != null &&
+        _apiService.hasActiveClient &&
+        authorizer.isAuthenticated) {
+      try {
+        final List<FortuneGroupMemberVo> members =
+            await _apiService.getGroupUsers(
+          group.groupId,
+          authorizer: authorizer,
+          targetGroupRole: GroupRole.visitor,
+        );
+        for (final FortuneGroupMemberVo m in members) {
+          if (m.roleType != null &&
+              m.isCurrentLoginUser(
+                currentUserId: snap.userId,
+                currentUsername: _activeScopeCubit.state.username,
+              )) {
+            return m.roleType!;
+          }
+        }
+      } on Object {
+        // 忽略成员查询异常，走下方安全最小权限回退。
+      }
+    }
+    if (group != null && snap.groupId == group.groupId) {
+      return _activeScopeCubit.state.groupRole ?? GroupRole.visitor;
+    }
+    return GroupRole.visitor;
+  }
+
+  /// 切换当前活跃分组并同步至全局 `ActiveScopeCubit`（驱动 `scopeRevision++` 与全仓业务数据重刷）。
+  Future<bool> selectAndActivateGroup(int groupId) async {
     FortuneGroupDetailVo? matched;
     for (final FortuneGroupDetailVo g in state.groups) {
       if (g.groupId == groupId) {
@@ -413,23 +634,48 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
         break;
       }
     }
+    if (matched == null && _apiService.hasActiveClient) {
+      await ensureSwitcherGroupsLoaded();
+      for (final FortuneGroupDetailVo g in state.groups) {
+        if (g.groupId == groupId) {
+          matched = g;
+          break;
+        }
+      }
+    }
     if (matched == null) {
-      return;
+      return false;
     }
     emit(
       state.copyWith(
         selectedGroupId: groupId,
+        switchingGroupId: groupId,
         clearEditingBook: true,
         clearCrossMemberWarning: true,
         clearErrorMessage: true,
+        clearSwitcherErrorMessage: true,
       ),
     );
-    await _loadGroupScopedChildren(matched, syncToActiveScope: true);
+    final bool ok = await _loadGroupScopedChildren(
+      matched,
+      syncToActiveScope: true,
+    );
+    if (!isClosed) {
+      emit(state.copyWith(clearSwitchingGroupId: true));
+    }
+    return ok;
   }
 
   /// 在当前分组内快速切换活跃账本并同步 `ActiveScopeCubit`。
   void activateBookInCurrentGroup(FortuneBookDetailVo book) {
-    final FortuneGroupDetailVo? group = state.selectedGroup;
+    FortuneGroupDetailVo? group;
+    for (final FortuneGroupDetailVo g in state.groups) {
+      if (g.groupId == book.groupId) {
+        group = g;
+        break;
+      }
+    }
+    group ??= state.selectedGroup;
     final GroupRole effectiveRole =
         group?.roleType ?? _activeScopeCubit.state.groupRole ?? GroupRole.visitor;
     _activeScopeCubit.switchActiveBookScope(
@@ -442,34 +688,102 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
     );
     emit(
       state.copyWith(
+        selectedGroupId: book.groupId,
         statusNotice: '已切换当前账本至「${book.bookName}」(${book.defaultCurrency})',
         clearErrorMessage: true,
+        clearSwitcherErrorMessage: true,
       ),
     );
   }
 
-  Future<void> _loadGroupScopedChildren(
+  /// 在切换面板中直接点选任意分组（含非当前分组）下的具体账本，一键完成跨组+指定账本切换。
+  Future<bool> activateBookInGroup({
+    required FortuneGroupDetailVo group,
+    required FortuneBookDetailVo book,
+  }) async {
+    final int? currentGroupId =
+        _activeScopeCubit.currentScopeSnapshot.groupId ?? state.selectedGroupId;
+    if (currentGroupId == group.groupId) {
+      activateBookInCurrentGroup(book);
+      return true;
+    }
+    emit(
+      state.copyWith(
+        selectedGroupId: group.groupId,
+        switchingGroupId: group.groupId,
+        clearEditingBook: true,
+        clearCrossMemberWarning: true,
+        clearErrorMessage: true,
+        clearSwitcherErrorMessage: true,
+      ),
+    );
+    final bool ok = await _loadGroupScopedChildren(
+      group,
+      syncToActiveScope: true,
+      preferBookId: book.bookId,
+    );
+    if (!isClosed) {
+      emit(state.copyWith(clearSwitchingGroupId: true));
+    }
+    return ok;
+  }
+
+  Future<bool> _loadGroupScopedChildren(
     FortuneGroupDetailVo group, {
     required bool syncToActiveScope,
+    int? preferBookId,
   }) async {
-    final GroupRole? role = group.roleType;
-    if (role == null) {
-      return;
+    final GroupRole role = await _resolveEffectiveGroupRole(group);
+    if (group.roleType == null && !isClosed) {
+      final List<FortuneGroupDetailVo> patchedGroups = state.groups
+          .map(
+            (FortuneGroupDetailVo g) => g.groupId == group.groupId
+                ? FortuneGroupDetailVo(
+                    groupId: g.groupId,
+                    groupName: g.groupName,
+                    defaultCurrency: g.defaultCurrency,
+                    roleType: role,
+                    roleTypeDesc:
+                        g.roleTypeDesc.isNotEmpty ? g.roleTypeDesc : role.labelZh,
+                    enable: g.enable,
+                    defaultBookId: g.defaultBookId,
+                    defaultBookName: g.defaultBookName,
+                    remark: g.remark,
+                  )
+                : g,
+          )
+          .toList(growable: false);
+      emit(state.copyWith(groups: patchedGroups));
     }
-    await loadBooksForGroup(
+
+    final bool booksOk = await loadBooksForGroup(
       group.groupId,
       groupRole: role,
     );
+    if (!booksOk && _apiService.hasActiveClient) {
+      return false;
+    }
     await loadMembersForGroup(group.groupId, groupRole: role);
     await loadEnabledAccountsForGroup(group.groupId, groupRole: role);
 
     if (syncToActiveScope &&
         _activeScopeCubit.currentScopeSnapshot.hasAuthenticatedSession) {
-      final int? currentBookId = _activeScopeCubit.currentScopeSnapshot.bookId;
+      final RequestScopeSnapshot currSnap =
+          _activeScopeCubit.currentScopeSnapshot;
+      final int? sameGroupCurrentBookId =
+          currSnap.groupId == group.groupId ? currSnap.bookId : null;
       FortuneBookDetailVo? resolvedBook;
-      if (currentBookId != null) {
+      if (preferBookId != null) {
         for (final FortuneBookDetailVo b in state.enabledBooksInGroup) {
-          if (b.bookId == currentBookId) {
+          if (b.bookId == preferBookId) {
+            resolvedBook = b;
+            break;
+          }
+        }
+      }
+      if (resolvedBook == null && sameGroupCurrentBookId != null) {
+        for (final FortuneBookDetailVo b in state.enabledBooksInGroup) {
+          if (b.bookId == sameGroupCurrentBookId) {
             resolvedBook = b;
             break;
           }
@@ -487,13 +801,12 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
           ? state.enabledBooksInGroup.first
           : null;
 
-      final int? targetBookId = resolvedBook?.bookId ?? group.defaultBookId;
+      final int? targetBookId =
+          resolvedBook?.bookId ?? preferBookId ?? group.defaultBookId;
       final String targetCurrency =
           resolvedBook?.defaultCurrency ?? group.defaultCurrency;
       final String targetBookName =
           resolvedBook?.bookName ?? group.defaultBookName;
-      final RequestScopeSnapshot currSnap =
-          _activeScopeCubit.currentScopeSnapshot;
       final bool needsInitialSessionBroadcast =
           _lastBroadcastedSessionEpoch != currSnap.sessionEpoch;
       _lastBroadcastedSessionEpoch = currSnap.sessionEpoch;
@@ -517,16 +830,31 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
         );
       }
     }
+    return true;
   }
 
-  Future<void> loadBooksForGroup(
+  Future<bool> loadBooksForGroup(
     int groupId, {
     required GroupRole? groupRole,
     bool includeRecycleBin = true,
   }) async {
     if (!authorizer.capabilitiesForGroup(groupRole).groupVisitorPermission) {
-      return;
+      return false;
     }
+    List<FortuneBookDetailVo>? enabledList;
+    List<FortuneBookDetailVo>? normalRows;
+    Object? lastErr;
+
+    try {
+      enabledList = await _apiService.getEnabledBooks(
+        groupId,
+        authorizer: authorizer,
+        targetGroupRole: groupRole,
+      );
+    } on Object catch (e) {
+      lastErr = e;
+    }
+
     try {
       final MasterDataPageDto<FortuneBookDetailVo> normalPage =
           await _apiService.getBookPage(
@@ -535,22 +863,39 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
         authorizer: authorizer,
         targetGroupRole: groupRole,
       );
-      List<FortuneBookDetailVo> enabledList;
-      try {
-        enabledList = await _apiService.getEnabledBooks(
-          groupId,
-          authorizer: authorizer,
-          targetGroupRole: groupRole,
-        );
-      } on Object {
-        enabledList = normalPage.rows
-            .where((FortuneBookDetailVo b) => b.enable && !b.recycleBin)
-            .toList(growable: false);
-      }
+      normalRows = normalPage.rows;
+    } on Object catch (e) {
+      lastErr ??= e;
+    }
 
-      List<FortuneBookDetailVo> recycleRows = state.recycledBooks;
-      if (includeRecycleBin ||
-          state.activeTab == GroupsBooksManageTab.booksRecycleBin) {
+    if (enabledList == null && normalRows == null) {
+      if (!isClosed) {
+        final String errText = '加载账本列表失败: $lastErr';
+        emit(
+          state.copyWith(
+            errorMessage: errText,
+            switcherErrorMessage: errText,
+          ),
+        );
+      }
+      return false;
+    }
+
+    final List<FortuneBookDetailVo> resolvedNormal =
+        (normalRows != null && normalRows.isNotEmpty)
+            ? normalRows
+            : (enabledList ?? const <FortuneBookDetailVo>[]);
+    final List<FortuneBookDetailVo> resolvedEnabled =
+        (enabledList != null && enabledList.isNotEmpty)
+            ? enabledList
+            : resolvedNormal
+                .where((FortuneBookDetailVo b) => b.enable && !b.recycleBin)
+                .toList(growable: false);
+
+    List<FortuneBookDetailVo> recycleRows = state.recycledBooks;
+    if (includeRecycleBin ||
+        state.activeTab == GroupsBooksManageTab.booksRecycleBin) {
+      try {
         final MasterDataPageDto<FortuneBookDetailVo> recyclePage =
             await _apiService.getBookPage(
           groupId: groupId,
@@ -559,22 +904,26 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
           targetGroupRole: groupRole,
         );
         recycleRows = recyclePage.rows;
-      }
-
-      if (!isClosed) {
-        emit(
-          state.copyWith(
-            activeBooks: normalPage.rows,
-            enabledBooksInGroup: enabledList,
-            recycledBooks: recycleRows,
-          ),
-        );
-      }
-    } on Object catch (e) {
-      if (!isClosed) {
-        emit(state.copyWith(errorMessage: '加载账本列表失败: $e'));
+      } on Object {
+        // 回收站辅助列表失败不阻断正常账本加载与分组切换。
       }
     }
+
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          activeBooks: resolvedNormal,
+          enabledBooksInGroup: resolvedEnabled,
+          booksByGroupId: <int, List<FortuneBookDetailVo>>{
+            ...state.booksByGroupId,
+            groupId: resolvedNormal.isNotEmpty ? resolvedNormal : resolvedEnabled,
+          },
+          recycledBooks: recycleRows,
+          clearSwitcherErrorMessage: true,
+        ),
+      );
+    }
+    return true;
   }
 
   Future<void> loadMembersForGroup(

@@ -126,7 +126,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final bool showPendingStrip = _hasVisiblePendingOrWarning(state);
 
           final double scaleFactor = scaler.scale(10.0) / 10.0;
-          final double safeBottom = MediaQuery.paddingOf(context).bottom;
+          final MediaQueryData mq = MediaQuery.of(context);
+          final double safeTop = HigSafeAreaMetrics.topInsetFrom(mq);
+          final double safeBottom = HigSafeAreaMetrics.bottomInsetFrom(mq);
+          final double topScrollPad =
+              (widget.topHeaderSlot == null && safeTop > 0.0)
+                  ? safeTop + 6.0
+                  : 12.0;
           final double bottomDockSafePad = 118.0 +
               safeBottom +
               (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 58.0 : 0.0);
@@ -135,7 +141,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: SingleChildScrollView(
               key: const ValueKey<String>('main_dashboard_stage_scroll'),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
+              padding: EdgeInsets.fromLTRB(
+                16.0,
+                topScrollPad,
+                16.0,
+                bottomDockSafePad,
+              ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[

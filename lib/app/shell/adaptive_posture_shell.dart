@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
@@ -574,6 +575,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       _isAdaptiveDialogOpen = false;
       _isBookSwitcherOpen = true;
     });
+    if (mounted) {
+      unawaited(_resolveGroupsBooksCubit(context).ensureSwitcherGroupsLoaded());
+    }
   }
 
   void closeBookSwitcherSheet() {
@@ -1091,9 +1095,11 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     final bool showEditorScrim =
         !posture.isEditorAlwaysResident && _isModalEditorOpen;
 
+    final double topSafeInset = HigSafeAreaMetrics.topInsetFrom(mq);
     final Rect editorRect = _computeEditorSlotRect(
       posture: posture,
       expandedScale: expandedScale,
+      topSafeInset: topSafeInset,
     );
 
     final QuickAddCubit activeQuickAddCubit = _resolveQuickAddCubit(context);
@@ -1276,26 +1282,84 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                         child: HigBookSwitcherModalBody(
                           groups: gbState.groups,
                           activeBooks: gbState.activeBooks,
+                          booksByGroupId: gbState.booksByGroupId,
+                          loadingGroupBookIds: gbState.loadingGroupBookIds,
+                          switchingGroupId: gbState.switchingGroupId,
+                          isLoadingGroups: gbState.isSwitcherLoadingGroups,
+                          errorMessage: gbState.switcherErrorMessage,
+                          onRetryLoadGroups: () => unawaited(
+                            activeGroupsBooksCubit.ensureSwitcherGroupsLoaded(),
+                          ),
+                          onExpandGroupBooks: (FortuneGroupDetailVo g) =>
+                              unawaited(
+                            activeGroupsBooksCubit
+                                .preloadBooksForGroup(g.groupId),
+                          ),
                           activeGroupId: scopeState.snapshot.groupId ??
                               gbState.selectedGroupId,
                           activeBookId: scopeState.snapshot.bookId,
-                          fallbackGroupName: _resolveActiveGroupName(scopeState, gbState, l10n),
+                          fallbackGroupName: _resolveActiveGroupName(
+                            scopeState,
+                            gbState,
+                            l10n,
+                          ),
                           fallbackBookName: _resolveActiveBookName(
                             scopeState,
                             gbState,
                             l10n,
                           ),
                           fallbackCurrency: scopeState.snapshot.baseCurrency,
-                          fallbackRoleLabel:
-                              scopeState.groupRole?.labelForLocale(context.languageCode) ?? context.tr('管理员', 'Admin'),
-                          onSelectGroup: (FortuneGroupDetailVo g) {
-                            activeGroupsBooksCubit
+                          fallbackRoleLabel: scopeState.groupRole
+                                  ?.labelForLocale(context.languageCode) ??
+                              context.tr('管理员', 'Admin'),
+                          onSelectGroup: (FortuneGroupDetailVo g) async {
+                            final String failMsg = context.tr(
+                              '切换分组失败，请检查网络后重试',
+                              'Failed to switch group. Check connection and retry.',
+                            );
+                            final bool switched = await activeGroupsBooksCubit
                                 .selectAndActivateGroup(g.groupId);
+                            if (!mounted) {
+                              return;
+                            }
+                            if (switched) {
+                              closeBookSwitcherSheet();
+                            } else {
+                              toastController.show(
+                                failMsg,
+                                severity: MaskedToastSeverity.warning,
+                              );
+                            }
                           },
                           onSelectBook: (FortuneBookDetailVo b) {
                             activeGroupsBooksCubit
                                 .activateBookInCurrentGroup(b);
                             closeBookSwitcherSheet();
+                          },
+                          onSelectBookInGroup: (
+                            FortuneGroupDetailVo g,
+                            FortuneBookDetailVo b,
+                          ) async {
+                            final String failMsg = context.tr(
+                              '切换账本失败，请检查网络后重试',
+                              'Failed to switch book. Check connection and retry.',
+                            );
+                            final bool switched =
+                                await activeGroupsBooksCubit.activateBookInGroup(
+                              group: g,
+                              book: b,
+                            );
+                            if (!mounted) {
+                              return;
+                            }
+                            if (switched) {
+                              closeBookSwitcherSheet();
+                            } else {
+                              toastController.show(
+                                failMsg,
+                                severity: MaskedToastSeverity.warning,
+                              );
+                            }
                           },
                           onOpenGroupsBooksGovernance: () =>
                               showSecondarySubView(
@@ -1395,19 +1459,28 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   Rect _computeEditorSlotRect({
     required PostureMetrics posture,
     required bool expandedScale,
+    required double topSafeInset,
   }) {
     final Size vp = posture.viewportSize;
     switch (posture.shellSlot) {
       case ShellPostureSlot.p01CompactPortrait:
-        // 【UI-P2 重构 3.1】手机竖屏极速记账抽屉统一升级为 90% 高屏视口（88%~92% 黄金区间）
-        const double ratio = 0.90;
-        final double h = vp.height * ratio;
+        // 【UI-P2 重构 3.1 & UI-P8 修复 1】手机竖屏极速记账抽屉 90% 高屏视口，并硬限最高不超过
+        // `screenHeight - topSafeInset - 10.0`，确保抽屉顶缘永远停在 iPhone 灵动岛下方。
+        final double h = HigSafeAreaMetrics.cappedSheetHeight(
+          viewportHeight: vp.height,
+          topSafeInset: topSafeInset,
+          desiredRatio: 0.90,
+        );
         return Rect.fromLTWH(0.0, vp.height - h, vp.width, h);
 
       case ShellPostureSlot.p02CompactLandscape:
         final double w = math.min(560.0, vp.width);
         final double left = (vp.width - w) / 2.0;
-        final double h = vp.height * 0.92;
+        final double h = HigSafeAreaMetrics.cappedSheetHeight(
+          viewportHeight: vp.height,
+          topSafeInset: topSafeInset,
+          desiredRatio: 0.92,
+        );
         return Rect.fromLTWH(left, vp.height - h, w, h);
 
       case ShellPostureSlot.p03FoldableHalfFold:
@@ -1486,11 +1559,17 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       l10n.navAssets,
       l10n.navInsights,
     ];
-    final double dockBottomOffset = math.max(12.0, mq.padding.bottom + 8.0);
+    final double topSafe = HigSafeAreaMetrics.topInsetFrom(mq);
+    final double bottomSafe = HigSafeAreaMetrics.bottomInsetFrom(mq);
+    final double dockBottomOffset = math.max(12.0, bottomSafe + 8.0);
     final bool showBottomFloatingDock =
         _activeSubView == ShellSecondarySubView.none &&
             !(_selectedNavIndex == 1 && billsState.isFilterPanelExpanded) &&
             !isAssetsModalSheetOpen;
+    final Color topFrostedFill = (semantic.brightness == Brightness.dark
+            ? HigColorTokens.elevatedBarDark
+            : HigColorTokens.sheetNeutralLight)
+        .withValues(alpha: 0.88);
 
     switch (posture.layoutProfile) {
       case LayoutProfile.phoneCompact:
@@ -1506,6 +1585,26 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 l10n: l10n,
               ),
             ),
+            if (topSafe > 0.0 && _activeSubView == ShellSecondarySubView.none)
+              Positioned(
+                top: 0.0,
+                left: 0.0,
+                right: 0.0,
+                height: topSafe + 2.0,
+                child: IgnorePointer(
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
+                      child: DecoratedBox(
+                        key: const ValueKey<String>(
+                          'hig_main_stage_top_safe_frosted_bar',
+                        ),
+                        decoration: BoxDecoration(color: topFrostedFill),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             // 【UI-P2 重构 1】底部四栏悬浮主导航胶囊与 52pt 记账球仅在四大一级主舞台根视图渲染；
             // 一旦进入任何带返回动作的二级子页（_activeSubView != none），立即自动收起以防遮挡底部列表与按钮。
             if (showBottomFloatingDock)
@@ -1882,6 +1981,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     bool isSecondarySubView = false,
     Widget? subViewTrailingAction,
     Widget? insightsTrailingTools,
+    double hostTopPadding = 12.0,
   }) {
     final bool has214Sidebar =
         posture.layoutProfile == LayoutProfile.tabletDualPaneExpandedTree ||
@@ -1935,6 +2035,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                           : null,
                       subViewTrailingAction: subViewTrailingAction,
                       insightsTrailingTools: insightsTrailingTools,
+                      hostTopPadding: hostTopPadding,
                     );
                   },
                 );
@@ -1959,9 +2060,13 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
+        final double topSafe = HigSafeAreaMetrics.topInsetOf(context);
         final double maxHeaderHeight = constraints.maxHeight.isFinite
-            ? math.max(96.0, constraints.maxHeight * 0.36)
-            : 240.0;
+            ? math.max(
+                96.0 + topSafe,
+                constraints.maxHeight * 0.36 + topSafe,
+              )
+            : (240.0 + topSafe);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -2464,6 +2569,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             posture: posture,
             l10n: l10n,
             largeTitle: l10n.navDashboard,
+            hostTopPadding: 16.0,
           ),
           const SizedBox(height: 12.0),
           DecoratedBox(
@@ -2537,7 +2643,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }) {
     const HigTextStyles textStyles = HigTextStyles();
 
-    final double safeBottom = MediaQuery.paddingOf(context).bottom;
+    final double safeBottom = HigSafeAreaMetrics.bottomInsetOf(context);
     return SingleChildScrollView(
       key: const ValueKey<String>('main_dashboard_stage_scroll'),
       padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 118.0 + safeBottom),
@@ -2549,6 +2655,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             posture: posture,
             l10n: l10n,
             largeTitle: l10n.navDashboard,
+            hostTopPadding: 16.0,
           ),
           const SizedBox(height: 14.0),
           DecoratedBox(

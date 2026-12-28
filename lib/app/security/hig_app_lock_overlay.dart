@@ -189,8 +189,17 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
             scrimAlpha: 0.90,
             child: Material(
               type: MaterialType.transparency,
-              child: SafeArea(
-                child: Center(
+              child: Builder(
+                builder: (BuildContext context) {
+                  final MediaQueryData mq = MediaQuery.of(context);
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      HigSafeAreaMetrics.leftInsetFrom(mq),
+                      HigSafeAreaMetrics.topInsetFrom(mq),
+                      HigSafeAreaMetrics.rightInsetFrom(mq),
+                      HigSafeAreaMetrics.bottomInsetFrom(mq),
+                    ),
+                    child: Center(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20.0,
@@ -215,9 +224,11 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
                           ),
                         ),
                       ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),

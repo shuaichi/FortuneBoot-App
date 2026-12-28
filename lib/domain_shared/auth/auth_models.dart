@@ -442,7 +442,8 @@ class FortuneGroupSummaryDto extends Equatable {
       defaultBookId: _parseInt(json['defaultBookId']),
       defaultBookName: json['defaultBookName']?.toString().trim() ?? '',
       enable: json['enable'] != false,
-      roleType: GroupRole.tryParseWire(json['roleType']),
+      roleType: GroupRole.tryParseWire(json['roleType'] ?? json['role_type']) ??
+          GroupRole.tryParseWire(json['roleTypeDesc'] ?? json['roleName']),
     );
   }
 

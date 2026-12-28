@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/core.dart';
@@ -1359,7 +1362,7 @@ class _QuickAddStructuredFormSectionsState
           BlocBuilder<AmountMaskCubit, AmountMaskState>(
             builder: (BuildContext context, AmountMaskState maskState) {
               final String safeErr = maskState.masker.maskToastMessage(
-                state.inlineValidationError!,
+                context.trMsg(state.inlineValidationError!),
               );
               return DecoratedBox(
                 key: const ValueKey<String>('quick_add_inline_error_banner'),
@@ -1790,8 +1793,10 @@ class _QuickAddStructuredFormSectionsState
       ),
     );
 
-    // 已选附件清单（56pt 缩进极细线行）
-    if (state.existingAttachments.isNotEmpty ||
+    // 5. 票据附件区（异步加载提示 / 失败重试 / 76x76 圆角缩略图灯箱横轨 / Apple Files 文档卡片）
+    if (state.isLoadingAttachments ||
+        state.attachmentLoadError != null ||
+        state.existingAttachments.isNotEmpty ||
         state.newAttachments.isNotEmpty) {
       addHairline();
       children.add(
@@ -2998,154 +3003,774 @@ class _QuickAddStructuredFormSectionsState
     );
   }
 
+  static const Set<String> _kArchiveExts = <String>{
+    'zip',
+    'rar',
+    '7z',
+    'tar',
+    'gz',
+  };
+
+  static const Set<String> _kSpreadsheetExts = <String>{
+    'xlsx',
+    'xls',
+    'csv',
+  };
+
+  static const Set<String> _kDocumentExts = <String>{
+    'docx',
+    'doc',
+    'txt',
+    'rtf',
+    'md',
+  };
+
+  static String _extractNormalizedExt(String fileName, String? mimeType) {
+    final int dotIdx = fileName.lastIndexOf('.');
+    if (dotIdx >= 0 && dotIdx < fileName.length - 1) {
+      return fileName.substring(dotIdx + 1).trim().toLowerCase();
+    }
+    final String lowerMime = (mimeType ?? '').toLowerCase();
+    if (lowerMime.contains('application/pdf') || lowerMime.endsWith('/pdf')) {
+      return 'pdf';
+    }
+    return '';
+  }
+
+  static FortuneAttachmentFileKind _classifyPickedAttachmentKind(
+    PickedAttachmentDescriptor picked,
+  ) {
+    final String lowerMime =
+        (picked.mimeType ?? '').trim().toLowerCase().split(';').first.trim();
+    final String ext = _extractNormalizedExt(picked.fileName, picked.mimeType);
+    if (ext == 'pdf' ||
+        lowerMime.contains('application/pdf') ||
+        lowerMime.endsWith('/pdf')) {
+      return FortuneAttachmentFileKind.pdf;
+    }
+    if (lowerMime.startsWith('image/') ||
+        FortuneFileVo.rasterImageExtensions.contains(ext) ||
+        (ext.isEmpty &&
+            (lowerMime.isEmpty || lowerMime == 'application/octet-stream') &&
+            FortuneFileVo.hasRasterImageMagicBytes(picked.bytes))) {
+      return FortuneAttachmentFileKind.image;
+    }
+    if (_kArchiveExts.contains(ext) ||
+        lowerMime.contains('zip') ||
+        lowerMime.contains('rar') ||
+        lowerMime.contains('7z') ||
+        lowerMime.contains('compressed')) {
+      return FortuneAttachmentFileKind.archive;
+    }
+    if (_kSpreadsheetExts.contains(ext) ||
+        lowerMime.contains('spreadsheet') ||
+        lowerMime.contains('excel') ||
+        lowerMime.contains('csv')) {
+      return FortuneAttachmentFileKind.spreadsheet;
+    }
+    if (_kDocumentExts.contains(ext) ||
+        lowerMime.contains('word') ||
+        lowerMime.startsWith('text/')) {
+      return FortuneAttachmentFileKind.document;
+    }
+    return FortuneAttachmentFileKind.genericFile;
+  }
+
+  static String _badgeShortCodeForPicked(
+    PickedAttachmentDescriptor picked,
+    FortuneAttachmentFileKind kind,
+  ) {
+    final String ext =
+        _extractNormalizedExt(picked.fileName, picked.mimeType).toUpperCase();
+    return switch (kind) {
+      FortuneAttachmentFileKind.image => ext.isEmpty ? 'IMG' : ext,
+      FortuneAttachmentFileKind.pdf => 'PDF',
+      FortuneAttachmentFileKind.archive =>
+        (ext == 'RAR' || ext == '7Z') ? ext : 'ZIP',
+      FortuneAttachmentFileKind.spreadsheet => ext == 'CSV' ? 'CSV' : 'XLS',
+      FortuneAttachmentFileKind.document => ext == 'TXT' ? 'TXT' : 'DOC',
+      FortuneAttachmentFileKind.genericFile =>
+        (ext.isNotEmpty && ext.length <= 4) ? ext : 'FILE',
+    };
+  }
+
+  /// 将冗长的系统临时文件名（如 `image_picker_CAF84482-9910-4E2A.jpg`）清洗为单行中间省略的干净展示名。
+  static String _middleEllipsizeCleanFileName(
+    String rawName, {
+    int maxChars = 26,
+  }) {
+    final String trimmed = rawName.trim().isEmpty ? 'attachment' : rawName.trim();
+    if (trimmed.length <= maxChars) {
+      return trimmed;
+    }
+    final int dotIdx = trimmed.lastIndexOf('.');
+    if (dotIdx > 0 && trimmed.length - dotIdx <= 7) {
+      final String stem = trimmed.substring(0, dotIdx);
+      final String extWithDot = trimmed.substring(dotIdx);
+      final int budget = maxChars - extWithDot.length - 1;
+      if (budget >= 8) {
+        final int headLen = (budget * 0.6).round();
+        final int tailLen = budget - headLen;
+        return '${stem.substring(0, headLen)}…${stem.substring(stem.length - tailLen)}$extWithDot';
+      }
+    }
+    final int half = (maxChars - 1) ~/ 2;
+    return '${trimmed.substring(0, half)}…${trimmed.substring(trimmed.length - half)}';
+  }
+
+  SemanticColorCard _resolveAttachmentBadgeCard(
+    FortuneAttachmentFileKind kind,
+    FortuneSemanticTheme semantic,
+  ) {
+    return switch (kind) {
+      FortuneAttachmentFileKind.pdf => semantic.dangerCrimson,
+      FortuneAttachmentFileKind.archive => semantic.orderIndigo,
+      FortuneAttachmentFileKind.spreadsheet => semantic.systemSuccessTeal,
+      FortuneAttachmentFileKind.document ||
+      FortuneAttachmentFileKind.image ||
+      FortuneAttachmentFileKind.genericFile =>
+        semantic.focusBlue,
+    };
+  }
+
   Widget _buildMonochromeAttachmentsList({
     required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
-    return Column(
+    final List<_QuickAddAttachmentEntryVm> imageItems =
+        <_QuickAddAttachmentEntryVm>[];
+    final List<_QuickAddAttachmentEntryVm> nonImageItems =
+        <_QuickAddAttachmentEntryVm>[];
+    final List<RetainedExistingAttachment> pendingRemovalItems =
+        <RetainedExistingAttachment>[];
+
+    for (final RetainedExistingAttachment existing
+        in state.existingAttachments) {
+      if (existing.markedForRemoval) {
+        pendingRemovalItems.add(existing);
+        continue;
+      }
+      final FortuneFileVo vo = existing.vo;
+      final FortuneAttachmentFileKind kind = vo.fileKind;
+      final _QuickAddAttachmentEntryVm vm = _QuickAddAttachmentEntryVm(
+        idTag: 'existing_${vo.fileId}',
+        fileName: vo.originalName,
+        formattedSize: vo.formattedSizeText,
+        kind: kind,
+        badgeShortCode: vo.badgeShortCode,
+        bytes: vo.tryDecodeBytes(),
+        previewKey: ValueKey<String>(
+          kind == FortuneAttachmentFileKind.image
+              ? 'quick_add_image_thumb_existing_${vo.fileId}'
+              : 'quick_add_file_card_existing_${vo.fileId}',
+        ),
+        removeKey: ValueKey<String>(
+          'quick_add_remove_existing_file_${vo.fileId}',
+        ),
+        removeSemantics: context.tr(
+          '移除附件 ${vo.originalName}',
+          'Remove attachment ${vo.originalName}',
+        ),
+        onRemove: () {
+          widget.onNonAmountControlInteract?.call();
+          cubit.markExistingAttachmentRemoved(vo.fileId);
+        },
+      );
+      if (kind == FortuneAttachmentFileKind.image) {
+        imageItems.add(vm);
+      } else {
+        nonImageItems.add(vm);
+      }
+    }
+
+    for (int i = 0; i < state.newAttachments.length; i++) {
+      final PickedAttachmentDescriptor picked = state.newAttachments[i];
+      final FortuneAttachmentFileKind kind =
+          _classifyPickedAttachmentKind(picked);
+      final _QuickAddAttachmentEntryVm vm = _QuickAddAttachmentEntryVm(
+        idTag: 'new_$i',
+        fileName: picked.fileName,
+        formattedSize: FortuneFileVo.formatByteCount(picked.sizeBytes),
+        kind: kind,
+        badgeShortCode: _badgeShortCodeForPicked(picked, kind),
+        bytes: picked.bytes,
+        previewKey: ValueKey<String>(
+          kind == FortuneAttachmentFileKind.image
+              ? 'quick_add_image_thumb_new_$i'
+              : 'quick_add_file_card_new_$i',
+        ),
+        removeKey: ValueKey<String>('quick_add_remove_new_file_$i'),
+        removeSemantics: context.tr(
+          '移除新增附件 ${picked.fileName}',
+          'Remove new attachment ${picked.fileName}',
+        ),
+        onRemove: () {
+          widget.onNonAmountControlInteract?.call();
+          cubit.removeNewlyPickedAttachmentAt(i);
+        },
+      );
+      if (kind == FortuneAttachmentFileKind.image) {
+        imageItems.add(vm);
+      } else {
+        nonImageItems.add(vm);
+      }
+    }
+
+    return Padding(
       key: const ValueKey<String>('quick_add_attachments_list_card'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        for (int idx = 0; idx < state.existingAttachments.length; idx++) ...<
-            Widget>[
-          if (idx > 0) const HigInsetHairline(),
-          Builder(
-            builder: (BuildContext context) {
-              final RetainedExistingAttachment existing =
-                  state.existingAttachments[idx];
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  HigCupertinoMetrics.badgedRowHairlineIndent,
-                  4.0,
-                  8.0,
-                  4.0,
+      padding: const EdgeInsets.fromLTRB(16.0, 10.0, 14.0, 12.0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (state.isLoadingAttachments)
+            DecoratedBox(
+              key: const ValueKey<String>('quick_add_attachments_loading_bar'),
+              decoration: BoxDecoration(
+                color: surfaces.subtleRowSurface,
+                borderRadius: BorderRadius.circular(12.0),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12.0,
+                  vertical: 11.0,
                 ),
                 child: Row(
                   children: <Widget>[
+                    const CupertinoActivityIndicator(radius: 8.5),
+                    const SizedBox(width: 9.0),
                     Expanded(
-                      child: BalancedCjkLabel(
-                        existing.markedForRemoval
-                            ? context.tr(
-                                '待移除：${existing.vo.originalName}',
-                                'Pending removal: ${existing.vo.originalName}',
-                              )
-                            : '${existing.vo.originalName} (${existing.vo.formattedSizeText})',
+                      child: Text(
+                        context.tr('正在加载原有附件...', 'Loading attachments...'),
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: existing.markedForRemoval
-                              ? surfaces.mutedInk
-                              : surfaces.secondaryInk,
+                          fontWeight: FontWeight.w500,
+                          color: surfaces.secondaryInk,
                         ),
                       ),
                     ),
-                    if (!existing.markedForRemoval)
-                      HigTouchTarget(
-                        key: ValueKey<String>(
-                          'quick_add_remove_existing_file_${existing.vo.fileId}',
-                        ),
-                        semanticsLabel: context.tr(
-                          '移除附件 ${existing.vo.originalName}',
-                          'Remove attachment ${existing.vo.originalName}',
-                        ),
-                        onTap: () => cubit.markExistingAttachmentRemoved(
-                          existing.vo.fileId,
-                        ),
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8.0,
-                            ),
-                            child: Text(
-                              context.tr('移除', 'Remove'),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                color: surfaces.secondaryInk,
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      HigTouchTarget(
-                        key: ValueKey<String>(
-                          'quick_add_undo_existing_file_${existing.vo.fileId}',
-                        ),
-                        semanticsLabel: context.tr(
-                          '撤销移除 ${existing.vo.originalName}',
-                          'Undo removal ${existing.vo.originalName}',
-                        ),
-                        onTap: () => cubit.undoExistingAttachmentRemoval(
-                          existing.vo.fileId,
-                        ),
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8.0,
-                            ),
-                            child: Text(
-                              context.tr('撤销', 'Undo'),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: semantic.focusBlue.foreground,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                   ],
                 ),
-              );
-            },
-          ),
-        ],
-        for (int i = 0; i < state.newAttachments.length; i++) ...<Widget>[
-          if (state.existingAttachments.isNotEmpty || i > 0)
-            const HigInsetHairline(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              HigCupertinoMetrics.badgedRowHairlineIndent,
-              4.0,
-              8.0,
-              4.0,
+              ),
+            )
+          else if (state.attachmentLoadError != null)
+            DecoratedBox(
+              key: const ValueKey<String>('quick_add_attachments_error_bar'),
+              decoration: BoxDecoration(
+                color: semantic.pendingAmber.tintSurface,
+                borderRadius: BorderRadius.circular(12.0),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12.0,
+                  vertical: 9.0,
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8.0,
+                  runSpacing: 6.0,
+                  children: <Widget>[
+                    Text(
+                      context.tr(
+                        '原有附件加载失败，请重试后再保存',
+                        'Failed to load attachments. Retry before saving.',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        fontWeight: FontWeight.w600,
+                        color: semantic.pendingAmber.foreground,
+                      ),
+                    ),
+                    HigActionChip(
+                      key: const ValueKey<String>(
+                        'quick_add_attachments_retry_btn',
+                      ),
+                      label: context.tr('重试', 'Retry'),
+                      semanticCard: semantic.pendingAmber,
+                      onTap: () {
+                        widget.onNonAmountControlInteract?.call();
+                        cubit.retryLoadExistingAttachments();
+                      },
+                    ),
+                  ],
+                ),
+              ),
             ),
-            child: Row(
+          if ((state.isLoadingAttachments ||
+                  state.attachmentLoadError != null) &&
+              (imageItems.isNotEmpty ||
+                  nonImageItems.isNotEmpty ||
+                  pendingRemovalItems.isNotEmpty))
+            const SizedBox(height: 10.0),
+          if (imageItems.isNotEmpty)
+            Wrap(
+              key: const ValueKey<String>('quick_add_image_thumbnails_rail'),
+              spacing: 10.0,
+              runSpacing: 10.0,
               children: <Widget>[
-                Expanded(
-                  child: BalancedCjkLabel(
-                    '${state.newAttachments[i].fileName} (${FortuneFileVo.formatByteCount(state.newAttachments[i].sizeBytes)})',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: surfaces.secondaryInk,
+                for (int imgIdx = 0; imgIdx < imageItems.length; imgIdx++)
+                  _buildQuickAddImageThumbnailTile(
+                    context: context,
+                    item: imageItems[imgIdx],
+                    allImages: imageItems,
+                    indexInImages: imgIdx,
+                    surfaces: surfaces,
+                  ),
+              ],
+            ),
+          if (imageItems.isNotEmpty && nonImageItems.isNotEmpty)
+            const SizedBox(height: 10.0),
+          for (int fi = 0; fi < nonImageItems.length; fi++) ...<Widget>[
+            if (fi > 0) const SizedBox(height: 8.0),
+            _buildQuickAddAppleFilesCardRow(
+              context: context,
+              item: nonImageItems[fi],
+              semantic: semantic,
+              surfaces: surfaces,
+            ),
+          ],
+          if (pendingRemovalItems.isNotEmpty) ...<Widget>[
+            if (imageItems.isNotEmpty || nonImageItems.isNotEmpty)
+              const SizedBox(height: 8.0),
+            for (int ri = 0;
+                ri < pendingRemovalItems.length;
+                ri++) ...<Widget>[
+              if (ri > 0) const SizedBox(height: 4.0),
+              _buildPendingRemovalUndoRow(
+                context: context,
+                existing: pendingRemovalItems[ri],
+                semantic: semantic,
+                surfaces: surfaces,
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickAddImageThumbnailTile({
+    required BuildContext context,
+    required _QuickAddAttachmentEntryVm item,
+    required List<_QuickAddAttachmentEntryVm> allImages,
+    required int indexInImages,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    final Uint8List? bytes = item.bytes;
+    return SizedBox(
+      width: 76.0,
+      height: 76.0,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Positioned.fill(
+            child: GestureDetector(
+              key: item.previewKey,
+              onTap: () {
+                widget.onNonAmountControlInteract?.call();
+                _showQuickAddImageLightboxDialog(
+                  context: context,
+                  imageItems: allImages,
+                  initialIndex: indexInImages,
+                );
+              },
+              child: Semantics(
+                button: true,
+                label: context.tr(
+                  '查看票据大图 ${item.fileName}',
+                  'Preview receipt image ${item.fileName}',
+                ),
+                child: Container(
+                  width: 76.0,
+                  height: 76.0,
+                  decoration: BoxDecoration(
+                    color: surfaces.insetSurface,
+                    borderRadius: BorderRadius.circular(12.0),
+                    border: Border.all(
+                      color: surfaces.cardDivider,
+                      width: HigCupertinoMetrics.hairlineThickness,
                     ),
                   ),
+                  clipBehavior: Clip.antiAlias,
+                  child: bytes == null || bytes.isEmpty
+                      ? _buildQuickAddThumbFallback(item, surfaces)
+                      : Image.memory(
+                          bytes,
+                          width: 76.0,
+                          height: 76.0,
+                          fit: BoxFit.cover,
+                          errorBuilder: (
+                            BuildContext ctx,
+                            Object err,
+                            StackTrace? st,
+                          ) =>
+                              _buildQuickAddThumbFallback(item, surfaces),
+                        ),
                 ),
-                HigTouchTarget(
-                  key: ValueKey<String>('quick_add_remove_new_file_$i'),
-                  semanticsLabel: context.tr(
-                    '移除新增附件 ${state.newAttachments[i].fileName}',
-                    'Remove new attachment ${state.newAttachments[i].fileName}',
-                  ),
-                  onTap: () => cubit.removeNewlyPickedAttachmentAt(i),
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                      child: Icon(
-                        Icons.cancel_rounded,
-                        size: 17.5,
-                        color: surfaces.mutedInk,
+              ),
+            ),
+          ),
+          Positioned(
+            top: -4.0,
+            right: -4.0,
+            child: GestureDetector(
+              key: item.removeKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: item.onRemove,
+              child: Semantics(
+                button: true,
+                label: item.removeSemantics,
+                child: SizedBox(
+                  width: 32.0,
+                  height: 32.0,
+                  child: Align(
+                    alignment: Alignment.topRight,
+                    child: Container(
+                      width: 22.0,
+                      height: 22.0,
+                      decoration: BoxDecoration(
+                        color: HigColorTokens.oledCanvasDark
+                            .withValues(alpha: 0.76),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: HigColorTokens.cardPrimaryLight
+                              .withValues(alpha: 0.88),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 13.5,
+                        color: HigColorTokens.cardPrimaryLight,
                       ),
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ],
-      ],
+      ),
+    );
+  }
+
+  Widget _buildQuickAddThumbFallback(
+    _QuickAddAttachmentEntryVm item,
+    FortuneSurfacePalette surfaces,
+  ) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.broken_image_outlined,
+            size: 18.0,
+            color: surfaces.mutedInk,
+          ),
+          const SizedBox(height: 2.0),
+          Text(
+            item.badgeShortCode,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+              color: surfaces.mutedInk,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickAddAppleFilesCardRow({
+    required BuildContext context,
+    required _QuickAddAttachmentEntryVm item,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    final SemanticColorCard badgeCard = _resolveAttachmentBadgeCard(
+      item.kind,
+      semantic,
+    );
+    final String cleanDisplayName =
+        _middleEllipsizeCleanFileName(item.fileName);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces.subtleRowSurface,
+        borderRadius: BorderRadius.circular(13.0),
+        border: Border.all(
+          color: surfaces.cardDivider,
+          width: HigCupertinoMetrics.hairlineThickness,
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: HigCupertinoPressableRow(
+              rowKey: item.previewKey,
+              minHeight: 52.0,
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(13.0),
+              ),
+              semanticsLabel: context.tr(
+                '文件附件 ${item.fileName}，大小 ${item.formattedSize}，点击查看详情',
+                'File attachment ${item.fileName}, size ${item.formattedSize}, tap to preview',
+              ),
+              onTap: () {
+                widget.onNonAmountControlInteract?.call();
+                _showQuickAddFileInspectorDialog(
+                  context: context,
+                  item: item,
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(11.0, 8.0, 6.0, 8.0),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 36.0,
+                      height: 36.0,
+                      decoration: BoxDecoration(
+                        color: badgeCard.tintSurface,
+                        borderRadius: BorderRadius.circular(9.5),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        item.badgeShortCode,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: badgeCard.foreground,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10.0),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            cleanDisplayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.0,
+                              fontWeight: FontWeight.w600,
+                              color: surfaces.primaryInk,
+                            ),
+                          ),
+                          const SizedBox(height: 2.0),
+                          Text(
+                            item.formattedSize,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: surfaces.mutedInk,
+                              fontFeatures:
+                                  HigTextStyles.tabularFigureFeatures,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          HigTouchTarget(
+            key: item.removeKey,
+            semanticsLabel: item.removeSemantics,
+            onTap: item.onRemove,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10.0),
+              child: Icon(
+                Icons.cancel_rounded,
+                size: 18.0,
+                color: surfaces.mutedInk,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPendingRemovalUndoRow({
+    required BuildContext context,
+    required RetainedExistingAttachment existing,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    final String cleanName =
+        _middleEllipsizeCleanFileName(existing.vo.originalName, maxChars: 22);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces.subtleRowSurface,
+        borderRadius: BorderRadius.circular(10.0),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12.0, 4.0, 6.0, 4.0),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                context.tr(
+                  '待移除：$cleanName',
+                  'Pending removal: $cleanName',
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.0,
+                  color: surfaces.mutedInk,
+                ),
+              ),
+            ),
+            HigTouchTarget(
+              key: ValueKey<String>(
+                'quick_add_undo_existing_file_${existing.vo.fileId}',
+              ),
+              semanticsLabel: context.tr(
+                '撤销移除 ${existing.vo.originalName}',
+                'Undo removal ${existing.vo.originalName}',
+              ),
+              onTap: () =>
+                  cubit.undoExistingAttachmentRemoval(existing.vo.fileId),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                child: Text(
+                  context.tr('撤销', 'Undo'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: semantic.focusBlue.foreground,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showQuickAddImageLightboxDialog({
+    required BuildContext context,
+    required List<_QuickAddAttachmentEntryVm> imageItems,
+    required int initialIndex,
+  }) async {
+    if (imageItems.isEmpty) {
+      return;
+    }
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: context.tr('关闭票据预览', 'Close Preview'),
+      barrierColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.92),
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (
+        BuildContext dialogCtx,
+        Animation<double> anim,
+        Animation<double> secondaryAnim,
+      ) {
+        return _QuickAddImageLightboxDialog(
+          imageItems: imageItems,
+          initialIndex: initialIndex.clamp(0, imageItems.length - 1),
+        );
+      },
+    );
+  }
+
+  Future<void> _showQuickAddFileInspectorDialog({
+    required BuildContext context,
+    required _QuickAddAttachmentEntryVm item,
+  }) async {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final SemanticColorCard badgeCard = _resolveAttachmentBadgeCard(
+      item.kind,
+      semantic,
+    );
+
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogCtx) {
+        return Dialog(
+          key: const ValueKey<String>('quick_add_file_preview_dialog'),
+          backgroundColor: surfaces.cardPrimary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22.0),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360.0),
+            child: Padding(
+              padding: const EdgeInsets.all(20.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Center(
+                    child: Container(
+                      width: 52.0,
+                      height: 52.0,
+                      decoration: BoxDecoration(
+                        color: badgeCard.tintSurface,
+                        borderRadius: BorderRadius.circular(14.0),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        item.badgeShortCode,
+                        style: TextStyle(
+                          fontSize: 14.0,
+                          fontWeight: FontWeight.w800,
+                          color: badgeCard.foreground,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14.0),
+                  BalancedCjkLabel(
+                    item.fileName,
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: surfaces.primaryInk,
+                    ),
+                  ),
+                  const SizedBox(height: 6.0),
+                  Text(
+                    '${item.badgeShortCode} · ${item.formattedSize}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: surfaces.mutedInk,
+                      fontFeatures: HigTextStyles.tabularFigureFeatures,
+                    ),
+                  ),
+                  const SizedBox(height: 18.0),
+                  HigButton(
+                    key: const ValueKey<String>(
+                      'quick_add_file_preview_close_btn',
+                    ),
+                    label: dialogCtx.tr('关闭', 'Close'),
+                    variant: HigButtonVariant.secondary,
+                    expandFullWidth: true,
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -3658,6 +4283,303 @@ class _QuickAddOrderBindingSheetState
           ],
         );
       },
+    );
+  }
+}
+
+class _QuickAddAttachmentEntryVm {
+  const _QuickAddAttachmentEntryVm({
+    required this.idTag,
+    required this.fileName,
+    required this.formattedSize,
+    required this.kind,
+    required this.badgeShortCode,
+    required this.bytes,
+    required this.previewKey,
+    required this.removeKey,
+    required this.removeSemantics,
+    required this.onRemove,
+  });
+
+  final String idTag;
+  final String fileName;
+  final String formattedSize;
+  final FortuneAttachmentFileKind kind;
+  final String badgeShortCode;
+  final Uint8List? bytes;
+  final Key previewKey;
+  final Key removeKey;
+  final String removeSemantics;
+  final VoidCallback onRemove;
+}
+
+class _QuickAddImageLightboxDialog extends StatefulWidget {
+  const _QuickAddImageLightboxDialog({
+    required this.imageItems,
+    required this.initialIndex,
+  });
+
+  final List<_QuickAddAttachmentEntryVm> imageItems;
+  final int initialIndex;
+
+  @override
+  State<_QuickAddImageLightboxDialog> createState() =>
+      _QuickAddImageLightboxDialogState();
+}
+
+class _QuickAddImageLightboxDialogState
+    extends State<_QuickAddImageLightboxDialog> {
+  late final PageController _pageController;
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _pageController = PageController(initialPage: _currentIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _goToPage(int next) {
+    if (next < 0 || next >= widget.imageItems.length) {
+      return;
+    }
+    setState(() => _currentIndex = next);
+    _pageController.animateToPage(
+      next,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final MediaQueryData mq = MediaQuery.of(context);
+    final double topSafe = HigSafeAreaMetrics.topInsetFrom(mq);
+    final double bottomSafe = HigSafeAreaMetrics.bottomInsetFrom(mq);
+    final _QuickAddAttachmentEntryVm current =
+        widget.imageItems[_currentIndex];
+    final int total = widget.imageItems.length;
+
+    return Material(
+      key: const ValueKey<String>('quick_add_image_lightbox_dialog'),
+      type: MaterialType.transparency,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          PageView.builder(
+            key: const ValueKey<String>('quick_add_lightbox_page_view'),
+            controller: _pageController,
+            itemCount: total,
+            onPageChanged: (int idx) => setState(() => _currentIndex = idx),
+            itemBuilder: (BuildContext context, int pageIdx) {
+              final _QuickAddAttachmentEntryVm entry =
+                  widget.imageItems[pageIdx];
+              final Uint8List? bytes = entry.bytes;
+              return InteractiveViewer(
+                key: ValueKey<String>(
+                  'quick_add_lightbox_interactive_viewer_$pageIdx',
+                ),
+                minScale: 1.0,
+                maxScale: 4.0,
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      12.0,
+                      topSafe + 60.0,
+                      12.0,
+                      bottomSafe + 72.0,
+                    ),
+                    child: bytes == null || bytes.isEmpty
+                        ? const Icon(
+                            Icons.broken_image_outlined,
+                            size: 48.0,
+                            color: HigColorTokens.cardPrimaryLight,
+                          )
+                        : Image.memory(
+                            bytes,
+                            fit: BoxFit.contain,
+                            errorBuilder: (
+                              BuildContext ctx,
+                              Object err,
+                              StackTrace? st,
+                            ) =>
+                                const Icon(
+                              Icons.broken_image_outlined,
+                              size: 48.0,
+                              color: HigColorTokens.cardPrimaryLight,
+                            ),
+                          ),
+                  ),
+                ),
+              );
+            },
+          ),
+          Positioned(
+            top: topSafe + 8.0,
+            left: 16.0,
+            right: 16.0,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: HigColorTokens.elevatedBarDark
+                        .withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(999.0),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12.0,
+                      vertical: 6.0,
+                    ),
+                    child: Text(
+                      '${_currentIndex + 1} / $total',
+                      key: const ValueKey<String>(
+                        'quick_add_lightbox_page_indicator',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 13.0,
+                        fontWeight: FontWeight.w700,
+                        color: HigColorTokens.cardPrimaryLight,
+                        fontFeatures: HigTextStyles.tabularFigureFeatures,
+                      ),
+                    ),
+                  ),
+                ),
+                HigTouchTarget(
+                  key: const ValueKey<String>('quick_add_lightbox_close_btn'),
+                  semanticsLabel: context.tr('关闭预览', 'Close Preview'),
+                  onTap: () => Navigator.of(context).pop(),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: HigColorTokens.elevatedBarDark
+                          .withValues(alpha: 0.84),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const SizedBox(
+                      width: 36.0,
+                      height: 36.0,
+                      child: Center(
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 20.0,
+                          color: HigColorTokens.cardPrimaryLight,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            bottom: bottomSafe + 14.0,
+            left: 16.0,
+            right: 16.0,
+            child: Row(
+              children: <Widget>[
+                if (total > 1)
+                  HigTouchTarget(
+                    key: const ValueKey<String>('quick_add_lightbox_prev_btn'),
+                    semanticsLabel: context.tr('上一张', 'Previous'),
+                    onTap: _currentIndex > 0
+                        ? () => _goToPage(_currentIndex - 1)
+                        : null,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: HigColorTokens.elevatedBarDark.withValues(
+                          alpha: _currentIndex > 0 ? 0.82 : 0.35,
+                        ),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const SizedBox(
+                        width: 36.0,
+                        height: 36.0,
+                        child: Center(
+                          child: Icon(
+                            Icons.chevron_left_rounded,
+                            size: 22.0,
+                            color: HigColorTokens.cardPrimaryLight,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          _QuickAddStructuredFormSectionsState
+                              ._middleEllipsizeCleanFileName(
+                            current.fileName,
+                            maxChars: 30,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13.0,
+                            fontWeight: FontWeight.w600,
+                            color: HigColorTokens.cardPrimaryLight,
+                          ),
+                        ),
+                        const SizedBox(height: 2.0),
+                        Text(
+                          current.formattedSize,
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: HigColorTokens.cardPrimaryLight
+                                .withValues(alpha: 0.78),
+                            fontFeatures: HigTextStyles.tabularFigureFeatures,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (total > 1)
+                  HigTouchTarget(
+                    key: const ValueKey<String>('quick_add_lightbox_next_btn'),
+                    semanticsLabel: context.tr('下一张', 'Next'),
+                    onTap: _currentIndex < total - 1
+                        ? () => _goToPage(_currentIndex + 1)
+                        : null,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: HigColorTokens.elevatedBarDark.withValues(
+                          alpha: _currentIndex < total - 1 ? 0.82 : 0.35,
+                        ),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const SizedBox(
+                        width: 36.0,
+                        height: 36.0,
+                        child: Center(
+                          child: Icon(
+                            Icons.chevron_right_rounded,
+                            size: 22.0,
+                            color: HigColorTokens.cardPrimaryLight,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -88,18 +88,20 @@ class _GlobalUniqueReceiptBannerState extends State<GlobalUniqueReceiptBanner> {
   @override
   Widget build(BuildContext context) {
     final PostureMetrics posture = widget.posture;
+    final double bottomSafe = HigSafeAreaMetrics.bottomInsetOf(context);
+    final double dockOffset = bottomSafe > 0.0 ? bottomSafe + 8.0 : 12.0;
     double left = 16.0;
     double right = 16.0;
     double bottom = posture.layoutProfile == LayoutProfile.phoneCompact
-        ? 82.0
-        : 20.0;
+        ? (dockOffset + 70.0)
+        : (20.0 + bottomSafe);
 
     if (posture.layoutProfile == LayoutProfile.foldableDualScreen &&
         posture.primaryPaneRect != null) {
       left = posture.primaryPaneRect!.left + 16.0;
       right =
           posture.viewportSize.width - posture.primaryPaneRect!.right + 16.0;
-      bottom = 82.0;
+      bottom = dockOffset + 70.0;
     } else if (posture.layoutProfile ==
             LayoutProfile.foldableTabletopHalfOpened &&
         posture.primaryPaneRect != null) {

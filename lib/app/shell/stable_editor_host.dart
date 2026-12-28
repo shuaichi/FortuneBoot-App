@@ -384,8 +384,14 @@ class StableEditorHostState extends State<StableEditorHost> {
     final bool expandedScale = scaler is HigTypographyScale
         ? scaler.isExpandedAccessibilityLayout
         : (scaler.scale(10.0) / 10.0) >= 1.35;
-    final double bottomSystemKeyboardInset =
-        MediaQuery.viewInsetsOf(context).bottom;
+    final MediaQueryData mq = MediaQuery.of(context);
+    final double bottomSystemKeyboardInset = mq.viewInsets.bottom;
+    final double topSafeInset = widget.posture.isEditorAlwaysResident
+        ? HigSafeAreaMetrics.topInsetFrom(mq)
+        : 0.0;
+    final double bottomSafeInset = bottomSystemKeyboardInset > 100.0
+        ? 0.0
+        : HigSafeAreaMetrics.bottomInsetFrom(mq);
 
     // Apple System Grouped 分组画布底色：亮色 #F2F2F7，暗色驻留栏 #000000 / 抽屉 #121214
     final Color studioCanvasBg = isDark
@@ -477,15 +483,17 @@ class StableEditorHostState extends State<StableEditorHost> {
                   final bool hasFxBox = eq.isCrossCurrencyAccount;
 
                   final double estimatedPinnedTopHeight = 208.0 +
+                      topSafeInset +
                       (hasMainFormula ? 30.0 : 0.0) +
                       (isEditingNonMainSlot ? 24.0 : 0.0) +
                       (hasNonZeroExtras ? 26.0 : 0.0) +
                       ((isHalfFold && supportsExtras) ? 52.0 : 0.0) +
                       (hasFxBox ? 60.0 : 0.0);
 
-                  final double estimatedBottomHeight = _isKeypadExpanded
-                      ? 282.0
-                      : (bottomSystemKeyboardInset > 100.0 ? 8.0 : 68.0);
+                  final double estimatedBottomHeight = (_isKeypadExpanded
+                          ? 282.0
+                          : (bottomSystemKeyboardInset > 100.0 ? 8.0 : 68.0)) +
+                      bottomSafeInset;
 
                   final bool usePinnedTopAndBottom = !expandedScale &&
                       box.maxHeight.isFinite &&
@@ -545,9 +553,10 @@ class StableEditorHostState extends State<StableEditorHost> {
                                   child: Padding(
                                     padding: EdgeInsets.fromLTRB(
                                       12.0,
-                                      widget.posture.isEditorAlwaysResident
-                                          ? 8.0
-                                          : 6.0,
+                                      (widget.posture.isEditorAlwaysResident
+                                              ? 8.0
+                                              : 6.0) +
+                                          topSafeInset,
                                       12.0,
                                       10.0,
                                     ),
@@ -743,8 +752,12 @@ class StableEditorHostState extends State<StableEditorHost> {
 
                         // ── 底部悬浮立体键帽数字键盘 vs 56pt 无框超椭圆双按钮底栏（220ms 丝滑阻尼过渡，零死锁） ──
                         Padding(
-                          padding:
-                              const EdgeInsets.fromLTRB(10.0, 0.0, 10.0, 10.0),
+                          padding: EdgeInsets.fromLTRB(
+                            10.0,
+                            0.0,
+                            10.0,
+                            10.0 + bottomSafeInset,
+                          ),
                           child: BlocBuilder<QuickAddCubit, QuickAddState>(
                             bloc: cubit,
                             builder: (BuildContext context, QuickAddState s) {

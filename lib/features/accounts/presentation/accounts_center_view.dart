@@ -90,11 +90,16 @@ class AccountsCenterView extends StatefulWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(26.0)),
       ),
       builder: (BuildContext sheetCtx) {
-        final double bottomInset = MediaQuery.viewInsetsOf(sheetCtx).bottom;
+        final MediaQueryData mq = MediaQuery.of(sheetCtx);
+        final double bottomInset = mq.viewInsets.bottom;
+        final double safeFactor = HigSafeAreaMetrics.cappedSheetHeightFactor(
+          mq: mq,
+          desiredFactor: 0.88,
+        );
         return Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
           child: FractionallySizedBox(
-            heightFactor: 0.88,
+            heightFactor: safeFactor,
             child: BlocBuilder<AccountsCubit, AccountsCenterState>(
               bloc: cubit,
               builder: (BuildContext ctx, AccountsCenterState state) {

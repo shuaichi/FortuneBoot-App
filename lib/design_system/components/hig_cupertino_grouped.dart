@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
@@ -29,6 +30,74 @@ abstract final class HigCupertinoMetrics {
 
   /// 苹果原生 `0.5pt` 物理发丝分割线高度。
   static const double hairlineThickness = 0.5;
+}
+
+/// iOS 灵动岛（`59~62pt`）与底部 Home 指示条（`34pt`）真实安全区度量工具。
+///
+/// 【工程约束 / 防误报】外层 `Scaffold` 或局部包装器可能消费清零 `MediaQuery.padding.top`，
+/// 统一取 `math.max(padding, viewPadding)` 确保物理灵动岛与底部横条在任何嵌套层级下零遮挡；
+/// 当无安全区内边距（`top == 0` / `bottom == 0`）时保持 0 额外偏移，100% 兼容存量无头几何门禁。
+final class HigSafeAreaMetrics {
+  const HigSafeAreaMetrics({
+    this.minSheetTopClearance = defaultSheetTopClearance,
+  });
+
+  /// 高屏底部模态抽屉距顶部灵动岛/状态栏的最小安全留白间距（`10.0pt`）。
+  static const double defaultSheetTopClearance = 10.0;
+
+  final double minSheetTopClearance;
+
+  static double topInsetFrom(MediaQueryData mq) =>
+      math.max(mq.padding.top, mq.viewPadding.top);
+
+  static double bottomInsetFrom(MediaQueryData mq) =>
+      math.max(mq.padding.bottom, mq.viewPadding.bottom);
+
+  static double leftInsetFrom(MediaQueryData mq) =>
+      math.max(mq.padding.left, mq.viewPadding.left);
+
+  static double rightInsetFrom(MediaQueryData mq) =>
+      math.max(mq.padding.right, mq.viewPadding.right);
+
+  static double topInsetOf(BuildContext context) =>
+      topInsetFrom(MediaQuery.of(context));
+
+  static double bottomInsetOf(BuildContext context) =>
+      bottomInsetFrom(MediaQuery.of(context));
+
+  /// 限制高屏底部抽屉最大像素高度不超过 `viewportHeight - topSafeInset - minTopClearance`，
+  /// 确保抽屉顶缘永远停留在 iPhone 灵动岛与状态栏下方。
+  static double cappedSheetHeight({
+    required double viewportHeight,
+    required double topSafeInset,
+    required double desiredRatio,
+    double minTopClearance = 10.0,
+    double minSheetHeight = 220.0,
+  }) {
+    final double rawHeight = viewportHeight * desiredRatio;
+    if (topSafeInset <= 0.0) {
+      return rawHeight;
+    }
+    final double maxAllowed =
+        math.max(minSheetHeight, viewportHeight - topSafeInset - minTopClearance);
+    return math.min(rawHeight, maxAllowed);
+  }
+
+  /// 计算适用于 `FractionallySizedBox(heightFactor: ...)` 的防撞灵动岛安全比例上限。
+  static double cappedSheetHeightFactor({
+    required MediaQueryData mq,
+    required double desiredFactor,
+    double minTopClearance = 10.0,
+  }) {
+    final double h = mq.size.height;
+    final double topSafe = topInsetFrom(mq);
+    if (h <= 0.0 || topSafe <= 0.0) {
+      return desiredFactor;
+    }
+    final double maxFactor =
+        ((h - topSafe - minTopClearance) / h).clamp(0.45, 0.96);
+    return math.min(desiredFactor, maxFactor);
+  }
 }
 
 /// 预设 6 组符合 58 色白名单与双主题 WCAG `>= 4.94:1` 对比度的超椭圆图标徽章配色语义槽。

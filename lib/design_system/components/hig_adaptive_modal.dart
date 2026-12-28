@@ -48,6 +48,9 @@ class HigAdaptiveModal extends StatelessWidget {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final bool isDark = semantic.brightness == Brightness.dark;
+    final MediaQueryData mq = MediaQuery.of(context);
+    final double topSafeInset = HigSafeAreaMetrics.topInsetFrom(mq);
+    final double bottomSafeInset = HigSafeAreaMetrics.bottomInsetFrom(mq);
     final Size viewport = posture.viewportSize;
     final Color scrimColor =
         HigColorTokens.oledCanvasDark.withValues(alpha: 0.42);
@@ -152,7 +155,11 @@ class HigAdaptiveModal extends StatelessWidget {
           modalConstraints = BoxConstraints(
             minWidth: viewport.width,
             maxWidth: viewport.width,
-            maxHeight: viewport.height * 0.88,
+            maxHeight: HigSafeAreaMetrics.cappedSheetHeight(
+              viewportHeight: viewport.height,
+              topSafeInset: topSafeInset,
+              desiredRatio: 0.88,
+            ),
           );
           borderRadius = const BorderRadius.vertical(
             top: Radius.circular(26.0),
@@ -258,7 +265,8 @@ class HigAdaptiveModal extends StatelessWidget {
                               showGrabber: isBottomSheet && !fullScreenLightbox,
                               padding: EdgeInsets.fromLTRB(
                                 18.0,
-                                isBottomSheet ? 4.0 : 10.0,
+                                (isBottomSheet ? 4.0 : 10.0) +
+                                    (fullScreenLightbox ? topSafeInset : 0.0),
                                 10.0,
                                 8.0,
                               ),
@@ -269,11 +277,14 @@ class HigAdaptiveModal extends StatelessWidget {
                                 key: const ValueKey<String>(
                                   'hig_adaptive_modal_body_scroll',
                                 ),
-                                padding: const EdgeInsets.fromLTRB(
+                                padding: EdgeInsets.fromLTRB(
                                   16.0,
                                   14.0,
                                   16.0,
-                                  20.0,
+                                  20.0 +
+                                      ((isBottomSheet || fullScreenLightbox)
+                                          ? bottomSafeInset
+                                          : 0.0),
                                 ),
                                 child: child,
                               ),

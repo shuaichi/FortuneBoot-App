@@ -158,7 +158,8 @@ class _MaskedToastOverlayState extends State<MaskedToastOverlay> {
   Widget build(BuildContext context) {
     double left = 16.0;
     const double right = 16.0;
-    final double safeTop = MediaQuery.paddingOf(context).top;
+    final MediaQueryData mq = MediaQuery.of(context);
+    final double safeTop = math.max(mq.padding.top, mq.viewPadding.top);
     // 半折态保持顶部紧凑间距确保 3.0x 下仍 100% 落于上半屏不越折痕；其余姿态下移避开 54pt 顶栏按钮区！
     final double top =
         widget.posture.layoutProfile == LayoutProfile.foldableTabletopHalfOpened

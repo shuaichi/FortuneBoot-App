@@ -140,6 +140,8 @@ class AppLocalizations {
       '余额调整流水不支持切换确认状态': 'Balance adjustments cannot change confirmation status.',
       '余额调整流水不支持切换统计口径': 'Balance adjustments cannot change stats inclusion.',
       '票据附件加载失败，请检查网络后重试': 'Failed to load receipt attachments. Check network and retry.',
+      '正在加载原有附件，请稍候再保存修改': 'Loading existing attachments. Please wait before saving.',
+      '原有票据附件尚未加载成功，请点击重试后再保存，以免丢失原有附件': 'Existing attachments failed to load. Please retry before saving to avoid losing receipts.',
       '单据核对 CSV 报告已导出': 'Order reconciliation CSV exported.',
       '单据核对 CSV 报告已成功导出': 'Order reconciliation CSV exported.',
       '导出核对 CSV 已取消': 'Reconciliation CSV export canceled.',

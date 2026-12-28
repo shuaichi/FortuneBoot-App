@@ -451,9 +451,13 @@ class _FortuneAppState extends State<FortuneApp> {
                                 Positioned(
                                   left: 16.0,
                                   right: 16.0,
-                                  top: 16.0,
-                                  child: SafeArea(
-                                    bottom: false,
+                                  top: HigSafeAreaMetrics.topInsetFrom(mq) > 0.0
+                                      ? HigSafeAreaMetrics.topInsetFrom(mq) + 8.0
+                                      : 16.0,
+                                  child: MediaQuery.removePadding(
+                                    context: context,
+                                    removeTop: true,
+                                    removeBottom: true,
                                     child: Align(
                                       alignment: Alignment.topCenter,
                                       child: ConstrainedBox(

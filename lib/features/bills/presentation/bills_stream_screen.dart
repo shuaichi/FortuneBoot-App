@@ -606,9 +606,14 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
           final bool canMutate =
               scopeState.bookCapabilities.canWriteBillsAndOrders;
 
-          final double textScale =
-              MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
-          final double safeBottom = MediaQuery.paddingOf(context).bottom;
+          final MediaQueryData mq = MediaQuery.of(context);
+          final double textScale = mq.textScaler.scale(10.0) / 10.0;
+          final double safeTop = HigSafeAreaMetrics.topInsetFrom(mq);
+          final double safeBottom = HigSafeAreaMetrics.bottomInsetFrom(mq);
+          final double topScrollPad =
+              (widget.topHeaderSlot == null && safeTop > 0.0)
+                  ? safeTop + 6.0
+                  : 12.0;
           final double bottomDockSafePad = 118.0 +
               safeBottom +
               (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
@@ -628,8 +633,12 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               key: const ValueKey<String>('bills_stream_stage_scroll'),
               controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding:
-                  EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
+              padding: EdgeInsets.fromLTRB(
+                16.0,
+                topScrollPad,
+                16.0,
+                bottomDockSafePad,
+              ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -1285,7 +1294,10 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680.0),
             child: FractionallySizedBox(
-              heightFactor: 0.90,
+              heightFactor: HigSafeAreaMetrics.cappedSheetHeightFactor(
+                mq: MediaQuery.of(context),
+                desiredFactor: 0.90,
+              ),
               child: Material(
                 key: const ValueKey<String>('bills_13_filters_drawer_panel'),
                 color: surfaces.sheetNeutral,
@@ -2158,8 +2170,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
       builder: (BuildContext sheetContext) {
-        final double mediaHeight = MediaQuery.sizeOf(sheetContext).height;
-        final double targetFactor = mediaHeight <= 640.0 ? 0.86 : 0.83;
+        final MediaQueryData sheetMq = MediaQuery.of(sheetContext);
+        final double mediaHeight = sheetMq.size.height;
+        final double desiredFactor = mediaHeight <= 640.0 ? 0.86 : 0.83;
+        final double targetFactor = HigSafeAreaMetrics.cappedSheetHeightFactor(
+          mq: sheetMq,
+          desiredFactor: desiredFactor,
+        );
         return FractionallySizedBox(
           heightFactor: targetFactor,
           child: _BillDetailGroupedSheet(
@@ -3527,6 +3544,18 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
               surfaces: surfaces,
             ),
           ],
+          // 【UI-P8 修复 3】将状态开关白卡（已确认入账 / 计入收支统计）聚合于数据属性上半区末尾、
+          // 严格位于 [编辑 | 复制同款] 与 [删除此笔账单] 动作按钮区之上。
+          if (!isAdjustImmutable && !state.recycleBinMode) ...<Widget>[
+            const SizedBox(height: 12.0),
+            _buildStatusSwitchWhiteCard(
+              bill: liveBill,
+              semantic: semantic,
+              surfaces: surfaces,
+              isMutating: isMutating,
+              expandedScale: expandedScale,
+            ),
+          ],
         ];
 
         final List<Widget> actionCards = <Widget>[
@@ -3541,16 +3570,6 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             ),
             const SizedBox(height: 12.0),
           ],
-          if (!isAdjustImmutable && !state.recycleBinMode) ...<Widget>[
-            _buildStatusSwitchWhiteCard(
-              bill: liveBill,
-              semantic: semantic,
-              surfaces: surfaces,
-              isMutating: isMutating,
-              expandedScale: expandedScale,
-            ),
-            const SizedBox(height: 12.0),
-          ],
           _buildDangerDeleteCard(
             sheetContext: context,
             bill: liveBill,
@@ -3562,11 +3581,14 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
           ),
         ];
 
+        final double bottomSafeInset = HigSafeAreaMetrics.bottomInsetOf(context);
+
         return Material(
           key: ValueKey<String>('bill_detail_grouped_sheet_${liveBill.billId}'),
           color: surfaces.groupedCanvas,
-          child: SafeArea(
-            top: false,
+          child: MediaQuery.removePadding(
+            context: context,
+            removeBottom: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -3606,11 +3628,11 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                           constraints.maxWidth >= 700.0 && textScale < 1.6;
                       if (useWideInspectorSplit) {
                         return Padding(
-                          padding: const EdgeInsets.fromLTRB(
+                          padding: EdgeInsets.fromLTRB(
                             16.0,
                             12.0,
                             16.0,
-                            16.0,
+                            16.0 + bottomSafeInset,
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3645,11 +3667,11 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                         key: ValueKey<String>(
                           'bill_detail_scroll_${liveBill.billId}',
                         ),
-                        padding: const EdgeInsets.fromLTRB(
+                        padding: EdgeInsets.fromLTRB(
                           16.0,
                           12.0,
                           16.0,
-                          20.0,
+                          20.0 + bottomSafeInset,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

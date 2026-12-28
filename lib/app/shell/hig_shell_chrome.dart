@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
@@ -394,13 +396,21 @@ class HigCompact72IconRail extends StatelessWidget {
         color: surfaces.elevatedBarSurface,
         border: Border(right: BorderSide(color: surfaces.cardDivider)),
       ),
-      child: SafeArea(
-        right: false,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            return SingleChildScrollView(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+      child: Builder(
+        builder: (BuildContext context) {
+          final MediaQueryData mq = MediaQuery.of(context);
+          final double topSafe = HigSafeAreaMetrics.topInsetFrom(mq);
+          final double bottomSafe = HigSafeAreaMetrics.bottomInsetFrom(mq);
+          final double leftSafe = HigSafeAreaMetrics.leftInsetFrom(mq);
+          return Padding(
+            padding: EdgeInsets.fromLTRB(leftSafe, topSafe, 0.0, bottomSafe),
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12.0,
+                    vertical: 10.0,
+                  ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: (constraints.maxHeight - 20.0).clamp(0.0, 2000.0),
@@ -469,9 +479,11 @@ class HigCompact72IconRail extends StatelessWidget {
                   ],
                 ),
               ),
-            );
-          },
-        ),
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
@@ -583,12 +595,18 @@ class HigIpad214Sidebar extends StatelessWidget {
         color: surfaces.elevatedBarSurface,
         border: Border(right: BorderSide(color: surfaces.cardDivider)),
       ),
-      child: SafeArea(
-        right: false,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(12.0, 10.0, 12.0, 10.0),
+      child: Builder(
+        builder: (BuildContext context) {
+          final MediaQueryData mq = MediaQuery.of(context);
+          final double topSafe = HigSafeAreaMetrics.topInsetFrom(mq);
+          final double bottomSafe = HigSafeAreaMetrics.bottomInsetFrom(mq);
+          final double leftSafe = HigSafeAreaMetrics.leftInsetFrom(mq);
+          return Padding(
+            padding: EdgeInsets.fromLTRB(leftSafe, topSafe, 0.0, bottomSafe),
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(12.0, 10.0, 12.0, 10.0),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: (constraints.maxHeight - 20.0).clamp(0.0, 2400.0),
@@ -773,9 +791,11 @@ class HigIpad214Sidebar extends StatelessWidget {
                   ],
                 ),
               ),
-            );
-          },
-        ),
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
@@ -1074,6 +1094,7 @@ class HigPageHeader extends StatelessWidget {
     this.onBackFromSubView,
     this.subViewTrailingAction,
     this.insightsTrailingTools,
+    this.hostTopPadding = 0.0,
   });
 
   final String largeTitle;
@@ -1102,11 +1123,19 @@ class HigPageHeader extends StatelessWidget {
   final Widget? subViewTrailingAction;
   final Widget? insightsTrailingTools;
 
+  /// 外层滚动容器已施加的顶部内边距（如 `12pt` / `16pt`）；当存在灵动岛/状态栏安全区（`topSafe > 0`）时，
+  /// 自动补齐差额至 `topSafe + 6.0`，而 `topSafe == 0` 时保持 0 额外偏移。
+  final double hostTopPadding;
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final bool isDark = semantic.brightness == Brightness.dark;
+    final MediaQueryData mq = MediaQuery.of(context);
+    final double topSafeInset = HigSafeAreaMetrics.topInsetFrom(mq);
+    final double leftSafeInset = HigSafeAreaMetrics.leftInsetFrom(mq);
+    final double rightSafeInset = HigSafeAreaMetrics.rightInsetFrom(mq);
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     final bool expandedScale = scaler is HigTypographyScale
         ? scaler.isExpandedAccessibilityLayout
@@ -1180,12 +1209,14 @@ class HigPageHeader extends StatelessWidget {
                 ),
               ),
             ),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-                child: expandedScale
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                8.0 + leftSafeInset,
+                topSafeInset > 0.0 ? topSafeInset + 6.0 : 4.0,
+                8.0 + rightSafeInset,
+                4.0,
+              ),
+              child: expandedScale
                     ? Wrap(
                         spacing: 8.0,
                         runSpacing: 4.0,
@@ -1213,7 +1244,6 @@ class HigPageHeader extends StatelessWidget {
                             const SizedBox(width: 56.0),
                         ],
                       ),
-              ),
             ),
           ),
         ),
@@ -1442,11 +1472,16 @@ class HigPageHeader extends StatelessWidget {
       ],
     );
 
+    final double extraTopSafe = topSafeInset > 0.0
+        ? math.max(0.0, topSafeInset + 6.0 - hostTopPadding)
+        : 0.0;
+
     return Column(
       key: const ValueKey<String>('hig_page_header'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        if (extraTopSafe > 0.0) SizedBox(height: extraTopSafe),
         if (expandedScale) ...<Widget>[
           leftScopeElement,
           const SizedBox(height: 6.0),
@@ -1624,8 +1659,8 @@ class HigPageHeader extends StatelessWidget {
   }
 }
 
-/// 顶栏作用域胶囊唤起的「分组与账本快切面板」（复刻卷 A `bookswitcher` L6049-6095）。
-class HigBookSwitcherModalBody extends StatelessWidget {
+/// 顶栏作用域胶囊唤起的「分组与账本快切面板」（`UI-P8` 跨分组一键切换 + 任意分组账本展开直选闭环）。
+class HigBookSwitcherModalBody extends StatefulWidget {
   const HigBookSwitcherModalBody({
     required this.groups,
     required this.activeBooks,
@@ -1639,6 +1674,14 @@ class HigBookSwitcherModalBody extends StatelessWidget {
     required this.onSelectBook,
     required this.onOpenGroupsBooksGovernance,
     super.key,
+    this.booksByGroupId = const <int, List<FortuneBookDetailVo>>{},
+    this.loadingGroupBookIds = const <int>{},
+    this.switchingGroupId,
+    this.isLoadingGroups = false,
+    this.errorMessage,
+    this.onRetryLoadGroups,
+    this.onExpandGroupBooks,
+    this.onSelectBookInGroup,
   });
 
   final List<FortuneGroupDetailVo> groups;
@@ -1653,11 +1696,56 @@ class HigBookSwitcherModalBody extends StatelessWidget {
   final ValueChanged<FortuneBookDetailVo> onSelectBook;
   final VoidCallback onOpenGroupsBooksGovernance;
 
+  final Map<int, List<FortuneBookDetailVo>> booksByGroupId;
+  final Set<int> loadingGroupBookIds;
+  final int? switchingGroupId;
+  final bool isLoadingGroups;
+  final String? errorMessage;
+  final VoidCallback? onRetryLoadGroups;
+  final ValueChanged<FortuneGroupDetailVo>? onExpandGroupBooks;
+  final void Function(FortuneGroupDetailVo group, FortuneBookDetailVo book)?
+      onSelectBookInGroup;
+
+  @override
+  State<HigBookSwitcherModalBody> createState() =>
+      _HigBookSwitcherModalBodyState();
+}
+
+class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
+  final Set<int> _expandedGroupIds = <int>{};
+
+  void _toggleExpandGroup(FortuneGroupDetailVo group) {
+    final bool willExpand = !_expandedGroupIds.contains(group.groupId);
+    setState(() {
+      if (willExpand) {
+        _expandedGroupIds.add(group.groupId);
+      } else {
+        _expandedGroupIds.remove(group.groupId);
+      }
+    });
+    if (willExpand) {
+      widget.onExpandGroupBooks?.call(group);
+    }
+  }
+
+  List<FortuneBookDetailVo> _resolveBooksForGroup(FortuneGroupDetailVo g) {
+    final List<FortuneBookDetailVo>? cached = widget.booksByGroupId[g.groupId];
+    final List<FortuneBookDetailVo> source =
+        (cached != null && cached.isNotEmpty)
+            ? cached
+            : (widget.activeGroupId == g.groupId
+                ? widget.activeBooks
+                : const <FortuneBookDetailVo>[]);
+    return source
+        .where((FortuneBookDetailVo bk) => !bk.recycleBin)
+        .toList(growable: false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final List<FortuneGroupDetailVo> enabledGroups = groups
+    final List<FortuneGroupDetailVo> enabledGroups = widget.groups
         .where((FortuneGroupDetailVo g) => g.enable)
         .toList(growable: false);
 
@@ -1667,17 +1755,104 @@ class HigBookSwitcherModalBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         BalancedCjkLabel(
-          context.tr('切换分组或账本后，未提交草稿将继续保留在原账本中，不会跨账本混淆。', 'Switching groups or books keeps unsaved drafts safely isolated in their original book.'),
+          context.tr(
+            '切换分组或账本后，未提交草稿将继续保留在原账本中，不会跨账本混淆。',
+            'Switching groups or books keeps unsaved drafts safely isolated in their original book.',
+          ),
           style: TextStyle(
             fontSize: 12.0,
             height: 1.35,
             color: surfaces.mutedInk,
           ),
         ),
+        if (widget.isLoadingGroups) ...<Widget>[
+          const SizedBox(height: 10.0),
+          DecoratedBox(
+            key: const ValueKey<String>('book_switcher_loading_groups_bar'),
+            decoration: BoxDecoration(
+              color: surfaces.subtleRowSurface,
+              borderRadius: BorderRadius.circular(12.0),
+            ),
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12.0, vertical: 9.0),
+              child: Row(
+                children: <Widget>[
+                  const CupertinoActivityIndicator(radius: 8.5),
+                  const SizedBox(width: 8.0),
+                  Expanded(
+                    child: Text(
+                      context.tr('正在同步全部启用分组…', 'Syncing active groups…'),
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        color: surfaces.secondaryInk,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (widget.errorMessage != null &&
+            widget.errorMessage!.trim().isNotEmpty) ...<Widget>[
+          const SizedBox(height: 10.0),
+          DecoratedBox(
+            key: const ValueKey<String>('book_switcher_error_banner'),
+            decoration: BoxDecoration(
+              color: semantic.pendingAmber.tintSurface,
+              borderRadius: BorderRadius.circular(12.0),
+            ),
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12.0, vertical: 9.0),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      context.tr(
+                        '分组或账本加载失败，请稍后重试',
+                        'Failed to load groups or books. Please retry.',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        fontWeight: FontWeight.w600,
+                        color: semantic.pendingAmber.foreground,
+                      ),
+                    ),
+                  ),
+                  if (widget.onRetryLoadGroups != null)
+                    HigTouchTarget(
+                      key: const ValueKey<String>('book_switcher_retry_btn'),
+                      semanticsLabel: context.tr('重试', 'Retry'),
+                      onTap: widget.onRetryLoadGroups,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8.0,
+                          vertical: 4.0,
+                        ),
+                        child: Text(
+                          context.tr('重试', 'Retry'),
+                          style: TextStyle(
+                            fontSize: 12.0,
+                            fontWeight: FontWeight.w700,
+                            color: semantic.pendingAmber.foreground,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 12.0),
         if (enabledGroups.isEmpty) ...<Widget>[
           BalancedCjkLabel(
-            context.tr('$fallbackGroupName · $fallbackRoleLabel · 本位币 $fallbackCurrency', '$fallbackGroupName · $fallbackRoleLabel · Base $fallbackCurrency'),
+            context.tr(
+              '${widget.fallbackGroupName} · ${widget.fallbackRoleLabel} · 本位币 ${widget.fallbackCurrency}',
+              '${widget.fallbackGroupName} · ${widget.fallbackRoleLabel} · Base ${widget.fallbackCurrency}',
+            ),
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
@@ -1698,7 +1873,7 @@ class HigBookSwitcherModalBody extends StatelessWidget {
                 children: <Widget>[
                   Expanded(
                     child: BalancedCjkLabel(
-                      fallbackBookName,
+                      widget.fallbackBookName,
                       style: TextStyle(
                         fontSize: 13.0,
                         fontWeight: FontWeight.w700,
@@ -1720,78 +1895,236 @@ class HigBookSwitcherModalBody extends StatelessWidget {
           ),
         ] else
           for (final FortuneGroupDetailVo g in enabledGroups) ...<Widget>[
-            HigTouchTarget(
-              key: ValueKey<String>('book_switcher_group_${g.groupId}'),
-              semanticsLabel: g.groupName,
-              onTap: () => onSelectGroup(g),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[
-                    Expanded(
-                      child: BalancedCjkLabel(
-                        g.groupName,
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          fontWeight: FontWeight.w700,
-                          color: surfaces.primaryInk,
+            Builder(
+              builder: (BuildContext context) {
+                final bool isActiveGroup = widget.activeGroupId == g.groupId;
+                final bool isSwitchingThis =
+                    widget.switchingGroupId == g.groupId;
+                final bool isLoadingBooksThis =
+                    widget.loadingGroupBookIds.contains(g.groupId);
+                final bool isExpanded =
+                    isActiveGroup || _expandedGroupIds.contains(g.groupId);
+                final List<FortuneBookDetailVo> groupBooks =
+                    _resolveBooksForGroup(g);
+                final String roleLabel =
+                    g.roleType?.labelForLocale(context.languageCode) ??
+                        context.tr('成员', 'Member');
+                final String cleanCurrency =
+                    FbCurrencyDisplayHelper.extractCleanIsoCode(
+                  g.defaultCurrency,
+                );
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10.0),
+                  child: HigGroupedSectionCard(
+                    squircleRadius: 18.0,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: HigCupertinoPressableRow(
+                                rowKey: ValueKey<String>(
+                                  'book_switcher_group_${g.groupId}',
+                                ),
+                                minHeight: 50.0,
+                                semanticsLabel: context.tr(
+                                  '切换至分组 ${g.groupName}（$roleLabel · $cleanCurrency）',
+                                  'Switch to group ${g.groupName} ($roleLabel · $cleanCurrency)',
+                                ),
+                                onTap: isSwitchingThis
+                                    ? null
+                                    : () => widget.onSelectGroup(g),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14.0,
+                                    10.0,
+                                    8.0,
+                                    10.0,
+                                  ),
+                                  child: Row(
+                                    children: <Widget>[
+                                      HigSquircleIconBadge(
+                                        icon: isActiveGroup
+                                            ? Icons.folder_special_rounded
+                                            : Icons.folder_outlined,
+                                        tone: isActiveGroup
+                                            ? HigBadgeTone.focusBlue
+                                            : HigBadgeTone.neutralSlate,
+                                      ),
+                                      const SizedBox(width: 11.0),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: <Widget>[
+                                            BalancedCjkLabel(
+                                              g.groupName,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: isActiveGroup
+                                                    ? semantic
+                                                        .focusBlue.foreground
+                                                    : surfaces.primaryInk,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2.0),
+                                            BalancedCjkLabel(
+                                              context.tr(
+                                                '$roleLabel · 本位币 $cleanCurrency',
+                                                '$roleLabel · Base $cleanCurrency',
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w500,
+                                                color: surfaces.mutedInk,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6.0),
+                                      if (isSwitchingThis || isLoadingBooksThis)
+                                        Padding(
+                                          key: ValueKey<String>(
+                                            'book_switcher_group_loading_${g.groupId}',
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 4.0,
+                                          ),
+                                          child:
+                                              const CupertinoActivityIndicator(
+                                            radius: 8.5,
+                                          ),
+                                        )
+                                      else if (isActiveGroup)
+                                        Icon(
+                                          Icons.check_rounded,
+                                          key: ValueKey<String>(
+                                            'book_switcher_group_check_${g.groupId}',
+                                          ),
+                                          size: 20.0,
+                                          color: semantic.focusBlue.foreground,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (!isActiveGroup &&
+                                widget.onExpandGroupBooks != null)
+                              HigTouchTarget(
+                                key: ValueKey<String>(
+                                  'book_switcher_expand_group_${g.groupId}',
+                                ),
+                                semanticsLabel: isExpanded
+                                    ? context.tr(
+                                        '收起 ${g.groupName} 的账本',
+                                        'Hide books in ${g.groupName}',
+                                      )
+                                    : context.tr(
+                                        '展开 ${g.groupName} 的账本',
+                                        'Show books in ${g.groupName}',
+                                      ),
+                                onTap: () => _toggleExpandGroup(g),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10.0,
+                                  ),
+                                  child: Icon(
+                                    isExpanded
+                                        ? Icons.keyboard_arrow_up_rounded
+                                        : Icons.keyboard_arrow_down_rounded,
+                                    size: 20.0,
+                                    color: surfaces.secondaryInk,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                      ),
+                        if (isExpanded && groupBooks.isNotEmpty) ...<Widget>[
+                          const HigInsetHairline(),
+                          Padding(
+                            padding:
+                                const EdgeInsets.fromLTRB(12.0, 8.0, 12.0, 10.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                for (int bi = 0;
+                                    bi < groupBooks.length;
+                                    bi++) ...<Widget>[
+                                  if (bi > 0) const SizedBox(height: 6.0),
+                                  _buildBookOptionRow(
+                                    context: context,
+                                    key: ValueKey<String>(
+                                      'book_switcher_book_${groupBooks[bi].bookId}',
+                                    ),
+                                    title: groupBooks[bi].enable
+                                        ? groupBooks[bi].bookName
+                                        : context.tr(
+                                            '${groupBooks[bi].bookName}（已停用）',
+                                            '${groupBooks[bi].bookName} (Disabled)',
+                                          ),
+                                    enabled: groupBooks[bi].enable &&
+                                        !isSwitchingThis,
+                                    isActive: isActiveGroup &&
+                                        widget.activeBookId ==
+                                            groupBooks[bi].bookId,
+                                    semantic: semantic,
+                                    surfaces: surfaces,
+                                    onTap: () {
+                                      final FortuneBookDetailVo b =
+                                          groupBooks[bi];
+                                      if (widget.onSelectBookInGroup != null) {
+                                        widget.onSelectBookInGroup!(g, b);
+                                      } else {
+                                        widget.onSelectBook(b);
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ] else if (!isActiveGroup &&
+                            g.defaultBookName.isNotEmpty) ...<Widget>[
+                          const HigInsetHairline(),
+                          Padding(
+                            padding:
+                                const EdgeInsets.fromLTRB(12.0, 8.0, 12.0, 10.0),
+                            child: _buildBookOptionRow(
+                              context: context,
+                              key: ValueKey<String>(
+                                'book_switcher_group_default_${g.groupId}',
+                              ),
+                              title: g.defaultBookName,
+                              enabled: !isSwitchingThis,
+                              isActive: false,
+                              semantic: semantic,
+                              surfaces: surfaces,
+                              onTap: () => widget.onSelectGroup(g),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    BalancedCjkLabel(
-                      context.tr('${g.roleType?.labelZh ?? "成员"} · 本位币 ${g.defaultCurrency}', '${g.roleType?.labelEn ?? "Member"} · Base ${g.defaultCurrency}'),
-                      style: TextStyle(
-                        fontSize: 11.0,
-                        fontWeight: FontWeight.w500,
-                        color: surfaces.mutedInk,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
-            if (activeGroupId == g.groupId && activeBooks.isNotEmpty)
-              for (final FortuneBookDetailVo b in activeBooks
-                  .where((FortuneBookDetailVo bk) => !bk.recycleBin))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6.0),
-                  child: _buildBookOptionRow(
-                    context: context,
-                    key: ValueKey<String>('book_switcher_book_${b.bookId}'),
-                    title: b.enable ? b.bookName : context.tr('${b.bookName}（已停用）', '${b.bookName} (Disabled)'),
-                    enabled: b.enable,
-                    isActive: activeBookId == b.bookId,
-                    semantic: semantic,
-                    surfaces: surfaces,
-                    onTap: () => onSelectBook(b),
-                  ),
-                )
-            else if (g.defaultBookName.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6.0),
-                child: _buildBookOptionRow(
-                  context: context,
-                  key: ValueKey<String>(
-                    'book_switcher_group_default_${g.groupId}',
-                  ),
-                  title: g.defaultBookName,
-                  enabled: true,
-                  isActive: activeGroupId == g.groupId,
-                  semantic: semantic,
-                  surfaces: surfaces,
-                  onTap: () => onSelectGroup(g),
-                ),
-              ),
-            const SizedBox(height: 6.0),
           ],
-        const SizedBox(height: 10.0),
+        const SizedBox(height: 4.0),
         HigButton(
           key: const ValueKey<String>('book_switcher_open_governance_btn'),
-          label: context.tr('分组、成员与账本管理 ›', 'Manage Groups, Members & Books ›'),
+          label:
+              context.tr('分组、成员与账本管理 ›', 'Manage Groups, Members & Books ›'),
           variant: HigButtonVariant.secondary,
           expandFullWidth: true,
-          onPressed: onOpenGroupsBooksGovernance,
+          onPressed: widget.onOpenGroupsBooksGovernance,
         ),
       ],
     );
@@ -1816,15 +2149,15 @@ class HigBookSwitcherModalBody extends StatelessWidget {
             ? semantic.focusBlue.onSolidForeground
             : surfaces.primaryInk);
 
-    return HigTouchTarget(
-      key: key,
-      selected: isActive,
+    return HigCupertinoPressableRow(
+      rowKey: key,
+      borderRadius: BorderRadius.circular(13.0),
       semanticsLabel: title,
       onTap: enabled ? onTap : null,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(14.0),
+          borderRadius: BorderRadius.circular(13.0),
           border: isActive ? null : Border.all(color: surfaces.cardDivider),
         ),
         child: Padding(

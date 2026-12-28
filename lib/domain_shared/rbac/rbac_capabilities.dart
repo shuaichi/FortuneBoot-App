@@ -41,6 +41,8 @@ enum GroupRole {
 
   bool get isOwner => this == GroupRole.owner;
 
+  /// 统一解码服务端 `roleType`（`1/2/3`、`OWNER/ACTOR/VISITOR`）及 `FortuneGroupService`
+  /// 仅填充 `roleTypeDesc`（`管理员/协作者/访客` 或英文描述）而未回填 `roleType` 的序列化形态。
   static GroupRole? tryParseWire(Object? raw) {
     if (raw == null) {
       return null;
@@ -50,9 +52,10 @@ enum GroupRole {
     }
     final String text = raw.toString().trim().toUpperCase();
     return switch (text) {
-      '1' || 'OWNER' => GroupRole.owner,
-      '2' || 'ACTOR' => GroupRole.actor,
-      '3' || 'VISITOR' => GroupRole.visitor,
+      '1' || 'OWNER' || 'ADMIN' || '管理员' || '拥有者' => GroupRole.owner,
+      '2' || 'ACTOR' || 'MEMBER' || '协作者' || '操作者' || '成员' => GroupRole.actor,
+      '3' || 'VISITOR' || 'VIEWER' || 'GUEST' || '访客' || '只读' || '只读访客' =>
+        GroupRole.visitor,
       _ => null,
     };
   }

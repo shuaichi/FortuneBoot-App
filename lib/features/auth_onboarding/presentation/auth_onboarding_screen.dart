@@ -180,11 +180,18 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         final bool showTopStatusBanner = state.statusNotice != null &&
             state.statusNotice!.isNotEmpty &&
             !_isRedundantConnectedNotice(state);
+        final MediaQueryData mq = MediaQuery.of(context);
 
         return Scaffold(
           key: const ValueKey<String>('auth_onboarding_screen_root'),
           backgroundColor: surfaces.groupedCanvas,
-          body: SafeArea(
+          body: Padding(
+            padding: EdgeInsets.fromLTRB(
+              HigSafeAreaMetrics.leftInsetFrom(mq),
+              HigSafeAreaMetrics.topInsetFrom(mq),
+              HigSafeAreaMetrics.rightInsetFrom(mq),
+              HigSafeAreaMetrics.bottomInsetFrom(mq),
+            ),
             child: Center(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(

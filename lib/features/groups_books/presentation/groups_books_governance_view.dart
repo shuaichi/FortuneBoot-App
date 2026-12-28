@@ -98,7 +98,12 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
           child: SingleChildScrollView(
             key: const ValueKey<String>('groups_books_governance_scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 36.0),
+            padding: EdgeInsets.fromLTRB(
+              16.0,
+              12.0,
+              16.0,
+              36.0 + HigSafeAreaMetrics.bottomInsetOf(context),
+            ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[

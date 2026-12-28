@@ -40,9 +40,13 @@ class FortuneGroupDetailVo extends Equatable {
   factory FortuneGroupDetailVo.fromJson(Map<String, Object?> json) {
     final String rawCurr =
         json['defaultCurrency']?.toString().trim().toUpperCase() ?? '';
-    final GroupRole? parsedRole =
-        GroupRole.tryParseWire(json['roleType'] ?? json['role_type']);
     final String rawRoleDesc = json['roleTypeDesc']?.toString().trim() ?? '';
+    // 【工程约束 / 防误报】FortuneBoot-Server `FortuneGroupService.getPage / getEnableList`
+    // 仅向 `FortuneGroupVo.roleTypeDesc` 写入角色名（如 "管理员"/"协作者"/"访客"）而 `roleType` 为 null，
+    // 此处必须回退解析 `roleTypeDesc`，否则跨分组切换时因 `roleType == null` 触发静默中断。
+    final GroupRole? parsedRole =
+        GroupRole.tryParseWire(json['roleType'] ?? json['role_type']) ??
+            GroupRole.tryParseWire(rawRoleDesc);
     return FortuneGroupDetailVo(
       groupId: _parseFlexibleInt(json['groupId']) ?? 0,
       groupName: json['groupName']?.toString().trim() ?? '',
@@ -91,6 +95,7 @@ class FortuneGroupDetailVo extends Equatable {
         groupName: groupName,
         defaultCurrency: defaultCurrency,
         defaultBookId: defaultBookId,
+        defaultBookName: defaultBookName,
         enable: enable,
         roleType: roleType,
       );
@@ -127,9 +132,11 @@ class FortuneGroupMemberVo extends Equatable {
   });
 
   factory FortuneGroupMemberVo.fromJson(Map<String, Object?> json) {
-    final GroupRole? role = GroupRole.tryParseWire(json['roleType']);
     final String rawDesc =
         (json['roleTypeDesc'] ?? json['roleName'])?.toString().trim() ?? '';
+    final GroupRole? role =
+        GroupRole.tryParseWire(json['roleType'] ?? json['role_type']) ??
+            GroupRole.tryParseWire(rawDesc);
     return FortuneGroupMemberVo(
       userGroupRelationId: _parseFlexibleInt(
             json['userGroupRelationId'] ??
@@ -739,6 +746,8 @@ class GroupsBooksApiService
   });
 
   final FortuneApiClient? Function() apiClientProvider;
+
+  bool get hasActiveClient => apiClientProvider() != null;
 
   FortuneApiClient _requireClient() {
     final FortuneApiClient? client = apiClientProvider();

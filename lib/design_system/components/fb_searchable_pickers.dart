@@ -493,6 +493,13 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
         case LayoutProfile.phoneCompact:
           hostBounds = Offset.zero & vp;
           alignment = Alignment.bottomCenter;
+          final double topSafe = HigSafeAreaMetrics.topInsetFrom(mq);
+          final double maxSafeHeight = HigSafeAreaMetrics.cappedSheetHeight(
+            viewportHeight: vp.height,
+            topSafeInset: topSafe,
+            desiredRatio: 0.92,
+            minSheetHeight: 240.0,
+          );
           final double targetHeight = math.max(
             240.0,
             vp.height * clampedFactor - mq.viewInsets.bottom * 0.5,
@@ -500,7 +507,7 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
           panelConstraints = BoxConstraints(
             minWidth: vp.width,
             maxWidth: vp.width,
-            maxHeight: math.min(vp.height * 0.92, targetHeight),
+            maxHeight: math.min(maxSafeHeight, targetHeight),
           );
           borderRadius = const BorderRadius.vertical(
             top: Radius.circular(26.0),
