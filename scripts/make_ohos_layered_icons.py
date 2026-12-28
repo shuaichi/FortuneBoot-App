@@ -9,80 +9,27 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "scripts/app_icon_source.png"
 APP_MEDIA = ROOT / "ohos/AppScope/resources/base/media"
 ENTRY_MEDIA = ROOT / "ohos/entry/src/main/resources/base/media"
+TEST_MEDIA = ROOT / "ohos/entry/src/ohosTest/resources/base/media"
 SIZE = 1024
+BG_COLOR = (255, 255, 255)
 
 
-def fill_transparent_corners(image: Image.Image) -> Image.Image:
-    image = image.convert("RGBA")
-    pixels = image.load()
-    width, height = image.size
-
-    def is_opaque(x: int, y: int) -> bool:
-        return pixels[x, y][3] >= 128
-
-    changed = True
-    neighbors = (
-        (-1, 0),
-        (1, 0),
-        (0, -1),
-        (0, 1),
-        (-1, -1),
-        (1, -1),
-        (-1, 1),
-        (1, 1),
-    )
-    while changed:
-        changed = False
-        updates: list[tuple[int, int, tuple[int, int, int, int]]] = []
-        for y in range(height):
-            for x in range(width):
-                if is_opaque(x, y):
-                    continue
-                acc = [0, 0, 0]
-                count = 0
-                for dx, dy in neighbors:
-                    nx, ny = x + dx, y + dy
-                    if 0 <= nx < width and 0 <= ny < height and is_opaque(nx, ny):
-                        color = pixels[nx, ny]
-                        acc[0] += color[0]
-                        acc[1] += color[1]
-                        acc[2] += color[2]
-                        count += 1
-                if count:
-                    updates.append(
-                        (
-                            x,
-                            y,
-                            (acc[0] // count, acc[1] // count, acc[2] // count, 255),
-                        )
-                    )
-        for x, y, color in updates:
-            pixels[x, y] = color
-            changed = True
-    return image.convert("RGB")
+def crop_to_content(image: Image.Image) -> Image.Image:
+    rgba = image.convert("RGBA")
+    alpha = rgba.getchannel("A")
+    bbox = alpha.point(lambda a: 255 if a > 8 else 0).getbbox()
+    return rgba.crop(bbox) if bbox else rgba
 
 
-def lerp(start: int, end: int, t: float) -> int:
-    return int(start + (end - start) * t)
-
-
-def make_background(filled: Image.Image) -> Image.Image:
-    width, height = filled.size
-    c00 = filled.getpixel((0, 0))
-    c10 = filled.getpixel((width - 1, 0))
-    c01 = filled.getpixel((0, height - 1))
-    c11 = filled.getpixel((width - 1, height - 1))
-    background = Image.new("RGB", (width, height))
-    pixels = background.load()
-    den = max(width - 1, 1)
-    for y in range(height):
-        ty = y / den
-        for x in range(width):
-            tx = x / den
-            top = tuple(lerp(c00[i], c10[i], tx) for i in range(3))
-            bottom = tuple(lerp(c01[i], c11[i], tx) for i in range(3))
-            pixels[x, y] = tuple(lerp(top[i], bottom[i], ty) for i in range(3))
-    return background
+def fit_centered(image: Image.Image, canvas_size: int, ratio: float) -> Image.Image:
+    target = int(canvas_size * ratio)
+    scale = target / max(image.size)
+    new_size = (round(image.width * scale), round(image.height * scale))
+    resized = image.resize(new_size, Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+    offset = ((canvas_size - new_size[0]) // 2, (canvas_size - new_size[1]) // 2)
+    canvas.alpha_composite(resized, offset)
+    return canvas
 
 
 def write_layered_json(directory: Path) -> None:
@@ -99,13 +46,11 @@ def write_layered_json(directory: Path) -> None:
 
 
 def main() -> None:
-    source = Image.open(SRC).convert("RGBA").resize(
-        (SIZE, SIZE),
-        Image.Resampling.LANCZOS,
-    )
-    filled = fill_transparent_corners(source)
-    background = make_background(filled)
-    foreground = filled
+    cropped = crop_to_content(Image.open(SRC))
+
+    background = Image.new("RGB", (SIZE, SIZE), BG_COLOR)
+    foreground = fit_centered(cropped, SIZE, 0.66)
+    start_icon = fit_centered(cropped, SIZE, 0.80)
 
     for directory in (APP_MEDIA, ENTRY_MEDIA):
         directory.mkdir(parents=True, exist_ok=True)
@@ -113,19 +58,28 @@ def main() -> None:
         foreground.save(directory / "foreground.png", format="PNG")
         write_layered_json(directory)
 
-    filled.save(ENTRY_MEDIA / "icon.png", format="PNG")
-    if (APP_MEDIA / "app_icon.png").exists():
-        (APP_MEDIA / "app_icon.png").unlink()
+    start_icon.save(ENTRY_MEDIA / "icon.png", format="PNG")
+    fit_centered(cropped, 192, 0.80).save(APP_MEDIA / "app_icon.png", format="PNG")
 
-    for path in (
+    if TEST_MEDIA.exists():
+        fit_centered(cropped, 114, 0.80).save(TEST_MEDIA / "icon.png", format="PNG")
+
+    if (ROOT / "scripts/foreground.png").exists():
+        foreground.save(ROOT / "scripts/foreground.png", format="PNG")
+
+    outputs = [
         APP_MEDIA / "background.png",
         APP_MEDIA / "foreground.png",
+        APP_MEDIA / "app_icon.png",
         ENTRY_MEDIA / "background.png",
         ENTRY_MEDIA / "foreground.png",
         ENTRY_MEDIA / "icon.png",
-    ):
-        image = Image.open(path)
-        print(path.relative_to(ROOT), image.size, image.mode)
+        TEST_MEDIA / "icon.png",
+    ]
+    for path in outputs:
+        if path.exists():
+            im = Image.open(path)
+            print(path.relative_to(ROOT), im.size, im.mode)
 
 
 if __name__ == "__main__":
