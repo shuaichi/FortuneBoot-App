@@ -42,10 +42,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_11.toString()
-    }
-
     defaultConfig {
         // 【工程约束 / 防误报】包名严禁变更以保障存量用户平滑覆盖升级零丢票、零丢锁；Android 7~9 由 v2.0-legacy-eol 维护标签承接。
         applicationId = "com.fortuneboot.intelligent"
@@ -92,4 +88,10 @@ flutter {
 
 dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+    }
 }
