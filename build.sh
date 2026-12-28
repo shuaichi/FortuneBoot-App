@@ -313,17 +313,26 @@ final class AppReleaseVersion {
   static String get display =>
       const AppReleaseVersion().formattedDisplay;
 
+  /// 按语言格式化的展示文本：\`en\` 使用半角括号 \`${VERSION_NAME} (${BUILD_NUMBER})\`，\`zh\` 保持 \`${VERSION_NAME}（${BUILD_NUMBER}）\`。
+  static String displayForLocale(String languageCode) =>
+      const AppReleaseVersion().formattedDisplayForLocale(languageCode);
+
   final String versionName;
   final String buildNumber;
 
-  String get formattedDisplay {
+  String get formattedDisplay => formattedDisplayForLocale('zh');
+
+  String formattedDisplayForLocale(String languageCode) {
     if (versionName.isEmpty) {
       return '';
     }
     if (buildNumber.isEmpty) {
       return versionName;
     }
-    return '\$versionName（\$buildNumber）';
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
+    return isEn
+        ? '\$versionName (\$buildNumber)'
+        : '\$versionName（\$buildNumber）';
   }
 }
 EOF

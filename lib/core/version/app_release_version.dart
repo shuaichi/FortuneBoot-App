@@ -16,7 +16,7 @@ final class AppReleaseVersion {
   static const String defaultName = '2.0.0';
 
   /// 默认构建号常量（versionCode），对齐 `pubspec.yaml`。
-  static const String defaultBuild = '2026101816';
+  static const String defaultBuild = '2026122821';
 
   /// 版本号（versionName），例如 `2.0.0`。
   static const String name = String.fromEnvironment(
@@ -24,17 +24,17 @@ final class AppReleaseVersion {
     defaultValue: defaultName,
   );
 
-  /// 构建号（versionCode），例如 `2026101816`。
+  /// 构建号（versionCode），例如 `2026122821`。
   static const String build = String.fromEnvironment(
     'FORTUNE_BUILD_NUMBER',
     defaultValue: defaultBuild,
   );
 
-  /// 关于面板标准展示文本：例如 `2.0.0（2026101816）`。
+  /// 关于面板标准展示文本：例如 `2.0.0（2026122821）`。
   static String get display =>
       const AppReleaseVersion().formattedDisplay;
 
-  /// 按语言格式化的展示文本：`en` 使用半角括号 `2.0.0 (2026101816)`，`zh` 保持 `2.0.0（2026101816）`。
+  /// 按语言格式化的展示文本：`en` 使用半角括号 `2.0.0 (2026122821)`，`zh` 保持 `2.0.0（2026122821）`。
   static String displayForLocale(String languageCode) =>
       const AppReleaseVersion().formattedDisplayForLocale(languageCode);
 
