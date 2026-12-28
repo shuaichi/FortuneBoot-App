@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/core.dart';
@@ -1296,25 +1298,67 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
 
             _buildFilterSectionLabel(surfaces: surfaces, normal: '起止交易日期'),
             const SizedBox(height: 6.0),
+            HigSegmentedControl<String>(
+              key: const ValueKey<String>(
+                'bills_filter_quick_period_segmented_bar',
+              ),
+              selectedValue: _resolveFilterDraftQuickPeriod(),
+              onChanged: _applyFilterDraftQuickPeriod,
+              items: const <HigSegmentItem<String>>[
+                HigSegmentItem<String>(
+                  value: 'this_month',
+                  label: '本月',
+                  itemKey: ValueKey<String>('bills_filter_period_this_month'),
+                ),
+                HigSegmentItem<String>(
+                  value: 'last_month',
+                  label: '上月',
+                  itemKey: ValueKey<String>('bills_filter_period_last_month'),
+                ),
+                HigSegmentItem<String>(
+                  value: 'this_year',
+                  label: '本年',
+                  itemKey: ValueKey<String>('bills_filter_period_this_year'),
+                ),
+                HigSegmentItem<String>(
+                  value: 'all',
+                  label: '全部',
+                  itemKey: ValueKey<String>('bills_filter_period_all'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8.0),
             HigGroupedSectionCard(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  _buildPlainTextField(
-                    key: const ValueKey<String>('bills_filter_1_start_date'),
+                  _buildFilterDateFieldRow(
+                    context: context,
+                    fieldKey: const ValueKey<String>(
+                      'bills_filter_1_start_date',
+                    ),
+                    pickerBtnKey: const ValueKey<String>(
+                      'bills_filter_1_start_date_picker_btn',
+                    ),
                     controller: _startDateController,
-                    label: '起始日期',
-                    hint: '如 2026-01-01',
-                    surfaces: surfaces,
+                    label: '开始日期',
+                    hint: '不限起始日（点击选择）',
+                    semantic: semantic,
                   ),
-                  const HigInsetHairline(indent: 16.0),
-                  _buildPlainTextField(
-                    key: const ValueKey<String>('bills_filter_1_end_date'),
+                  const HigInsetHairline(
+                    indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                  ),
+                  _buildFilterDateFieldRow(
+                    context: context,
+                    fieldKey: const ValueKey<String>('bills_filter_1_end_date'),
+                    pickerBtnKey: const ValueKey<String>(
+                      'bills_filter_1_end_date_picker_btn',
+                    ),
                     controller: _endDateController,
                     label: '结束日期',
-                    hint: '如 2026-12-31',
-                    surfaces: surfaces,
+                    hint: '不限结束日（点击选择）',
+                    semantic: semantic,
                   ),
                 ],
               ),
@@ -2831,6 +2875,199 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         fontSize: 12.0,
         fontWeight: FontWeight.w700,
         color: surfaces.secondaryInk,
+      ),
+    );
+  }
+
+  static String _formatFilterYmd(DateTime d) =>
+      '${d.year.toString().padLeft(4, "0")}-${d.month.toString().padLeft(2, "0")}-${d.day.toString().padLeft(2, "0")}';
+
+  String _resolveFilterDraftQuickPeriod() {
+    final String s = _startDateController.text.trim();
+    final String e = _endDateController.text.trim();
+    if (s.isEmpty && e.isEmpty) {
+      return 'all';
+    }
+    final DateTime now = DateTime.now();
+    if (s == _formatFilterYmd(DateTime(now.year, now.month)) &&
+        e == _formatFilterYmd(DateTime(now.year, now.month + 1, 0))) {
+      return 'this_month';
+    }
+    final DateTime prev = DateTime(now.year, now.month - 1);
+    if (s == _formatFilterYmd(prev) &&
+        e == _formatFilterYmd(DateTime(prev.year, prev.month + 1, 0))) {
+      return 'last_month';
+    }
+    final String y = now.year.toString().padLeft(4, '0');
+    if (s == '$y-01-01' && e == '$y-12-31') {
+      return 'this_year';
+    }
+    return 'custom';
+  }
+
+  void _applyFilterDraftQuickPeriod(String mode) {
+    final DateTime now = DateTime.now();
+    String nextStart = '';
+    String nextEnd = '';
+    switch (mode) {
+      case 'this_month':
+        nextStart = _formatFilterYmd(DateTime(now.year, now.month));
+        nextEnd = _formatFilterYmd(DateTime(now.year, now.month + 1, 0));
+      case 'last_month':
+        final DateTime prev = DateTime(now.year, now.month - 1);
+        nextStart = _formatFilterYmd(prev);
+        nextEnd = _formatFilterYmd(DateTime(prev.year, prev.month + 1, 0));
+      case 'this_year':
+        final String y = now.year.toString().padLeft(4, '0');
+        nextStart = '$y-01-01';
+        nextEnd = '$y-12-31';
+      default:
+        nextStart = '';
+        nextEnd = '';
+    }
+    setState(() {
+      _startDateController.text = nextStart;
+      _endDateController.text = nextEnd;
+    });
+  }
+
+  Future<void> _openFilterDatePickerSheet({
+    required BuildContext context,
+    required TextEditingController controller,
+    required String title,
+  }) async {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final DateTime initial =
+        DateTime.tryParse(controller.text.trim()) ?? DateTime.now();
+    DateTime tempPicked = initial;
+
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              HigVibrancySheetHeader(
+                child: Row(
+                  children: <Widget>[
+                    HigTouchTarget(
+                      semanticsLabel: '清空日期',
+                      onTap: () {
+                        setState(() => controller.clear());
+                        Navigator.of(sheetCtx).pop();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                        child: Center(
+                          widthFactor: 1.0,
+                          child: Text(
+                            '清空',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              color: surfaces.secondaryInk,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: BalancedCjkLabel(
+                          title,
+                          style: TextStyle(
+                            fontSize: 16.0,
+                            fontWeight: FontWeight.w700,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                    HigTouchTarget(
+                      semanticsLabel: '确认日期',
+                      onTap: () {
+                        setState(
+                          () => controller.text = _formatFilterYmd(tempPicked),
+                        );
+                        Navigator.of(sheetCtx).pop();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                        child: Center(
+                          widthFactor: 1.0,
+                          child: Text(
+                            '确定',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: semantic.focusBlue.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 210.0,
+                child: CupertinoDatePicker(
+                  mode: CupertinoDatePickerMode.date,
+                  initialDateTime: initial,
+                  minimumYear: 2000,
+                  maximumYear: 2100,
+                  onDateTimeChanged: (DateTime next) {
+                    tempPicked = next;
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFilterDateFieldRow({
+    required BuildContext context,
+    required Key fieldKey,
+    required Key pickerBtnKey,
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required FortuneSemanticTheme semantic,
+  }) {
+    return HigCupertinoTextFieldRow(
+      textFieldKey: fieldKey,
+      label: label,
+      controller: controller,
+      hintText: hint,
+      onChanged: (_) => setState(() {}),
+      trailing: HigTouchTarget(
+        key: pickerBtnKey,
+        semanticsLabel: '选择$label',
+        onTap: () => _openFilterDatePickerSheet(
+          context: context,
+          controller: controller,
+          title: '选择$label',
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 15.0,
+                color: semantic.focusBlue.foreground,
+              ),
+              const SizedBox(width: 2.0),
+              const HigCupertinoChevron(),
+            ],
+          ),
+        ),
       ),
     );
   }

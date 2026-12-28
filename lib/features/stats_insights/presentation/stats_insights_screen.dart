@@ -211,13 +211,13 @@ class StatsInsightsScreen extends StatelessWidget {
                       ? null
                       : () => cubit.exportMultiSheetReport(),
                 ),
-                HigActionChip(
+                HigIconButton(
                   key: const ValueKey<String>(
                     'insights_open_include_policy_btn',
                   ),
-                  label: '统计口径',
-                  leadingIcon: Icons.policy_outlined,
-                  onTap: cubit.openIncludePolicyModal,
+                  icon: Icons.info_outline_rounded,
+                  semanticsLabel: '统计口径说明',
+                  onPressed: cubit.openIncludePolicyModal,
                 ),
                 if (state.activeTab == InsightsSubViewTab.mainStage)
                   HigActionChip(
@@ -603,6 +603,7 @@ class StatsInsightsScreen extends StatelessWidget {
                     ? semantic.positiveInflow
                     : semantic.negativeOutflow,
                 currencyPrefix: sym,
+                onSelectDateTap: cubit.openCalendarDayDrawer,
               ),
               const SizedBox(height: 10.0),
               Align(
@@ -637,68 +638,19 @@ class StatsInsightsScreen extends StatelessWidget {
         );
 
       case StatsCardId.dimensionPreview:
-        final DecimalMoney maxAcct = state.accountInclude.fold<DecimalMoney>(
-          DecimalMoney.zero,
-          (DecimalMoney m, AccountIncludeItemDto e) =>
-              e.amount.abs().compareTo(m) > 0 ? e.amount.abs() : m,
-        );
         return _buildCardShell(
           surfaces: surfaces,
-          title: StatsCardId.dimensionPreview.titleZh,
-          subtitle: '账户收支占比与交易类型分布（点击查看对应流水）',
+          title: '收支构成排行',
+          subtitle: '切换维度查看单一 100% 构成占比（点击条目查看对应流水）',
           phase: state.deepInsightsPhase,
           errorMessage: state.deepInsightsError,
           onRetry: cubit.refreshAllInsights,
-          child: state.accountInclude.isEmpty &&
-                  state.billTypeDistribution.isEmpty
-              ? const HigModuleEmptyStateCard(
-                  title: '当前账期暂无账户或类型分布记录',
-                  subtitle: '调整统计账期或新增入账流水后自动汇总',
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    for (int i = 0;
-                        i < state.accountInclude.take(3).length;
-                        i++)
-                      InsightsPenetrationBarRow(
-                        rowKey: ValueKey<String>(
-                          'preview_account_row_${state.accountInclude[i].accountId}',
-                        ),
-                        label: state.accountInclude[i].accountName,
-                        amount: state.accountInclude[i].amount,
-                        percent: state.accountInclude[i].percent,
-                        rawRatio: maxAcct.isZero
-                            ? 0.0
-                            : (state.accountInclude[i].amount.abs().value.toDouble() /
-                                maxAcct.value.toDouble()),
-                        accentColor: palette[i % palette.length],
-                        currencyPrefix: sym,
-                        onPenetrateTap: () =>
-                            cubit.penetrateAccount(state.accountInclude[i]),
-                      ),
-                    for (int i = 0;
-                        i < state.billTypeDistribution.take(2).length;
-                        i++)
-                      InsightsPenetrationBarRow(
-                        rowKey: ValueKey<String>(
-                          'preview_billtype_row_${state.billTypeDistribution[i].billType}',
-                        ),
-                        label: state.billTypeDistribution[i].name,
-                        amount: state.billTypeDistribution[i].value,
-                        percent: state.billTypeDistribution[i].percent,
-                        rawRatio:
-                            (state.billTypeDistribution[i].percent.toDouble() /
-                                    100.0)
-                                .clamp(0.0, 1.0),
-                        accentColor: palette[(i + 3) % palette.length],
-                        currencyPrefix: sym,
-                        onPenetrateTap: () => cubit.penetrateBillType(
-                          state.billTypeDistribution[i],
-                        ),
-                      ),
-                  ],
-                ),
+          child: _InsightsSingleDimensionPreviewCard(
+            state: state,
+            cubit: cubit,
+            palette: palette,
+            currencyPrefix: sym,
+          ),
         );
 
       case StatsCardId.trend:
@@ -949,6 +901,113 @@ class StatsInsightsScreen extends StatelessWidget {
   // View 6.1：三粒度收支日历与年度热力图
   // ===========================================================================
 
+  /// 7 列月历窄单元格单日收支金额紧凑格式化（防 `26,50` / `0.00` 上下断行，且 `hideAmounts` 严格 `••••` 零泄漏）。
+  static String formatCompactCalendarCellAmount(
+    DecimalMoney money, {
+    required bool isIncome,
+    required bool hideAmounts,
+  }) {
+    if (hideAmounts) {
+      return AmountPrivacyMasker.maskedToken;
+    }
+    final Decimal absVal = money.abs().value;
+    final String sign = isIncome ? '+' : '−';
+    final Decimal tenThousand = Decimal.fromInt(10000);
+    final Decimal oneThousand = Decimal.fromInt(1000);
+
+    if (absVal >= tenThousand) {
+      final Decimal wan = DecimalMoney(absVal)
+          .divideHalfUp(tenThousand)
+          .value;
+      String raw = wan.toStringAsFixed(2);
+      while (raw.contains('.') && (raw.endsWith('0') || raw.endsWith('.'))) {
+        raw = raw.substring(0, raw.length - 1);
+      }
+      return '$sign$raw万';
+    }
+    if (absVal >= oneThousand) {
+      final String intStr = DecimalMoney(absVal)
+          .roundHalfUp(scale: 0)
+          .value
+          .toBigInt()
+          .toString();
+      return '$sign$intStr';
+    }
+    String small = DecimalMoney(absVal)
+        .roundHalfUp(scale: 1)
+        .value
+        .toStringAsFixed(1);
+    if (small.endsWith('.0')) {
+      small = small.substring(0, small.length - 2);
+    }
+    return '$sign$small';
+  }
+
+  Widget _buildCenteredPeriodSwitchBar({
+    required Key prevKey,
+    required String prevSemantics,
+    required VoidCallback? onPrev,
+    required String centerTitle,
+    required Key nextKey,
+    required String nextSemantics,
+    required VoidCallback? onNext,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces.insetSurface,
+        borderRadius: BorderRadius.circular(12.0),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            HigTouchTarget(
+              key: prevKey,
+              semanticsLabel: prevSemantics,
+              onTap: onPrev,
+              child: Icon(
+                Icons.chevron_left_rounded,
+                size: 22.0,
+                color: onPrev != null
+                    ? surfaces.primaryInk
+                    : surfaces.disabledForeground,
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: Text(
+                  centerTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.0,
+                    fontWeight: FontWeight.w700,
+                    color: surfaces.primaryInk,
+                    fontFeatures: HigTextStyles.tabularFigureFeatures,
+                  ),
+                ),
+              ),
+            ),
+            HigTouchTarget(
+              key: nextKey,
+              semanticsLabel: nextSemantics,
+              onTap: onNext,
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: 22.0,
+                color: onNext != null
+                    ? surfaces.primaryInk
+                    : surfaces.disabledForeground,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildView61CalendarAndHeatmap({
     required BuildContext context,
     required StatsInsightsState state,
@@ -962,26 +1021,12 @@ class StatsInsightsScreen extends StatelessWidget {
         ? semantic.positiveInflow
         : semantic.negativeOutflow;
 
-    final List<AnnualHeatmapSlotSpec> activeHeatmapDays =
-        state.heatmapInspectByWeek
-            ? state.heatmapGridSpec.realDaysForWeekColumn(
-                state.heatmapSelectedWeekColumn,
-              )
-            : state.heatmapGridSpec.realDaysForMonth(
-                state.heatmapSelectedMonth,
-              );
-
     return Column(
       key: const ValueKey<String>('view_6_1_calendar_heatmap_root'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // ── 模块 A：三粒度收支日历 ──
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(20.0),
-            border: Border.all(color: surfaces.cardDivider),
-          ),
+        // ── 模块 A：三粒度收支日历（直点格子查看当日流水，零底部重复药丸阵） ──
+        HigGroupedSectionCard(
           child: Padding(
             padding: const EdgeInsets.all(14.0),
             child: Column(
@@ -990,7 +1035,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 BalancedCjkLabel(
                   '收支日历',
                   style: TextStyle(
-                    fontSize: 14.0,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                     color: surfaces.primaryInk,
                   ),
@@ -1078,6 +1123,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 else if (state.calendarGranularity == 1)
                   _buildMonthlyNx7CalendarView(
                     state: state,
+                    maskState: maskState,
                     semantic: semantic,
                     surfaces: surfaces,
                     currencyPrefix: sym,
@@ -1096,154 +1142,55 @@ class StatsInsightsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 14.0),
 
-        // ── 模块 B：年度真 365/366 天热力图（禁传 startDate/endDate） ──
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(20.0),
-            border: Border.all(color: surfaces.cardDivider),
-          ),
+        // ── 模块 B：年度真 365/366 天热力图（禁传 startDate/endDate，直点色块查看当日流水） ──
+        HigGroupedSectionCard(
           child: Padding(
             padding: const EdgeInsets.all(14.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                BalancedCjkLabel(
-                  '年度 ${state.heatmapGridSpec.daysInYear} 天消费热力图（点击任意日期查看当日明细）',
-                  style: TextStyle(
-                    fontSize: 14.0,
-                    fontWeight: FontWeight.w700,
-                    color: surfaces.primaryInk,
-                  ),
-                ),
-                const SizedBox(height: 8.0),
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
+                Row(
                   children: <Widget>[
-                    HigActionChip(
-                      key: const ValueKey<String>('heatmap_prev_year_btn'),
-                      label: '${state.heatmapYear - 1} 年',
-                      leadingIcon: Icons.chevron_left_rounded,
-                      onTap: () => cubit.queryAnnualHeatmap(
-                        year: state.heatmapYear - 1,
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        '年度消费热力图',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
                       ),
                     ),
-                    HigActionChip(
-                      key: const ValueKey<String>('heatmap_next_year_btn'),
-                      label: '${state.heatmapYear + 1} 年',
-                      leadingIcon: Icons.chevron_right_rounded,
-                      onTap: () => cubit.queryAnnualHeatmap(
-                        year: state.heatmapYear + 1,
-                      ),
-                    ),
-                    HigActionChip(
-                      key: const ValueKey<String>('heatmap_mode_month_btn'),
-                      label: '按月查看',
-                      selected: !state.heatmapInspectByWeek,
-                      onTap: () => cubit.updateHeatmapInspection(
-                        inspectByWeek: false,
-                      ),
-                    ),
-                    HigActionChip(
-                      key: const ValueKey<String>('heatmap_mode_week_btn'),
-                      label: '按周查看',
-                      selected: state.heatmapInspectByWeek,
-                      onTap: () => cubit.updateHeatmapInspection(
-                        inspectByWeek: true,
+                    Text(
+                      '点击色块查看当日流水',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: surfaces.mutedInk,
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10.0),
+                _buildCenteredPeriodSwitchBar(
+                  prevKey: const ValueKey<String>('heatmap_prev_year_btn'),
+                  prevSemantics: '查看 ${state.heatmapYear - 1} 年热力图',
+                  onPrev: () => cubit.queryAnnualHeatmap(
+                    year: state.heatmapYear - 1,
+                  ),
+                  centerTitle: '${state.heatmapYear}年',
+                  nextKey: const ValueKey<String>('heatmap_next_year_btn'),
+                  nextSemantics: '查看 ${state.heatmapYear + 1} 年热力图',
+                  onNext: () => cubit.queryAnnualHeatmap(
+                    year: state.heatmapYear + 1,
+                  ),
+                  surfaces: surfaces,
                 ),
                 const SizedBox(height: 10.0),
                 PanoramicAnnualHeatmapStrip(
                   gridSpec: state.heatmapGridSpec,
                   activeSemanticCard: heatCard,
                   currencyPrefix: sym,
-                ),
-                const SizedBox(height: 10.0),
-                if (!state.heatmapInspectByWeek)
-                  Wrap(
-                    spacing: 6.0,
-                    runSpacing: 6.0,
-                    children: <Widget>[
-                      for (int m = 1; m <= 12; m++)
-                        HigActionChip(
-                          key: ValueKey<String>('heatmap_month_chip_$m'),
-                          label: '$m月',
-                          selected: state.heatmapSelectedMonth == m,
-                          onTap: () => cubit.updateHeatmapInspection(
-                            selectedMonth: m,
-                          ),
-                        ),
-                    ],
-                  )
-                else
-                  Wrap(
-                    spacing: 8.0,
-                    runSpacing: 8.0,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      HigActionChip(
-                        key: const ValueKey<String>('heatmap_prev_week_btn'),
-                        label: '上一周',
-                        onTap: state.heatmapSelectedWeekColumn > 0
-                            ? () => cubit.updateHeatmapInspection(
-                                  selectedWeekColumn:
-                                      state.heatmapSelectedWeekColumn - 1,
-                                )
-                            : null,
-                      ),
-                      Text(
-                        '第 ${state.heatmapSelectedWeekColumn + 1} / ${state.heatmapGridSpec.weekColumns} 周',
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          fontWeight: FontWeight.w700,
-                          color: surfaces.primaryInk,
-                        ),
-                      ),
-                      HigActionChip(
-                        key: const ValueKey<String>('heatmap_next_week_btn'),
-                        label: '下一周',
-                        onTap: state.heatmapSelectedWeekColumn <
-                                state.heatmapGridSpec.weekColumns - 1
-                            ? () => cubit.updateHeatmapInspection(
-                                  selectedWeekColumn:
-                                      state.heatmapSelectedWeekColumn + 1,
-                                )
-                            : null,
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 10.0),
-                Column(
-                  key: const ValueKey<String>('heatmap_accessible_day_grid'),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    for (int rowStart = 0;
-                        rowStart < activeHeatmapDays.length;
-                        rowStart += 6) ...<Widget>[
-                      Wrap(
-                        spacing: 8.0,
-                        runSpacing: 8.0,
-                        children: <Widget>[
-                          for (int idx = rowStart;
-                              idx < rowStart + 6 &&
-                                  idx < activeHeatmapDays.length;
-                              idx++)
-                            _buildAccessibleHeatmapDayButton(
-                              slot: activeHeatmapDays[idx],
-                              maskState: maskState,
-                              heatCard: heatCard,
-                              surfaces: surfaces,
-                              currencyPrefix: sym,
-                            ),
-                        ],
-                      ),
-                      if (rowStart + 6 < activeHeatmapDays.length)
-                        const SizedBox(height: 8.0),
-                    ],
-                  ],
+                  onSelectDateTap: cubit.openCalendarDayDrawer,
                 ),
               ],
             ),
@@ -1258,130 +1205,82 @@ class StatsInsightsScreen extends StatelessWidget {
     FortuneSurfacePalette surfaces,
   ) {
     if (state.calendarGranularity == 1) {
-      return Wrap(
-        spacing: 8.0,
-        runSpacing: 8.0,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: <Widget>[
-          HigActionChip(
-            key: const ValueKey<String>('calendar_prev_month_btn'),
-            label: '上月',
-            leadingIcon: Icons.chevron_left_rounded,
-            onTap: () {
-              final int nextM =
-                  state.calendarMonth == 1 ? 12 : state.calendarMonth - 1;
-              final int nextY = state.calendarMonth == 1
-                  ? state.calendarYear - 1
-                  : state.calendarYear;
-              cubit.queryIncomeExpenseCalendar(
-                granularity: 1,
-                year: nextY,
-                month: nextM,
-              );
-            },
-          ),
-          Text(
-            '${state.calendarYear} 年 ${state.calendarMonth} 月',
-            style: TextStyle(
-              fontSize: 13.0,
-              fontWeight: FontWeight.w700,
-              color: surfaces.primaryInk,
-            ),
-          ),
-          HigActionChip(
-            key: const ValueKey<String>('calendar_next_month_btn'),
-            label: '下月',
-            leadingIcon: Icons.chevron_right_rounded,
-            onTap: () {
-              final int nextM =
-                  state.calendarMonth == 12 ? 1 : state.calendarMonth + 1;
-              final int nextY = state.calendarMonth == 12
-                  ? state.calendarYear + 1
-                  : state.calendarYear;
-              cubit.queryIncomeExpenseCalendar(
-                granularity: 1,
-                year: nextY,
-                month: nextM,
-              );
-            },
-          ),
-        ],
+      return _buildCenteredPeriodSwitchBar(
+        prevKey: const ValueKey<String>('calendar_prev_month_btn'),
+        prevSemantics: '上个月',
+        onPrev: () {
+          final int nextM =
+              state.calendarMonth == 1 ? 12 : state.calendarMonth - 1;
+          final int nextY = state.calendarMonth == 1
+              ? state.calendarYear - 1
+              : state.calendarYear;
+          cubit.queryIncomeExpenseCalendar(
+            granularity: 1,
+            year: nextY,
+            month: nextM,
+          );
+        },
+        centerTitle: '${state.calendarYear}年${state.calendarMonth}月',
+        nextKey: const ValueKey<String>('calendar_next_month_btn'),
+        nextSemantics: '下个月',
+        onNext: () {
+          final int nextM =
+              state.calendarMonth == 12 ? 1 : state.calendarMonth + 1;
+          final int nextY = state.calendarMonth == 12
+              ? state.calendarYear + 1
+              : state.calendarYear;
+          cubit.queryIncomeExpenseCalendar(
+            granularity: 1,
+            year: nextY,
+            month: nextM,
+          );
+        },
+        surfaces: surfaces,
       );
     }
 
     if (state.calendarGranularity == 2) {
-      return Wrap(
-        spacing: 8.0,
-        runSpacing: 8.0,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: <Widget>[
-          HigActionChip(
-            key: const ValueKey<String>('calendar_prev_year_btn'),
-            label: '上一年',
-            leadingIcon: Icons.chevron_left_rounded,
-            onTap: () => cubit.queryIncomeExpenseCalendar(
-              granularity: 2,
-              year: state.calendarYear - 1,
-            ),
-          ),
-          Text(
-            '${state.calendarYear} 年度月汇总',
-            style: TextStyle(
-              fontSize: 13.0,
-              fontWeight: FontWeight.w700,
-              color: surfaces.primaryInk,
-            ),
-          ),
-          HigActionChip(
-            key: const ValueKey<String>('calendar_next_year_btn'),
-            label: '下一年',
-            leadingIcon: Icons.chevron_right_rounded,
-            onTap: () => cubit.queryIncomeExpenseCalendar(
-              granularity: 2,
-              year: state.calendarYear + 1,
-            ),
-          ),
-        ],
+      return _buildCenteredPeriodSwitchBar(
+        prevKey: const ValueKey<String>('calendar_prev_year_btn'),
+        prevSemantics: '上一年',
+        onPrev: () => cubit.queryIncomeExpenseCalendar(
+          granularity: 2,
+          year: state.calendarYear - 1,
+        ),
+        centerTitle: '${state.calendarYear}年',
+        nextKey: const ValueKey<String>('calendar_next_year_btn'),
+        nextSemantics: '下一年',
+        onNext: () => cubit.queryIncomeExpenseCalendar(
+          granularity: 2,
+          year: state.calendarYear + 1,
+        ),
+        surfaces: surfaces,
       );
     }
 
-    return Wrap(
-      spacing: 8.0,
-      runSpacing: 8.0,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: <Widget>[
-        HigActionChip(
-          key: const ValueKey<String>('calendar_start_year_minus_btn'),
-          label: '起始年 -1',
-          onTap: () => cubit.queryIncomeExpenseCalendar(
-            granularity: 3,
-            startYear: state.calendarStartYear - 1,
-            endYear: state.calendarEndYear,
-          ),
-        ),
-        Text(
-          '${state.calendarStartYear} ~ ${state.calendarEndYear} 年（上限 10 年）',
-          style: TextStyle(
-            fontSize: 13.0,
-            fontWeight: FontWeight.w700,
-            color: surfaces.primaryInk,
-          ),
-        ),
-        HigActionChip(
-          key: const ValueKey<String>('calendar_end_year_plus_btn'),
-          label: '结束年 +1',
-          onTap: () => cubit.queryIncomeExpenseCalendar(
-            granularity: 3,
-            startYear: state.calendarStartYear,
-            endYear: state.calendarEndYear + 1,
-          ),
-        ),
-      ],
+    return _buildCenteredPeriodSwitchBar(
+      prevKey: const ValueKey<String>('calendar_start_year_minus_btn'),
+      prevSemantics: '起始年减一年',
+      onPrev: () => cubit.queryIncomeExpenseCalendar(
+        granularity: 3,
+        startYear: state.calendarStartYear - 1,
+        endYear: state.calendarEndYear,
+      ),
+      centerTitle: '${state.calendarStartYear}年 ~ ${state.calendarEndYear}年',
+      nextKey: const ValueKey<String>('calendar_end_year_plus_btn'),
+      nextSemantics: '结束年加一年',
+      onNext: () => cubit.queryIncomeExpenseCalendar(
+        granularity: 3,
+        startYear: state.calendarStartYear,
+        endYear: state.calendarEndYear + 1,
+      ),
+      surfaces: surfaces,
     );
   }
 
   Widget _buildMonthlyNx7CalendarView({
     required StatsInsightsState state,
+    required AmountMaskState maskState,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
     required String currencyPrefix,
@@ -1390,7 +1289,6 @@ class StatsInsightsScreen extends StatelessWidget {
     final MonthlyCalendarGridSpec grid = state.monthlyGridSpec;
     const List<String> weekHeaders = <String>['一', '二', '三', '四', '五', '六', '日'];
 
-    // 在 >= 1.35x / 3.0x 大字号无障碍缩放态下自动降维为每行 <= 6 个的自适应流式卡片，防止 360pt 屏 7 列挤压溢出！
     if (expandedScale) {
       final List<MonthlyCalendarCellSpec> realDays = <MonthlyCalendarCellSpec>[
         for (final MonthlyCalendarCellSpec cell in grid.cells)
@@ -1400,11 +1298,6 @@ class StatsInsightsScreen extends StatelessWidget {
         key: const ValueKey<String>('calendar_monthly_nx7_grid'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(
-            '${state.calendarYear} 年 ${state.calendarMonth} 月每日收支明细（点击日期查看流水）',
-            style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-          ),
-          const SizedBox(height: 8.0),
           for (int rowStart = 0; rowStart < realDays.length; rowStart += 6) ...<
               Widget>[
             Wrap(
@@ -1461,9 +1354,9 @@ class StatsInsightsScreen extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 1.5),
                       child: _buildSevenColumnGridCell(
                         cell: grid.cells[row * 7 + col],
+                        maskState: maskState,
                         semantic: semantic,
                         surfaces: surfaces,
-                        currencyPrefix: currencyPrefix,
                       ),
                     ),
                   ),
@@ -1476,9 +1369,9 @@ class StatsInsightsScreen extends StatelessWidget {
 
   Widget _buildSevenColumnGridCell({
     required MonthlyCalendarCellSpec cell,
+    required AmountMaskState maskState,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
-    required String currencyPrefix,
   }) {
     if (cell.isPlaceholder || cell.isoDateText == null) {
       return ExcludeSemantics(
@@ -1495,6 +1388,19 @@ class StatsInsightsScreen extends StatelessWidget {
       );
     }
 
+    final bool hasExpense = !cell.expense.isZero;
+    final bool hasIncome = !cell.income.isZero;
+    final bool showCellMoney = hasExpense || hasIncome;
+    final bool isIncomeCell = !hasExpense && hasIncome;
+    final DecimalMoney cellMoney = hasExpense ? cell.expense : cell.income;
+    final String compactMoneyText = showCellMoney
+        ? formatCompactCalendarCellAmount(
+            cellMoney,
+            isIncome: isIncomeCell,
+            hideAmounts: maskState.hideAmounts,
+          )
+        : '';
+
     return Material(
       color: cell.hasActivity
           ? semantic.focusBlue.tintSurface
@@ -1507,38 +1413,50 @@ class StatsInsightsScreen extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 44.0, minHeight: 52.0),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3.0, vertical: 4.0),
+            padding: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 4.0),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 Text(
                   '${cell.dayOfMonth}',
+                  maxLines: 1,
+                  softWrap: false,
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w700,
                     color: surfaces.primaryInk,
+                    fontFeatures: HigTextStyles.tabularFigureFeatures,
                   ),
                 ),
-                if (!cell.expense.isZero)
-                  SensitiveAmountText(
-                    money: cell.expense,
-                    currencyPrefix: currencyPrefix,
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600,
-                      color: semantic.negativeOutflow.foreground,
-                    ),
-                  )
-                else if (!cell.income.isZero)
-                  SensitiveAmountText(
-                    money: cell.income,
-                    currencyPrefix: currencyPrefix,
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600,
-                      color: semantic.positiveInflow.foreground,
+                if (showCellMoney) ...<Widget>[
+                  const SizedBox(height: 2.0),
+                  Semantics(
+                    label: maskState.hideAmounts
+                        ? AmountPrivacyMasker.hiddenSemanticsZh
+                        : compactMoneyText,
+                    excludeSemantics: true,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        compactMoneyText,
+                        key: ValueKey<String>(
+                          'calendar_cell_amount_${cell.isoDateText}',
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.clip,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                          color: isIncomeCell
+                              ? semantic.positiveInflow.foreground
+                              : semantic.negativeOutflow.foreground,
+                          fontFeatures: HigTextStyles.tabularFigureFeatures,
+                        ),
+                      ),
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -1677,84 +1595,6 @@ class StatsInsightsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAccessibleHeatmapDayButton({
-    required AnnualHeatmapSlotSpec slot,
-    required AmountMaskState maskState,
-    required SemanticColorCard heatCard,
-    required FortuneSurfacePalette surfaces,
-    required String currencyPrefix,
-  }) {
-    final String iso = slot.isoDateText ?? '';
-    final int effBucket =
-        maskState.masker.neutralizeHeatmapIntensity(slot.rawIntensityBucket);
-    final Color cellBg = PanoramicAnnualHeatmapStrip.resolveBucketColor(
-      effectiveBucket: effBucket,
-      activeCard: heatCard,
-      surfaces: surfaces,
-    );
-    final String formattedAmt = maskState.masker.formatMoney(
-      slot.amount,
-      currencyPrefix: currencyPrefix,
-    );
-    final String semLabel = maskState.hideAmounts
-        ? '$iso，${slot.count} 笔流水，金额已隐藏'
-        : '$iso，${slot.count} 笔流水，金额 $formattedAmt';
-
-    return Semantics(
-      button: true,
-      excludeSemantics: true,
-      label: semLabel,
-      child: Material(
-        color: cellBg,
-        borderRadius: BorderRadius.circular(10.0),
-        child: InkWell(
-          key: ValueKey<String>('heatmap_day_button_$iso'),
-          borderRadius: BorderRadius.circular(10.0),
-          onTap: () => cubit.openCalendarDayDrawer(iso),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 52.0, minHeight: 48.0),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10.0),
-                border: Border.all(color: surfaces.cardDivider),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8.0,
-                  vertical: 6.0,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      '${slot.month}/${slot.dayOfMonth}',
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        fontWeight: FontWeight.w700,
-                        color: effBucket >= 3
-                            ? heatCard.onSolidForeground
-                            : surfaces.primaryInk,
-                      ),
-                    ),
-                    Text(
-                      '${slot.count}笔',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: effBucket >= 3
-                            ? heatCard.onSolidForeground
-                            : surfaces.mutedInk,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   // ===========================================================================
   // View 6.2：全量多维深度洞察、借贷与单据汇总、分组净值走势、单户走势、信用卡概览与理财收益
   // ===========================================================================
@@ -1876,48 +1716,129 @@ class StatsInsightsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 10.0),
               Wrap(
-                spacing: 12.0,
-                runSpacing: 12.0,
+                spacing: 16.0,
+                runSpacing: 14.0,
                 alignment: WrapAlignment.spaceEvenly,
                 children: <Widget>[
-                  InsightsDonutChart(
-                    title: '总资产构成饼图',
-                    size: 120.0,
-                    slices: <DonutSliceSpec>[
-                      for (int i = 0;
-                          i < state.groupTotalAssetsPie.length;
-                          i++)
-                        DonutSliceSpec(
-                          label: state.groupTotalAssetsPie[i].name,
-                          rawRatio:
-                              (state.groupTotalAssetsPie[i].percent.toDouble() /
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      BalancedCjkLabel(
+                        '资产构成',
+                        key: const ValueKey<String>(
+                          'insights_assets_donut_heading',
+                        ),
+                        style: TextStyle(
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                      const SizedBox(height: 6.0),
+                      InsightsDonutChart(
+                        title: '资产构成',
+                        size: 120.0,
+                        slices: <DonutSliceSpec>[
+                          for (int i = 0;
+                              i < state.groupTotalAssetsPie.length;
+                              i++)
+                            DonutSliceSpec(
+                              label: state.groupTotalAssetsPie[i].name,
+                              rawRatio: (state.groupTotalAssetsPie[i].percent
+                                          .toDouble() /
                                       100.0)
                                   .clamp(0.0, 1.0),
-                          color: palette[i % palette.length],
-                        ),
+                              color: palette[i % palette.length],
+                            ),
+                        ],
+                      ),
                     ],
                   ),
-                  InsightsDonutChart(
-                    title: '总负债构成饼图',
-                    size: 120.0,
-                    slices: <DonutSliceSpec>[
-                      for (int i = 0;
-                          i < state.groupTotalLiabilitiesPie.length;
-                          i++)
-                        DonutSliceSpec(
-                          label: state.groupTotalLiabilitiesPie[i].name,
-                          rawRatio: (state.groupTotalLiabilitiesPie[i].percent
-                                      .toDouble() /
-                                  100.0)
-                              .clamp(0.0, 1.0),
-                          color: palette[(i + 3) % palette.length],
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      BalancedCjkLabel(
+                        '负债构成',
+                        key: const ValueKey<String>(
+                          'insights_liabilities_donut_heading',
                         ),
+                        style: TextStyle(
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                      const SizedBox(height: 6.0),
+                      InsightsDonutChart(
+                        title: '负债构成',
+                        size: 120.0,
+                        slices: <DonutSliceSpec>[
+                          for (int i = 0;
+                              i < state.groupTotalLiabilitiesPie.length;
+                              i++)
+                            DonutSliceSpec(
+                              label: state.groupTotalLiabilitiesPie[i].name,
+                              rawRatio: (state
+                                          .groupTotalLiabilitiesPie[i]
+                                          .percent
+                                          .toDouble() /
+                                      100.0)
+                                  .clamp(0.0, 1.0),
+                              color: palette[(i + 3) % palette.length],
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ],
               ),
               if (state.assetsByAccountType.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 10.0),
+                const SizedBox(height: 12.0),
+                Padding(
+                  key: const ValueKey<String>(
+                    'insights_assets_breakdown_header_row',
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10.0,
+                    vertical: 4.0,
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8.0,
+                    runSpacing: 4.0,
+                    children: <Widget>[
+                      Text(
+                        '账户类型',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: surfaces.mutedInk,
+                        ),
+                      ),
+                      Wrap(
+                        spacing: 16.0,
+                        children: <Widget>[
+                          Text(
+                            '资产',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: semantic.positiveInflow.foreground,
+                            ),
+                          ),
+                          Text(
+                            '负债',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: semantic.negativeOutflow.foreground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
                 for (final AccountTypeAssetsItemDto item
                     in state.assetsByAccountType)
                   Padding(
@@ -2939,5 +2860,200 @@ class StatsInsightsScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// 洞察主页单一维度构成排行卡（严禁将账户占比与分类占比混排在同一无分隔列表，每次仅展示当前所选维度的 100% 占比排行）。
+class _InsightsSingleDimensionPreviewCard extends StatefulWidget {
+  const _InsightsSingleDimensionPreviewCard({
+    required this.state,
+    required this.cubit,
+    required this.palette,
+    required this.currencyPrefix,
+  });
+
+  final StatsInsightsState state;
+  final StatsInsightsCubit cubit;
+  final List<Color> palette;
+  final String currencyPrefix;
+
+  @override
+  State<_InsightsSingleDimensionPreviewCard> createState() =>
+      _InsightsSingleDimensionPreviewCardState();
+}
+
+class _InsightsSingleDimensionPreviewCardState
+    extends State<_InsightsSingleDimensionPreviewCard> {
+  int _selectedDim = 0; // 0: 按分类, 1: 按账户, 2: 按标签, 3: 按对象
+
+  @override
+  Widget build(BuildContext context) {
+    final StatsInsightsState state = widget.state;
+    final List<Color> palette = widget.palette;
+    final String sym = widget.currencyPrefix;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        HigSegmentedControl<int>(
+          key: const ValueKey<String>('insights_preview_dim_segmented_bar'),
+          selectedValue: _selectedDim,
+          onChanged: (int next) => setState(() => _selectedDim = next),
+          items: const <HigSegmentItem<int>>[
+            HigSegmentItem<int>(
+              value: 0,
+              label: '按分类',
+              itemKey: ValueKey<String>('insights_preview_dim_category'),
+            ),
+            HigSegmentItem<int>(
+              value: 1,
+              label: '按账户',
+              itemKey: ValueKey<String>('insights_preview_dim_account'),
+            ),
+            HigSegmentItem<int>(
+              value: 2,
+              label: '按标签',
+              itemKey: ValueKey<String>('insights_preview_dim_tag'),
+            ),
+            HigSegmentItem<int>(
+              value: 3,
+              label: '按对象',
+              itemKey: ValueKey<String>('insights_preview_dim_payee'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10.0),
+        _buildSingleDimensionList(state: state, palette: palette, sym: sym),
+      ],
+    );
+  }
+
+  Widget _buildSingleDimensionList({
+    required StatsInsightsState state,
+    required List<Color> palette,
+    required String sym,
+  }) {
+    switch (_selectedDim) {
+      case 0:
+        final List<FortunePieItemDto> cats = state.activeCategories;
+        if (cats.isEmpty) {
+          return const HigModuleEmptyStateCard(
+            title: '当前账期暂无分类占比记录',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (int i = 0; i < cats.take(5).length; i++)
+              InsightsPenetrationBarRow(
+                rowKey: ValueKey<String>('preview_category_row_$i'),
+                label: cats[i].name,
+                amount: cats[i].value,
+                percent: cats[i].percent,
+                rawRatio: (cats[i].percent.toDouble() / 100.0).clamp(0.0, 1.0),
+                accentColor: palette[i % palette.length],
+                currencyPrefix: sym,
+                onPenetrateTap: () => widget.cubit.penetrateCategory(
+                  cats[i],
+                  isIncome: state.isIncomeDirection,
+                ),
+              ),
+          ],
+        );
+      case 1:
+        final List<AccountIncludeItemDto> accts = state.accountInclude;
+        if (accts.isEmpty) {
+          return const HigModuleEmptyStateCard(
+            title: '当前账期暂无账户占比记录',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (int i = 0; i < accts.take(5).length; i++)
+              InsightsPenetrationBarRow(
+                rowKey: ValueKey<String>(
+                  'preview_account_row_${accts[i].accountId}',
+                ),
+                label: accts[i].accountName,
+                amount: accts[i].amount,
+                percent: accts[i].percent,
+                rawRatio: (accts[i].percent.toDouble() / 100.0).clamp(0.0, 1.0),
+                accentColor: palette[i % palette.length],
+                currencyPrefix: sym,
+                onPenetrateTap: () => widget.cubit.penetrateAccount(accts[i]),
+              ),
+          ],
+        );
+      case 2:
+        final List<FortuneBarItemDto> tags = state.activeTags;
+        if (tags.isEmpty) {
+          return const HigModuleEmptyStateCard(
+            title: '当前账期暂无标签排行记录',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
+        }
+        final DecimalMoney sumTag = tags.fold<DecimalMoney>(
+          DecimalMoney.zero,
+          (DecimalMoney s, FortuneBarItemDto e) => s + e.value.abs(),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (int i = 0; i < tags.take(5).length; i++)
+              InsightsPenetrationBarRow(
+                rowKey: ValueKey<String>('preview_tag_row_$i'),
+                label: tags[i].name,
+                amount: tags[i].value,
+                percent: sumTag.isZero
+                    ? Decimal.zero
+                    : DecimalMoney(
+                        tags[i].value.abs().value * Decimal.fromInt(100),
+                      ).divideHalfUp(sumTag.value).value,
+                rawRatio: sumTag.isZero
+                    ? 0.0
+                    : (tags[i].value.abs().value.toDouble() /
+                          sumTag.value.toDouble())
+                          .clamp(0.0, 1.0),
+                accentColor: palette[i % palette.length],
+                currencyPrefix: sym,
+                onPenetrateTap: () => widget.cubit.penetrateTag(
+                  tags[i],
+                  isIncome: state.isIncomeDirection,
+                ),
+              ),
+          ],
+        );
+      default:
+        final List<FortunePieItemDto> payees = state.activePayees;
+        if (payees.isEmpty) {
+          return const HigModuleEmptyStateCard(
+            title: '当前账期暂无交易对象占比记录',
+            subtitle: '调整统计账期或新增入账流水后自动汇总',
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (int i = 0; i < payees.take(5).length; i++)
+              InsightsPenetrationBarRow(
+                rowKey: ValueKey<String>('preview_payee_row_$i'),
+                label: payees[i].name,
+                amount: payees[i].value,
+                percent: payees[i].percent,
+                rawRatio:
+                    (payees[i].percent.toDouble() / 100.0).clamp(0.0, 1.0),
+                accentColor: palette[i % palette.length],
+                currencyPrefix: sym,
+                onPenetrateTap: () => widget.cubit.penetratePayee(
+                  payees[i],
+                  isIncome: state.isIncomeDirection,
+                ),
+              ),
+          ],
+        );
+    }
   }
 }

@@ -764,6 +764,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 _assetsTabSegmentIndex == 1);
     if (onOrders) {
       final FinanceOrdersCubit foc = _resolveFinanceOrdersCubit(context);
+      if (foc.state.isOrderFormSheetOpen) {
+        foc.closeOrderFormSheet();
+        return true;
+      }
       if (foc.state.isReconciliationWorkbenchOpen) {
         foc.closeReconciliationWorkbench();
         return true;
@@ -1371,6 +1375,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                             BuildContext context,
                             BillsStreamState billsState,
                           ) {
+                            return _buildAssetsModalSheetPresenceBuilder(
+                              context: context,
+                              ordState: ordState,
+                              builder: (bool isAssetsModalSheetOpen) {
 
     final bool isVisitor = scopeState.groupRole == GroupRole.visitor;
     final int unconfirmedCount = dashState.normalUnconfirmedCount;
@@ -1388,7 +1396,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     final double dockBottomOffset = math.max(12.0, mq.padding.bottom + 8.0);
     final bool showBottomFloatingDock =
         _activeSubView == ShellSecondarySubView.none &&
-            !(_selectedNavIndex == 1 && billsState.isFilterPanelExpanded);
+            !(_selectedNavIndex == 1 && billsState.isFilterPanelExpanded) &&
+            !isAssetsModalSheetOpen;
 
     switch (posture.layoutProfile) {
       case LayoutProfile.phoneCompact:
@@ -1726,6 +1735,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           ],
         );
     }
+                              },
+                            );
                           },
                         );
                       },
@@ -1734,6 +1745,35 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 );
               },
             );
+          },
+        );
+      },
+    );
+  }
+
+  /// 仅当处于「资产中心」Tab (`_selectedNavIndex == 2`) 时才按需订阅账户与归物表单状态以联动隐藏底部悬浮坞；
+  /// 避免在离线冷启动或位于总览/账单页时提前实例化兜底 `GoodsKeeperCubit` 触发无鉴权网络加载。
+  Widget _buildAssetsModalSheetPresenceBuilder({
+    required BuildContext context,
+    required FinanceOrdersState ordState,
+    required Widget Function(bool isAssetsModalSheetOpen) builder,
+  }) {
+    if (_selectedNavIndex != 2) {
+      return builder(false);
+    }
+    final AccountsCubit accResolved = _resolveAccountsCubit(context);
+    final GoodsKeeperCubit goodsResolved = _resolveGoodsKeeperCubit(context);
+    return BlocBuilder<AccountsCubit, AccountsCenterState>(
+      bloc: accResolved,
+      builder: (BuildContext context, AccountsCenterState accState) {
+        return BlocBuilder<GoodsKeeperCubit, GoodsKeeperState>(
+          bloc: goodsResolved,
+          builder: (BuildContext context, GoodsKeeperState goodsState) {
+            final bool isOpen =
+                accState.editorMode != AccountEditorMode.hidden ||
+                    ordState.isOrderFormSheetOpen ||
+                    goodsState.form.isOpen;
+            return builder(isOpen);
           },
         );
       },
@@ -1965,12 +2005,21 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             l10n: l10n,
             largeTitle: l10n.navAssets,
             isSecondarySubView: false,
-            insightsTrailingTools: _assetsTabSegmentIndex == 0
-                ? AccountsCenterView.buildTopBarActions(
-                    context: context,
-                    cubit: accCubit,
-                  )
-                : null,
+            insightsTrailingTools: switch (_assetsTabSegmentIndex) {
+              0 => AccountsCenterView.buildTopBarActions(
+                  context: context,
+                  cubit: accCubit,
+                ),
+              1 => FinanceOrdersScreen.buildTopBarActions(
+                  context: context,
+                  cubit: ordCubit,
+                ),
+              2 => GoodsKeeperScreen.buildTopBarActions(
+                  context: context,
+                  cubit: goodsCubit,
+                ),
+              _ => null,
+            },
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -2043,9 +2092,14 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                   child: switch (_assetsTabSegmentIndex) {
                     1 => BlocProvider<FinanceOrdersCubit>.value(
                         value: ordCubit,
-                        child: const FinanceOrdersScreen(),
+                        child: const FinanceOrdersScreen(
+                          showInlineTopActionBar: false,
+                        ),
                       ),
-                    2 => GoodsKeeperScreen(cubit: goodsCubit),
+                    2 => GoodsKeeperScreen(
+                        cubit: goodsCubit,
+                        showInlineTopActionBar: false,
+                      ),
                     _ => AccountsCenterView(
                         cubit: accCubit,
                         showInlineTopActionBar: false,
@@ -2169,43 +2223,76 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         );
 
       case ShellSecondarySubView.financeOrdersCenter:
+        final FinanceOrdersCubit ordSubCubit = _resolveFinanceOrdersCubit(
+          context,
+        );
         return _buildSubViewWithTopHeader(
           context: context,
           posture: posture,
           l10n: l10n,
           largeTitle: _subViewTitle(_activeSubView),
           isSecondarySubView: true,
+          subViewTrailingAction: FinanceOrdersScreen.buildTopBarActions(
+            context: context,
+            cubit: ordSubCubit,
+          ),
           child: BlocProvider<FinanceOrdersCubit>.value(
-            value: _resolveFinanceOrdersCubit(context),
-            child: const FinanceOrdersScreen(),
+            value: ordSubCubit,
+            child: const FinanceOrdersScreen(showInlineTopActionBar: false),
           ),
         );
 
       case ShellSecondarySubView.goodsKeeperCenter:
+        final GoodsKeeperCubit goodsSubCubit = _resolveGoodsKeeperCubit(
+          context,
+        );
         return _buildSubViewWithTopHeader(
           context: context,
           posture: posture,
           l10n: l10n,
           largeTitle: _subViewTitle(_activeSubView),
           isSecondarySubView: true,
+          subViewTrailingAction: GoodsKeeperScreen.buildTopBarActions(
+            context: context,
+            cubit: goodsSubCubit,
+          ),
           child: GoodsKeeperScreen(
-            cubit: _resolveGoodsKeeperCubit(context),
+            cubit: goodsSubCubit,
+            showInlineTopActionBar: false,
           ),
         );
 
       case ShellSecondarySubView.recurringBillsCenter:
+        final RecurringBillsCubit recSubCubit = _resolveRecurringBillsCubit(
+          context,
+        );
         return _buildSubViewWithTopHeader(
           context: context,
           posture: posture,
           l10n: l10n,
           largeTitle: _subViewTitle(_activeSubView),
           isSecondarySubView: true,
+          subViewTrailingAction: RecurringBillsScreen.buildTopBarActions(
+            context: context,
+            cubit: recSubCubit,
+          ),
           child: RecurringBillsScreen(
-            cubit: _resolveRecurringBillsCubit(context),
+            cubit: recSubCubit,
+            showInlineTopActionBar: false,
           ),
         );
 
       case ShellSecondarySubView.currenciesCenter:
+        final AccountsCenterState accState =
+            _resolveAccountsCubit(context).state;
+        final GroupsBooksGovernanceState gbState =
+            _resolveGroupsBooksCubit(context).state;
+        final Set<String> relatedFxCodes = <String>{
+          for (final FortuneAccountVo a in accState.activeAccounts)
+            a.currencyCode,
+          for (final FortuneGroupDetailVo g in gbState.groups)
+            g.defaultCurrency,
+        };
         return _buildSubViewWithTopHeader(
           context: context,
           posture: posture,
@@ -2214,6 +2301,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           isSecondarySubView: true,
           child: CurrenciesCenterView(
             cubit: _resolveCurrenciesCubit(context),
+            relatedCurrencyCodes: relatedFxCodes,
           ),
         );
 

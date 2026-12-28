@@ -108,6 +108,38 @@ class LoginLogDto extends Equatable {
       statusStr.contains('成功') ||
       statusStr.toUpperCase() == 'SUCCESS';
 
+  /// 友好设备环境描述：将空 UA 或 `Unknown / Unknown` 兜底显示为自然的「当前移动设备」。
+  static String formatFriendlyDeviceSummary(
+    String rawOs,
+    String rawBrowser,
+  ) {
+    bool isUnknownToken(String s) {
+      final String lower = s.trim().toLowerCase();
+      return lower.isEmpty ||
+          lower == 'unknown' ||
+          lower == 'unknow' ||
+          lower == 'null' ||
+          lower == '-' ||
+          lower == '未知';
+    }
+
+    final bool osUnknown = isUnknownToken(rawOs);
+    final bool browserUnknown = isUnknownToken(rawBrowser);
+    if (osUnknown && browserUnknown) {
+      return '当前移动设备';
+    }
+    if (osUnknown) {
+      return rawBrowser.trim();
+    }
+    if (browserUnknown) {
+      return rawOs.trim();
+    }
+    return '${rawOs.trim()} · ${rawBrowser.trim()}';
+  }
+
+  String get friendlyDeviceSummaryZh =>
+      formatFriendlyDeviceSummary(operationSystem, browser);
+
   AuditLogDetailModalPayload toDetailModalPayload() {
     return AuditLogDetailModalPayload(
       category: AuditLogDetailCategory.loginLog,
@@ -284,17 +316,96 @@ class OperationLogDto extends Equatable {
           statusStr.contains('成功') ||
           statusStr.toUpperCase() == 'SUCCESS');
 
+  /// 清晰中文业务动作主标题：优先展示中文模块与动作名；缺失或仅含英文代码时按 REST 路由智能翻译为中文业务动作。
   String get displayTitle {
-    if (requestModule.isNotEmpty && businessTypeStr.isNotEmpty) {
-      return '$requestModule · $businessTypeStr';
+    final String mod = requestModule.trim();
+    final String biz = businessTypeStr.trim();
+    if (mod.isNotEmpty && biz.isNotEmpty) {
+      return '$mod · $biz';
     }
-    if (requestModule.isNotEmpty) {
-      return requestModule;
+    final String inferred = inferChineseBusinessActionFromRoute(
+      method: requestMethod,
+      url: requestUrl,
+    );
+    if (mod.isNotEmpty) {
+      return inferred.isNotEmpty && !inferred.startsWith(mod)
+          ? '$mod · $inferred'
+          : mod;
     }
-    if (businessTypeStr.isNotEmpty) {
-      return businessTypeStr;
+    if (biz.isNotEmpty) {
+      return inferred.isNotEmpty ? '$inferred · $biz' : biz;
     }
-    return '操作记录 #$operationId';
+    if (inferred.isNotEmpty) {
+      return inferred;
+    }
+    return '业务操作记录 #$operationId';
+  }
+
+  static String inferChineseBusinessActionFromRoute({
+    required String method,
+    required String url,
+  }) {
+    final String u = url.trim().toLowerCase();
+    final String m = method.trim().toUpperCase();
+    if (u.isEmpty) {
+      return '';
+    }
+    final String verb = switch (m) {
+      'DELETE' => '删除',
+      'PUT' || 'PATCH' => '更新',
+      'POST' => u.contains('remove') || u.contains('delete')
+          ? '删除'
+          : (u.contains('modify') || u.contains('edit') || u.contains('update')
+              ? '修改'
+              : (u.contains('refresh')
+                  ? '同步刷新'
+                  : (u.contains('import')
+                      ? '批量导入'
+                      : (u.contains('export') ? '导出数据' : '新增/提交')))),
+      _ => '查询',
+    };
+    if (u.contains('/goods/keeper')) {
+      if (u.contains('increment')) return '物品管理 · 记录使用 +1 次';
+      if (u.contains('add')) return '物品管理 · 添加物品';
+      return '物品管理 · $verb物品';
+    }
+    if (u.contains('/recurring/bill')) {
+      return '周期自动记账 · $verb规则';
+    }
+    if (u.contains('/finance/order')) {
+      return '报销与借贷 · $verb单据';
+    }
+    if (u.contains('/fortune/bill')) {
+      if (u.contains('import')) return '账单流水 · 批量导入账单';
+      if (u.contains('add')) return '账单流水 · 记一笔账单';
+      return '账单流水 · $verb账单';
+    }
+    if (u.contains('/fortune/account')) {
+      if (u.contains('adjust')) return '资金账户 · 校准账户余额';
+      return '资金账户 · $verb账户';
+    }
+    if (u.contains('/fortune/group')) {
+      return '财务分组 · $verb分组';
+    }
+    if (u.contains('/fortune/book')) {
+      return '账本管理 · $verb账本';
+    }
+    if (u.contains('/fortune/category')) {
+      return '分类管理 · $verb分类';
+    }
+    if (u.contains('/fortune/tag')) {
+      return '标签管理 · $verb标签';
+    }
+    if (u.contains('/fortune/payee')) {
+      return '交易对象 · $verb对象';
+    }
+    if (u.contains('/fortune/currency')) {
+      return '全球汇率 · $verb汇率';
+    }
+    if (u.contains('/system/user/profile')) {
+      return m == 'DELETE' ? '个人资料 · 注销账号' : '个人资料 · 更新个人资料';
+    }
+    return '';
   }
 
   AuditLogDetailModalPayload toDetailModalPayload() {

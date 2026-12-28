@@ -221,6 +221,20 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
     );
   }
 
+  /// 将各类服务端时间串清洗为无 ISO `T` 字符的清爽 `YYYY-MM-DD HH:mm` 格式。
+  static String formatFriendlyTimestamp(String raw) {
+    final String clean = raw.trim();
+    if (clean.isEmpty) {
+      return '';
+    }
+    final RegExp re = RegExp(r'^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})');
+    final RegExpMatch? m = re.firstMatch(clean);
+    if (m != null) {
+      return '${m.group(1)} ${m.group(2)}';
+    }
+    return clean.replaceAll('T', ' ');
+  }
+
   Widget _buildIdentityAndAvatarCard({
     required UserProfileState state,
     required int displayUserId,
@@ -242,108 +256,129 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
         .characters
         .first
         .toUpperCase();
+    final String cleanLoginDate = formatFriendlyTimestamp(loginDate);
+    final String cleanCreateTime = formatFriendlyTimestamp(createTime);
 
-    return DecoratedBox(
+    return HigGroupedSectionCard(
       key: const ValueKey<String>('profile_identity_overview_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.fromLTRB(16.0, 20.0, 16.0, 16.0),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Wrap(
-              spacing: 12.0,
-              runSpacing: 10.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Container(
-                  key: const ValueKey<String>('profile_avatar_badge'),
-                  width: 52.0,
-                  height: 52.0,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: semantic.focusBlue.tintSurface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: semantic.focusBlue.foreground),
-                  ),
-                  child: Text(
-                    badgeChar,
-                    style: TextStyle(
-                      fontSize: 20.0,
-                      fontWeight: FontWeight.w700,
-                      color: semantic.focusBlue.foreground,
-                    ),
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            Center(
+              child: HigTouchTarget(
+                key: const ValueKey<String>('profile_upload_avatar_btn'),
+                semanticsLabel:
+                    state.isUploadingAvatar ? '正在上传头像' : '点击更换个人头像',
+                onTap: state.isUploadingAvatar
+                    ? null
+                    : () => widget.cubit.pickOrUploadAvatar(),
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: <Widget>[
-                    BalancedCjkLabel(
-                      displayNickname.isNotEmpty
-                          ? '$displayNickname (@$displayUsername)'
-                          : (displayUsername.isEmpty
-                              ? '已认证用户'
-                              : '@$displayUsername'),
-                      style: textStyles.cardTitle(color: surfaces.primaryInk),
-                    ),
-                    const SizedBox(height: 4.0),
-                    Text(
-                      isBuiltInSuperAdmin && displayRoleName != '系统管理员'
-                          ? '$displayRoleName · 系统管理员'
-                          : displayRoleName,
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        color: surfaces.secondaryInk,
-                      ),
-                    ),
-                    if (avatarUrl.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 2.0),
-                      Text(
-                        '头像资源：$avatarUrl',
-                        key: const ValueKey<String>('profile_avatar_url_text'),
-                        style: TextStyle(
-                          fontSize: 11.0,
-                          color: surfaces.mutedInk,
+                    Container(
+                      key: const ValueKey<String>('profile_avatar_badge'),
+                      width: 76.0,
+                      height: 76.0,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: semantic.focusBlue.tintSurface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: semantic.focusBlue.foreground.withValues(
+                            alpha: 0.25,
+                          ),
+                          width: 1.5,
                         ),
                       ),
-                    ],
+                      child: Text(
+                        badgeChar,
+                        style: TextStyle(
+                          fontSize: 28.0,
+                          fontWeight: FontWeight.w700,
+                          color: semantic.focusBlue.foreground,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 0.0,
+                      bottom: 0.0,
+                      child: DecoratedBox(
+                        key: const ValueKey<String>(
+                          'profile_avatar_camera_badge',
+                        ),
+                        decoration: BoxDecoration(
+                          color: semantic.focusBlue.solidFill,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: surfaces.cardPrimary,
+                            width: 2.0,
+                          ),
+                        ),
+                        child: SizedBox(
+                          width: 26.0,
+                          height: 26.0,
+                          child: Icon(
+                            Icons.camera_alt_rounded,
+                            size: 13.5,
+                            color: semantic.focusBlue.onSolidForeground,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-              ],
+              ),
+            ),
+            const SizedBox(height: 10.0),
+            BalancedCjkLabel(
+              displayNickname.isNotEmpty
+                  ? displayNickname
+                  : (displayUsername.isEmpty ? '已登录用户' : displayUsername),
+              style: textStyles.cardTitle(color: surfaces.primaryInk),
+            ),
+            const SizedBox(height: 3.0),
+            Text(
+              <String>[
+                if (displayUsername.isNotEmpty) '@$displayUsername',
+                if (isBuiltInSuperAdmin && displayRoleName != '系统管理员')
+                  '$displayRoleName · 系统管理员'
+                else
+                  displayRoleName,
+              ].join(' · '),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: surfaces.secondaryInk,
+              ),
+            ),
+            const SizedBox(height: 4.0),
+            Text(
+              state.isUploadingAvatar ? '正在上传头像…' : '轻点头像可更换新照片',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: semantic.focusBlue.foreground,
+                fontWeight: FontWeight.w500,
+              ),
             ),
             if (loginIp.isNotEmpty ||
-                loginDate.isNotEmpty ||
-                createTime.isNotEmpty) ...<Widget>[
+                cleanLoginDate.isNotEmpty ||
+                cleanCreateTime.isNotEmpty) ...<Widget>[
               const SizedBox(height: 10.0),
               Text(
                 <String>[
-                  if (loginIp.isNotEmpty) '最近登录 IP：$loginIp',
-                  if (loginDate.isNotEmpty) '最近登录：$loginDate',
-                  if (createTime.isNotEmpty) '注册时间：$createTime',
+                  if (cleanLoginDate.isNotEmpty) '最近登录 $cleanLoginDate',
+                  if (loginIp.isNotEmpty) 'IP $loginIp',
+                  if (cleanCreateTime.isNotEmpty) '注册于 $cleanCreateTime',
                 ].join(' · '),
-                style: TextStyle(fontSize: 11.5, color: surfaces.mutedInk),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: surfaces.mutedInk,
+                  fontFeatures: HigTextStyles.tabularFigureFeatures,
+                ),
               ),
             ],
-            const SizedBox(height: 12.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('profile_upload_avatar_btn'),
-                  label: state.isUploadingAvatar ? '正在上传头像' : '上传更换头像',
-                  semanticCard: semantic.focusBlue,
-                  onTap: state.isUploadingAvatar
-                      ? null
-                      : () => widget.cubit.pickOrUploadAvatar(),
-                ),
-
-              ],
-            ),
             if (state.statusMessage != null) ...<Widget>[
               const SizedBox(height: 10.0),
               DecoratedBox(

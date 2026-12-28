@@ -834,7 +834,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(getCurrencyCount, equals(1));
-      expect(find.text('1 USD 兑 7.2450 CNY'), findsOneWidget);
+      expect(find.text('1 CNY = 0.1380 USD'), findsOneWidget);
+      expect(find.text('反向 1 USD = 7.2450 CNY'), findsOneWidget);
       // 1 / 7.2450 = 0.1380 (HALF_UP 4 位)
       expect(
         fxCubit.state.allRates.first.formattedReverseRate4,
@@ -871,6 +872,7 @@ void main() {
         groupId: 10,
         groupRole: GroupRole.visitor,
         bookId: 20,
+        baseCurrency: 'USD',
       );
       await tester.pumpAndSettle();
 
@@ -907,7 +909,8 @@ void main() {
         findsOneWidget,
       );
       // 原位降级下本地已加载汇率快照依然保留可见
-      expect(find.text('1 USD 兑 7.2450 CNY'), findsOneWidget);
+      expect(find.text('1 CNY = 0.1380 USD'), findsOneWidget);
+      expect(find.text('反向 1 USD = 7.2450 CNY'), findsOneWidget);
     });
 
     testWidgets(
@@ -2474,6 +2477,7 @@ void main() {
       // 直接水合真实高精度汇率快照：USD->CNY 7.2450 (反向 0.1380) 与 USD->EUR 0.9215 (反向 1.0852)
       fxCubit.emit(
         CurrenciesCenterState(
+          baseCurrency: 'USD',
           allRates: <FortuneCurrencyVo>[
             FortuneCurrencyVo(
               currencyName: 'CNY',
@@ -2500,17 +2504,19 @@ void main() {
       await tester.pumpAndSettle();
 
       // 未遮蔽时正反向汇率清晰可见
-      expect(find.text('1 USD 兑 7.2450 CNY'), findsOneWidget);
-      expect(find.textContaining('0.138'), findsOneWidget);
-      expect(find.textContaining('1.0852'), findsOneWidget);
+      expect(find.text('1 CNY = 0.1380 USD'), findsOneWidget);
+      expect(find.text('反向 1 USD = 7.2450 CNY'), findsOneWidget);
+      expect(find.text('1 EUR = 1.0852 USD'), findsOneWidget);
+      expect(find.text('反向 1 USD = 0.9215 EUR'), findsOneWidget);
 
       // 开启 hideAmounts == true 后：正反向汇率及整棵 Semantics 树原值出现次数严格为 0！
       net.amountMaskCubit.setHideAmounts(true);
       await tester.pumpAndSettle();
 
-      expect(find.text('1 USD 兑 •••• CNY'), findsOneWidget);
-      expect(find.text('1 USD 兑 •••• EUR'), findsOneWidget);
-      expect(find.text('•••• (反向 ••••)'), findsNWidgets(2));
+      expect(find.text('1 CNY = •••• USD'), findsOneWidget);
+      expect(find.text('反向 1 USD = •••• CNY'), findsOneWidget);
+      expect(find.text('1 EUR = •••• USD'), findsOneWidget);
+      expect(find.text('反向 1 USD = •••• EUR'), findsOneWidget);
 
       final List<String> allRendered =
           _collectAllRenderedTextAndSemantics(tester);

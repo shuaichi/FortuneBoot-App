@@ -19,15 +19,142 @@ class RecurringBillsScreen extends StatefulWidget {
   const RecurringBillsScreen({
     required this.cubit,
     super.key,
+    this.showInlineTopActionBar = true,
   });
 
   final RecurringBillsCubit cubit;
+  final bool showInlineTopActionBar;
+
+  /// 仅当服务端时区与手机本地时区偏移不同时返回温和的 UTC 偏移提示（常态隐藏，绝不裸露 `Asia/Shanghai`）。
+  static String? resolveTimezoneMismatchGentleHint(
+    String rawServerTz, {
+    Duration? localOffsetOverride,
+  }) {
+    final String clean = rawServerTz.trim();
+    final int? serverOffsetMinutes = switch (clean) {
+      '' ||
+      'Asia/Shanghai' ||
+      'Asia/Chongqing' ||
+      'Asia/Hong_Kong' ||
+      'Asia/Taipei' ||
+      'Asia/Singapore' ||
+      'UTC+8' ||
+      'GMT+8' =>
+        480,
+      'Asia/Tokyo' || 'Asia/Seoul' => 540,
+      'UTC' || 'GMT' || 'Etc/UTC' => 0,
+      'Europe/London' => 0,
+      'Europe/Berlin' || 'Europe/Paris' => 60,
+      'America/New_York' => -300,
+      'America/Chicago' => -360,
+      'America/Denver' => -420,
+      'America/Los_Angeles' => -480,
+      _ => null,
+    };
+    if (serverOffsetMinutes == null) {
+      return null;
+    }
+    final int localMinutes =
+        (localOffsetOverride ?? DateTime.now().timeZoneOffset).inMinutes;
+    if (localMinutes == serverOffsetMinutes) {
+      return null;
+    }
+    final String sign = serverOffsetMinutes >= 0 ? '+' : '−';
+    final int absMin = serverOffsetMinutes.abs();
+    final int hours = absMin ~/ 60;
+    final int mins = absMin % 60;
+    final String utcLabel = mins == 0
+        ? 'UTC$sign$hours'
+        : 'UTC$sign$hours:${mins.toString().padLeft(2, "0")}';
+    return '按服务端时区 ($utcLabel) 执行';
+  }
+
+  /// 将服务端或枚举返回的恢复策略标签统一翻译为无变量字母 `N` 的日常人话。
+  static String humanizeRecoveryStrategyLabel(int code, String rawLabel) {
+    return switch (code) {
+      1 => '自动补录全部漏记',
+      2 => '自动补录最近漏记',
+      3 => '不自动补录',
+      _ => rawLabel.contains('N') ? '自动补录最近漏记' : rawLabel,
+    };
+  }
+
+  /// 顶栏右上角高频 `+`（新建重复规则）与刷新操作组。
+  static Widget buildTopBarActions({
+    required BuildContext context,
+    required RecurringBillsCubit cubit,
+  }) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
+      builder: (BuildContext context, ActiveScopeState scopeState) {
+        final bool isVisitor = scopeState.groupRole == GroupRole.visitor;
+        return BlocBuilder<RecurringBillsCubit, RecurringBillsState>(
+          bloc: cubit,
+          builder: (BuildContext ctx, RecurringBillsState state) {
+            final bool canCreate = !isVisitor && !state.isBookQuotaExhausted;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                HigTouchTarget(
+                  key: const ValueKey<String>('recurring_top_refresh_btn'),
+                  semanticsLabel: '刷新周期记账列表',
+                  onTap: state.isLoading ? null : () => cubit.loadWorkspace(),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: surfaces.insetSurface,
+                      borderRadius: BorderRadius.circular(18.0),
+                    ),
+                    child: SizedBox(
+                      width: 34.0,
+                      height: 34.0,
+                      child: Icon(
+                        Icons.refresh_rounded,
+                        size: 18.5,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4.0),
+                HigTouchTarget(
+                  key: const ValueKey<String>('recurring_top_create_icon_btn'),
+                  semanticsLabel: canCreate ? '新建自动记账' : '新建自动记账（当前不可用）',
+                  onTap: canCreate ? cubit.openCreateRuleWizard : null,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: canCreate
+                          ? semantic.focusBlue.tintSurface
+                          : surfaces.disabledContainer,
+                      borderRadius: BorderRadius.circular(18.0),
+                    ),
+                    child: SizedBox(
+                      width: 34.0,
+                      height: 34.0,
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 20.0,
+                        color: canCreate
+                            ? semantic.focusBlue.foreground
+                            : surfaces.disabledForeground,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   State<RecurringBillsScreen> createState() => _RecurringBillsScreenState();
 }
 
 class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
+  bool _isAdvancedSettingsExpanded = false;
   static const List<int> _quickHours = <int>[0, 6, 8, 9, 10, 12, 18, 20, 22];
   static const List<int> _quickMinutes = <int>[0, 10, 15, 20, 30, 45];
 
@@ -347,130 +474,131 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             _syncControllersWithForm(state.form);
           },
           builder: (BuildContext context, RecurringBillsState state) {
-            final bool showRightDrawer =
-                state.form.isOpen || state.selectedLogRuleId != null;
+            final double scaleFactor = scaler.scale(10.0) / 10.0;
+            final double bottomSafePad =
+                44.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 40.0 : 0.0);
 
             return LayoutBuilder(
               builder: (BuildContext context, BoxConstraints constraints) {
-                final bool useSideBySide = !expandedScale &&
-                    showRightDrawer &&
+                final bool showLogsSideBySide = !expandedScale &&
+                    state.selectedLogRuleId != null &&
                     constraints.maxWidth >= 800.0;
 
-                if (useSideBySide) {
-                  return Row(
-                    key: const ValueKey<String>(
-                      'recurring_bills_dual_pane_root',
-                    ),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Expanded(
-                        flex: 11,
-                        child: SingleChildScrollView(
-                          key: const ValueKey<String>(
-                            'recurring_bills_left_scroll',
-                          ),
-                          padding: const EdgeInsets.all(16.0),
-                          child: _buildRuleListColumn(
-                            context: context,
-                            state: state,
-                            semantic: semantic,
-                            surfaces: surfaces,
-                            textStyles: textStyles,
-                            isVisitor: isVisitor,
-                            currencyPrefix: currencyPrefix,
-                            serverTz: serverTz,
-                          ),
+                final Widget stageBody = showLogsSideBySide
+                    ? Row(
+                        key: const ValueKey<String>(
+                          'recurring_bills_dual_pane_root',
                         ),
-                      ),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border(
-                            left: BorderSide(color: surfaces.cardDivider),
-                          ),
-                        ),
-                        child: SizedBox(
-                          width: (constraints.maxWidth * 0.48)
-                              .clamp(350.0, 490.0),
-                          child: SingleChildScrollView(
-                            key: const ValueKey<String>(
-                              'recurring_bills_right_scroll',
-                            ),
-                            padding: const EdgeInsets.all(16.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                if (state.form.isOpen) ...<Widget>[
-                                  _buildWizardCard(
-                                    context: context,
-                                    state: state,
-                                    semantic: semantic,
-                                    surfaces: surfaces,
-                                    textStyles: textStyles,
-                                    isVisitor: isVisitor,
-                                    currencyPrefix: currencyPrefix,
-                                    serverTz: serverTz,
-                                  ),
-                                  if (state.selectedLogRuleId != null)
-                                    const SizedBox(height: 16.0),
-                                ],
-                                if (state.selectedLogRuleId != null)
-                                  _buildExecutionLogsCard(
-                                    state: state,
-                                    semantic: semantic,
-                                    surfaces: surfaces,
-                                    textStyles: textStyles,
-                                  ),
-                              ],
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Expanded(
+                            flex: 11,
+                            child: SingleChildScrollView(
+                              key: const ValueKey<String>(
+                                'recurring_bills_left_scroll',
+                              ),
+                              padding: const EdgeInsets.all(16.0),
+                              child: _buildRuleListColumn(
+                                context: context,
+                                state: state,
+                                semantic: semantic,
+                                surfaces: surfaces,
+                                textStyles: textStyles,
+                                isVisitor: isVisitor,
+                                currencyPrefix: currencyPrefix,
+                                serverTz: serverTz,
+                              ),
                             ),
                           ),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border(
+                                left: BorderSide(color: surfaces.cardDivider),
+                              ),
+                            ),
+                            child: SizedBox(
+                              width: (constraints.maxWidth * 0.46)
+                                  .clamp(340.0, 480.0),
+                              child: SingleChildScrollView(
+                                key: const ValueKey<String>(
+                                  'recurring_bills_right_scroll',
+                                ),
+                                padding: const EdgeInsets.all(16.0),
+                                child: _buildExecutionLogsCard(
+                                  state: state,
+                                  semantic: semantic,
+                                  surfaces: surfaces,
+                                  textStyles: textStyles,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : SingleChildScrollView(
+                        key: const ValueKey<String>(
+                          'recurring_bills_single_scroll',
                         ),
-                      ),
-                    ],
-                  );
-                }
+                        padding: EdgeInsets.fromLTRB(
+                          16.0,
+                          12.0,
+                          16.0,
+                          bottomSafePad,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            if (state.selectedLogRuleId != null) ...<Widget>[
+                              _buildExecutionLogsCard(
+                                state: state,
+                                semantic: semantic,
+                                surfaces: surfaces,
+                                textStyles: textStyles,
+                              ),
+                              const SizedBox(height: 14.0),
+                            ],
+                            _buildRuleListColumn(
+                              context: context,
+                              state: state,
+                              semantic: semantic,
+                              surfaces: surfaces,
+                              textStyles: textStyles,
+                              isVisitor: isVisitor,
+                              currencyPrefix: currencyPrefix,
+                              serverTz: serverTz,
+                            ),
+                          ],
+                        ),
+                      );
 
-                final double scaleFactor = scaler.scale(10.0) / 10.0;
-                final double bottomSafePad =
-                    36.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 36.0 : 0.0);
-                return SingleChildScrollView(
-                  key: const ValueKey<String>('recurring_bills_single_scroll'),
-                  padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, bottomSafePad),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      if (state.form.isOpen) ...<Widget>[
-                        _buildWizardCard(
-                          context: context,
-                          state: state,
-                          semantic: semantic,
-                          surfaces: surfaces,
-                          textStyles: textStyles,
-                          isVisitor: isVisitor,
-                          currencyPrefix: currencyPrefix,
-                          serverTz: serverTz,
-                        ),
-                        const SizedBox(height: 16.0),
+                return PopScope<Object?>(
+                  canPop: !state.form.isOpen,
+                  onPopInvokedWithResult: (bool didPop, Object? _) {
+                    if (!didPop && state.form.isOpen) {
+                      widget.cubit.closeWizard();
+                    }
+                  },
+                  child: ColoredBox(
+                    color: surfaces.groupedCanvas,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        stageBody,
+                        if (state.form.isOpen)
+                          Positioned.fill(
+                            child: _buildRecurringRuleModalSheetOverlay(
+                              context: context,
+                              state: state,
+                              semantic: semantic,
+                              surfaces: surfaces,
+                              textStyles: textStyles,
+                              isVisitor: isVisitor,
+                              currencyPrefix: currencyPrefix,
+                              serverTz: serverTz,
+                            ),
+                          ),
                       ],
-                      if (state.selectedLogRuleId != null) ...<Widget>[
-                        _buildExecutionLogsCard(
-                          state: state,
-                          semantic: semantic,
-                          surfaces: surfaces,
-                          textStyles: textStyles,
-                        ),
-                        const SizedBox(height: 16.0),
-                      ],
-                      _buildRuleListColumn(
-                        context: context,
-                        state: state,
-                        semantic: semantic,
-                        surfaces: surfaces,
-                        textStyles: textStyles,
-                        isVisitor: isVisitor,
-                        currencyPrefix: currencyPrefix,
-                        serverTz: serverTz,
-                      ),
-                    ],
+                    ),
                   ),
                 );
               },
@@ -608,11 +736,18 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       ? semantic.pendingAmber
                       : semantic.systemSuccessTeal,
                 ),
-                _buildSmallSemanticBadge(
-                  keyName: 'recurring_timezone_badge',
-                  label: '时区 $serverTz',
-                  card: semantic.focusBlue,
-                ),
+                if (RecurringBillsScreen.resolveTimezoneMismatchGentleHint(
+                      serverTz,
+                    ) !=
+                    null)
+                  _buildSmallSemanticBadge(
+                    keyName: 'recurring_timezone_badge',
+                    label:
+                        RecurringBillsScreen.resolveTimezoneMismatchGentleHint(
+                          serverTz,
+                        )!,
+                    card: semantic.focusBlue,
+                  ),
               ],
             ),
           ],
@@ -626,58 +761,48 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
-    return DecoratedBox(
+    return Column(
       key: const ValueKey<String>('recurring_filter_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            _buildHigTextField(
-              fieldKey: 'recurring_search_field',
-              controller: _searchCtrl,
-              labelText: '按规则名称检索',
-              hintText: '输入周期规则名称关键字',
-              surfaces: surfaces,
-              semantic: semantic,
-              onChanged: widget.cubit.updateSearchKeywordDebounced,
-              onSubmitted: (String kw) =>
-                  widget.cubit.applyFilters(searchKeyword: kw),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        HigCupertinoSearchField(
+          textFieldKey: const ValueKey<String>('recurring_search_field'),
+          controller: _searchCtrl,
+          hintText: '搜索自动记账规则名称',
+          onChanged: widget.cubit.updateSearchKeywordDebounced,
+          onSubmitted: (String kw) =>
+              widget.cubit.applyFilters(searchKeyword: kw),
+          onClear: () => widget.cubit.applyFilters(searchKeyword: ''),
+        ),
+        const SizedBox(height: 8.0),
+        HigSegmentedControl<bool?>(
+          selectedValue: state.enableFilter,
+          onChanged: (bool? next) {
+            if (next == null) {
+              widget.cubit.applyFilters(clearEnableFilter: true);
+            } else {
+              widget.cubit.applyFilters(enableFilter: next);
+            }
+          },
+          items: const <HigSegmentItem<bool?>>[
+            HigSegmentItem<bool?>(
+              value: null,
+              label: '全部',
+              itemKey: ValueKey<String>('recurring_filter_enable_all'),
             ),
-            const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('recurring_filter_enable_all'),
-                  label: '全部规则',
-                  selected: state.enableFilter == null,
-                  onTap: () =>
-                      widget.cubit.applyFilters(clearEnableFilter: true),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('recurring_filter_enable_true'),
-                  label: '仅启用中',
-                  selected: state.enableFilter == true,
-                  onTap: () => widget.cubit.applyFilters(enableFilter: true),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('recurring_filter_enable_false'),
-                  label: '已停用',
-                  selected: state.enableFilter == false,
-                  onTap: () => widget.cubit.applyFilters(enableFilter: false),
-                ),
-              ],
+            HigSegmentItem<bool?>(
+              value: true,
+              label: '启用中',
+              itemKey: ValueKey<String>('recurring_filter_enable_true'),
+            ),
+            HigSegmentItem<bool?>(
+              value: false,
+              label: '已停用',
+              itemKey: ValueKey<String>('recurring_filter_enable_false'),
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 
@@ -901,7 +1026,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     );
   }
 
-  Widget _buildWizardCard({
+  Widget _buildRecurringRuleModalSheetOverlay({
     required BuildContext context,
     required RecurringBillsState state,
     required FortuneSemanticTheme semantic,
@@ -915,158 +1040,259 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     final List<String> previewFires =
         widget.cubit.previewCurrentFormNextExecutions();
 
-    return DecoratedBox(
-      key: const ValueKey<String>('recurring_wizard_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(
-          color: form.isComplexCronReadOnly
-              ? semantic.pendingAmber.foreground
-              : semantic.focusBlue.foreground,
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.cubit.closeWizard,
+          child: ColoredBox(
+            color: HigColorTokens.oledCanvasDark.withValues(alpha: 0.42),
+          ),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Wrap(
-              spacing: 10.0,
-              runSpacing: 8.0,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                BalancedCjkLabel(
-                  form.isComplexCronReadOnly
-                      ? '周期规则只读详情'
-                      : (form.isModify ? '编辑周期重复规则' : '新建周期重复规则'),
-                  style: textStyles.cardTitle(color: surfaces.primaryInk),
-                ),
-                HigButton(
-                  key: const ValueKey<String>('recurring_wizard_close_btn'),
-                  label: '关闭向导',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: widget.cubit.closeWizard,
-                ),
-              ],
-            ),
-
-            if (form.validationError != null &&
-                form.validationError!.trim().isNotEmpty) ...<Widget>[
-              const SizedBox(height: 12.0),
-              DecoratedBox(
-                key: const ValueKey<String>(
-                  'recurring_form_validation_error_banner',
-                ),
-                decoration: BoxDecoration(
-                  color: semantic.dangerCrimson.tintSurface,
-                  borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: semantic.dangerCrimson.foreground),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Text(
-                    form.validationError!,
-                    style: TextStyle(
-                      fontSize: 12.0,
-                      fontWeight: FontWeight.w700,
-                      color: semantic.dangerCrimson.foreground,
-                    ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680.0),
+            child: FractionallySizedBox(
+              heightFactor: 0.90,
+              child: Material(
+                key: const ValueKey<String>('recurring_wizard_card'),
+                color: surfaces.groupedCanvas,
+                shape: RoundedRectangleBorder(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24.0),
                   ),
+                  side: BorderSide(color: surfaces.cardDivider),
                 ),
-              ),
-            ],
-
-            // ── G-M5-02 必考红线：复杂自定义 Cron 只读保护态（隐藏四频控件 + 从 Widget 树彻底移除「保存重复规则」按钮！） ──
-            if (form.isComplexCronReadOnly) ...<Widget>[
-              const SizedBox(height: 12.0),
-              _buildComplexCronReadOnlySection(
-                form: form,
-                previewFires: previewFires,
-                semantic: semantic,
-                surfaces: surfaces,
-                currencyPrefix: currencyPrefix,
-                serverTz: serverTz,
-              ),
-            ] else ...<Widget>[
-              const SizedBox(height: 12.0),
-              _buildHigTextField(
-                fieldKey: 'recurring_form_rule_name_field',
-                controller: _ruleNameCtrl,
-                labelText: '规则名称（必填）',
-                hintText: '例如：每月1日首套房贷自动扣款',
-                enabled: !isVisitor,
-                surfaces: surfaces,
-                semantic: semantic,
-                onChanged: (String v) =>
-                    widget.cubit.updateRuleAndTemplateFields(ruleName: v),
-              ),
-
-              const SizedBox(height: 12.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                children: <Widget>[
-                  HigActionChip(
-                    key: const ValueKey<String>('recurring_form_enable_toggle'),
-                    label: form.enable ? '初始状态：启用中' : '初始状态：已停用',
-                    selected: form.enable,
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.updateRuleAndTemplateFields(
-                              enable: !form.enable,
+                clipBehavior: Clip.antiAlias,
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      HigVibrancySheetHeader(
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: BalancedCjkLabel(
+                                form.isComplexCronReadOnly
+                                    ? '周期规则只读详情'
+                                    : (form.isModify
+                                        ? '编辑自动记账'
+                                        : '新建自动记账'),
+                                style: textStyles.cardTitle(
+                                  color: surfaces.primaryInk,
+                                ),
+                              ),
                             ),
+                            HigSheetCloseButton(
+                              buttonKey: const ValueKey<String>(
+                                'recurring_wizard_close_btn',
+                              ),
+                              semanticsLabel: '关闭自动记账面板',
+                              onPressed: widget.cubit.closeWizard,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(
+                            16.0,
+                            12.0,
+                            16.0,
+                            20.0,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              if (form.validationError != null &&
+                                  form.validationError!.trim().isNotEmpty) ...<
+                                Widget
+                              >[
+                                DecoratedBox(
+                                  key: const ValueKey<String>(
+                                    'recurring_form_validation_error_banner',
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: semantic.dangerCrimson.tintSurface,
+                                    borderRadius: BorderRadius.circular(12.0),
+                                    border: Border.all(
+                                      color: semantic.dangerCrimson.foreground,
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12.0),
+                                    child: Text(
+                                      form.validationError!,
+                                      style: TextStyle(
+                                        fontSize: 12.0,
+                                        fontWeight: FontWeight.w700,
+                                        color:
+                                            semantic.dangerCrimson.foreground,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12.0),
+                              ],
+
+                              // ── G-M5-02 必考红线：复杂自定义 Cron 只读保护态（隐藏四频控件 + 从 Widget 树彻底移除「保存重复规则」按钮！） ──
+                              if (form.isComplexCronReadOnly)
+                                _buildComplexCronReadOnlySection(
+                                  form: form,
+                                  previewFires: previewFires,
+                                  semantic: semantic,
+                                  surfaces: surfaces,
+                                  currencyPrefix: currencyPrefix,
+                                  serverTz: serverTz,
+                                )
+                              else ...<Widget>[
+                                const HigGroupedSectionHeader(
+                                  '规则名称与状态',
+                                  padding: EdgeInsets.fromLTRB(
+                                    4.0,
+                                    2.0,
+                                    4.0,
+                                    6.0,
+                                  ),
+                                ),
+                                HigGroupedSectionCard(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      HigCupertinoTextFieldRow(
+                                        textFieldKey: const ValueKey<String>(
+                                          'recurring_form_rule_name_field',
+                                        ),
+                                        controller: _ruleNameCtrl,
+                                        label: '规则名称',
+                                        hintText: '如 每月1日房贷自动扣款',
+                                        enabled: !isVisitor,
+                                        onChanged: (String v) => widget.cubit
+                                            .updateRuleAndTemplateFields(
+                                              ruleName: v,
+                                            ),
+                                      ),
+                                      const HigInsetHairline(
+                                        indent: HigCupertinoMetrics
+                                            .plainRowHairlineIndent,
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14.0,
+                                          vertical: 6.0,
+                                        ),
+                                        child: Row(
+                                          children: <Widget>[
+                                            Expanded(
+                                              child: BalancedCjkLabel(
+                                                '启用自动记账',
+                                                style: TextStyle(
+                                                  fontSize: 14.0,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: surfaces.primaryInk,
+                                                ),
+                                              ),
+                                            ),
+                                            HigCupertinoSwitch(
+                                              switchKey: const ValueKey<String>(
+                                                'recurring_form_enable_toggle',
+                                              ),
+                                              value: form.enable,
+                                              semanticsLabel: '启用自动记账',
+                                              onChanged: isVisitor
+                                                  ? null
+                                                  : (bool next) => widget.cubit
+                                                      .updateRuleAndTemplateFields(
+                                                        enable: next,
+                                                      ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                const SizedBox(height: 12.0),
+                                _buildVisualFourFreqCronEditor(
+                                  form: form,
+                                  previewFires: previewFires,
+                                  semantic: semantic,
+                                  surfaces: surfaces,
+                                  isVisitor: isVisitor,
+                                  serverTz: serverTz,
+                                ),
+
+                                const SizedBox(height: 12.0),
+                                _buildBillRequestTemplateEditor(
+                                  context: context,
+                                  state: state,
+                                  form: form,
+                                  semantic: semantic,
+                                  surfaces: surfaces,
+                                  isVisitor: isVisitor,
+                                  currencyPrefix: currencyPrefix,
+                                ),
+
+                                const SizedBox(height: 12.0),
+                                _buildRecoveryAndLifecycleSection(
+                                  state: state,
+                                  form: form,
+                                  semantic: semantic,
+                                  surfaces: surfaces,
+                                  isVisitor: isVisitor,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      // 注意：仅当 !form.isComplexCronReadOnly 时渲染底部吸底「保存重复规则」按钮（严守 G-M5-02 只读零保存钮门禁）！
+                      if (!form.isComplexCronReadOnly)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: surfaces.cardPrimary,
+                            border: Border(
+                              top: BorderSide(
+                                color: surfaces.cardDivider,
+                                width: HigCupertinoMetrics.hairlineThickness,
+                              ),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              16.0,
+                              10.0,
+                              16.0,
+                              12.0,
+                            ),
+                            child: HigButton(
+                              key: const ValueKey<String>(
+                                'recurring_save_rule_btn',
+                              ),
+                              label: '保存重复规则',
+                              isBlindHighFrequency: true,
+                              expandFullWidth: true,
+                              onPressed: (isVisitor ||
+                                      state.isSubmitting ||
+                                      (!form.isModify &&
+                                          state.isBookQuotaExhausted))
+                                  ? null
+                                  : widget.cubit.submitRuleForm,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ],
+                ),
               ),
-
-              const SizedBox(height: 14.0),
-              _buildVisualFourFreqCronEditor(
-                form: form,
-                previewFires: previewFires,
-                semantic: semantic,
-                surfaces: surfaces,
-                isVisitor: isVisitor,
-                serverTz: serverTz,
-              ),
-
-              const SizedBox(height: 14.0),
-              _buildRecoveryAndLifecycleSection(
-                state: state,
-                form: form,
-                semantic: semantic,
-                surfaces: surfaces,
-                isVisitor: isVisitor,
-              ),
-
-              const SizedBox(height: 14.0),
-              _buildBillRequestTemplateEditor(
-                context: context,
-                state: state,
-                form: form,
-                semantic: semantic,
-                surfaces: surfaces,
-                isVisitor: isVisitor,
-                currencyPrefix: currencyPrefix,
-              ),
-
-              const SizedBox(height: 16.0),
-              // 注意：仅当 !form.isComplexCronReadOnly 时渲染「保存重复规则」按钮！
-              HigButton(
-                key: const ValueKey<String>('recurring_save_rule_btn'),
-                label: '保存重复规则',
-                expandFullWidth: true,
-                onPressed: (isVisitor ||
-                        state.isSubmitting ||
-                        (!form.isModify && state.isBookQuotaExhausted))
-                    ? null
-                    : widget.cubit.submitRuleForm,
-              ),
-            ],
-          ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -1135,7 +1361,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 if (previewFires.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 6.0),
                   Text(
-                    '按 $serverTz 推算后续触发：${previewFires.join(" · ")}',
+                    '预计后续执行：${previewFires.join(" · ")}',
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   ),
                 ],
@@ -1800,7 +2026,12 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '预计未来 ${previewFires.length} 次触发时间（时区 $serverTz）',
+                        RecurringBillsScreen.resolveTimezoneMismatchGentleHint(
+                                  serverTz,
+                                ) !=
+                                null
+                            ? '预计未来 ${previewFires.length} 次执行时间 · ${RecurringBillsScreen.resolveTimezoneMismatchGentleHint(serverTz)}'
+                            : '预计未来 ${previewFires.length} 次执行时间',
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w700,
@@ -1838,117 +2069,267 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
         state.recoveryStrategyOptions.isNotEmpty
             ? state.recoveryStrategyOptions
                 .map(
-                  (SelectOptionDto o) =>
-                      (o.intValue ?? int.tryParse(o.rawValue) ?? 2, o.label),
+                  (SelectOptionDto o) {
+                    final int code =
+                        o.intValue ?? int.tryParse(o.rawValue) ?? 2;
+                    return (
+                      code,
+                      RecurringBillsScreen.humanizeRecoveryStrategyLabel(
+                        code,
+                        o.label,
+                      ),
+                    );
+                  },
                 )
                 .toList(growable: false)
             : RecurringRecoveryStrategyEnum.values
                 .map((RecurringRecoveryStrategyEnum e) => (e.code, e.labelZh))
                 .toList(growable: false);
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            BalancedCjkLabel(
-              '停机恢复补偿策略与生效周期',
-              style: TextStyle(
-                fontSize: 13.0,
-                fontWeight: FontWeight.w700,
-                color: surfaces.primaryInk,
+    final bool hasCustomAdvancedInput =
+        form.startDate.trim().isNotEmpty ||
+        form.endDate.trim().isNotEmpty ||
+        form.maxExecutionsText.trim().isNotEmpty ||
+        form.ruleRemark.trim().isNotEmpty ||
+        (form.validationError != null &&
+            form.validationError!.trim().isNotEmpty);
+    final bool expanded = _isAdvancedSettingsExpanded || hasCustomAdvancedInput;
+    final String activeStrategyLabel = RecurringBillsScreen
+        .humanizeRecoveryStrategyLabel(form.recoveryStrategy ?? 2, '');
+    final int currentMaxRec =
+        (int.tryParse(_maxRecoveryCtrl.text.trim()) ?? 3).clamp(1, 99);
+
+    return HigGroupedSectionCard(
+      key: const ValueKey<String>('recurring_advanced_settings_card'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          HigCupertinoPressableRow(
+            rowKey: const ValueKey<String>(
+              'recurring_advanced_settings_toggle_row',
+            ),
+            semanticsLabel: expanded ? '收起高级设置' : '展开高级设置',
+            onTap: () => setState(() {
+              _isAdvancedSettingsExpanded = !expanded;
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14.0,
+                vertical: 12.0,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        BalancedCjkLabel(
+                          '高级设置',
+                          style: TextStyle(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w600,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                        const SizedBox(height: 2.0),
+                        Text(
+                          '离线漏记自动补录（$activeStrategyLabel）与起止有效期',
+                          style: TextStyle(
+                            fontSize: 12.0,
+                            color: surfaces.mutedInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  HigCupertinoChevron(expanded: expanded),
+                ],
               ),
             ),
-            const SizedBox(height: 8.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                for (final (int code, String label) in strategyButtons)
-                  HigActionChip(
-                    key: ValueKey<String>('recurring_recovery_btn_$code'),
-                    label: label,
-                    selected: form.recoveryStrategy == code,
-                    onTap: isVisitor
-                        ? null
-                        : () => widget.cubit.updateRuleAndTemplateFields(
-                              recoveryStrategy: code,
-                            ),
+          ),
+          if (expanded) ...<Widget>[
+            const HigInsetHairline(
+              indent: HigCupertinoMetrics.plainRowHairlineIndent,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14.0, 12.0, 14.0, 10.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  BalancedCjkLabel(
+                    '离线漏记自动补录',
+                    style: TextStyle(
+                      fontSize: 13.0,
+                      fontWeight: FontWeight.w600,
+                      color: surfaces.secondaryInk,
+                    ),
                   ),
-              ],
+                  const SizedBox(height: 8.0),
+                  Wrap(
+                    spacing: 8.0,
+                    runSpacing: 8.0,
+                    children: <Widget>[
+                      for (final (int code, String label) in strategyButtons)
+                        HigActionChip(
+                          key: ValueKey<String>('recurring_recovery_btn_$code'),
+                          label: label,
+                          selected: form.recoveryStrategy == code,
+                          onTap: isVisitor
+                              ? null
+                              : () => widget.cubit.updateRuleAndTemplateFields(
+                                    recoveryStrategy: code,
+                                  ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
             if (form.recoveryStrategy == 2) ...<Widget>[
-              const SizedBox(height: 10.0),
-              _buildHigTextField(
-                fieldKey: 'recurring_form_max_recovery_field',
+              const HigInsetHairline(
+                indent: HigCupertinoMetrics.plainRowHairlineIndent,
+              ),
+              HigCupertinoTextFieldRow(
+                textFieldKey: const ValueKey<String>(
+                  'recurring_form_max_recovery_field',
+                ),
                 controller: _maxRecoveryCtrl,
-                labelText: '最多回溯补偿次数',
+                label: '最多补录次数',
                 hintText: '3',
                 enabled: !isVisitor,
                 keyboardType: TextInputType.number,
-                surfaces: surfaces,
-                semantic: semantic,
                 onChanged: (String v) => widget.cubit
                     .updateRuleAndTemplateFields(maxRecoveryCountText: v),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    HigTouchTarget(
+                      key: const ValueKey<String>(
+                        'recurring_max_recovery_minus_btn',
+                      ),
+                      semanticsLabel: '减少最大补录次数',
+                      onTap: (isVisitor || currentMaxRec <= 1)
+                          ? null
+                          : () {
+                              final String next = '${currentMaxRec - 1}';
+                              _maxRecoveryCtrl.text = next;
+                              widget.cubit.updateRuleAndTemplateFields(
+                                maxRecoveryCountText: next,
+                              );
+                            },
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: surfaces.insetSurface,
+                          borderRadius: BorderRadius.circular(10.0),
+                        ),
+                        child: SizedBox(
+                          width: 30.0,
+                          height: 30.0,
+                          child: Icon(
+                            Icons.remove_rounded,
+                            size: 16.0,
+                            color: currentMaxRec > 1
+                                ? surfaces.primaryInk
+                                : surfaces.disabledForeground,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4.0),
+                    HigTouchTarget(
+                      key: const ValueKey<String>(
+                        'recurring_max_recovery_plus_btn',
+                      ),
+                      semanticsLabel: '增加最大补录次数',
+                      onTap: isVisitor
+                          ? null
+                          : () {
+                              final String next = '${currentMaxRec + 1}';
+                              _maxRecoveryCtrl.text = next;
+                              widget.cubit.updateRuleAndTemplateFields(
+                                maxRecoveryCountText: next,
+                              );
+                            },
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: surfaces.insetSurface,
+                          borderRadius: BorderRadius.circular(10.0),
+                        ),
+                        child: SizedBox(
+                          width: 30.0,
+                          height: 30.0,
+                          child: Icon(
+                            Icons.add_rounded,
+                            size: 16.0,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
-            const SizedBox(height: 10.0),
-            _buildHigTextField(
-              fieldKey: 'recurring_form_start_date_field',
+            const HigInsetHairline(
+              indent: HigCupertinoMetrics.plainRowHairlineIndent,
+            ),
+            HigCupertinoTextFieldRow(
+              textFieldKey: const ValueKey<String>(
+                'recurring_form_start_date_field',
+              ),
               controller: _startDateCtrl,
-              labelText: '开始日期（选填）',
-              hintText: '2026-01-01',
+              label: '生效开始日',
+              hintText: '选填，如 2026-01-01',
               enabled: !isVisitor,
-              surfaces: surfaces,
-              semantic: semantic,
               onChanged: (String v) =>
                   widget.cubit.updateRuleAndTemplateFields(startDate: v),
             ),
-            const SizedBox(height: 10.0),
-            _buildHigTextField(
-              fieldKey: 'recurring_form_end_date_field',
+            const HigInsetHairline(
+              indent: HigCupertinoMetrics.plainRowHairlineIndent,
+            ),
+            HigCupertinoTextFieldRow(
+              textFieldKey: const ValueKey<String>(
+                'recurring_form_end_date_field',
+              ),
               controller: _endDateCtrl,
-              labelText: '结束日期（选填，不早于开始日期）',
-              hintText: '留空表示长期有效',
+              label: '生效结束日',
+              hintText: '选填，留空长期有效',
               enabled: !isVisitor,
-              surfaces: surfaces,
-              semantic: semantic,
               onChanged: (String v) =>
                   widget.cubit.updateRuleAndTemplateFields(endDate: v),
             ),
-            const SizedBox(height: 10.0),
-            _buildHigTextField(
-              fieldKey: 'recurring_form_max_exec_field',
+            const HigInsetHairline(
+              indent: HigCupertinoMetrics.plainRowHairlineIndent,
+            ),
+            HigCupertinoTextFieldRow(
+              textFieldKey: const ValueKey<String>(
+                'recurring_form_max_exec_field',
+              ),
               controller: _maxExecCtrl,
-              labelText: '最大执行总次数（选填）',
-              hintText: '留空表示不限次数',
+              label: '最多执行次数',
+              hintText: '选填，留空不限次数',
               enabled: !isVisitor,
               keyboardType: TextInputType.number,
-              surfaces: surfaces,
-              semantic: semantic,
               onChanged: (String v) => widget.cubit
                   .updateRuleAndTemplateFields(maxExecutionsText: v),
             ),
-            const SizedBox(height: 10.0),
-            _buildHigTextField(
-              fieldKey: 'recurring_form_rule_remark_field',
+            const HigInsetHairline(
+              indent: HigCupertinoMetrics.plainRowHairlineIndent,
+            ),
+            HigCupertinoTextFieldRow(
+              textFieldKey: const ValueKey<String>(
+                'recurring_form_rule_remark_field',
+              ),
               controller: _ruleRemarkCtrl,
-              labelText: '规则备注（选填）',
-              hintText: '例如：房贷扣款日自动入账',
+              label: '规则备注',
+              hintText: '选填，如 房贷扣款日自动入账',
               enabled: !isVisitor,
-              surfaces: surfaces,
-              semantic: semantic,
               onChanged: (String v) =>
                   widget.cubit.updateRuleAndTemplateFields(ruleRemark: v),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -2100,28 +2481,39 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             ),
 
             const SizedBox(height: 10.0),
-            _buildHigTextField(
-              fieldKey: 'recurring_form_bill_title_field',
-              controller: _billTitleCtrl,
-              labelText: '账单模板标题（必填）',
-              hintText: '例如：每月首套房按揭还款',
-              enabled: !isVisitor,
-              surfaces: surfaces,
-              semantic: semantic,
-              onChanged: (String v) =>
-                  widget.cubit.updateRuleAndTemplateFields(billTitle: v),
-            ),
-
-            const SizedBox(height: 10.0),
-            SensitiveAmountField(
-              key: const ValueKey<String>('recurring_form_bill_amount_field'),
-              controller: _billAmountCtrl,
-              currencyPrefix: currencyPrefix,
-              labelText: '模板金额（必填）',
-              hintText: '0.00',
-              enabled: !isVisitor,
-              onChanged: (String v) =>
-                  widget.cubit.updateRuleAndTemplateFields(billAmountText: v),
+            HigGroupedSectionCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  HigCupertinoTextFieldRow(
+                    textFieldKey: const ValueKey<String>(
+                      'recurring_form_bill_title_field',
+                    ),
+                    controller: _billTitleCtrl,
+                    label: '账单标题',
+                    hintText: '如 每月房贷扣款 / 视频会员订阅',
+                    enabled: !isVisitor,
+                    onChanged: (String v) =>
+                        widget.cubit.updateRuleAndTemplateFields(billTitle: v),
+                  ),
+                  const HigInsetHairline(
+                    indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                  ),
+                  SensitiveAmountField(
+                    key: const ValueKey<String>(
+                      'recurring_form_bill_amount_field',
+                    ),
+                    controller: _billAmountCtrl,
+                    currencyPrefix: currencyPrefix,
+                    labelText: '账单金额',
+                    hintText: '0.00',
+                    enabled: !isVisitor,
+                    embeddedInGroupedCard: true,
+                    onChanged: (String v) => widget.cubit
+                        .updateRuleAndTemplateFields(billAmountText: v),
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 10.0),
@@ -2243,44 +2635,95 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             ],
 
             const SizedBox(height: 10.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('recurring_bill_confirm_toggle'),
-                  label: form.confirm ? '自动确认入账：是' : '自动确认入账：否',
-                  selected: form.confirm,
-                  onTap: isVisitor
-                      ? null
-                      : () => widget.cubit.updateRuleAndTemplateFields(
-                            confirm: !form.confirm,
+            HigGroupedSectionCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14.0,
+                      vertical: 6.0,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: BalancedCjkLabel(
+                            '生成后自动确认入账',
+                            style: TextStyle(
+                              fontSize: 14.0,
+                              fontWeight: FontWeight.w500,
+                              color: surfaces.primaryInk,
+                            ),
                           ),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('recurring_bill_include_toggle'),
-                  label: form.include ? '计入统计：是' : '计入统计：否',
-                  selected: form.include,
-                  onTap: isVisitor
-                      ? null
-                      : () => widget.cubit.updateRuleAndTemplateFields(
-                            include: !form.include,
+                        ),
+                        HigCupertinoSwitch(
+                          switchKey: const ValueKey<String>(
+                            'recurring_bill_confirm_toggle',
                           ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 10.0),
-            _buildHigTextField(
-              fieldKey: 'recurring_form_bill_remark_field',
-              controller: _billRemarkCtrl,
-              labelText: '账单模板备注（选填）',
-              hintText: '生成账单时附带的流水备注',
-              enabled: !isVisitor,
-              surfaces: surfaces,
-              semantic: semantic,
-              onChanged: (String v) =>
-                  widget.cubit.updateRuleAndTemplateFields(billRemark: v),
+                          value: form.confirm,
+                          semanticsLabel: '生成后自动确认入账',
+                          onChanged: isVisitor
+                              ? null
+                              : (bool next) =>
+                                  widget.cubit.updateRuleAndTemplateFields(
+                                    confirm: next,
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const HigInsetHairline(
+                    indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14.0,
+                      vertical: 6.0,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: BalancedCjkLabel(
+                            '计入收支统计',
+                            style: TextStyle(
+                              fontSize: 14.0,
+                              fontWeight: FontWeight.w500,
+                              color: surfaces.primaryInk,
+                            ),
+                          ),
+                        ),
+                        HigCupertinoSwitch(
+                          switchKey: const ValueKey<String>(
+                            'recurring_bill_include_toggle',
+                          ),
+                          value: form.include,
+                          semanticsLabel: '计入收支统计',
+                          onChanged: isVisitor
+                              ? null
+                              : (bool next) =>
+                                  widget.cubit.updateRuleAndTemplateFields(
+                                    include: next,
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const HigInsetHairline(
+                    indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                  ),
+                  HigCupertinoTextFieldRow(
+                    textFieldKey: const ValueKey<String>(
+                      'recurring_form_bill_remark_field',
+                    ),
+                    controller: _billRemarkCtrl,
+                    label: '账单备注',
+                    hintText: '选填，生成账单时附带的备注',
+                    enabled: !isVisitor,
+                    onChanged: (String v) =>
+                        widget.cubit.updateRuleAndTemplateFields(billRemark: v),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -2542,64 +2985,4 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     );
   }
 
-  Widget _buildHigTextField({
-    required String fieldKey,
-    required TextEditingController controller,
-    required String labelText,
-    required String hintText,
-    required FortuneSurfacePalette surfaces,
-    required FortuneSemanticTheme semantic,
-    bool enabled = true,
-    TextInputType? keyboardType,
-    ValueChanged<String>? onChanged,
-    ValueChanged<String>? onSubmitted,
-  }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: 120.0,
-        minHeight: HigTouchTargets.minInteractiveDimension,
-      ),
-      child: TextField(
-        key: ValueKey<String>(fieldKey),
-        controller: controller,
-        enabled: enabled,
-        keyboardType: keyboardType,
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
-        style: TextStyle(
-          fontSize: 13.0,
-          fontWeight: FontWeight.w600,
-          color: surfaces.primaryInk,
-        ),
-        decoration: InputDecoration(
-          labelText: labelText,
-          labelStyle: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-          hintText: hintText,
-          hintMaxLines: 2,
-          hintStyle: TextStyle(fontSize: 12.0, color: surfaces.placeholderInk),
-          filled: true,
-          fillColor: surfaces.cardPrimary,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12.0,
-            vertical: 12.0,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.inputBorder),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(
-              color: semantic.focusBlue.foreground,
-              width: 1.5,
-            ),
-          ),
-          disabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.cardDivider),
-          ),
-        ),
-      ),
-    );
-  }
 }

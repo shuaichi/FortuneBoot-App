@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/money/decimal_money.dart';
@@ -9,8 +10,6 @@ import 'package:fortuneboot/features/finance_orders/data/finance_orders_models_a
 
 enum _InlineSubPanelMode {
   none,
-  createOrder,
-  editMetadata,
   confirmDeleteEmptyOrder,
   confirmCloseOrder,
   confirmVoidEntry,
@@ -32,9 +31,294 @@ class FinanceOrdersScreen extends StatefulWidget {
   const FinanceOrdersScreen({
     super.key,
     this.autoLoadOnMount = true,
+    this.showInlineTopActionBar = true,
   });
 
   final bool autoLoadOnMount;
+
+  /// 独立测试挂载时默认渲染紧凑顶栏动作区；在 `AdaptivePostureShell` 顶栏已承载动作时设为 `false`。
+  final bool showInlineTopActionBar;
+
+  /// 顶栏右上角高频 `+`（新建单据）与 `⋯`（待核对单据台 / 导出核对明细 CSV）操作组。
+  static Widget buildTopBarActions({
+    required BuildContext context,
+    required FinanceOrdersCubit cubit,
+  }) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    return BlocBuilder<FinanceOrdersCubit, FinanceOrdersState>(
+      bloc: cubit,
+      builder: (BuildContext ctx, FinanceOrdersState state) {
+        final bool canWrite = state.canWriteOrders;
+        final int issueCount = (state.summary?.reviewRequiredCount ?? 0) +
+            (state.summary?.orphanLegacyBillCount ?? 0);
+
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            HigTouchTarget(
+              key: const ValueKey<String>('finance_orders_create_btn'),
+              semanticsLabel: canWrite ? '新建单据' : '新建单据（访客角色已禁用）',
+              onTap: cubit.openCreateOrderSheet,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: canWrite
+                      ? semantic.focusBlue.tintSurface
+                      : surfaces.disabledContainer,
+                  borderRadius: BorderRadius.circular(18.0),
+                ),
+                child: SizedBox(
+                  width: 34.0,
+                  height: 34.0,
+                  child: Icon(
+                    Icons.add_rounded,
+                    size: 20.0,
+                    color: canWrite
+                        ? semantic.focusBlue.foreground
+                        : surfaces.disabledForeground,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4.0),
+            HigTouchTarget(
+              key: const ValueKey<String>('finance_orders_top_more_menu_btn'),
+              semanticsLabel: issueCount > 0
+                  ? '单据更多操作（待核对 $issueCount 项）'
+                  : '单据更多操作',
+              onTap: () => _showOrdersMoreActionsSheet(ctx, cubit),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: <Widget>[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: surfaces.insetSurface,
+                      borderRadius: BorderRadius.circular(18.0),
+                    ),
+                    child: SizedBox(
+                      width: 34.0,
+                      height: 34.0,
+                      child: Icon(
+                        Icons.more_horiz_rounded,
+                        size: 19.0,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ),
+                  if (issueCount > 0)
+                    Positioned(
+                      right: -1.0,
+                      top: -1.0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: semantic.dangerCrimson.solidFill,
+                          borderRadius: BorderRadius.circular(999.0),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4.5,
+                            vertical: 1.0,
+                          ),
+                          child: Text(
+                            '$issueCount',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: semantic.dangerCrimson.onSolidForeground,
+                              fontFeatures: HigTextStyles.tabularFigureFeatures,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  static Future<void> _showOrdersMoreActionsSheet(
+    BuildContext context,
+    FinanceOrdersCubit cubit,
+  ) async {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return BlocBuilder<FinanceOrdersCubit, FinanceOrdersState>(
+          bloc: cubit,
+          builder: (BuildContext ctx, FinanceOrdersState state) {
+            final int issueCount = (state.summary?.reviewRequiredCount ?? 0) +
+                (state.summary?.orphanLegacyBillCount ?? 0);
+            final bool canExport =
+                state.canExportReconciliationCsv &&
+                !state.isExportingReconciliationCsv;
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          '单据更多操作',
+                          style: TextStyle(
+                            fontSize: 16.0,
+                            fontWeight: FontWeight.w700,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                      HigSheetCloseButton(
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12.0),
+                  HigGroupedSectionCard(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        HigCupertinoPressableRow(
+                          rowKey: const ValueKey<String>(
+                            'finance_orders_open_recon_workbench_btn',
+                          ),
+                          semanticsLabel: issueCount > 0
+                              ? '待核对单据台（$issueCount 项待核对）'
+                              : '待核对单据台',
+                          onTap: () {
+                            Navigator.of(sheetCtx).pop();
+                            cubit.openReconciliationWorkbench();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                              vertical: 12.0,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                HigSquircleIconBadge(
+                                  icon: Icons.fact_check_outlined,
+                                  customCard: issueCount > 0
+                                      ? semantic.dangerCrimson
+                                      : semantic.orderIndigo,
+                                ),
+                                const SizedBox(width: 12.0),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      BalancedCjkLabel(
+                                        issueCount > 0
+                                            ? '待核对单据台 ($issueCount)'
+                                            : '待核对单据台',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: surfaces.primaryInk,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2.0),
+                                      Text(
+                                        '核实历史迁移差异或未关联单据流水',
+                                        style: TextStyle(
+                                          fontSize: 12.0,
+                                          color: surfaces.secondaryInk,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18.0,
+                                  color: surfaces.mutedInk,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const HigInsetHairline(),
+                        HigCupertinoPressableRow(
+                          rowKey: const ValueKey<String>(
+                            'finance_orders_export_csv_btn',
+                          ),
+                          semanticsLabel: '导出核对明细 (CSV)',
+                          onTap: canExport
+                              ? () {
+                                  Navigator.of(sheetCtx).pop();
+                                  cubit.exportReconciliationCsv();
+                                }
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                              vertical: 12.0,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                HigSquircleIconBadge(
+                                  icon: Icons.ios_share_rounded,
+                                  customCard: semantic.systemSuccessTeal,
+                                ),
+                                const SizedBox(width: 12.0),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      BalancedCjkLabel(
+                                        state.isExportingReconciliationCsv
+                                            ? '正在导出核对明细…'
+                                            : '导出核对明细 (CSV)',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: canExport
+                                              ? surfaces.primaryInk
+                                              : surfaces.disabledForeground,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2.0),
+                                      Text(
+                                        '生成 UTF-8 对账明细表格用于留档复核',
+                                        style: TextStyle(
+                                          fontSize: 12.0,
+                                          color: surfaces.secondaryInk,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18.0,
+                                  color: surfaces.mutedInk,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   State<FinanceOrdersScreen> createState() => _FinanceOrdersScreenState();
@@ -79,43 +363,41 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     super.dispose();
   }
 
-  void _openCreateOrderPanel() {
-    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
-    if (!cubit.state.canWriteOrders) {
-      cubit.createNewOrder(title: '', type: 1, counterpartyName: '');
+  int _hydratedSheetRevision = -1;
+
+  void _syncSheetControllersFromState(FinanceOrdersState state) {
+    if (_hydratedSheetRevision == state.orderFormSheetRevision) {
       return;
     }
-    cubit.closeReconciliationWorkbench();
-    setState(() {
-      _formSelectedType = 1;
+    _hydratedSheetRevision = state.orderFormSheetRevision;
+    if (state.orderFormSheetMode == FinanceOrderFormSheetMode.create) {
+      _formSelectedType = state.filterQuery.type ?? 1;
       _formSelectedPayeeId = null;
       _formTitleController.clear();
       _formCounterpartyNameController.clear();
       _formDueDateController.clear();
       _formRemarkController.clear();
-      _subPanelMode = _InlineSubPanelMode.createOrder;
-    });
-  }
-
-  void _openEditMetadataPanel(FinanceOrderDetailDto detail) {
-    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
-    if (!cubit.state.canWriteOrders ||
-        detail.isClientForcedReadOnlyHardLock ||
-        !detail.effectiveCanEdit) {
-      return;
-    }
-    setState(() {
+    } else if (state.orderFormSheetMode == FinanceOrderFormSheetMode.edit &&
+        state.selectedOrderDetail != null) {
+      final FinanceOrderDetailDto detail = state.selectedOrderDetail!;
       _formSelectedType = detail.type;
       _formSelectedPayeeId = detail.counterpartyId;
       _formTitleController.text = detail.title;
       _formCounterpartyNameController.text = detail.counterpartyName;
       _formDueDateController.text = detail.dueDate ?? '';
       _formRemarkController.text = detail.remark ?? '';
-      _subPanelMode = _InlineSubPanelMode.editMetadata;
-    });
+    }
+  }
+
+  void _openEditMetadataPanel(FinanceOrderDetailDto detail) {
+    context.read<FinanceOrdersCubit>().openEditOrderSheet(detail);
   }
 
   void _closeSubPanel() {
+    final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    if (cubit.state.isOrderFormSheetOpen) {
+      cubit.closeOrderFormSheet();
+    }
     setState(() {
       _subPanelMode = _InlineSubPanelMode.none;
       _pendingVoidEntry = null;
@@ -213,8 +495,17 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final PostureMetrics posture =
         PostureMetrics.fromMediaQuery(MediaQuery.of(context));
 
-    return BlocBuilder<FinanceOrdersCubit, FinanceOrdersState>(
+    return BlocConsumer<FinanceOrdersCubit, FinanceOrdersState>(
+      listenWhen: (FinanceOrdersState prev, FinanceOrdersState curr) =>
+          prev.orderFormSheetRevision != curr.orderFormSheetRevision ||
+          prev.orderFormSheetMode != curr.orderFormSheetMode,
+      listener: (BuildContext context, FinanceOrdersState state) {
+        setState(() {
+          _syncSheetControllersFromState(state);
+        });
+      },
       builder: (BuildContext context, FinanceOrdersState state) {
+        _syncSheetControllersFromState(state);
         return LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final bool useSideBySideMasterDetail =
@@ -226,68 +517,87 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                             LayoutProfile.tabletThreeColumnWorkspace) &&
                     constraints.maxWidth >= 520.0;
 
-            return ColoredBox(
-              color: surfaces.groupedCanvas,
-              child: useSideBySideMasterDetail
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Expanded(
-                          flex: 4,
-                          child: _buildMasterListPane(
-                            context,
-                            state: state,
-                            semantic: semantic,
-                            isSideBySide: true,
-                          ),
-                        ),
-                        Container(
-                          width: 1.0,
-                          color: surfaces.cardDivider,
-                        ),
-                        Expanded(
-                          flex: 6,
-                          child: state.isReconciliationWorkbenchOpen
-                              ? _buildReconciliationWorkbenchPanel(
-                                  context,
-                                  state: state,
-                                  semantic: semantic,
-                                )
-                              : _buildDetailOrSubPanelPane(
-                                  context,
-                                  state: state,
-                                  semantic: semantic,
-                                  showBackToListButton: false,
-                                ),
-                        ),
-                      ],
-                    )
-                  : (state.isReconciliationWorkbenchOpen
-                      ? _buildReconciliationWorkbenchPanel(
+            final Widget stageBody = useSideBySideMasterDetail
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Expanded(
+                        flex: 4,
+                        child: _buildMasterListPane(
                           context,
                           state: state,
                           semantic: semantic,
-                        )
-                      : (_subPanelMode == _InlineSubPanelMode.createOrder
-                          ? _buildOrderFormPanel(
-                              context,
-                              state: state,
-                              semantic: semantic,
-                              isEditMode: false,
-                            )
-                          : (state.selectedOrderId != null
-                              ? _buildDetailOrSubPanelPane(
-                                  context,
-                                  state: state,
-                                  semantic: semantic,
-                                  showBackToListButton: true,
-                                )
-                              : _buildMasterListPane(
-                                  context,
-                                  state: state,
-                                  semantic: semantic,
-                                  isSideBySide: false,
-                                )))),
+                          isSideBySide: true,
+                        ),
+                      ),
+                      Container(
+                        width: 1.0,
+                        color: surfaces.cardDivider,
+                      ),
+                      Expanded(
+                        flex: 6,
+                        child: state.isReconciliationWorkbenchOpen
+                            ? _buildReconciliationWorkbenchPanel(
+                                context,
+                                state: state,
+                                semantic: semantic,
+                              )
+                            : _buildDetailOrSubPanelPane(
+                                context,
+                                state: state,
+                                semantic: semantic,
+                                showBackToListButton: false,
+                              ),
+                      ),
+                    ],
+                  )
+                : (state.isReconciliationWorkbenchOpen
+                    ? _buildReconciliationWorkbenchPanel(
+                        context,
+                        state: state,
+                        semantic: semantic,
+                      )
+                    : (state.selectedOrderId != null
+                        ? _buildDetailOrSubPanelPane(
+                            context,
+                            state: state,
+                            semantic: semantic,
+                            showBackToListButton: true,
+                          )
+                        : _buildMasterListPane(
+                            context,
+                            state: state,
+                            semantic: semantic,
+                            isSideBySide: false,
+                          )));
+
+            return PopScope<Object?>(
+              canPop: !state.isOrderFormSheetOpen,
+              onPopInvokedWithResult: (bool didPop, Object? _) {
+                if (!didPop && state.isOrderFormSheetOpen) {
+                  context.read<FinanceOrdersCubit>().closeOrderFormSheet();
+                }
+              },
+              child: ColoredBox(
+                color: surfaces.groupedCanvas,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    stageBody,
+                    if (state.isOrderFormSheetOpen)
+                      Positioned.fill(
+                        child: _buildOrderFormModalSheetOverlay(
+                          context,
+                          state: state,
+                          semantic: semantic,
+                          isEditMode:
+                              state.orderFormSheetMode ==
+                              FinanceOrderFormSheetMode.edit,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             );
           },
         );
@@ -309,13 +619,15 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final double textScale =
         MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
     final double bottomDockSafePad =
-        118.0 + (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
+        112.0 + (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
     return ListView(
       key: const ValueKey<String>('finance_orders_master_list'),
-      padding: EdgeInsets.fromLTRB(16.0, 14.0, 16.0, bottomDockSafePad),
+      padding: EdgeInsets.fromLTRB(16.0, 8.0, 16.0, bottomDockSafePad),
       children: <Widget>[
-        _buildTopHeaderActions(context, state: state, semantic: semantic),
-        const SizedBox(height: 12.0),
+        if (widget.showInlineTopActionBar) ...<Widget>[
+          _buildTopHeaderActions(context, state: state, semantic: semantic),
+          const SizedBox(height: 8.0),
+        ],
         if (state.errorBannerMessage != null &&
             state.errorBannerMessage!.trim().isNotEmpty) ...<Widget>[
           _buildStatusBanner(
@@ -323,12 +635,12 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             card: semantic.dangerCrimson,
             text: state.errorBannerMessage!,
           ),
-          const SizedBox(height: 12.0),
+          const SizedBox(height: 8.0),
         ],
         _buildSummaryOverviewCard(context, state: state, semantic: semantic),
-        const SizedBox(height: 12.0),
-        _buildSearchAndFilterCard(context, state: state, semantic: semantic),
-        const SizedBox(height: 12.0),
+        const SizedBox(height: 8.0),
+        _buildSearchAndFilterSection(context, state: state, semantic: semantic),
+        const SizedBox(height: 10.0),
         if (state.isLoadingOrders && state.orders.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 20.0),
@@ -338,35 +650,32 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
             ),
           )
         else if (state.orders.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(20.0),
-            decoration: BoxDecoration(
-              color: surfaces.cardPrimary,
-              borderRadius: BorderRadius.circular(20.0),
-              border: Border.all(color: surfaces.cardDivider),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '暂无匹配的报销或借贷单据',
-                  style: TextStyle(
-                    fontSize: 15.0,
-                    fontWeight: FontWeight.w700,
-                    color: surfaces.primaryInk,
+          HigGroupedSectionCard(
+            child: Padding(
+              padding: const EdgeInsets.all(18.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '暂无匹配的报销或借贷单据',
+                    style: TextStyle(
+                      fontSize: 15.0,
+                      fontWeight: FontWeight.w700,
+                      color: surfaces.primaryInk,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6.0),
-                Text(
-                  state.canWriteOrders
-                      ? '点击右上角「+ 新建单据」创建报销单、借出收款单或借入还款单。'
-                      : '当前为访客只读角色，您仍可随时查看「异常核对台」或点击「导出核对 CSV」核对单据报表。',
-                  style: TextStyle(
-                    fontSize: 13.0,
-                    color: surfaces.secondaryInk,
+                  const SizedBox(height: 6.0),
+                  Text(
+                    state.canWriteOrders
+                        ? '点击右上角「+」新建报销、借出（别人欠我）或借入（我欠别人）单据。'
+                        : '当前为访客只读角色，您仍可点击右上角「⋯」打开待核对单据台或导出核对明细 (CSV)。',
+                    style: TextStyle(
+                      fontSize: 13.0,
+                      color: surfaces.secondaryInk,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           )
         else ...<Widget>[
@@ -378,7 +687,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   isSideBySide && state.selectedOrderId == order.orderId,
               semantic: semantic,
             ),
-            const SizedBox(height: 10.0),
+            const SizedBox(height: 8.0),
           ],
           if (state.hasMoreOrders)
             Padding(
@@ -406,98 +715,24 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
-    final int issueCount = (state.summary?.reviewRequiredCount ?? 0) +
-        (state.summary?.orphanLegacyBillCount ?? 0);
-
-    return Wrap(
-      spacing: 8.0,
-      runSpacing: 8.0,
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    return Row(
       children: <Widget>[
-        Text(
-          '报销与借贷单据',
-          style: TextStyle(
-            fontSize: 18.0,
-            fontWeight: FontWeight.w700,
-            color: surfaces.headlineInk,
+        Expanded(
+          child: BalancedCjkLabel(
+            '报销与借贷',
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 17.0,
+              fontWeight: FontWeight.w700,
+              color: surfaces.headlineInk,
+            ),
           ),
         ),
-        Wrap(
-          spacing: 8.0,
-          runSpacing: 8.0,
-          children: <Widget>[
-            HigButton(
-              key: const ValueKey<String>(
-                'finance_orders_open_recon_workbench_btn',
-              ),
-              label: issueCount > 0 ? '异常核对台 ($issueCount)' : '异常核对台',
-              variant: HigButtonVariant.secondary,
-              onPressed: () {
-                _closeSubPanel();
-                cubit.openReconciliationWorkbench();
-              },
-            ),
-            HigButton(
-              key: const ValueKey<String>('finance_orders_export_csv_btn'),
-              label: state.isExportingReconciliationCsv
-                  ? '导出中…'
-                  : '导出核对 CSV',
-              variant: HigButtonVariant.secondary,
-              onPressed: (!state.canExportReconciliationCsv ||
-                      state.isExportingReconciliationCsv)
-                  ? null
-                  : () => cubit.exportReconciliationCsv(),
-            ),
-            _buildRoleGatedCreateOrderButton(
-              context,
-              state: state,
-              semantic: semantic,
-            ),
-          ],
+        FinanceOrdersScreen.buildTopBarActions(
+          context: context,
+          cubit: cubit,
         ),
       ],
-    );
-  }
-
-  Widget _buildRoleGatedCreateOrderButton(
-    BuildContext context, {
-    required FinanceOrdersState state,
-    required FortuneSemanticTheme semantic,
-  }) {
-    final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final bool canWrite = state.canWriteOrders;
-    final Color bg =
-        canWrite ? semantic.orderIndigo.solidFill : surfaces.disabledContainer;
-    final Color fg = canWrite
-        ? semantic.orderIndigo.onSolidForeground
-        : surfaces.disabledForeground;
-
-    return HigTouchTarget(
-      key: const ValueKey<String>('finance_orders_create_btn'),
-      semanticsLabel: canWrite ? '新建单据' : '新建单据（访客角色已禁用）',
-      onTap: _openCreateOrderPanel,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12.0),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-          child: Center(
-            widthFactor: 1.0,
-            child: BalancedCjkLabel(
-              '+ 新建单据',
-              maxLines: 2,
-              style: TextStyle(
-                fontSize: 14.0,
-                fontWeight: FontWeight.w600,
-                color: fg,
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -510,93 +745,117 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
     final FinanceOrderV2SummaryDto summary = state.summary ??
         FinanceOrderV2SummaryDto(currencyCode: state.baseCurrency);
-    final String curr = summary.currencyCode;
+    final String curr = FbCurrencyDisplayHelper.cleanCurrencyCode(
+      summary.currencyCode,
+    );
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : (scaler.scale(10.0) / 10.0) >= 1.35;
+    final bool hasReconShortcuts =
+        summary.reviewRequiredCount > 0 || summary.orphanLegacyBillCount > 0;
 
-    return Container(
-      key: const ValueKey<String>('finance_orders_summary_card'),
-      padding: const EdgeInsets.all(14.0),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
+    final List<Widget> tiles = <Widget>[
+      _buildSummaryMetricTile(
+        label: '待报销 (${summary.reimbursementCount})',
+        money: summary.reimbursementMoney,
+        overdueMoney: summary.overdueReimbursementMoney,
+        currencyCode: curr,
+        tone: AmountSemanticTone.orderIndigo,
+        semantic: semantic,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Wrap(
-            spacing: 8.0,
-            runSpacing: 6.0,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              _buildPillBadge(
-                label: '单据汇总 ($curr)',
-                fg: semantic.orderIndigo.foreground,
-                bg: semantic.orderIndigo.tintSurface,
-              ),
-              if (summary.pendingEntryCount > 0)
-                _buildPillBadge(
-                  label: '待确认明细 ${summary.pendingEntryCount} 笔',
-                  fg: semantic.pendingAmber.foreground,
-                  bg: semantic.pendingAmber.tintSurface,
-                ),
-              if (summary.reviewRequiredCount > 0)
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'summary_review_required_jump_chip',
+      _buildSummaryMetricTile(
+        label: '借出待收 (${summary.receivableCount})',
+        money: summary.receivableMoney,
+        overdueMoney: summary.overdueReceivableMoney,
+        currencyCode: curr,
+        tone: AmountSemanticTone.positiveInflow,
+        semantic: semantic,
+      ),
+      _buildSummaryMetricTile(
+        label: '借入待还 (${summary.payableCount})',
+        money: summary.payableMoney,
+        overdueMoney: summary.overduePayableMoney,
+        currencyCode: curr,
+        tone: AmountSemanticTone.negativeOutflow,
+        semantic: semantic,
+      ),
+    ];
+
+    return HigGroupedSectionCard(
+      key: const ValueKey<String>('finance_orders_summary_card'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (expandedScale)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  tiles[0],
+                  const SizedBox(height: 6.0),
+                  tiles[1],
+                  const SizedBox(height: 6.0),
+                  tiles[2],
+                ],
+              )
+            else
+              Row(
+                children: <Widget>[
+                  Expanded(child: tiles[0]),
+                  Container(
+                    width: HigCupertinoMetrics.hairlineThickness,
+                    height: 36.0,
+                    margin: const EdgeInsets.symmetric(horizontal: 8.0),
+                    color: surfaces.cardDivider,
                   ),
-                  label: '待核对单据 ${summary.reviewRequiredCount} 单',
-                  semanticCard: semantic.dangerCrimson,
-                  onTap: () {
-                    _closeSubPanel();
-                    cubit.openReconciliationWorkbench();
-                  },
-                ),
-              if (summary.orphanLegacyBillCount > 0)
-                HigActionChip(
-                  key: const ValueKey<String>(
-                    'summary_orphan_bills_jump_chip',
+                  Expanded(child: tiles[1]),
+                  Container(
+                    width: HigCupertinoMetrics.hairlineThickness,
+                    height: 36.0,
+                    margin: const EdgeInsets.symmetric(horizontal: 8.0),
+                    color: surfaces.cardDivider,
                   ),
-                  label: '待关联历史流水 ${summary.orphanLegacyBillCount} 笔',
-                  semanticCard: semantic.pendingAmber,
-                  onTap: () {
-                    _closeSubPanel();
-                    cubit.openReconciliationWorkbench();
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 12.0),
-          Wrap(
-            spacing: 12.0,
-            runSpacing: 10.0,
-            children: <Widget>[
-              _buildSummaryMetricTile(
-                label: '待报销 (${summary.reimbursementCount}单)',
-                money: summary.reimbursementMoney,
-                overdueMoney: summary.overdueReimbursementMoney,
-                currencyCode: curr,
-                tone: AmountSemanticTone.orderIndigo,
-                semantic: semantic,
+                  Expanded(child: tiles[2]),
+                ],
               ),
-              _buildSummaryMetricTile(
-                label: '待收回借款 (${summary.receivableCount}单)',
-                money: summary.receivableMoney,
-                overdueMoney: summary.overdueReceivableMoney,
-                currencyCode: curr,
-                tone: AmountSemanticTone.positiveInflow,
-                semantic: semantic,
-              ),
-              _buildSummaryMetricTile(
-                label: '待归还欠款 (${summary.payableCount}单)',
-                money: summary.payableMoney,
-                overdueMoney: summary.overduePayableMoney,
-                currencyCode: curr,
-                tone: AmountSemanticTone.negativeOutflow,
-                semantic: semantic,
+            if (hasReconShortcuts) ...<Widget>[
+              const SizedBox(height: 8.0),
+              Wrap(
+                spacing: 8.0,
+                runSpacing: 6.0,
+                children: <Widget>[
+                  if (summary.reviewRequiredCount > 0)
+                    HigActionChip(
+                      key: const ValueKey<String>(
+                        'summary_review_required_jump_chip',
+                      ),
+                      label: '待核对单据 ${summary.reviewRequiredCount} 单',
+                      semanticCard: semantic.dangerCrimson,
+                      onTap: () {
+                        _closeSubPanel();
+                        cubit.openReconciliationWorkbench();
+                      },
+                    ),
+                  if (summary.orphanLegacyBillCount > 0)
+                    HigActionChip(
+                      key: const ValueKey<String>(
+                        'summary_orphan_bills_jump_chip',
+                      ),
+                      label: '待关联历史流水 ${summary.orphanLegacyBillCount} 笔',
+                      semanticCard: semantic.pendingAmber,
+                      onTap: () {
+                        _closeSubPanel();
+                        cubit.openReconciliationWorkbench();
+                      },
+                    ),
+                ],
               ),
             ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -610,64 +869,282 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required FortuneSemanticTheme semantic,
   }) {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    return Container(
-      constraints: const BoxConstraints(minWidth: 132.0),
-      padding: const EdgeInsets.all(10.0),
-      decoration: BoxDecoration(
-        color: surfaces.insetSurface,
-        borderRadius: BorderRadius.circular(12.0),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.0,
-              fontWeight: FontWeight.w500,
-              color: surfaces.mutedInk,
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            color: surfaces.mutedInk,
           ),
-          const SizedBox(height: 4.0),
-          SensitiveAmountText(
+        ),
+        const SizedBox(height: 2.0),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: SensitiveAmountText(
             money: money,
-            currencyPrefix: currencyCode,
+            currencyPrefix: _symbolForCurrency(currencyCode),
             tone: tone,
-            style: const TextStyle(fontSize: 15.0, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
           ),
-          if (overdueMoney.isPositive) ...<Widget>[
-            const SizedBox(height: 4.0),
-            Wrap(
-              spacing: 4.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
+        ),
+        if (overdueMoney.isPositive) ...<Widget>[
+          const SizedBox(height: 2.0),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  '逾期',
+                  '逾期 ',
                   style: TextStyle(
-                    fontSize: 11.0,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w600,
                     color: semantic.dangerCrimson.foreground,
                   ),
                 ),
                 SensitiveAmountText(
                   money: overdueMoney,
-                  currencyPrefix: currencyCode,
+                  currencyPrefix: _symbolForCurrency(currencyCode),
                   tone: AmountSemanticTone.dangerCrimson,
                   style: const TextStyle(
-                    fontSize: 11.0,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 
-  Widget _buildSearchAndFilterCard(
+  int _countAdvancedOrderFilters(FinanceOrderPageQueryDto q) {
+    int count = 0;
+    if (q.overdueOnly) {
+      count++;
+    }
+    if (q.status != null && q.status != 200) {
+      count++;
+    }
+    if (q.settlementState != null && q.settlementState != 'SETTLED') {
+      count++;
+    }
+    return count;
+  }
+
+  String _resolveCoreStatusSegment(FinanceOrderPageQueryDto q) {
+    if (q.settlementState == 'SETTLED') {
+      return 'settled';
+    }
+    if (q.status == 200 && q.settlementState == null) {
+      return 'using';
+    }
+    return 'all';
+  }
+
+  Future<void> _showAdvancedOrderFilterSheet(
+    BuildContext context,
+    FinanceOrdersCubit cubit,
+  ) async {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return BlocBuilder<FinanceOrdersCubit, FinanceOrdersState>(
+          bloc: cubit,
+          builder: (BuildContext ctx, FinanceOrdersState state) {
+            final FinanceOrderPageQueryDto q = state.filterQuery;
+            return Material(
+              key: const ValueKey<String>('finance_orders_filter_modal_sheet'),
+              color: surfaces.groupedCanvas,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    HigVibrancySheetHeader(
+                      child: Row(
+                        children: <Widget>[
+                          HigTouchTarget(
+                            key: const ValueKey<String>(
+                              'finance_orders_reset_advanced_filters_btn',
+                            ),
+                            semanticsLabel: '重置筛选',
+                            onTap: () => cubit.updateFilters(
+                              clearStatus: true,
+                              clearSettlementState: true,
+                              overdueOnly: false,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6.0,
+                              ),
+                              child: Center(
+                                widthFactor: 1.0,
+                                child: Text(
+                                  '重置',
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: semantic.focusBlue.foreground,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: BalancedCjkLabel(
+                                '筛选单据',
+                                style: TextStyle(
+                                  fontSize: 16.0,
+                                  fontWeight: FontWeight.w700,
+                                  color: surfaces.primaryInk,
+                                ),
+                              ),
+                            ),
+                          ),
+                          HigSheetCloseButton(
+                            onPressed: () => Navigator.of(sheetCtx).pop(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(
+                          16.0,
+                          10.0,
+                          16.0,
+                          20.0,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            const HigGroupedSectionHeader(
+                              '单据阶段',
+                              padding: EdgeInsets.fromLTRB(4.0, 2.0, 4.0, 6.0),
+                            ),
+                            HigGroupedSectionCard(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12.0),
+                                child: Wrap(
+                                  spacing: 8.0,
+                                  runSpacing: 8.0,
+                                  children: <Widget>[
+                                    _buildFilterChip(
+                                      keyName: 'filter_status_all',
+                                      label: '全部阶段',
+                                      selected: q.status == null,
+                                      semantic: semantic,
+                                      onTap: () =>
+                                          cubit.updateFilters(clearStatus: true),
+                                    ),
+                                    for (final FinanceOrderLifecycleStatus st
+                                        in FinanceOrderLifecycleStatus.values)
+                                      _buildFilterChip(
+                                        keyName: 'filter_status_${st.wireCode}',
+                                        label: st.labelZh,
+                                        selected: q.status == st.wireCode,
+                                        semantic: semantic,
+                                        onTap: () => cubit.updateFilters(
+                                          status: st.wireCode,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const HigGroupedSectionHeader('结算进度'),
+                            HigGroupedSectionCard(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12.0),
+                                child: Wrap(
+                                  spacing: 8.0,
+                                  runSpacing: 8.0,
+                                  children: <Widget>[
+                                    for (final FinanceOrderSettlementState st
+                                        in FinanceOrderSettlementState.values)
+                                      _buildFilterChip(
+                                        keyName:
+                                            'filter_settlement_${st.wireCode}',
+                                        label: st.labelZh,
+                                        selected:
+                                            q.settlementState == st.wireCode,
+                                        semantic: semantic,
+                                        onTap: () => cubit.updateFilters(
+                                          settlementState:
+                                              q.settlementState == st.wireCode
+                                                  ? null
+                                                  : st.wireCode,
+                                          clearSettlementState:
+                                              q.settlementState == st.wireCode,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const HigGroupedSectionHeader('到期提醒'),
+                            HigGroupedSectionCard(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16.0,
+                                  vertical: 8.0,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    Expanded(
+                                      child: BalancedCjkLabel(
+                                        '仅看已逾期单据',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: surfaces.primaryInk,
+                                        ),
+                                      ),
+                                    ),
+                                    HigCupertinoSwitch(
+                                      switchKey: const ValueKey<String>(
+                                        'filter_overdue_only',
+                                      ),
+                                      value: q.overdueOnly,
+                                      semanticsLabel: '仅看已逾期单据',
+                                      onChanged: (bool next) =>
+                                          cubit.updateFilters(
+                                            overdueOnly: next,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildSearchAndFilterSection(
     BuildContext context, {
     required FinanceOrdersState state,
     required FortuneSemanticTheme semantic,
@@ -675,123 +1152,157 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final FinanceOrderPageQueryDto q = state.filterQuery;
     final FinanceOrdersCubit cubit = context.read<FinanceOrdersCubit>();
+    final int advCount = _countAdvancedOrderFilters(q);
+    final String coreStatus = _resolveCoreStatusSegment(q);
 
-    return Container(
-      padding: const EdgeInsets.all(12.0),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: surfaces.cardDivider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ConstrainedBox(
-            constraints: const BoxConstraints(
-              minWidth: 120.0,
-              minHeight: HigTouchTargets.minInteractiveDimension,
-            ),
-            child: TextField(
-              key: const ValueKey<String>('finance_orders_keyword_input'),
-              controller: _keywordController,
-              onChanged: cubit.onKeywordChangedDebounced,
-              style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-              decoration: InputDecoration(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: HigCupertinoSearchField(
+                textFieldKey:
+                    const ValueKey<String>('finance_orders_keyword_input'),
+                controller: _keywordController,
                 hintText: '搜索单据标题或往来对象',
-                hintMaxLines: 2,
-                hintStyle: TextStyle(
-                  fontSize: 13.0,
-                  color: surfaces.placeholderInk,
-                ),
-                filled: true,
-                fillColor: surfaces.insetSurface,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12.0,
-                  vertical: 10.0,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(color: surfaces.inputBorder),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.0),
-                  borderSide: BorderSide(
-                    color: semantic.focusBlue.foreground,
-                    width: 1.5,
-                  ),
-                ),
+                onChanged: cubit.onKeywordChangedDebounced,
+                onClear: () => cubit.onKeywordChangedDebounced(''),
               ),
             ),
-          ),
-          const SizedBox(height: 10.0),
-          HigSegmentedControl<int?>(
-            selectedValue: q.type,
-            onChanged: (int? nextType) {
-              if (nextType == null) {
-                cubit.updateFilters(clearType: true);
-              } else {
-                cubit.updateFilters(type: nextType);
-              }
-            },
-            items: <HigSegmentItem<int?>>[
-              const HigSegmentItem<int?>(
-                value: null,
-                label: '全部类型',
-                itemKey: ValueKey<String>('filter_type_all'),
-              ),
-              for (final FinanceOrderType t in FinanceOrderType.values)
-                HigSegmentItem<int?>(
-                  value: t.code,
-                  label: t.labelZh,
-                  itemKey: ValueKey<String>('filter_type_${t.code}'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8.0),
-          Wrap(
-            spacing: 6.0,
-            runSpacing: 6.0,
-            children: <Widget>[
-              _buildFilterChip(
-                keyName: 'filter_status_all',
-                label: '全部状态',
-                selected: q.status == null,
-                semantic: semantic,
-                onTap: () => cubit.updateFilters(clearStatus: true),
-              ),
-              for (final FinanceOrderLifecycleStatus s
-                  in FinanceOrderLifecycleStatus.values)
-                _buildFilterChip(
-                  keyName: 'filter_status_${s.wireCode}',
-                  label: s.labelZh,
-                  selected: q.status == s.wireCode,
-                  semantic: semantic,
-                  onTap: () => cubit.updateFilters(status: s.wireCode),
-                ),
-              _buildFilterChip(
-                keyName: 'filter_overdue_only',
-                label: '仅看逾期',
-                selected: q.overdueOnly,
-                semantic: semantic,
-                onTap: () => cubit.updateFilters(overdueOnly: !q.overdueOnly),
-              ),
-              for (final FinanceOrderSettlementState st
-                  in FinanceOrderSettlementState.values)
-                _buildFilterChip(
-                  keyName: 'filter_settlement_${st.wireCode}',
-                  label: st.labelZh,
-                  selected: q.settlementState == st.wireCode,
-                  semantic: semantic,
-                  onTap: () => cubit.updateFilters(
-                    settlementState:
-                        q.settlementState == st.wireCode ? null : st.wireCode,
-                    clearSettlementState: q.settlementState == st.wireCode,
+            const SizedBox(width: 8.0),
+            HigTouchTarget(
+              key: const ValueKey<String>('finance_orders_filter_funnel_btn'),
+              semanticsLabel:
+                  advCount > 0 ? '高级筛选（已启用 $advCount 项）' : '高级筛选',
+              onTap: () => _showAdvancedOrderFilterSheet(context, cubit),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: <Widget>[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: advCount > 0
+                          ? semantic.focusBlue.tintSurface
+                          : surfaces.cardPrimary,
+                      borderRadius: BorderRadius.circular(12.0),
+                      border: Border.all(
+                        color: advCount > 0
+                            ? semantic.focusBlue.foreground.withValues(
+                                alpha: 0.45,
+                              )
+                            : surfaces.cardDivider,
+                        width: HigCupertinoMetrics.hairlineThickness,
+                      ),
+                    ),
+                    child: SizedBox(
+                      width: 38.0,
+                      height: 36.0,
+                      child: Icon(
+                        Icons.filter_alt_outlined,
+                        size: 18.5,
+                        color: advCount > 0
+                            ? semantic.focusBlue.foreground
+                            : surfaces.secondaryInk,
+                      ),
+                    ),
                   ),
-                ),
-            ],
+                  if (advCount > 0)
+                    Positioned(
+                      right: -2.0,
+                      top: -2.0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: semantic.focusBlue.solidFill,
+                          borderRadius: BorderRadius.circular(999.0),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5.0,
+                            vertical: 1.0,
+                          ),
+                          child: Text(
+                            '$advCount',
+                            style: TextStyle(
+                              fontSize: 10.0,
+                              fontWeight: FontWeight.w700,
+                              color: semantic.focusBlue.onSolidForeground,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8.0),
+        HigSegmentedControl<int?>(
+          key: const ValueKey<String>('finance_orders_type_segmented_bar'),
+          selectedValue: q.type,
+          onChanged: (int? nextType) {
+            if (nextType == null) {
+              cubit.updateFilters(clearType: true);
+            } else {
+              cubit.updateFilters(type: nextType);
+            }
+          },
+          items: <HigSegmentItem<int?>>[
+            const HigSegmentItem<int?>(
+              value: null,
+              label: '全部',
+              itemKey: ValueKey<String>('filter_type_all'),
+            ),
+            for (final FinanceOrderType t in FinanceOrderType.values)
+              HigSegmentItem<int?>(
+                value: t.code,
+                label: t.shortBadgeZh,
+                itemKey: ValueKey<String>('filter_type_${t.code}'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6.0),
+        HigSegmentedControl<String>(
+          key: const ValueKey<String>(
+            'finance_orders_core_status_segmented_bar',
           ),
-        ],
-      ),
+          selectedValue: coreStatus,
+          onChanged: (String mode) {
+            switch (mode) {
+              case 'using':
+                cubit.updateFilters(status: 200, clearSettlementState: true);
+              case 'settled':
+                cubit.updateFilters(
+                  clearStatus: true,
+                  settlementState: 'SETTLED',
+                );
+              default:
+                cubit.updateFilters(
+                  clearStatus: true,
+                  clearSettlementState: true,
+                );
+            }
+          },
+          items: const <HigSegmentItem<String>>[
+            HigSegmentItem<String>(
+              value: 'using',
+              label: '进行中',
+              itemKey: ValueKey<String>('core_status_using'),
+            ),
+            HigSegmentItem<String>(
+              value: 'settled',
+              label: '已结清',
+              itemKey: ValueKey<String>('core_status_settled'),
+            ),
+            HigSegmentItem<String>(
+              value: 'all',
+              label: '全部',
+              itemKey: ValueKey<String>('core_status_all'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -808,124 +1319,120 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final int overdueDays = order.overdueDaysInServerTimezone(resolver);
     final SemanticColorCard statusCard = _resolveLifecycleCard(order, semantic);
 
-    return HigTouchTarget(
-      key: ValueKey<String>('finance_order_item_${order.orderId}'),
-      onTap: () {
-        _closeSubPanel();
-        cubit.selectOrder(order.orderId);
-      },
-      child: Container(
-        padding: const EdgeInsets.all(14.0),
-        decoration: BoxDecoration(
-          color:
-              isSelected ? surfaces.selectedRowSurface : surfaces.cardPrimary,
-          borderRadius: BorderRadius.circular(20.0),
-          border: Border.all(
-            color: isSelected
-                ? semantic.focusBlue.foreground
-                : surfaces.cardDivider,
-            width: isSelected ? 1.5 : 1.0,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 6.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                _buildPillBadge(
-                  label: order.displayTypeLabel,
-                  fg: semantic.orderIndigo.foreground,
-                  bg: semantic.orderIndigo.tintSurface,
-                ),
-                _buildPillBadge(
-                  label: order.displayStatusLabel,
-                  fg: statusCard.foreground,
-                  bg: statusCard.tintSurface,
-                ),
-                _buildPillBadge(
-                  label: order.isClientForcedReadOnlyHardLock
-                      ? '待核对只读'
-                      : order.displaySettlementLabel,
-                  fg: order.isClientForcedReadOnlyHardLock
-                      ? semantic.dangerCrimson.foreground
-                      : semantic.neutralGraphite.foreground,
-                  bg: order.isClientForcedReadOnlyHardLock
-                      ? semantic.dangerCrimson.tintSurface
-                      : semantic.neutralGraphite.tintSurface,
-                ),
-                if (isOverdueServerTz)
-                  _buildPillBadge(
-                    keyName: 'order_list_overdue_badge_${order.orderId}',
-                    label: overdueDays > 0 ? '已逾期 $overdueDays 天' : '已逾期',
-                    fg: semantic.dangerCrimson.foreground,
-                    bg: semantic.dangerCrimson.tintSurface,
+    return HigGroupedSectionCard(
+      backgroundColor:
+          isSelected ? surfaces.selectedRowSurface : surfaces.cardPrimary,
+      child: HigCupertinoPressableRow(
+        rowKey: ValueKey<String>('finance_order_item_${order.orderId}'),
+        onTap: () {
+          _closeSubPanel();
+          cubit.selectOrder(order.orderId);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 11.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6.0,
+                      runSpacing: 4.0,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        _buildPillBadge(
+                          label: order.displayTypeShortBadgeLabel,
+                          fg: semantic.orderIndigo.foreground,
+                          bg: semantic.orderIndigo.tintSurface,
+                        ),
+                        _buildPillBadge(
+                          label: order.displayStatusLabel,
+                          fg: statusCard.foreground,
+                          bg: statusCard.tintSurface,
+                        ),
+                        _buildPillBadge(
+                          label: order.isClientForcedReadOnlyHardLock
+                              ? '待核对只读'
+                              : order.displaySettlementLabel,
+                          fg: order.isClientForcedReadOnlyHardLock
+                              ? semantic.dangerCrimson.foreground
+                              : semantic.neutralGraphite.foreground,
+                          bg: order.isClientForcedReadOnlyHardLock
+                              ? semantic.dangerCrimson.tintSurface
+                              : semantic.neutralGraphite.tintSurface,
+                        ),
+                        if (isOverdueServerTz)
+                          _buildPillBadge(
+                            keyName:
+                                'order_list_overdue_badge_${order.orderId}',
+                            label:
+                                overdueDays > 0 ? '逾期 $overdueDays 天' : '已逾期',
+                            fg: semantic.dangerCrimson.foreground,
+                            bg: semantic.dangerCrimson.tintSurface,
+                          ),
+                        if (order.pendingEntryCount > 0)
+                          _buildPillBadge(
+                            label: '待确认 ${order.pendingEntryCount}',
+                            fg: semantic.pendingAmber.foreground,
+                            bg: semantic.pendingAmber.tintSurface,
+                          ),
+                      ],
+                    ),
                   ),
-                if (order.pendingEntryCount > 0)
-                  _buildPillBadge(
-                    label: '待确认 ${order.pendingEntryCount}',
-                    fg: semantic.pendingAmber.foreground,
-                    bg: semantic.pendingAmber.tintSurface,
+                  const SizedBox(width: 8.0),
+                  _buildNullableMetricAmount(
+                    money: order.pendingAmountMoney,
+                    currencyCode: order.currencyCode,
+                    tone: AmountSemanticTone.orderIndigo,
+                    semantic: semantic,
                   ),
-              ],
-            ),
-            const SizedBox(height: 8.0),
-            Text(
-              order.title,
-              style: TextStyle(
-                fontSize: 15.0,
-                fontWeight: FontWeight.w700,
-                color: surfaces.primaryInk,
+                ],
               ),
-            ),
-            const SizedBox(height: 4.0),
-            Text(
-              '往来对象：${order.counterpartyName}',
-              style: TextStyle(
-                fontSize: 12.0,
-                color: surfaces.secondaryInk,
+              const SizedBox(height: 6.0),
+              Text(
+                order.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: surfaces.primaryInk,
+                ),
               ),
-            ),
-            const SizedBox(height: 8.0),
-            Wrap(
-              spacing: 12.0,
-              runSpacing: 6.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Wrap(
-                  spacing: 4.0,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      '待结清：',
+              const SizedBox(height: 3.0),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      order.counterpartyName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.0,
-                        color: surfaces.mutedInk,
+                        color: surfaces.secondaryInk,
                       ),
                     ),
-                    _buildNullableMetricAmount(
-                      money: order.pendingAmountMoney,
-                      currencyCode: order.currencyCode,
-                      tone: AmountSemanticTone.orderIndigo,
-                      semantic: semantic,
+                  ),
+                  if (order.dueDate != null && order.dueDate!.isNotEmpty) ...<
+                    Widget
+                  >[
+                    const SizedBox(width: 8.0),
+                    Text(
+                      '到期 ${order.dueDate}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isOverdueServerTz
+                            ? semantic.dangerCrimson.foreground
+                            : surfaces.mutedInk,
+                        fontFeatures: HigTextStyles.tabularFigureFeatures,
+                      ),
                     ),
                   ],
-                ),
-                if (order.dueDate != null && order.dueDate!.isNotEmpty)
-                  Text(
-                    '到期日 ${order.dueDate}',
-                    style: TextStyle(
-                      fontSize: 12.0,
-                      color: isOverdueServerTz
-                          ? semantic.dangerCrimson.foreground
-                          : surfaces.mutedInk,
-                    ),
-                  ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -941,23 +1448,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required FortuneSemanticTheme semantic,
     required bool showBackToListButton,
   }) {
-    if (_subPanelMode == _InlineSubPanelMode.createOrder) {
-      return _buildOrderFormPanel(
-        context,
-        state: state,
-        semantic: semantic,
-        isEditMode: false,
-      );
-    }
-    if (_subPanelMode == _InlineSubPanelMode.editMetadata &&
-        state.selectedOrderDetail != null) {
-      return _buildOrderFormPanel(
-        context,
-        state: state,
-        semantic: semantic,
-        isEditMode: true,
-      );
-    }
     if (_subPanelMode == _InlineSubPanelMode.confirmDeleteEmptyOrder &&
         state.selectedOrderDetail != null) {
       return _buildCrimsonSecondaryConfirmPanel(
@@ -1050,7 +1540,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Text(
-            '请从左侧列表选择一张单据查看资金汇总与关联明细，或点击「+ 新建单据」创建。',
+            '请从左侧列表选择一张单据查看资金汇总与关联明细，或点击右上角「+」新建单据。',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14.0,
@@ -2210,10 +2700,115 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
   }
 
   // ──────────────────────────────────────────────────────────────
-  // 折痕安全内联子面板 1：新建单据 / 编辑单据元数据（锚定 serverTimezone 今日基准）
+  // 底部果味模态 Sheet：新建单据 / 编辑单据元数据（无框分组行 + 安全区吸底主按钮）
   // ──────────────────────────────────────────────────────────────
 
-  Widget _buildOrderFormPanel(
+  Future<void> _pickOrderDueDate(
+    BuildContext context, {
+    required String serverToday,
+  }) async {
+    final FortuneSurfacePalette surfaces =
+        FortuneSemanticTheme.of(context).surfaces;
+    final DateTime initial = DateTime.tryParse(_formDueDateController.text.trim()) ??
+        DateTime.tryParse(serverToday) ??
+        DateTime(2026, 12, 27);
+    DateTime tempPicked = initial;
+
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              HigVibrancySheetHeader(
+                child: Row(
+                  children: <Widget>[
+                    HigTouchTarget(
+                      semanticsLabel: '清空到期日',
+                      onTap: () {
+                        setState(() => _formDueDateController.clear());
+                        Navigator.of(sheetCtx).pop();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                        child: Center(
+                          widthFactor: 1.0,
+                          child: Text(
+                            '清空',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              color: surfaces.secondaryInk,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: BalancedCjkLabel(
+                          '选择预计结清日期',
+                          style: TextStyle(
+                            fontSize: 16.0,
+                            fontWeight: FontWeight.w700,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                    HigTouchTarget(
+                      semanticsLabel: '确认日期',
+                      onTap: () {
+                        final String y =
+                            tempPicked.year.toString().padLeft(4, '0');
+                        final String m =
+                            tempPicked.month.toString().padLeft(2, '0');
+                        final String d =
+                            tempPicked.day.toString().padLeft(2, '0');
+                        setState(() => _formDueDateController.text = '$y-$m-$d');
+                        Navigator.of(sheetCtx).pop();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                        child: Center(
+                          widthFactor: 1.0,
+                          child: Text(
+                            '确定',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: FortuneSemanticTheme.of(
+                                sheetCtx,
+                              ).focusBlue.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 210.0,
+                child: CupertinoDatePicker(
+                  mode: CupertinoDatePickerMode.date,
+                  initialDateTime: initial,
+                  minimumYear: 2000,
+                  maximumYear: 2100,
+                  onDateTimeChanged: (DateTime next) {
+                    tempPicked = next;
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildOrderFormModalSheetOverlay(
     BuildContext context, {
     required FinanceOrdersState state,
     required FortuneSemanticTheme semantic,
@@ -2225,6 +2820,9 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     final bool lockType = isEditMode;
     final bool lockCounterparty =
         isEditMode && state.selectedOrderHasEntryHistory;
+    final FinanceOrderType activeTypeEnum =
+        FinanceOrderType.tryFromWireCode(_formSelectedType) ??
+        FinanceOrderType.reimbursement;
 
     FinanceOrderCounterpartyPayeeOptionDto? selectedPayee;
     for (final FinanceOrderCounterpartyPayeeOptionDto p in state.enabledPayees) {
@@ -2234,215 +2832,383 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
       }
     }
 
-    return ListView(
-      key: ValueKey<String>(
-        isEditMode ? 'finance_order_edit_panel' : 'finance_order_create_panel',
-      ),
-      padding: const EdgeInsets.all(16.0),
+    return Stack(
+      fit: StackFit.expand,
       children: <Widget>[
-        Wrap(
-          spacing: 8.0,
-          runSpacing: 8.0,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            Text(
-              isEditMode ? '编辑单据信息' : '新建报销或借贷单据',
-              style: TextStyle(
-                fontSize: 17.0,
-                fontWeight: FontWeight.w700,
-                color: surfaces.headlineInk,
-              ),
-            ),
-            HigButton(
-              key: const ValueKey<String>('finance_order_form_cancel_btn'),
-              label: '取消返回',
-              variant: HigButtonVariant.secondary,
-              onPressed: _closeSubPanel,
-            ),
-          ],
-        ),
-        const SizedBox(height: 14.0),
-        Container(
-          padding: const EdgeInsets.all(14.0),
-          decoration: BoxDecoration(
-            color: surfaces.cardPrimary,
-            borderRadius: BorderRadius.circular(20.0),
-            border: Border.all(color: surfaces.cardDivider),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: cubit.closeOrderFormSheet,
+          child: ColoredBox(
+            color: HigColorTokens.oledCanvasDark.withValues(alpha: 0.42),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                lockType ? '单据类型（创建后不可更改）' : '单据类型（必选）',
-                style: TextStyle(
-                  fontSize: 13.0,
-                  fontWeight: FontWeight.w600,
-                  color: surfaces.secondaryInk,
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680.0),
+            child: FractionallySizedBox(
+              heightFactor: 0.90,
+              child: Material(
+                key: ValueKey<String>(
+                  isEditMode
+                      ? 'finance_order_edit_panel'
+                      : 'finance_order_create_panel',
                 ),
-              ),
-              const SizedBox(height: 8.0),
-              HigSegmentedControl<int>(
-                selectedValue: _formSelectedType,
-                onChanged: (int code) {
-                  if (!lockType) {
-                    setState(() => _formSelectedType = code);
-                  }
-                },
-                items: <HigSegmentItem<int>>[
-                  for (final FinanceOrderType t in FinanceOrderType.values)
-                    HigSegmentItem<int>(
-                      value: t.code,
-                      label: t.labelZh,
-                      enabled: !lockType,
-                      itemKey: ValueKey<String>('order_form_type_${t.code}'),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14.0),
-              _buildLabeledTextField(
-                keyName: 'order_form_title_input',
-                label: '单据标题（必填）',
-                hint: '例如：上海差旅报销 / 借给王明周转',
-                controller: _formTitleController,
-                enabled: true,
-                semantic: semantic,
-              ),
-              const SizedBox(height: 14.0),
-              Text(
-                lockCounterparty
-                    ? '往来对象（已有记账明细，不可更改）'
-                    : '往来对象（可选常用商户，或直接输入名称）',
-                style: TextStyle(
-                  fontSize: 13.0,
-                  fontWeight: FontWeight.w600,
-                  color: lockCounterparty
-                      ? semantic.pendingAmber.foreground
-                      : surfaces.secondaryInk,
+                color: surfaces.groupedCanvas,
+                shape: RoundedRectangleBorder(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24.0),
+                  ),
+                  side: BorderSide(color: surfaces.cardDivider),
                 ),
-              ),
-              const SizedBox(height: 8.0),
-              if (state.enabledPayees.isNotEmpty) ...<Widget>[
-                FbPickerSummaryRow(
-                  rowKey: const ValueKey<String>('order_form_payee_picker_row'),
-                  leadingIcon: Icons.storefront_outlined,
-                  label: '关联常用商户',
-                  summaryText: selectedPayee?.payeeName ?? '点击从常用商户中选择',
-                  isPlaceholder: selectedPayee == null,
-                  isHighlighted: selectedPayee != null,
-                  enabled: !lockCounterparty,
-                  onTap: () => _openFormPayeePicker(
-                    context: context,
-                    enabledPayees: state.enabledPayees,
-                  ),
-                ),
-                const SizedBox(height: 8.0),
-              ],
-              _buildLabeledTextField(
-                keyName: 'order_form_counterparty_input',
-                label: _formSelectedPayeeId != null
-                    ? '已关联常用商户（修改文字将转为自定义新往来方）'
-                    : '往来对象名称（必填）',
-                hint: '输入往来公司、客户或借还款对象名称',
-                controller: _formCounterpartyNameController,
-                enabled: !lockCounterparty,
-                semantic: semantic,
-                onChanged: (String typed) {
-                  if (_formSelectedPayeeId != null) {
-                    FinanceOrderCounterpartyPayeeOptionDto? bound;
-                    for (final FinanceOrderCounterpartyPayeeOptionDto p
-                        in state.enabledPayees) {
-                      if (p.payeeId == _formSelectedPayeeId) {
-                        bound = p;
-                        break;
-                      }
-                    }
-                    if (bound == null || bound.payeeName != typed.trim()) {
-                      setState(() {
-                        _formSelectedPayeeId = null;
-                      });
-                    }
-                  }
-                },
-              ),
-              const SizedBox(height: 14.0),
-              _buildLabeledTextField(
-                keyName: 'order_form_due_date_input',
-                label: '预计结清/到期日（选填）',
-                hint: serverToday,
-                controller: _formDueDateController,
-                enabled: true,
-                semantic: semantic,
-              ),
-              const SizedBox(height: 8.0),
-              Wrap(
-                spacing: 6.0,
-                runSpacing: 6.0,
-                children: <Widget>[
-                  _buildFilterChip(
-                    keyName: 'order_form_due_preset_today',
-                    label: '今天 ($serverToday)',
-                    selected: _formDueDateController.text.trim() == serverToday,
-                    semantic: semantic,
-                    onTap: () => setState(() {
-                      _formDueDateController.text = serverToday;
-                    }),
-                  ),
-                  _buildFilterChip(
-                    keyName: 'order_form_due_preset_plus7',
-                    label: '+7 天',
-                    selected: _formDueDateController.text.trim() ==
-                        ServerTimezoneDateResolver.addDaysToYmd(serverToday, 7),
-                    semantic: semantic,
-                    onTap: () => setState(() {
-                      _formDueDateController.text =
-                          ServerTimezoneDateResolver.addDaysToYmd(
-                        serverToday,
-                        7,
-                      );
-                    }),
-                  ),
-                  _buildFilterChip(
-                    keyName: 'order_form_due_preset_plus30',
-                    label: '+30 天',
-                    selected: _formDueDateController.text.trim() ==
-                        ServerTimezoneDateResolver.addDaysToYmd(
-                          serverToday,
-                          30,
+                clipBehavior: Clip.antiAlias,
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      HigVibrancySheetHeader(
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: BalancedCjkLabel(
+                                isEditMode ? '编辑单据' : '新建单据',
+                                style: TextStyle(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: surfaces.primaryInk,
+                                ),
+                              ),
+                            ),
+                            HigSheetCloseButton(
+                              buttonKey: const ValueKey<String>(
+                                'finance_order_form_cancel_btn',
+                              ),
+                              semanticsLabel: '取消并关闭表单',
+                              onPressed: cubit.closeOrderFormSheet,
+                            ),
+                          ],
                         ),
-                    semantic: semantic,
-                    onTap: () => setState(() {
-                      _formDueDateController.text =
-                          ServerTimezoneDateResolver.addDaysToYmd(
-                        serverToday,
-                        30,
-                      );
-                    }),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(
+                            16.0,
+                            12.0,
+                            16.0,
+                            20.0,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              HigGroupedSectionHeader(
+                                lockType ? '单据类型（创建后不可更改）' : '单据类型',
+                                padding: const EdgeInsets.fromLTRB(
+                                  4.0,
+                                  2.0,
+                                  4.0,
+                                  6.0,
+                                ),
+                              ),
+                              HigSegmentedControl<int>(
+                                selectedValue: _formSelectedType,
+                                onChanged: (int code) {
+                                  if (!lockType) {
+                                    setState(() => _formSelectedType = code);
+                                  }
+                                },
+                                items: <HigSegmentItem<int>>[
+                                  for (final FinanceOrderType t
+                                      in FinanceOrderType.values)
+                                    HigSegmentItem<int>(
+                                      value: t.code,
+                                      label: t.labelZh,
+                                      enabled: !lockType,
+                                      itemKey: ValueKey<String>(
+                                        'order_form_type_${t.code}',
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12.0,
+                                  6.0,
+                                  12.0,
+                                  4.0,
+                                ),
+                                child: Text(
+                                  switch (activeTypeEnum) {
+                                    FinanceOrderType.reimbursement =>
+                                      '适用于垫付差旅、办公采购等后续需报销回款的费用',
+                                    FinanceOrderType.loanOut =>
+                                      '借出（别人欠我）：记录借给朋友或他人的待收回款项',
+                                    FinanceOrderType.loanIn =>
+                                      '借入（我欠别人）：记录向他人借入、后续需归还的款项',
+                                  },
+                                  style: TextStyle(
+                                    fontSize: 12.0,
+                                    color: surfaces.mutedInk,
+                                  ),
+                                ),
+                              ),
+                              const HigGroupedSectionHeader('基本信息'),
+                              HigGroupedSectionCard(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    HigCupertinoTextFieldRow(
+                                      textFieldKey: const ValueKey<String>(
+                                        'order_form_title_input',
+                                      ),
+                                      label: '单据标题',
+                                      hintText: '如 上海差旅报销 / 借给王明周转',
+                                      controller: _formTitleController,
+                                    ),
+                                    if (state.enabledPayees.isNotEmpty) ...<
+                                      Widget
+                                    >[
+                                      const HigInsetHairline(
+                                        indent: HigCupertinoMetrics
+                                            .plainRowHairlineIndent,
+                                      ),
+                                      FbPickerSummaryRow(
+                                        rowKey: const ValueKey<String>(
+                                          'order_form_payee_picker_row',
+                                        ),
+                                        leadingIcon: Icons.storefront_outlined,
+                                        label: '常用往来方',
+                                        summaryText:
+                                            selectedPayee?.payeeName ??
+                                            '从常用对象中选择',
+                                        isPlaceholder: selectedPayee == null,
+                                        isHighlighted: selectedPayee != null,
+                                        enabled: !lockCounterparty,
+                                        onTap: () => _openFormPayeePicker(
+                                          context: context,
+                                          enabledPayees: state.enabledPayees,
+                                        ),
+                                      ),
+                                    ],
+                                    const HigInsetHairline(
+                                      indent: HigCupertinoMetrics
+                                          .plainRowHairlineIndent,
+                                    ),
+                                    HigCupertinoTextFieldRow(
+                                      textFieldKey: const ValueKey<String>(
+                                        'order_form_counterparty_input',
+                                      ),
+                                      label: '往来对象',
+                                      hintText: lockCounterparty
+                                          ? '已有记账明细，不可更改'
+                                          : '公司、同事或借还款人姓名',
+                                      controller:
+                                          _formCounterpartyNameController,
+                                      enabled: !lockCounterparty,
+                                      readOnly: lockCounterparty,
+                                      onChanged: (String typed) {
+                                        if (_formSelectedPayeeId != null) {
+                                          FinanceOrderCounterpartyPayeeOptionDto?
+                                              bound;
+                                          for (final FinanceOrderCounterpartyPayeeOptionDto p
+                                              in state.enabledPayees) {
+                                            if (p.payeeId ==
+                                                _formSelectedPayeeId) {
+                                              bound = p;
+                                              break;
+                                            }
+                                          }
+                                          if (bound == null ||
+                                              bound.payeeName != typed.trim()) {
+                                            setState(() {
+                                              _formSelectedPayeeId = null;
+                                            });
+                                          }
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+const HigGroupedSectionHeader('预计结清与备注（选填）'),
+                              HigGroupedSectionCard(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    HigCupertinoTextFieldRow(
+                                      textFieldKey: const ValueKey<String>(
+                                        'order_form_due_date_input',
+                                      ),
+                                      label: '预计结清日',
+                                      hintText: '选填，如 $serverToday',
+                                      controller: _formDueDateController,
+                                      trailing: HigTouchTarget(
+                                        key: const ValueKey<String>(
+                                          'order_form_due_date_picker_btn',
+                                        ),
+                                        semanticsLabel: '打开日期选择器',
+                                        onTap: () => _pickOrderDueDate(
+                                          context,
+                                          serverToday: serverToday,
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 4.0,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: <Widget>[
+                                              Icon(
+                                                Icons.calendar_today_outlined,
+                                                size: 15.0,
+                                                color:
+                                                    semantic.focusBlue.foreground,
+                                              ),
+                                              Icon(
+                                                Icons.chevron_right_rounded,
+                                                size: 18.0,
+                                                color: surfaces.mutedInk,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const HigInsetHairline(
+                                      indent: HigCupertinoMetrics
+                                          .plainRowHairlineIndent,
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16.0,
+                                        8.0,
+                                        16.0,
+                                        8.0,
+                                      ),
+                                      child: Wrap(
+                                        spacing: 8.0,
+                                        runSpacing: 6.0,
+                                        children: <Widget>[
+                                          _buildFilterChip(
+                                            keyName:
+                                                'order_form_due_preset_today',
+                                            label: '今天 ($serverToday)',
+                                            selected: _formDueDateController
+                                                    .text
+                                                    .trim() ==
+                                                serverToday,
+                                            semantic: semantic,
+                                            onTap: () => setState(() {
+                                              _formDueDateController.text =
+                                                  serverToday;
+                                            }),
+                                          ),
+                                          _buildFilterChip(
+                                            keyName:
+                                                'order_form_due_preset_plus7',
+                                            label: '+7 天',
+                                            selected: _formDueDateController
+                                                    .text
+                                                    .trim() ==
+                                                ServerTimezoneDateResolver
+                                                    .addDaysToYmd(
+                                                  serverToday,
+                                                  7,
+                                                ),
+                                            semantic: semantic,
+                                            onTap: () => setState(() {
+                                              _formDueDateController.text =
+                                                  ServerTimezoneDateResolver
+                                                      .addDaysToYmd(
+                                                serverToday,
+                                                7,
+                                              );
+                                            }),
+                                          ),
+                                          _buildFilterChip(
+                                            keyName:
+                                                'order_form_due_preset_plus30',
+                                            label: '+30 天',
+                                            selected: _formDueDateController
+                                                    .text
+                                                    .trim() ==
+                                                ServerTimezoneDateResolver
+                                                    .addDaysToYmd(
+                                                  serverToday,
+                                                  30,
+                                                ),
+                                            semantic: semantic,
+                                            onTap: () => setState(() {
+                                              _formDueDateController.text =
+                                                  ServerTimezoneDateResolver
+                                                      .addDaysToYmd(
+                                                serverToday,
+                                                30,
+                                              );
+                                            }),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const HigInsetHairline(
+                                      indent: HigCupertinoMetrics
+                                          .plainRowHairlineIndent,
+                                    ),
+                                    HigCupertinoTextFieldRow(
+                                      textFieldKey: const ValueKey<String>(
+                                        'order_form_remark_input',
+                                      ),
+                                      label: '备注说明',
+                                      hintText: '选填，补充报销事由或还款约定',
+                                      controller: _formRemarkController,
+                                      maxLines: 2,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: surfaces.cardPrimary,
+                          border: Border(
+                            top: BorderSide(
+                              color: surfaces.cardDivider,
+                              width: HigCupertinoMetrics.hairlineThickness,
+                            ),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            16.0,
+                            10.0,
+                            16.0,
+                            12.0,
+                          ),
+                          child: HigButton(
+                            key: const ValueKey<String>(
+                              'finance_order_form_submit_btn',
+                            ),
+                            label: state.isSubmittingMutation
+                                ? '正在保存…'
+                                : (isEditMode ? '保存修改' : '创建单据'),
+                            isBlindHighFrequency: true,
+                            expandFullWidth: true,
+                            onPressed: state.isSubmittingMutation
+                                ? null
+                                : (isEditMode
+                                    ? _submitEditMetadata
+                                    : _submitCreateOrder),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 14.0),
-              _buildLabeledTextField(
-                keyName: 'order_form_remark_input',
-                label: '单据备注（选填）',
-                hint: '补充报销事由或还款约定',
-                controller: _formRemarkController,
-                enabled: true,
-                maxLines: 3,
-                semantic: semantic,
-              ),
-              const SizedBox(height: 16.0),
-              HigButton(
-                key: const ValueKey<String>('finance_order_form_submit_btn'),
-                label: state.isSubmittingMutation
-                    ? '提交中…'
-                    : (isEditMode ? '保存修改' : '创建单据'),
-                expandFullWidth: true,
-                onPressed: state.isSubmittingMutation
-                    ? null
-                    : (isEditMode ? _submitEditMetadata : _submitCreateOrder),
-              ),
-            ],
+            ),
           ),
         ),
       ],
@@ -3303,82 +4069,6 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildLabeledTextField({
-    required String keyName,
-    required String label,
-    required String hint,
-    required TextEditingController controller,
-    required bool enabled,
-    required FortuneSemanticTheme semantic,
-    int maxLines = 1,
-    ValueChanged<String>? onChanged,
-  }) {
-    final FortuneSurfacePalette surfaces = semantic.surfaces;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: surfaces.secondaryInk,
-          ),
-        ),
-        const SizedBox(height: 6.0),
-        ConstrainedBox(
-          constraints: const BoxConstraints(
-            minWidth: 120.0,
-            minHeight: HigTouchTargets.minInteractiveDimension,
-          ),
-          child: TextField(
-            key: ValueKey<String>(keyName),
-            controller: controller,
-            enabled: enabled,
-            readOnly: !enabled,
-            maxLines: maxLines,
-            onChanged: onChanged,
-            style: TextStyle(
-              fontSize: 14.0,
-              color:
-                  enabled ? surfaces.primaryInk : surfaces.disabledForeground,
-            ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintMaxLines: 2,
-              hintStyle: TextStyle(
-                fontSize: 13.0,
-                color: surfaces.placeholderInk,
-              ),
-              filled: true,
-              fillColor:
-                  enabled ? surfaces.insetSurface : surfaces.disabledContainer,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12.0,
-                vertical: 11.0,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12.0),
-                borderSide: BorderSide(color: surfaces.inputBorder),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12.0),
-                borderSide: BorderSide(
-                  color: semantic.focusBlue.foreground,
-                  width: 1.5,
-                ),
-              ),
-              disabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12.0),
-                borderSide: BorderSide(color: surfaces.cardDivider),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 

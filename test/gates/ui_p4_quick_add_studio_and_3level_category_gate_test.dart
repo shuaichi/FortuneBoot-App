@@ -1112,9 +1112,9 @@ void main() {
           find.byKey(const ValueKey<String>('quick_add_order_binding_sheet')),
           findsOneWidget,
         );
-        expect(find.text('费用报销单'), findsOneWidget);
-        expect(find.text('借出债权单'), findsOneWidget);
-        expect(find.text('借入债务单'), findsOneWidget);
+        expect(find.text('报销'), findsOneWidget);
+        expect(find.text('借出（别人欠我）'), findsOneWidget);
+        expect(find.text('借入（我欠别人）'), findsOneWidget);
         expect(find.text('12月差旅报销单 (#701)'), findsOneWidget);
 
         // 点选 READY 状态单据 -> 自动绑定首个合法动作 ADVANCE (billType=7)、关闭面板并在记账台回填单据名

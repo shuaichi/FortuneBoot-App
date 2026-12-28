@@ -267,8 +267,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final List<Widget> rightControls = <Widget>[
       HigIconButton(
         key: const ValueKey<String>('dashboard_open_include_policy_btn'),
-        icon: Icons.tune_rounded,
-        semanticsLabel: '统计口径',
+        icon: Icons.info_outline_rounded,
+        semanticsLabel: '统计口径说明',
         onPressed: () => widget.cubit.openIncludePolicyModal(),
       ),
       if (state.isEditingLayout)

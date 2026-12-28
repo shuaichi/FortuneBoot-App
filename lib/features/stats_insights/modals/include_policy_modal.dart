@@ -98,9 +98,24 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
               ),
             ),
             const SizedBox(height: 6.0),
-            Text(
-              '以下统计规则与服务器实时同步，确保总览看板、收支日历与各项图表口径一致。',
-              style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
+            DecoratedBox(
+              key: const ValueKey<String>('include_policy_gentle_guidance_box'),
+              decoration: BoxDecoration(
+                color: semantic.focusBlue.tintSurface,
+                borderRadius: BorderRadius.circular(10.0),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(10.0),
+                child: Text(
+                  '以下为系统汇总口径；如需排除特定账户或单笔账单，可在对应账户或流水详情中关闭『计入统计』开关。',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    height: 1.4,
+                    fontWeight: FontWeight.w500,
+                    color: semantic.focusBlue.foreground,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 12.0),
 

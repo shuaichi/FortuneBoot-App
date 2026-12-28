@@ -137,7 +137,7 @@ class _DiagnosticsAuditCenterViewState
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
                           BalancedCjkLabel(
-                            '审计日志与本机诊断',
+                            '服务器连接状态',
                             style: textStyles.cardTitle(
                               color: surfaces.primaryInk,
                             ),
@@ -159,7 +159,7 @@ class _DiagnosticsAuditCenterViewState
                                 key: const ValueKey<String>(
                                   'settings_open_handshake_btn',
                                 ),
-                                label: '查看服务器连接与证书状态',
+                                label: '查看连接加密与安全证书',
                                 leadingIcon: Icons.verified_user_outlined,
                                 semanticCard: semantic.systemSuccessTeal,
                                 onTap: widget.onOpenHandshakeDetailModal,
@@ -251,32 +251,25 @@ class _DiagnosticsAuditCenterViewState
       key: const ValueKey<String>('login_logs_authorized_panel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        HigGroupedSectionCard(
-          child: Column(
-            children: <Widget>[
-              HigCupertinoTextFieldRow(
-                textFieldKey:
-                    const ValueKey<String>('login_logs_username_filter_field'),
-                controller: _loginUserFilterCtrl,
-                label: '登录账号',
-                hintText: '输入账号用户名检索登录记录',
-                onChanged: (String val) =>
-                    widget.cubit.updateLoginSearchDebounced(username: val),
-              ),
-              const HigInsetHairline(
-                indent: HigCupertinoMetrics.plainRowHairlineIndent,
-              ),
-              HigCupertinoTextFieldRow(
-                textFieldKey:
-                    const ValueKey<String>('login_logs_ip_filter_field'),
-                controller: _loginIpFilterCtrl,
-                label: '来源 IP',
-                hintText: '输入来源 IP 过滤',
-                onChanged: (String val) =>
-                    widget.cubit.updateLoginSearchDebounced(ipAddress: val),
-              ),
-            ],
-          ),
+        HigCupertinoSearchField(
+          textFieldKey:
+              const ValueKey<String>('login_logs_username_filter_field'),
+          controller: _loginUserFilterCtrl,
+          hintText: '搜索登录账号用户名',
+          onChanged: (String val) =>
+              widget.cubit.updateLoginSearchDebounced(username: val),
+          onClear: () =>
+              widget.cubit.updateLoginSearchDebounced(username: ''),
+        ),
+        const SizedBox(height: 8.0),
+        HigCupertinoSearchField(
+          textFieldKey: const ValueKey<String>('login_logs_ip_filter_field'),
+          controller: _loginIpFilterCtrl,
+          hintText: '按来源 IP 筛选（选填）',
+          onChanged: (String val) =>
+              widget.cubit.updateLoginSearchDebounced(ipAddress: val),
+          onClear: () =>
+              widget.cubit.updateLoginSearchDebounced(ipAddress: ''),
         ),
         const SizedBox(height: 12.0),
         if (state.loginLogsError != null)
@@ -347,7 +340,14 @@ class _DiagnosticsAuditCenterViewState
                         ),
                         const SizedBox(height: 4.0),
                         Text(
-                          '${row.ipAddress} (${row.loginLocation}) · ${row.operationSystem} / ${row.browser}',
+                          <String>[
+                            if (row.ipAddress.isNotEmpty &&
+                                row.loginLocation.isNotEmpty)
+                              '${row.ipAddress} (${row.loginLocation})'
+                            else if (row.ipAddress.isNotEmpty)
+                              row.ipAddress,
+                            row.friendlyDeviceSummaryZh,
+                          ].join(' · '),
                           style: TextStyle(
                             fontSize: 12.0,
                             color: surfaces.secondaryInk,
@@ -395,34 +395,28 @@ class _DiagnosticsAuditCenterViewState
       key: const ValueKey<String>('operation_logs_authorized_panel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        HigGroupedSectionCard(
-          child: Column(
-            children: <Widget>[
-              HigCupertinoTextFieldRow(
-                textFieldKey: const ValueKey<String>(
-                  'operation_logs_username_filter_field',
-                ),
-                controller: _operUserFilterCtrl,
-                label: '操作账号',
-                hintText: '输入操作人用户名过滤',
-                onChanged: (String val) =>
-                    widget.cubit.updateOperationSearchDebounced(username: val),
-              ),
-              const HigInsetHairline(
-                indent: HigCupertinoMetrics.plainRowHairlineIndent,
-              ),
-              HigCupertinoTextFieldRow(
-                textFieldKey: const ValueKey<String>(
-                  'operation_logs_module_filter_field',
-                ),
-                controller: _operModuleFilterCtrl,
-                label: '功能模块',
-                hintText: '输入模块名称过滤，例如 账单管理',
-                onChanged: (String val) => widget.cubit
-                    .updateOperationSearchDebounced(requestModule: val),
-              ),
-            ],
+        HigCupertinoSearchField(
+          textFieldKey: const ValueKey<String>(
+            'operation_logs_module_filter_field',
           ),
+          controller: _operModuleFilterCtrl,
+          hintText: '搜索业务模块（如 账单、物品、账户）',
+          onChanged: (String val) =>
+              widget.cubit.updateOperationSearchDebounced(requestModule: val),
+          onClear: () =>
+              widget.cubit.updateOperationSearchDebounced(requestModule: ''),
+        ),
+        const SizedBox(height: 8.0),
+        HigCupertinoSearchField(
+          textFieldKey: const ValueKey<String>(
+            'operation_logs_username_filter_field',
+          ),
+          controller: _operUserFilterCtrl,
+          hintText: '按操作人账号筛选（选填）',
+          onChanged: (String val) =>
+              widget.cubit.updateOperationSearchDebounced(username: val),
+          onClear: () =>
+              widget.cubit.updateOperationSearchDebounced(username: ''),
         ),
         const SizedBox(height: 12.0),
         if (state.operationLogsError != null)
@@ -481,32 +475,59 @@ class _DiagnosticsAuditCenterViewState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                          '${row.displayTitle} · ${row.statusStr.isEmpty ? (row.isSuccess ? "执行成功" : "执行失败") : row.statusStr}',
-                          style: TextStyle(
-                            fontSize: 13.0,
-                            fontWeight: FontWeight.w700,
-                            color: row.isSuccess
-                                ? semantic.systemSuccessTeal.foreground
-                                : semantic.dangerCrimson.foreground,
-                          ),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: BalancedCjkLabel(
+                                row.displayTitle,
+                                style: TextStyle(
+                                  fontSize: 14.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: surfaces.primaryInk,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8.0),
+                            Text(
+                              row.statusStr.isEmpty
+                                  ? (row.isSuccess ? '成功' : '失败')
+                                  : row.statusStr,
+                              style: TextStyle(
+                                fontSize: 12.0,
+                                fontWeight: FontWeight.w600,
+                                color: row.isSuccess
+                                    ? semantic.systemSuccessTeal.foreground
+                                    : semantic.dangerCrimson.foreground,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 4.0),
                         Text(
-                          '${row.requestMethod} ${row.requestUrl}',
+                          <String>[
+                            if (row.username.isNotEmpty) row.username,
+                            if (row.operatorIp.isNotEmpty) row.operatorIp,
+                            if (row.operationTime.isNotEmpty)
+                              _friendlyTimestamp(row.operationTime),
+                          ].join(' · '),
                           style: TextStyle(
                             fontSize: 12.0,
                             color: surfaces.secondaryInk,
+                            fontFeatures: HigTextStyles.tabularFigureFeatures,
                           ),
                         ),
-                        const SizedBox(height: 2.0),
-                        Text(
-                          '${row.username} (${row.operatorIp}) · ${_friendlyTimestamp(row.operationTime)}',
-                          style: TextStyle(
-                            fontSize: 11.0,
-                            color: surfaces.mutedInk,
+                        if (row.requestUrl.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 2.0),
+                          Text(
+                            '${row.requestMethod} ${row.requestUrl}'.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: surfaces.mutedInk,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

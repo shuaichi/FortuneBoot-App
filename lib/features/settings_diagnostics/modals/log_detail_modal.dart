@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/security/amount_mask_cubit.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/features/settings_diagnostics/data/audit_logs_models_and_service.dart';
 
 /// 专属业务弹窗 `#14 log_detail`（单条登录日志 / 操作日志完整详情弹窗 · 对齐《卷 B-02 §6.4 #14》）：
 /// - 完整展示请求 URL、HTTP 方法、Java `calledMethod`、操作人/IP/归属地、入参 `operationParam` 与响应摘要 `operationResult` / 错误栈；
@@ -133,14 +134,17 @@ class AuditLogDetailModal extends StatelessWidget {
                 surfaces: surfaces,
               ),
             ],
-            if (payload.browser.isNotEmpty ||
+            if (payload.category == AuditLogDetailCategory.loginLog ||
+                payload.browser.isNotEmpty ||
                 payload.operationSystem.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8.0),
               _DetailFieldBlock(
                 fieldKey: const ValueKey<String>('log_detail_ua_block'),
-                label: '客户端操作系统与浏览器',
-                value:
-                    '${payload.operationSystem} · ${payload.browser}'.trim(),
+                label: '登录设备环境',
+                value: LoginLogDto.formatFriendlyDeviceSummary(
+                  payload.operationSystem,
+                  payload.browser,
+                ),
                 surfaces: surfaces,
               ),
             ],

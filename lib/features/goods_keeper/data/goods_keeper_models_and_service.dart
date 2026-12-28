@@ -19,10 +19,10 @@ final Decimal kMaxGoodsMoneyUpperBound = Decimal.parse('999999999999.99');
 /// 归物生命周期三态枚举（严格对齐 `GoodsKeeperStatusEnum` 与 `FortuneGoodsKeeperService.java:196-205`）。
 enum GoodsKeeperStatusEnum {
   /// `1 在役 (ACTIVE)`：隐藏 `retiredDate` 与 `soldPrice`，提交时二者强制为 `null`。
-  active(1, 'ACTIVE', '在役'),
+  active(1, 'ACTIVE', '使用中'),
 
   /// `2 已退役 (RETIRED)`：强制展示并必填 `retiredDate >= purchaseDate`，**严格隐藏 `soldPrice` 并强制置 `soldPrice = null`**。
-  retired(2, 'RETIRED', '已退役'),
+  retired(2, 'RETIRED', '已闲置'),
 
   /// `3 已出售 (SOLD)`：强制展示并必填 `retiredDate >= purchaseDate`，同时展示可填 `soldPrice` 计算回血净成本。
   sold(3, 'SOLD', '已出售');

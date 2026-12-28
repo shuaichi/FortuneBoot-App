@@ -28,7 +28,7 @@ int clampFinanceOrderV2PageSize(int requestedPageSize) {
 
 /// 单据 V2 生命周期整型状态枚举（严格对齐 `FinanceOrderStatusEnum.java`：`100 / 200 / 1000`）。
 enum FinanceOrderLifecycleStatus {
-  init(100, '预立项草稿'),
+  init(100, '草稿'),
   using(200, '进行中'),
   closed(1000, '已归档');
 
@@ -367,15 +367,28 @@ class FinanceOrderDetailDto extends Equatable {
   FinanceOrderLifecycleStatus get lifecycleStatusEnum =>
       FinanceOrderLifecycleStatus.fromWireCode(status);
 
-  String get displayTypeLabel =>
-      (typeDesc != null && typeDesc!.trim().isNotEmpty)
-          ? typeDesc!.trim()
-          : orderTypeEnum.labelZh;
+  /// 日常人话单据类型全称（自动将服务端旧法务词面清洗为日常口语：`报销` / `借出（别人欠我）` / `借入（我欠别人）`）。
+  String get displayTypeLabel {
+    final String raw = typeDesc?.trim() ?? '';
+    return switch (raw) {
+      '' || '费用报销单' || '报销单' => orderTypeEnum.labelZh,
+      '借出债权单' => FinanceOrderType.loanOut.labelZh,
+      '借入债务单' => FinanceOrderType.loanIn.labelZh,
+      _ => raw,
+    };
+  }
 
-  String get displayStatusLabel =>
-      (statusDesc != null && statusDesc!.trim().isNotEmpty)
-          ? statusDesc!.trim()
-          : lifecycleStatusEnum.labelZh;
+  /// 列表与分段栏紧凑单据类型短徽标（`报销` / `借出` / `借入`）。
+  String get displayTypeShortBadgeLabel => orderTypeEnum.shortBadgeZh;
+
+  /// 日常人话单据生命周期标签（自动将服务端 `预立项草稿` 清洗为 `草稿`）。
+  String get displayStatusLabel {
+    final String raw = statusDesc?.trim() ?? '';
+    return switch (raw) {
+      '' || '预立项草稿' => lifecycleStatusEnum.labelZh,
+      _ => raw,
+    };
+  }
 
   String get displaySettlementLabel =>
       FinanceOrderSettlementState.labelForWire(settlementState);
@@ -1233,7 +1246,7 @@ class FinanceOrderCreateCommandDto extends Equatable {
       return const ValidationFailure('单据标题必填且长度不得超过 50 个字符');
     }
     if (type != 1 && type != 2 && type != 3) {
-      return ValidationFailure('单据类型非法: $type（仅允许 1 报销单 / 2 借出债权单 / 3 借入债务单）');
+      return ValidationFailure('单据类型非法: $type（仅允许 1 报销 / 2 借出 / 3 借入）');
     }
     final String cleanCounterparty = counterpartyName.trim();
     if (cleanCounterparty.isEmpty || cleanCounterparty.length > 64) {

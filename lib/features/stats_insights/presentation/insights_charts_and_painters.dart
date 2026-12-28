@@ -687,12 +687,47 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
     required this.gridSpec,
     required this.activeSemanticCard,
     this.currencyPrefix = '¥',
+    this.selectedIsoDate,
+    this.onSelectDateTap,
     super.key,
   });
 
   final AnnualIsoHeatmapGridSpec gridSpec;
   final SemanticColorCard activeSemanticCard;
   final String currencyPrefix;
+  final String? selectedIsoDate;
+  final ValueChanged<String>? onSelectDateTap;
+
+  /// 将全景热力图内点按坐标解析为对应的年度有效日期 `YYYY-MM-DD`。
+  String? resolveTappedIsoDate({
+    required Offset localPosition,
+    required Size outerBoxSize,
+  }) {
+    const double pad = 8.0;
+    final double innerW = math.max(1.0, outerBoxSize.width - pad * 2.0);
+    final double innerH = math.max(1.0, outerBoxSize.height - pad * 2.0);
+    final double dx = localPosition.dx - pad;
+    final double dy = localPosition.dy - pad;
+    if (dx < -4.0 || dy < -4.0 || dx > innerW + 4.0 || dy > innerH + 4.0) {
+      return null;
+    }
+    final int cols = math.max(1, gridSpec.weekColumns);
+    const int rows = 7;
+    const double gap = 1.4;
+    final double cellW = math.max(1.5, (innerW - (cols - 1) * gap) / cols);
+    final double cellH = math.max(1.5, (innerH - (rows - 1) * gap) / rows);
+    final int col = (dx / (cellW + gap)).floor().clamp(0, cols - 1);
+    final int row = (dy / (cellH + gap)).floor().clamp(0, rows - 1);
+    for (final AnnualHeatmapSlotSpec slot in gridSpec.slots) {
+      if (!slot.isPaddingSlot &&
+          slot.weekColumnIndex == col &&
+          slot.weekdayRowIndex == row &&
+          slot.isoDateText != null) {
+        return slot.isoDateText;
+      }
+    }
+    return null;
+  }
 
   static Color resolveBucketColor({
     required int effectiveBucket,
@@ -730,27 +765,50 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         ExcludeSemantics(
-          child: SizedBox(
-            key: const ValueKey<String>('heatmap_panoramic_strip'),
-            height: 86.0,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: surfaces.insetSurface,
-                borderRadius: BorderRadius.circular(10.0),
-                border: Border.all(color: surfaces.cardDivider),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: CustomPaint(
-                  painter: _AnnualHeatmapPanoramicPainter(
-                    gridSpec: gridSpec,
-                    masker: masker,
-                    bucketPalette: bucketPalette,
-                    paddingSlotColor: surfaces.cardPrimary,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double boxW = constraints.maxWidth.isFinite
+                  ? constraints.maxWidth
+                  : 320.0;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: onSelectDateTap == null
+                    ? null
+                    : (TapUpDetails details) {
+                        final String? iso = resolveTappedIsoDate(
+                          localPosition: details.localPosition,
+                          outerBoxSize: Size(boxW, 86.0),
+                        );
+                        if (iso != null) {
+                          onSelectDateTap!(iso);
+                        }
+                      },
+                child: SizedBox(
+                  key: const ValueKey<String>('heatmap_panoramic_strip'),
+                  height: 86.0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: surfaces.insetSurface,
+                      borderRadius: BorderRadius.circular(12.0),
+                      border: Border.all(color: surfaces.cardDivider),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8.0),
+                      child: CustomPaint(
+                        painter: _AnnualHeatmapPanoramicPainter(
+                          gridSpec: gridSpec,
+                          masker: masker,
+                          bucketPalette: bucketPalette,
+                          paddingSlotColor: surfaces.cardPrimary,
+                          selectedIsoDate: selectedIsoDate,
+                          selectedStrokeColor: semantic.focusBlue.foreground,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
         const SizedBox(height: 8.0),
@@ -839,12 +897,16 @@ class _AnnualHeatmapPanoramicPainter extends CustomPainter {
     required this.masker,
     required this.bucketPalette,
     required this.paddingSlotColor,
+    this.selectedIsoDate,
+    this.selectedStrokeColor,
   });
 
   final AnnualIsoHeatmapGridSpec gridSpec;
   final AmountPrivacyMasker masker;
   final List<Color> bucketPalette;
   final Color paddingSlotColor;
+  final String? selectedIsoDate;
+  final Color? selectedStrokeColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -864,13 +926,20 @@ class _AnnualHeatmapPanoramicPainter extends CustomPainter {
       cellPaint.color = bucketPalette[effBucket.clamp(0, 4)];
       final double left = slot.weekColumnIndex * (cellW + gap);
       final double top = slot.weekdayRowIndex * (cellH + gap);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(left, top, cellW, cellH),
-          const Radius.circular(1.5),
-        ),
-        cellPaint,
+      final RRect rrect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(left, top, cellW, cellH),
+        const Radius.circular(1.5),
       );
+      canvas.drawRRect(rrect, cellPaint);
+      if (selectedIsoDate != null &&
+          slot.isoDateText == selectedIsoDate &&
+          selectedStrokeColor != null) {
+        final Paint ringPaint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = selectedStrokeColor!;
+        canvas.drawRRect(rrect.inflate(0.6), ringPaint);
+      }
     }
   }
 
@@ -878,6 +947,7 @@ class _AnnualHeatmapPanoramicPainter extends CustomPainter {
   bool shouldRepaint(covariant _AnnualHeatmapPanoramicPainter oldDelegate) {
     return oldDelegate.gridSpec != gridSpec ||
         oldDelegate.masker != masker ||
-        oldDelegate.bucketPalette != bucketPalette;
+        oldDelegate.bucketPalette != bucketPalette ||
+        oldDelegate.selectedIsoDate != selectedIsoDate;
   }
 }

@@ -11,9 +11,80 @@ class GoodsKeeperScreen extends StatefulWidget {
   const GoodsKeeperScreen({
     required this.cubit,
     super.key,
+    this.showInlineTopActionBar = true,
   });
 
   final GoodsKeeperCubit cubit;
+  final bool showInlineTopActionBar;
+
+  /// 顶栏右上角高频 `+`（添加物品）与刷新操作组。
+  static Widget buildTopBarActions({
+    required BuildContext context,
+    required GoodsKeeperCubit cubit,
+  }) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
+      builder: (BuildContext context, ActiveScopeState scopeState) {
+        final bool isVisitor = scopeState.groupRole == GroupRole.visitor;
+        return BlocBuilder<GoodsKeeperCubit, GoodsKeeperState>(
+          bloc: cubit,
+          builder: (BuildContext ctx, GoodsKeeperState state) {
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                HigTouchTarget(
+                  key: const ValueKey<String>('goods_top_refresh_btn'),
+                  semanticsLabel: '刷新物品列表',
+                  onTap: state.isLoading ? null : () => cubit.loadWorkspace(),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: surfaces.insetSurface,
+                      borderRadius: BorderRadius.circular(18.0),
+                    ),
+                    child: SizedBox(
+                      width: 34.0,
+                      height: 34.0,
+                      child: Icon(
+                        Icons.refresh_rounded,
+                        size: 18.5,
+                        color: surfaces.primaryInk,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4.0),
+                HigTouchTarget(
+                  key: const ValueKey<String>('goods_top_create_icon_btn'),
+                  semanticsLabel: isVisitor ? '添加物品（访客只读已禁用）' : '添加物品',
+                  onTap: isVisitor ? null : cubit.openCreateForm,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: isVisitor
+                          ? surfaces.disabledContainer
+                          : semantic.focusBlue.tintSurface,
+                      borderRadius: BorderRadius.circular(18.0),
+                    ),
+                    child: SizedBox(
+                      width: 34.0,
+                      height: 34.0,
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 20.0,
+                        color: isVisitor
+                            ? surfaces.disabledForeground
+                            : semantic.focusBlue.foreground,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   State<GoodsKeeperScreen> createState() => _GoodsKeeperScreenState();
@@ -113,9 +184,6 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     const HigTextStyles textStyles = HigTextStyles();
     final TextScaler scaler = MediaQuery.textScalerOf(context);
-    final bool expandedScale = scaler is HigTypographyScale
-        ? scaler.isExpandedAccessibilityLayout
-        : (scaler.scale(10.0) / 10.0) >= 1.35;
 
     return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
       builder: (BuildContext context, ActiveScopeState scopeState) {
@@ -130,78 +198,39 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             _syncControllersWithForm(state.form);
           },
           builder: (BuildContext context, GoodsKeeperState state) {
-            return LayoutBuilder(
-              builder: (BuildContext context, BoxConstraints constraints) {
-                final bool useSideBySide = !expandedScale &&
-                    state.form.isOpen &&
-                    constraints.maxWidth >= 780.0;
+            final double scaleFactor = scaler.scale(10.0) / 10.0;
+            final double bottomDockSafePad =
+                116.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 56.0 : 0.0);
+            final Widget listScroll = SingleChildScrollView(
+              key: const ValueKey<String>('goods_keeper_single_scroll'),
+              padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, bottomDockSafePad),
+              child: _buildListColumnContent(
+                context: context,
+                state: state,
+                semantic: semantic,
+                surfaces: surfaces,
+                textStyles: textStyles,
+                isVisitor: isVisitor,
+                currencyPrefix: currencyPrefix,
+              ),
+            );
 
-                if (useSideBySide) {
-                  return Row(
-                    key: const ValueKey<String>('goods_keeper_dual_pane_root'),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Expanded(
-                        flex: 11,
-                        child: SingleChildScrollView(
-                          key: const ValueKey<String>(
-                            'goods_keeper_left_list_scroll',
-                          ),
-                          padding:
-                              const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 112.0),
-                          child: _buildListColumnContent(
-                            context: context,
-                            state: state,
-                            semantic: semantic,
-                            surfaces: surfaces,
-                            textStyles: textStyles,
-                            isVisitor: isVisitor,
-                            currencyPrefix: currencyPrefix,
-                          ),
-                        ),
-                      ),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border(
-                            left: BorderSide(color: surfaces.cardDivider),
-                          ),
-                        ),
-                        child: SizedBox(
-                          width: (constraints.maxWidth * 0.46)
-                              .clamp(340.0, 460.0),
-                          child: SingleChildScrollView(
-                            key: const ValueKey<String>(
-                              'goods_keeper_right_form_scroll',
-                            ),
-                            padding: const EdgeInsets.all(16.0),
-                            child: _buildFormCard(
-                              context: context,
-                              state: state,
-                              semantic: semantic,
-                              surfaces: surfaces,
-                              textStyles: textStyles,
-                              isVisitor: isVisitor,
-                              currencyPrefix: currencyPrefix,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
+            return PopScope<Object?>(
+              canPop: !state.form.isOpen,
+              onPopInvokedWithResult: (bool didPop, Object? _) {
+                if (!didPop && state.form.isOpen) {
+                  widget.cubit.closeForm();
                 }
-
-                final double scaleFactor = scaler.scale(10.0) / 10.0;
-                final double bottomDockSafePad =
-                    118.0 + (scaleFactor > 1.0 ? (scaleFactor - 1.0) * 56.0 : 0.0);
-                return SingleChildScrollView(
-                  key: const ValueKey<String>('goods_keeper_single_scroll'),
-                  padding:
-                      EdgeInsets.fromLTRB(16.0, 16.0, 16.0, bottomDockSafePad),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      if (state.form.isOpen) ...<Widget>[
-                        _buildFormCard(
+              },
+              child: ColoredBox(
+                color: surfaces.groupedCanvas,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    listScroll,
+                    if (state.form.isOpen)
+                      Positioned.fill(
+                        child: _buildGoodsFormModalSheetOverlay(
                           context: context,
                           state: state,
                           semantic: semantic,
@@ -210,21 +239,10 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                           isVisitor: isVisitor,
                           currencyPrefix: currencyPrefix,
                         ),
-                        const SizedBox(height: 16.0),
-                      ],
-                      _buildListColumnContent(
-                        context: context,
-                        state: state,
-                        semantic: semantic,
-                        surfaces: surfaces,
-                        textStyles: textStyles,
-                        isVisitor: isVisitor,
-                        currencyPrefix: currencyPrefix,
                       ),
-                    ],
-                  ),
-                );
-              },
+                  ],
+                ),
+              ),
             );
           },
         );
@@ -293,7 +311,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
           if (state.hasMoreServerPages)
             HigButton(
               key: const ValueKey<String>('goods_load_more_btn'),
-              label: state.isLoading ? '正在加载更多归物...' : '加载更多归物',
+              label: state.isLoading ? '正在加载更多物品...' : '加载更多物品',
               variant: HigButtonVariant.secondary,
               expandFullWidth: true,
               onPressed: state.isLoading ? null : widget.cubit.loadNextPage,
@@ -331,7 +349,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '归物资产与折旧管理',
+                  '物品与日均成本',
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 Wrap(
@@ -348,7 +366,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     ),
                     HigButton(
                       key: const ValueKey<String>('goods_open_create_btn'),
-                      label: isVisitor ? '访客只读不可新建' : '新建归物',
+                      label: isVisitor ? '访客只读不可添加' : '添加物品',
                       onPressed: isVisitor ? null : widget.cubit.openCreateForm,
                     ),
                   ],
@@ -371,7 +389,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                 _buildStatMetricTile(
                   tileKey: 'goods_stat_tile_all_daily',
                   amountKey: 'goods_stat_all_daily_price',
-                  label: '全部物品日均成本',
+                  label: '全部日均成本',
                   money: stats.allDailyPrice,
                   currencyPrefix: currencyPrefix,
                   surfaces: surfaces,
@@ -380,7 +398,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                 _buildStatMetricTile(
                   tileKey: 'goods_stat_tile_active_price',
                   amountKey: 'goods_stat_active_price',
-                  label: '在役物品总成本',
+                  label: '使用中总成本',
                   money: stats.activePrice,
                   currencyPrefix: currencyPrefix,
                   surfaces: surfaces,
@@ -388,7 +406,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                 _buildStatMetricTile(
                   tileKey: 'goods_stat_tile_active_daily',
                   amountKey: 'goods_stat_active_daily_price',
-                  label: '在役物品日均成本',
+                  label: '使用中日均成本',
                   money: stats.activeDailyPrice,
                   currencyPrefix: currencyPrefix,
                   surfaces: surfaces,
@@ -470,15 +488,14 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _buildHigTextField(
-              fieldKey: 'goods_search_keyword_field',
+            HigCupertinoSearchField(
+              textFieldKey:
+                  const ValueKey<String>('goods_search_keyword_field'),
               controller: _searchCtrl,
-              labelText: '按物品名称搜索',
-              hintText: '输入物品名称关键字',
-              surfaces: surfaces,
-              semantic: semantic,
+              hintText: '搜索物品名称',
               onChanged: widget.cubit.updateSearchKeywordDebounced,
               onSubmitted: widget.cubit.applySearchKeyword,
+              onClear: () => widget.cubit.applySearchKeyword(''),
             ),
             const SizedBox(height: 10.0),
             HigSegmentedControl<GoodsKeeperStatusEnum?>(
@@ -772,7 +789,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                         key: ValueKey<String>(
                           'goods_card_edit_btn_${item.goodsKeeperId}',
                         ),
-                        label: isVisitor ? '查看详情' : '编辑归物',
+                        label: isVisitor ? '查看详情' : '编辑物品',
                         variant: HigButtonVariant.secondary,
                         onPressed: isVisitor
                             ? null
@@ -785,7 +802,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                         key: ValueKey<String>(
                           'goods_card_delete_btn_${item.goodsKeeperId}',
                         ),
-                        label: '删除归物',
+                        label: '删除物品',
                         variant: HigButtonVariant.danger,
                         onPressed: isVisitor
                             ? null
@@ -897,7 +914,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: _buildInlineMoneyRow(
-                      label: item.useByTimes ? '次均' : '日均',
+                      label: item.useByTimes ? '次均成本' : '日均成本',
                       money: item.dailyAverageCost,
                       currencyPrefix: currencyPrefix,
                       surfaces: surfaces,
@@ -1145,7 +1162,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
     );
   }
 
-  Widget _buildFormCard({
+  Widget _buildGoodsFormModalSheetOverlay({
     required BuildContext context,
     required GoodsKeeperState state,
     required FortuneSemanticTheme semantic,
@@ -1190,388 +1207,545 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       holdingDays: previewHoldDays,
     );
 
-    return DecoratedBox(
-      key: const ValueKey<String>('goods_keeper_form_card'),
-      decoration: BoxDecoration(
-        color: surfaces.cardPrimary,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(color: semantic.focusBlue.foreground),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Wrap(
-              spacing: 10.0,
-              runSpacing: 8.0,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                BalancedCjkLabel(
-                  form.isModify ? '编辑归物信息' : '新建归物档案',
-                  style: textStyles.cardTitle(color: surfaces.primaryInk),
-                ),
-                HigButton(
-                  key: const ValueKey<String>('goods_form_close_btn'),
-                  label: '收起表单',
-                  variant: HigButtonVariant.secondary,
-                  onPressed: widget.cubit.closeForm,
-                ),
-              ],
-            ),
-
-            if (form.validationError != null &&
-                form.validationError!.trim().isNotEmpty) ...<Widget>[
-              const SizedBox(height: 12.0),
-              DecoratedBox(
-                key: const ValueKey<String>('goods_form_validation_error_banner'),
-                decoration: BoxDecoration(
-                  color: semantic.dangerCrimson.tintSurface,
-                  borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: semantic.dangerCrimson.foreground),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Text(
-                    form.validationError!,
-                    style: TextStyle(
-                      fontSize: 12.0,
-                      fontWeight: FontWeight.w700,
-                      color: semantic.dangerCrimson.foreground,
-                    ),
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.cubit.closeForm,
+          child: ColoredBox(
+            color: HigColorTokens.oledCanvasDark.withValues(alpha: 0.42),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680.0),
+            child: FractionallySizedBox(
+              heightFactor: 0.90,
+              child: Material(
+                key: const ValueKey<String>('goods_keeper_form_card'),
+                color: surfaces.groupedCanvas,
+                shape: RoundedRectangleBorder(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24.0),
                   ),
+                  side: BorderSide(color: surfaces.cardDivider),
                 ),
-              ),
-            ],
-
-            const SizedBox(height: 12.0),
-            BalancedCjkLabel(
-              '物品状态',
-              style: TextStyle(
-                fontSize: 12.0,
-                fontWeight: FontWeight.w600,
-                color: surfaces.secondaryInk,
-              ),
-            ),
-            const SizedBox(height: 6.0),
-            HigSegmentedControl<GoodsKeeperStatusEnum>(
-              selectedValue: form.status,
-              onChanged: (GoodsKeeperStatusEnum st) {
-                if (!isVisitor) {
-                  widget.cubit.updateFormFields(status: st);
-                }
-              },
-              items: <HigSegmentItem<GoodsKeeperStatusEnum>>[
-                for (final GoodsKeeperStatusEnum st
-                    in GoodsKeeperStatusEnum.values)
-                  HigSegmentItem<GoodsKeeperStatusEnum>(
-                    value: st,
-                    label: st.labelZh,
-                    enabled: !isVisitor,
-                    itemKey: ValueKey<String>('goods_status_btn_${st.code}'),
-                  ),
-              ],
-            ),
-
-            const SizedBox(height: 12.0),
-            _buildHigTextField(
-              fieldKey: 'goods_form_name_field',
-              controller: _goodsNameCtrl,
-              labelText: '物品名称（必填）',
-              hintText: '例如：MacBook Pro 14 / 专业滑雪板',
-              enabled: !isVisitor,
-              surfaces: surfaces,
-              semantic: semantic,
-              onChanged: (String val) =>
-                  widget.cubit.updateFormFields(goodsName: val),
-            ),
-
-            const SizedBox(height: 12.0),
-            if (state.expenseCategories.isEmpty)
-              Text(
-                form.categoryId != null
-                    ? '已关联支出分类'
-                    : '当前账本暂无可用支出分类，请先在分类管理中创建',
-                style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-              )
-            else
-              FbPickerSummaryRow(
-                key: const ValueKey<String>('goods_form_category_picker'),
-                leadingIcon: Icons.category_outlined,
-                label: '所属分类',
-                summaryText: _resolveGoodsDictName(
-                  state.expenseCategories,
-                  form.categoryId,
-                  fallback: '请选择支出分类',
-                ),
-                isPlaceholder: form.categoryId == null,
-                enabled: !isVisitor,
-                onTap: isVisitor
-                    ? null
-                    : () => _openGoodsFormCategoryTreePicker(
-                          context: context,
-                          categories: state.expenseCategories,
-                          currentId: form.categoryId,
-                        ),
-              ),
-
-            if (state.enabledTags.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 10.0),
-              FbPickerSummaryRow(
-                key: const ValueKey<String>('goods_form_tag_picker'),
-                leadingIcon: Icons.sell_outlined,
-                label: '关联标签',
-                summaryText: _resolveGoodsDictName(
-                  state.enabledTags,
-                  form.tagId,
-                  fallback: '不关联标签（可选）',
-                  prefixHash: true,
-                ),
-                isPlaceholder: form.tagId == null,
-                enabled: !isVisitor,
-                onTap: isVisitor
-                    ? null
-                    : () => _openGoodsSingleDictPicker(
-                          context: context,
-                          title: '选择关联标签',
-                          searchHint: '搜索标签名称',
-                          allLabel: '不关联标签',
-                          options: state.enabledTags,
-                          currentId: form.tagId,
-                          keyPrefix: 'goods_form_tag_chip',
-                          onPicked: (int? id) {
-                            if (id == null) {
-                              widget.cubit.updateFormFields(clearTagId: true);
-                            } else {
-                              widget.cubit.updateFormFields(tagId: id);
-                            }
-                          },
-                        ),
-              ),
-            ],
-
-            const SizedBox(height: 12.0),
-            SensitiveAmountField(
-              key: const ValueKey<String>('goods_form_price_field'),
-              controller: _priceCtrl,
-              currencyPrefix: currencyPrefix,
-              labelText: '购入价格（必填）',
-              hintText: '0.00',
-              enabled: !isVisitor,
-              onChanged: (String val) =>
-                  widget.cubit.updateFormFields(priceText: val),
-            ),
-
-            const SizedBox(height: 12.0),
-            _buildHigTextField(
-              fieldKey: 'goods_form_purchase_date_field',
-              controller: _purchaseDateCtrl,
-              labelText: '购买日期（必填）',
-              hintText: '2026-06-15',
-              enabled: !isVisitor,
-              surfaces: surfaces,
-              semantic: semantic,
-              onChanged: (String val) =>
-                  widget.cubit.updateFormFields(purchaseDate: val),
-            ),
-
-            const SizedBox(height: 12.0),
-            _buildHigTextField(
-              fieldKey: 'goods_form_warranty_date_field',
-              controller: _warrantyDateCtrl,
-              labelText: '保修到期日（选填）',
-              hintText: '留空代表无保修期限',
-              enabled: !isVisitor,
-              surfaces: surfaces,
-              semantic: semantic,
-              onChanged: (String val) =>
-                  widget.cubit.updateFormFields(warrantyDate: val),
-            ),
-
-            const SizedBox(height: 12.0),
-            Wrap(
-              spacing: 10.0,
-              runSpacing: 8.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('goods_form_use_by_times_toggle'),
-                  label: form.useByTimes ? '按次折算：已开启' : '按次折算：未开启',
-                  selected: form.useByTimes,
-                  onTap: isVisitor
-                      ? null
-                      : () => widget.cubit.updateFormFields(
-                            useByTimes: !form.useByTimes,
-                          ),
-                ),
-              ],
-            ),
-
-            if (form.useByTimes) ...<Widget>[
-              const SizedBox(height: 10.0),
-              _buildHigTextField(
-                fieldKey: 'goods_form_usage_num_field',
-                controller: _usageNumCtrl,
-                labelText: '初始/累计使用次数',
-                hintText: '0',
-                enabled: !isVisitor,
-                keyboardType: TextInputType.number,
-                surfaces: surfaces,
-                semantic: semantic,
-                onChanged: (String val) =>
-                    widget.cubit.updateFormFields(usageNumText: val),
-              ),
-            ],
-
-            if (form.status.requiresRetiredDate) ...<Widget>[
-              const SizedBox(height: 12.0),
-              DecoratedBox(
-                key: ValueKey<String>(
-                  'goods_form_non_active_section_${form.status.code}',
-                ),
-                decoration: BoxDecoration(
-                  color: semantic.pendingAmber.tintSurface,
-                  borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: semantic.pendingAmber.foreground),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
+                clipBehavior: Clip.antiAlias,
+                child: SafeArea(
+                  top: false,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      _buildHigTextField(
-                        fieldKey: 'goods_form_retired_date_field',
-                        controller: _retiredDateCtrl,
-                        labelText: form.status == GoodsKeeperStatusEnum.retired
-                            ? '退役日期（必填，不早于购买日）'
-                            : '出售日期（必填，不早于购买日）',
-                        hintText: '2026-10-01',
-                        enabled: !isVisitor,
-                        surfaces: surfaces,
-                        semantic: semantic,
-                        onChanged: (String val) =>
-                            widget.cubit.updateFormFields(retiredDate: val),
+                      HigVibrancySheetHeader(
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: BalancedCjkLabel(
+                                form.isModify ? '编辑物品' : '添加物品',
+                                style: textStyles.cardTitle(
+                                  color: surfaces.primaryInk,
+                                ),
+                              ),
+                            ),
+                            HigSheetCloseButton(
+                              buttonKey: const ValueKey<String>(
+                                'goods_form_close_btn',
+                              ),
+                              semanticsLabel: '关闭物品表单',
+                              onPressed: widget.cubit.closeForm,
+                            ),
+                          ],
+                        ),
                       ),
-                      if (form.status == GoodsKeeperStatusEnum.retired) ...<
-                          Widget>[
-                        const SizedBox(height: 8.0),
-                        Text(
-                          '已退役状态无需填写二手出售价格；若有二手回血金额，请切换为「已出售」状态填写。',
-                          key: const ValueKey<String>(
-                            'goods_form_retired_sold_price_hidden_note',
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(
+                            16.0,
+                            12.0,
+                            16.0,
+                            20.0,
                           ),
-                          style: TextStyle(
-                            fontSize: 12.0,
-                            fontWeight: FontWeight.w600,
-                            color: semantic.pendingAmber.foreground,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              if (form.validationError != null &&
+                                  form.validationError!.trim().isNotEmpty) ...<
+                                Widget
+                              >[
+                                DecoratedBox(
+                                  key: const ValueKey<String>(
+                                    'goods_form_validation_error_banner',
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: semantic.dangerCrimson.tintSurface,
+                                    borderRadius: BorderRadius.circular(12.0),
+                                    border: Border.all(
+                                      color: semantic.dangerCrimson.foreground,
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12.0),
+                                    child: Text(
+                                      form.validationError!,
+                                      style: TextStyle(
+                                        fontSize: 12.0,
+                                        fontWeight: FontWeight.w700,
+                                        color:
+                                            semantic.dangerCrimson.foreground,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 10.0),
+                              ],
+
+                              const HigGroupedSectionHeader(
+                                '物品状态',
+                                padding: EdgeInsets.fromLTRB(
+                                  4.0,
+                                  2.0,
+                                  4.0,
+                                  6.0,
+                                ),
+                              ),
+                              HigSegmentedControl<GoodsKeeperStatusEnum>(
+                                selectedValue: form.status,
+                                onChanged: (GoodsKeeperStatusEnum st) {
+                                  if (!isVisitor) {
+                                    widget.cubit.updateFormFields(status: st);
+                                  }
+                                },
+                                items: <HigSegmentItem<GoodsKeeperStatusEnum>>[
+                                  for (final GoodsKeeperStatusEnum st
+                                      in GoodsKeeperStatusEnum.values)
+                                    HigSegmentItem<GoodsKeeperStatusEnum>(
+                                      value: st,
+                                      label: st.labelZh,
+                                      enabled: !isVisitor,
+                                      itemKey: ValueKey<String>(
+                                        'goods_status_btn_${st.code}',
+                                      ),
+                                    ),
+                                ],
+                              ),
+
+                              const HigGroupedSectionHeader('基本信息'),
+                              HigGroupedSectionCard(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    HigCupertinoTextFieldRow(
+                                      textFieldKey: const ValueKey<String>(
+                                        'goods_form_name_field',
+                                      ),
+                                      controller: _goodsNameCtrl,
+                                      label: '物品名称',
+                                      hintText: '如 MacBook Pro 14 / 露营帐篷',
+                                      enabled: !isVisitor,
+                                      onChanged: (String val) => widget.cubit
+                                          .updateFormFields(goodsName: val),
+                                    ),
+                                    const HigInsetHairline(
+                                      indent: HigCupertinoMetrics
+                                          .plainRowHairlineIndent,
+                                    ),
+                                    SensitiveAmountField(
+                                      key: const ValueKey<String>(
+                                        'goods_form_price_field',
+                                      ),
+                                      controller: _priceCtrl,
+                                      currencyPrefix: currencyPrefix,
+                                      labelText: '购入价格',
+                                      hintText: '0.00',
+                                      enabled: !isVisitor,
+                                      embeddedInGroupedCard: true,
+                                      onChanged: (String val) => widget.cubit
+                                          .updateFormFields(priceText: val),
+                                    ),
+                                    const HigInsetHairline(
+                                      indent: HigCupertinoMetrics
+                                          .plainRowHairlineIndent,
+                                    ),
+                                    HigCupertinoTextFieldRow(
+                                      textFieldKey: const ValueKey<String>(
+                                        'goods_form_purchase_date_field',
+                                      ),
+                                      controller: _purchaseDateCtrl,
+                                      label: '购买日期',
+                                      hintText: '如 2026-06-15',
+                                      enabled: !isVisitor,
+                                      onChanged: (String val) => widget.cubit
+                                          .updateFormFields(purchaseDate: val),
+                                    ),
+                                    const HigInsetHairline(
+                                      indent: HigCupertinoMetrics
+                                          .plainRowHairlineIndent,
+                                    ),
+                                    HigCupertinoTextFieldRow(
+                                      textFieldKey: const ValueKey<String>(
+                                        'goods_form_warranty_date_field',
+                                      ),
+                                      controller: _warrantyDateCtrl,
+                                      label: '保修到期日',
+                                      hintText: '选填，留空无保修期',
+                                      enabled: !isVisitor,
+                                      onChanged: (String val) => widget.cubit
+                                          .updateFormFields(warrantyDate: val),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              const SizedBox(height: 10.0),
+                              if (state.expenseCategories.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4.0,
+                                  ),
+                                  child: Text(
+                                    form.categoryId != null
+                                        ? '已关联支出分类'
+                                        : '当前账本暂无可用支出分类，请先在分类管理中创建',
+                                    style: TextStyle(
+                                      fontSize: 12.0,
+                                      color: surfaces.mutedInk,
+                                    ),
+                                  ),
+                                )
+                              else
+                                FbPickerSummaryRow(
+                                  key: const ValueKey<String>(
+                                    'goods_form_category_picker',
+                                  ),
+                                  leadingIcon: Icons.category_outlined,
+                                  label: '所属分类',
+                                  summaryText: _resolveGoodsDictName(
+                                    state.expenseCategories,
+                                    form.categoryId,
+                                    fallback: '请选择支出分类',
+                                  ),
+                                  isPlaceholder: form.categoryId == null,
+                                  enabled: !isVisitor,
+                                  onTap: isVisitor
+                                      ? null
+                                      : () => _openGoodsFormCategoryTreePicker(
+                                            context: context,
+                                            categories: state.expenseCategories,
+                                            currentId: form.categoryId,
+                                          ),
+                                ),
+
+                              if (state.enabledTags.isNotEmpty) ...<Widget>[
+                                const SizedBox(height: 8.0),
+                                FbPickerSummaryRow(
+                                  key: const ValueKey<String>(
+                                    'goods_form_tag_picker',
+                                  ),
+                                  leadingIcon: Icons.sell_outlined,
+                                  label: '关联标签',
+                                  summaryText: _resolveGoodsDictName(
+                                    state.enabledTags,
+                                    form.tagId,
+                                    fallback: '不关联标签（可选）',
+                                    prefixHash: true,
+                                  ),
+                                  isPlaceholder: form.tagId == null,
+                                  enabled: !isVisitor,
+                                  onTap: isVisitor
+                                      ? null
+                                      : () => _openGoodsSingleDictPicker(
+                                            context: context,
+                                            title: '选择关联标签',
+                                            searchHint: '搜索标签名称',
+                                            allLabel: '不关联标签',
+                                            options: state.enabledTags,
+                                            currentId: form.tagId,
+                                            keyPrefix: 'goods_form_tag_chip',
+                                            onPicked: (int? id) {
+                                              if (id == null) {
+                                                widget.cubit.updateFormFields(
+                                                  clearTagId: true,
+                                                );
+                                              } else {
+                                                widget.cubit.updateFormFields(
+                                                  tagId: id,
+                                                );
+                                              }
+                                            },
+                                          ),
+                                ),
+                              ],
+
+                              const HigGroupedSectionHeader('折算方式与备注'),
+                              HigGroupedSectionCard(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14.0,
+                                        vertical: 8.0,
+                                      ),
+                                      child: Row(
+                                        children: <Widget>[
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: <Widget>[
+                                                BalancedCjkLabel(
+                                                  '按次计算成本',
+                                                  style: TextStyle(
+                                                    fontSize: 14.0,
+                                                    fontWeight: FontWeight.w500,
+                                                    color: surfaces.primaryInk,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2.0),
+                                                Text(
+                                                  '开启后可在物品卡片上点「+1 次」快捷记录每次使用',
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: surfaces.mutedInk,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8.0),
+                                          HigCupertinoSwitch(
+                                            switchKey: const ValueKey<String>(
+                                              'goods_form_use_by_times_toggle',
+                                            ),
+                                            value: form.useByTimes,
+                                            semanticsLabel: '按次计算成本',
+                                            onChanged: isVisitor
+                                                ? null
+                                                : (bool next) => widget.cubit
+                                                    .updateFormFields(
+                                                      useByTimes: next,
+                                                    ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (form.useByTimes) ...<Widget>[
+                                      const HigInsetHairline(
+                                        indent: HigCupertinoMetrics
+                                            .plainRowHairlineIndent,
+                                      ),
+                                      HigCupertinoTextFieldRow(
+                                        textFieldKey: const ValueKey<String>(
+                                          'goods_form_usage_num_field',
+                                        ),
+                                        controller: _usageNumCtrl,
+                                        label: '累计使用次数',
+                                        hintText: '0',
+                                        enabled: !isVisitor,
+                                        keyboardType: TextInputType.number,
+                                        onChanged: (String val) => widget.cubit
+                                            .updateFormFields(
+                                              usageNumText: val,
+                                            ),
+                                      ),
+                                    ],
+                                    const HigInsetHairline(
+                                      indent: HigCupertinoMetrics
+                                          .plainRowHairlineIndent,
+                                    ),
+                                    HigCupertinoTextFieldRow(
+                                      textFieldKey: const ValueKey<String>(
+                                        'goods_form_remark_field',
+                                      ),
+                                      controller: _remarkCtrl,
+                                      label: '备注说明',
+                                      hintText: '选填，记录渠道、序列号或保养信息',
+                                      enabled: !isVisitor,
+                                      onChanged: (String val) => widget.cubit
+                                          .updateFormFields(remark: val),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              if (form.status.requiresRetiredDate) ...<Widget>[
+                                const HigGroupedSectionHeader('闲置 / 出售信息'),
+                                HigGroupedSectionCard(
+                                  key: ValueKey<String>(
+                                    'goods_form_non_active_section_${form.status.code}',
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: <Widget>[
+                                      HigCupertinoTextFieldRow(
+                                        textFieldKey: const ValueKey<String>(
+                                          'goods_form_retired_date_field',
+                                        ),
+                                        controller: _retiredDateCtrl,
+                                        label: form.status ==
+                                                GoodsKeeperStatusEnum.retired
+                                            ? '闲置日期'
+                                            : '出售日期',
+                                        hintText: '必填，不早于购买日',
+                                        enabled: !isVisitor,
+                                        onChanged: (String val) => widget.cubit
+                                            .updateFormFields(retiredDate: val),
+                                      ),
+                                      if (form.status ==
+                                          GoodsKeeperStatusEnum.retired) ...<
+                                        Widget
+                                      >[
+                                        const HigInsetHairline(
+                                          indent: HigCupertinoMetrics
+                                              .plainRowHairlineIndent,
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.all(12.0),
+                                          child: Text(
+                                            '已闲置状态无需填写二手出售价格；若有二手回血金额，请切换为「已出售」状态填写。',
+                                            key: const ValueKey<String>(
+                                              'goods_form_retired_sold_price_hidden_note',
+                                            ),
+                                            style: TextStyle(
+                                              fontSize: 12.0,
+                                              fontWeight: FontWeight.w500,
+                                              color: semantic
+                                                  .pendingAmber.foreground,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      if (form.status.allowsSoldPrice) ...<
+                                        Widget
+                                      >[
+                                        const HigInsetHairline(
+                                          indent: HigCupertinoMetrics
+                                              .plainRowHairlineIndent,
+                                        ),
+                                        SensitiveAmountField(
+                                          key: const ValueKey<String>(
+                                            'goods_form_sold_price_field',
+                                          ),
+                                          controller: _soldPriceCtrl,
+                                          currencyPrefix: currencyPrefix,
+                                          labelText: '出售回血价',
+                                          hintText: '0.00',
+                                          enabled: !isVisitor,
+                                          embeddedInGroupedCard: true,
+                                          onChanged: (String val) =>
+                                              widget.cubit.updateFormFields(
+                                                soldPriceText: val,
+                                              ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ],
+
+                              const SizedBox(height: 12.0),
+                              DecoratedBox(
+                                key: const ValueKey<String>(
+                                  'goods_form_depreciation_preview_card',
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      semantic.systemSuccessTeal.tintSurface,
+                                  borderRadius: BorderRadius.circular(14.0),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12.0),
+                                  child: Wrap(
+                                    spacing: 14.0,
+                                    runSpacing: 8.0,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: <Widget>[
+                                      _buildInlineMoneyRow(
+                                        label: '净成本',
+                                        money: previewNetCost,
+                                        currencyPrefix: currencyPrefix,
+                                        surfaces: surfaces,
+                                        moneyKey: 'goods_preview_net_cost',
+                                      ),
+                                      _buildInlineMoneyRow(
+                                        label: '日均成本',
+                                        money: previewDailyAvg,
+                                        currencyPrefix: currencyPrefix,
+                                        surfaces: surfaces,
+                                        tone: AmountSemanticTone.orderIndigo,
+                                        moneyKey: 'goods_preview_daily_avg',
+                                      ),
+                                      if (form.useByTimes)
+                                        _buildInlineMoneyRow(
+                                          label: '次均成本',
+                                          money: previewPerUseAvg,
+                                          currencyPrefix: currencyPrefix,
+                                          surfaces: surfaces,
+                                          tone:
+                                              AmountSemanticTone.positiveInflow,
+                                          moneyKey: 'goods_preview_per_use_avg',
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+
+                              const SizedBox(height: 12.0),
+                              _buildAttachmentsEditorSection(
+                                form: form,
+                                semantic: semantic,
+                                surfaces: surfaces,
+                                isVisitor: isVisitor,
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                      if (form.status.allowsSoldPrice) ...<Widget>[
-                        const SizedBox(height: 10.0),
-                        SensitiveAmountField(
-                          key: const ValueKey<String>(
-                            'goods_form_sold_price_field',
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: surfaces.cardPrimary,
+                          border: Border(
+                            top: BorderSide(
+                              color: surfaces.cardDivider,
+                              width: HigCupertinoMetrics.hairlineThickness,
+                            ),
                           ),
-                          controller: _soldPriceCtrl,
-                          currencyPrefix: currencyPrefix,
-                          labelText: '二手出售价格（选填）',
-                          hintText: '0.00',
-                          enabled: !isVisitor,
-                          onChanged: (String val) =>
-                              widget.cubit.updateFormFields(soldPriceText: val),
                         ),
-                      ],
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            16.0,
+                            10.0,
+                            16.0,
+                            12.0,
+                          ),
+                          child: HigButton(
+                            key: const ValueKey<String>(
+                              'goods_form_submit_btn',
+                            ),
+                            label: isVisitor
+                                ? '访客只读不可保存'
+                                : (form.isModify ? '保存修改' : '保存物品'),
+                            isBlindHighFrequency: true,
+                            expandFullWidth: true,
+                            onPressed: (isVisitor || state.isSubmitting)
+                                ? null
+                                : widget.cubit.submitForm,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
-            ],
-
-            const SizedBox(height: 12.0),
-            _buildHigTextField(
-              fieldKey: 'goods_form_remark_field',
-              controller: _remarkCtrl,
-              labelText: '归物备注（选填）',
-              hintText: '记录序列号、渠道或退役残值说明',
-              enabled: !isVisitor,
-              surfaces: surfaces,
-              semantic: semantic,
-              onChanged: (String val) =>
-                  widget.cubit.updateFormFields(remark: val),
             ),
-
-            const SizedBox(height: 12.0),
-            DecoratedBox(
-              key: const ValueKey<String>(
-                'goods_form_depreciation_preview_card',
-              ),
-              decoration: BoxDecoration(
-                color: semantic.systemSuccessTeal.tintSurface,
-                borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(
-                  color: semantic.systemSuccessTeal.foreground,
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12.0),
-                child: Wrap(
-                  spacing: 14.0,
-                  runSpacing: 8.0,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    _buildInlineMoneyRow(
-                      label: '实时净成本',
-                      money: previewNetCost,
-                      currencyPrefix: currencyPrefix,
-                      surfaces: surfaces,
-                      moneyKey: 'goods_preview_net_cost',
-                    ),
-                    _buildInlineMoneyRow(
-                      label: '预计日均成本',
-                      money: previewDailyAvg,
-                      currencyPrefix: currencyPrefix,
-                      surfaces: surfaces,
-                      tone: AmountSemanticTone.orderIndigo,
-                      moneyKey: 'goods_preview_daily_avg',
-                    ),
-                    if (form.useByTimes)
-                      _buildInlineMoneyRow(
-                        label: '预计次均成本',
-                        money: previewPerUseAvg,
-                        currencyPrefix: currencyPrefix,
-                        surfaces: surfaces,
-                        tone: AmountSemanticTone.positiveInflow,
-                        moneyKey: 'goods_preview_per_use_avg',
-                      ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 14.0),
-            _buildAttachmentsEditorSection(
-              form: form,
-              semantic: semantic,
-              surfaces: surfaces,
-              isVisitor: isVisitor,
-            ),
-
-            const SizedBox(height: 16.0),
-            HigButton(
-              key: const ValueKey<String>('goods_form_submit_btn'),
-              label: isVisitor
-                  ? '访客只读不可保存'
-                  : (form.isModify ? '保存修改' : '保存归物'),
-              expandFullWidth: true,
-              onPressed: (isVisitor || state.isSubmitting)
-                  ? null
-                  : widget.cubit.submitForm,
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -1960,7 +2134,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              '当前筛选条件下暂无归物资产记录。',
+              '当前筛选条件下暂无物品记录。',
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w600,
@@ -1970,72 +2144,11 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             const SizedBox(height: 8.0),
             Text(
               isVisitor
-                  ? '当前分组为访客只读角色，可浏览统计与筛选归物记录。'
-                  : '点击右上角「新建归物」录入数码家电、运动装备或长效资产并追踪日均/按次折旧。',
+                  ? '当前分组为访客只读角色，可浏览统计与筛选物品记录。'
+                  : '点击右上角「添加物品」录入数码家电、运动器材或日常耐用品，轻松追踪日均成本与按次折算。',
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHigTextField({
-    required String fieldKey,
-    required TextEditingController controller,
-    required String labelText,
-    required String hintText,
-    required FortuneSurfacePalette surfaces,
-    required FortuneSemanticTheme semantic,
-    bool enabled = true,
-    TextInputType? keyboardType,
-    ValueChanged<String>? onChanged,
-    ValueChanged<String>? onSubmitted,
-  }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: HigTouchTargets.minInteractiveDimension,
-        minHeight: HigTouchTargets.minInteractiveDimension,
-      ),
-      child: TextField(
-        key: ValueKey<String>(fieldKey),
-        controller: controller,
-        enabled: enabled,
-        keyboardType: keyboardType,
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
-        style: TextStyle(
-          fontSize: 13.0,
-          fontWeight: FontWeight.w600,
-          color: surfaces.primaryInk,
-        ),
-        decoration: InputDecoration(
-          labelText: labelText,
-          labelStyle: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
-          hintText: hintText,
-          hintMaxLines: 2,
-          hintStyle: TextStyle(fontSize: 12.0, color: surfaces.placeholderInk),
-          filled: true,
-          fillColor: surfaces.insetSurface,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12.0,
-            vertical: 12.0,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.inputBorder),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(
-              color: semantic.focusBlue.foreground,
-              width: 1.5,
-            ),
-          ),
-          disabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: surfaces.cardDivider),
-          ),
         ),
       ),
     );

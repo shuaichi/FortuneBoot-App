@@ -14,6 +14,13 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/finance_orders/data/finance_orders_models_and_service.dart';
 import 'package:meta/meta.dart';
 
+/// 单据新建与编辑底部果味模态 Sheet 模式（供顶栏 `+` 与主舞台浮坞联动隐藏）。
+enum FinanceOrderFormSheetMode {
+  hidden,
+  create,
+  edit,
+}
+
 /// `L2` 报销与借贷单据 V2 工作台完整不可变状态（闭合门禁 `G-M4-01`、`G-M4-02` 与 `G-M4-03`）。
 @immutable
 class FinanceOrdersState extends Equatable {
@@ -64,6 +71,8 @@ class FinanceOrdersState extends Equatable {
     this.isExportingReconciliationCsv = false,
     this.errorBannerMessage,
     this.lastActionFeedbackMessage,
+    this.orderFormSheetMode = FinanceOrderFormSheetMode.hidden,
+    this.orderFormSheetRevision = 0,
   })  : orders = List<FinanceOrderDetailDto>.unmodifiable(orders),
         entries = List<FinanceOrderEntryDto>.unmodifiable(entries),
         auditLogs = List<FinanceOrderAuditItemDto>.unmodifiable(auditLogs),
@@ -137,6 +146,11 @@ class FinanceOrdersState extends Equatable {
 
   final String? errorBannerMessage;
   final String? lastActionFeedbackMessage;
+  final FinanceOrderFormSheetMode orderFormSheetMode;
+  final int orderFormSheetRevision;
+
+  bool get isOrderFormSheetOpen =>
+      orderFormSheetMode != FinanceOrderFormSheetMode.hidden;
 
   /// 当前角色是否具备单据写权限（`OWNER=1` 或 `ACTOR=2` 为 `true`；`VISITOR=3` 严格为 `false`）。
   bool get canWriteOrders {
@@ -232,6 +246,8 @@ class FinanceOrdersState extends Equatable {
     bool clearErrorBanner = false,
     String? lastActionFeedbackMessage,
     bool clearActionFeedback = false,
+    FinanceOrderFormSheetMode? orderFormSheetMode,
+    int? orderFormSheetRevision,
   }) {
     return FinanceOrdersState(
       bookId: clearBookId ? null : (bookId ?? this.bookId),
@@ -311,6 +327,9 @@ class FinanceOrdersState extends Equatable {
       lastActionFeedbackMessage: clearActionFeedback
           ? null
           : (lastActionFeedbackMessage ?? this.lastActionFeedbackMessage),
+      orderFormSheetMode: orderFormSheetMode ?? this.orderFormSheetMode,
+      orderFormSheetRevision:
+          orderFormSheetRevision ?? this.orderFormSheetRevision,
     );
   }
 
@@ -359,6 +378,8 @@ class FinanceOrdersState extends Equatable {
         isExportingReconciliationCsv,
         errorBannerMessage,
         lastActionFeedbackMessage,
+        orderFormSheetMode,
+        orderFormSheetRevision,
       ];
 }
 
@@ -1399,6 +1420,48 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
     }
   }
 
+  /// 打开「新建单据」底部果味模态 Sheet（访客只读角色前置拦截并提示）。
+  void openCreateOrderSheet() {
+    if (!state.canWriteOrders) {
+      createNewOrder(title: '', type: 1, counterpartyName: '');
+      return;
+    }
+    emit(
+      state.copyWith(
+        isReconciliationWorkbenchOpen: false,
+        orderFormSheetMode: FinanceOrderFormSheetMode.create,
+        orderFormSheetRevision: state.orderFormSheetRevision + 1,
+        clearErrorBanner: true,
+      ),
+    );
+  }
+
+  /// 打开「编辑单据」底部果味模态 Sheet（只读硬锁或无写权限时静默保护）。
+  void openEditOrderSheet([FinanceOrderDetailDto? target]) {
+    final FinanceOrderDetailDto? detail = target ?? state.selectedOrderDetail;
+    if (detail == null ||
+        !state.canWriteOrders ||
+        detail.isClientForcedReadOnlyHardLock ||
+        !detail.effectiveCanEdit) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        orderFormSheetMode: FinanceOrderFormSheetMode.edit,
+        orderFormSheetRevision: state.orderFormSheetRevision + 1,
+        clearErrorBanner: true,
+      ),
+    );
+  }
+
+  /// 关闭新建/编辑单据底部模态 Sheet。
+  void closeOrderFormSheet() {
+    if (state.orderFormSheetMode == FinanceOrderFormSheetMode.hidden) {
+      return;
+    }
+    emit(state.copyWith(orderFormSheetMode: FinanceOrderFormSheetMode.hidden));
+  }
+
   /// 新建单据 `POST /fortune/finance/order/v2/create`（`G-M4-01` 头号契约红线：4 必填前置强校、严禁携带 `expectedVersion`、往来方仅限 `FortunePayee`！）。
   Future<FinanceOrderDetailDto?> createNewOrder({
     required String title,
@@ -1473,10 +1536,11 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       emit(
         state.copyWith(
           isSubmittingMutation: false,
-          lastActionFeedbackMessage: '已创建预立项草稿单据 #${mutation.orderId}',
+          lastActionFeedbackMessage: '已创建草稿单据 #${mutation.orderId}',
+          orderFormSheetMode: FinanceOrderFormSheetMode.hidden,
         ),
       );
-      _showToast('单据已创建（预立项草稿）', severity: MaskedToastSeverity.success);
+      _showToast('单据已创建（草稿）', severity: MaskedToastSeverity.success);
 
       await Future.wait<void>(<Future<void>>[
         _reloadSummaryOnly(),

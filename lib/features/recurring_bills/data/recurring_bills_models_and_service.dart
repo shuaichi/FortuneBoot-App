@@ -30,9 +30,9 @@ const String kComplexCronReadOnlyBannerTitleZh = '自定义周期规则 · 暂�
 
 /// 停机补偿恢复策略枚举（对接 `GET /fortune/recurring/bill/getRecoveryStrategy`）。
 enum RecurringRecoveryStrategyEnum {
-  fullRecovery(1, 'FULL_RECOVERY', '全部补偿'),
-  recentNRecovery(2, 'RECENT_N_RECOVERY', '仅补偿最近N次'),
-  noRecovery(3, 'NO_RECOVERY', '不补偿');
+  fullRecovery(1, 'FULL_RECOVERY', '自动补录全部漏记'),
+  recentNRecovery(2, 'RECENT_N_RECOVERY', '自动补录最近漏记'),
+  noRecovery(3, 'NO_RECOVERY', '不自动补录');
 
   const RecurringRecoveryStrategyEnum(this.code, this.wireName, this.labelZh);
 
@@ -785,12 +785,12 @@ class RecurringRuleUpsertCommand extends Equatable {
         recoveryStrategy != 1 &&
         recoveryStrategy != 2 &&
         recoveryStrategy != 3) {
-      throw ValidationFailure('非法的停机恢复补偿策略编码：$recoveryStrategy');
+      throw ValidationFailure('非法的离线漏记自动补录编码：$recoveryStrategy');
     }
     if (recoveryStrategy == 2 &&
         maxRecoveryCount != null &&
         maxRecoveryCount! <= 0) {
-      throw const ValidationFailure('「仅补偿最近N次」策略下补偿次数须为正整数');
+      throw const ValidationFailure('「自动补录最近漏记」需设置大于 0 的最大补录次数');
     }
 
     final String cleanRemark = remark.trim();

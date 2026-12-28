@@ -5,13 +5,14 @@ import 'package:meta/meta.dart';
 
 /// 单据 V2 业务类型（服务端 Java Wire 类型为 `Integer type`: `1/2/3`）。
 enum FinanceOrderType {
-  reimbursement(1, '费用报销单'),
-  loanOut(2, '借出债权单'),
-  loanIn(3, '借入债务单');
+  reimbursement(1, '报销', '报销'),
+  loanOut(2, '借出（别人欠我）', '借出'),
+  loanIn(3, '借入（我欠别人）', '借入');
 
-  const FinanceOrderType(this.code, this.labelZh);
+  const FinanceOrderType(this.code, this.labelZh, this.shortBadgeZh);
   final int code;
   final String labelZh;
+  final String shortBadgeZh;
 
   static FinanceOrderType fromWireCode(int code) {
     for (final FinanceOrderType value in FinanceOrderType.values) {

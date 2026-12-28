@@ -837,7 +837,7 @@ class GoodsKeeperCubit extends Cubit<GoodsKeeperState> {
     if (isVisitorReadOnly) {
       emit(
         state.copyWith(
-          bannerMessage: '访客只读角色禁止新建归物档案',
+          bannerMessage: '访客只读角色禁止添加物品',
           isBannerError: true,
         ),
       );
