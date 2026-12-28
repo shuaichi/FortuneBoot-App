@@ -7,20 +7,24 @@ import 'package:meta/meta.dart';
 
 /// 统计洞察主舞台法定 9 张卡片唯一标识枚举（严格对齐《卷 A-02 §4.4 StatsCardCatalog》）。
 enum StatsCardId {
-  overview('overview', '收支结余总览'),
-  calendar('calendar', '收支日历与热力快览'),
-  insight('insight', '借贷与报销概览'),
-  dimensionPreview('dimensionPreview', '多维收支分布快览'),
-  trend('trend', '收支趋势与日序列'),
-  categoryShare('categoryShare', '分类收支构成占比'),
-  tags('tags', '交易标签排行'),
-  payees('payees', '交易对象排行'),
-  moreReports('moreReports', '更多深度洞察报表');
+  overview('overview', '收支结余总览', 'Cash Flow Summary'),
+  calendar('calendar', '收支日历与热力快览', 'Calendar & Heatmap Snapshot'),
+  insight('insight', '借贷与报销概览', 'Loans & Claims Snapshot'),
+  dimensionPreview('dimensionPreview', '多维收支分布快览', 'Multi-Dimension Breakdown'),
+  trend('trend', '收支趋势与日序列', 'Income & Expense Trends'),
+  categoryShare('categoryShare', '分类收支构成占比', 'Category Share'),
+  tags('tags', '交易标签排行', 'Top Tags'),
+  payees('payees', '交易对象排行', 'Top Payees'),
+  moreReports('moreReports', '更多深度洞察报表', 'More Deep Reports');
 
-  const StatsCardId(this.wireId, this.titleZh);
+  const StatsCardId(this.wireId, this.titleZh, this.titleEn);
 
   final String wireId;
   final String titleZh;
+  final String titleEn;
+
+  String titleForLocale(String? languageCode) =>
+      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? titleEn : titleZh;
 
   /// `moreReports` 为进入 View 6.1 / View 6.2 的保底锚点卡，归一化固定置底且禁止隐藏（对齐《卷 A-02 §4.4》）。
   bool get isPinnedBottomAnchor => this == StatsCardId.moreReports;

@@ -6,6 +6,7 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/quick_add/application/quick_add_cubit.dart';
 import 'package:fortuneboot/features/quick_add/data/quick_add_models_and_service.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 全局唯一入账回执高对比紧凑青绿胶囊卡（严格对齐《卷 A-02 §5.2》、《卷 C-01 图 7C》与 `UI-P3 P1-7`）。
 ///
@@ -142,10 +143,14 @@ class _GlobalUniqueReceiptBannerState extends State<GlobalUniqueReceiptBanner> {
           final String currencySymbol =
               QuickAddEquationSummary.currencySymbolForIso(currencyIso);
           final int billType = receipt.billType ?? 1;
-          final String typeLabel =
-              BillTypeCapability.registry[billType]?.labelZh ?? '流水';
-          final String titleText = (receipt.title ?? '').trim().isNotEmpty
-              ? receipt.title!.trim()
+          final String typeLabel = BillTypeCapability.registry[billType]
+                  ?.labelForLocale(context.languageCode) ??
+              context.tr('流水', 'Entry');
+          final String rawTitle = (receipt.title ?? '').trim();
+          final String titleText = rawTitle.isNotEmpty
+              ? (rawTitle == '内部转账'
+                  ? context.tr('内部转账', 'Transfer')
+                  : rawTitle)
               : typeLabel;
 
           return Align(
@@ -176,7 +181,10 @@ class _GlobalUniqueReceiptBannerState extends State<GlobalUniqueReceiptBanner> {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: <Widget>[
                                 Text(
-                                  '✓ 已记一笔 · $titleText${receipt.isConfirmed ? "" : " (待确认)"}',
+                                  context.tr(
+                                    '✓ 已记一笔 · $titleText${receipt.isConfirmed ? "" : " (待确认)"}',
+                                    '✓ Recorded · $titleText${receipt.isConfirmed ? "" : " (Unconfirmed)"}',
+                                  ),
                                   key: const ValueKey<String>(
                                     'receipt_banner_header_text',
                                   ),
@@ -209,7 +217,8 @@ class _GlobalUniqueReceiptBannerState extends State<GlobalUniqueReceiptBanner> {
                               'receipt_banner_close_btn',
                             ),
                             icon: Icons.close,
-                            semanticsLabel: '关闭入账回执',
+                            semanticsLabel:
+                                context.tr('关闭入账回执', 'Dismiss receipt'),
                             foregroundColor: accentTeal,
                             backgroundColor: cardBg,
                             onPressed: () =>
@@ -226,7 +235,7 @@ class _GlobalUniqueReceiptBannerState extends State<GlobalUniqueReceiptBanner> {
                                 key: const ValueKey<String>(
                                   'receipt_action_record_another',
                                 ),
-                                label: '再记一笔',
+                                label: context.tr('再记一笔', 'Record Another'),
                                 variant: HigButtonVariant.secondary,
                                 expandFullWidth: true,
                                 onPressed: () {
@@ -241,7 +250,7 @@ class _GlobalUniqueReceiptBannerState extends State<GlobalUniqueReceiptBanner> {
                                 key: const ValueKey<String>(
                                   'receipt_action_view_bill',
                                 ),
-                                label: '查看此笔流水',
+                                label: context.tr('查看此笔流水', 'View Entry'),
                                 expandFullWidth: true,
                                 onPressed: () {
                                   context.read<ReceiptOwnerCubit>().dismiss();
@@ -261,7 +270,7 @@ class _GlobalUniqueReceiptBannerState extends State<GlobalUniqueReceiptBanner> {
                               key: const ValueKey<String>(
                                 'receipt_action_record_another',
                               ),
-                              label: '再记一笔',
+                              label: context.tr('再记一笔', 'Record Another'),
                               variant: HigButtonVariant.secondary,
                               expandFullWidth: true,
                               onPressed: () {
@@ -274,7 +283,7 @@ class _GlobalUniqueReceiptBannerState extends State<GlobalUniqueReceiptBanner> {
                               key: const ValueKey<String>(
                                 'receipt_action_view_bill',
                               ),
-                              label: '查看此笔流水',
+                              label: context.tr('查看此笔流水', 'View Entry'),
                               expandFullWidth: true,
                               onPressed: () {
                                 context.read<ReceiptOwnerCubit>().dismiss();
@@ -329,7 +338,7 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
 
         return HigAdaptiveModal(
           posture: posture,
-          title: '单据分录回执详情',
+          title: context.tr('单据分录回执详情', 'Order Entry Receipt'),
           onClose: quickAddCubit.closeInspectedReceiptDetail,
           child: Column(
             key: ValueKey<String>(
@@ -350,7 +359,10 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '${bill.title}（${bill.capability.labelZh}）',
+                        context.tr(
+                          '${bill.title}（${bill.capability.labelZh}）',
+                          '${bill.title} (${bill.capability.labelForLocale(context.languageCode)})',
+                        ),
                         style: TextStyle(
                           fontSize: 15.0,
                           fontWeight: FontWeight.w700,
@@ -369,7 +381,10 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                       ),
                       const SizedBox(height: 6.0),
                       Text(
-                        '状态：${bill.confirm ? "已确认入账" : "待确认明细"} · ${bill.include ? "计入统计" : "不计统计"}',
+                        context.tr(
+                          '状态：${bill.confirm ? "已确认入账" : "待确认明细"} · ${bill.include ? "计入统计" : "不计统计"}',
+                          'Status: ${bill.confirm ? "Confirmed" : "Unconfirmed"} · ${bill.include ? "Included" : "Excluded"}',
+                        ),
                         style: TextStyle(
                           fontSize: 12.0,
                           color: surfaces.secondaryInk,
@@ -377,7 +392,10 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                       ),
                       const SizedBox(height: 4.0),
                       Text(
-                        '交易时间：${bill.tradeTime}',
+                        context.tr(
+                          '交易时间：${bill.tradeTime}',
+                          'Time: ${bill.tradeTime}',
+                        ),
                         style: TextStyle(
                           fontSize: 12.0,
                           color: surfaces.mutedInk,
@@ -387,7 +405,7 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                       if (bill.remark.isNotEmpty) ...<Widget>[
                         const SizedBox(height: 4.0),
                         Text(
-                          '备注：${bill.remark}',
+                          context.tr('备注：${bill.remark}', 'Note: ${bill.remark}'),
                           style: TextStyle(
                             fontSize: 12.0,
                             color: surfaces.secondaryInk,
@@ -405,7 +423,9 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                   key: const ValueKey<String>(
                     'pending_order_receipt_confirm_btn',
                   ),
-                  label: state.isConfirmingReceiptEntry ? '确认中…' : '确认入账',
+                  label: state.isConfirmingReceiptEntry
+                      ? context.tr('确认中…', 'Confirming…')
+                      : context.tr('确认入账', 'Confirm Entry'),
                   expandFullWidth: true,
                   onPressed: state.isConfirmingReceiptEntry
                       ? null
@@ -418,7 +438,7 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                   key: const ValueKey<String>(
                     'pending_order_receipt_open_workbench_btn',
                   ),
-                  label: '前往关联单据查看',
+                  label: context.tr('前往关联单据查看', 'Open Linked Order'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed:
@@ -430,7 +450,7 @@ class QuickAddPendingOrderReceiptDetailModal extends StatelessWidget {
                 key: const ValueKey<String>(
                   'pending_order_receipt_detail_close_btn',
                 ),
-                label: '关闭详情',
+                label: context.tr('关闭详情', 'Close'),
                 variant: HigButtonVariant.secondary,
                 expandFullWidth: true,
                 onPressed: quickAddCubit.closeInspectedReceiptDetail,

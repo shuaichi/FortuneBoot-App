@@ -4,6 +4,7 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/groups_books/application/groups_books_cubit.dart';
 import 'package:fortuneboot/features/groups_books/data/groups_books_models_and_service.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// Views 2.1 ~ 2.3 分组治理、成员协作与账本治理统一工作台。
 ///
@@ -195,7 +196,9 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
     required HigTextStyles textStyles,
   }) {
     final bool canCreateGroup = cubit.authorizer.canCreateOwnGroup;
-    final String roleText = selectedGroup?.roleType?.labelZh ?? '未选分组';
+    final String roleText =
+        selectedGroup?.roleType?.labelForLocale(context.languageCode) ??
+            context.tr('未选分组', 'No Group');
 
     return DecoratedBox(
       key: const ValueKey<String>('groups_books_scope_header_card'),
@@ -219,14 +222,17 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     BalancedCjkLabel(
-                      '分组、成员与账本',
+                      context.tr('分组、成员与账本', 'Groups, Members & Books'),
                       style: textStyles.cardTitle(color: surfaces.primaryInk),
                     ),
                     const SizedBox(height: 4.0),
                     Text(
                       selectedGroup == null
-                          ? '请选择或新建财务分组'
-                          : '当前分组：${selectedGroup.groupName} (${selectedGroup.defaultCurrency}) · 本组身份：$roleText',
+                          ? context.tr('请选择或新建财务分组', 'Select or create a financial group')
+                          : context.tr(
+                              '当前分组：${selectedGroup.groupName} (${selectedGroup.defaultCurrency}) · 本组身份：$roleText',
+                              'Active Group: ${selectedGroup.groupName} (${selectedGroup.defaultCurrency}) · Role: $roleText',
+                            ),
                       key: const ValueKey<String>(
                         'groups_books_current_scope_summary',
                       ),
@@ -241,7 +247,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                   key: const ValueKey<String>(
                     'groups_open_create_modal_btn',
                   ),
-                  label: '新建分组',
+                  label: context.tr('新建分组', 'New Group'),
                   onPressed: (!state.isMutating && canCreateGroup)
                       ? cubit.openCreateGroupModal
                       : null,
@@ -256,11 +262,15 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                   spacing: 8.0,
                   runSpacing: 8.0,
                   children: state.groups.map((FortuneGroupDetailVo g) {
-                    final String roleTag = g.roleType?.labelZh ?? '';
+                    final String roleTag =
+                        g.roleType?.labelForLocale(context.languageCode) ?? '';
                     final bool isDefault =
                         state.personalDefaultGroupId == g.groupId;
                     final String chipText = isDefault
-                        ? '${g.groupName} · 默认 ($roleTag)'
+                        ? context.tr(
+                            '${g.groupName} · 默认 ($roleTag)',
+                            '${g.groupName} · Default ($roleTag)',
+                          )
                         : '${g.groupName} ($roleTag)';
                     return HigActionChip(
                       key: ValueKey<String>('scope_switch_group_${g.groupId}'),
@@ -273,22 +283,23 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
               else
                 FbPickerSummaryRow(
                   key: const ValueKey<String>('groups_scope_switcher_picker'),
-                  label: '切换分组',
+                  label: context.tr('切换分组', 'Switch Group'),
                   summaryText: selectedGroup == null
-                      ? '请选择分组'
+                      ? context.tr('请选择分组', 'Select group')
                       : '${selectedGroup.groupName} (${FbCurrencyDisplayHelper.extractCleanIsoCode(selectedGroup.defaultCurrency)})',
                   onTap: () async {
                     final FbPickerOption<int>? picked =
                         await FbSearchablePickerSheet.showSingle<int>(
                       context: context,
-                      title: '切换财务分组',
+                      title: context.tr('切换财务分组', 'Switch Group'),
                       initialSelectedValue: selectedGroup?.groupId,
                       options: state.groups
                           .map(
                             (FortuneGroupDetailVo g) => FbPickerOption<int>(
                               value: g.groupId,
                               label: g.groupName,
-                              subtitle: g.roleType?.labelZh,
+                              subtitle: g.roleType
+                                  ?.labelForLocale(context.languageCode),
                               trailingBadgeText:
                                   FbCurrencyDisplayHelper.extractCleanIsoCode(
                                 g.defaultCurrency,
@@ -296,7 +307,8 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                             ),
                           )
                           .toList(growable: false),
-                      searchHintText: '搜索分组名称...',
+                      searchHintText:
+                          context.tr('搜索分组名称...', 'Search group name…'),
                     );
                     if (picked != null) {
                       cubit.selectAndActivateGroup(picked.value);
@@ -314,12 +326,12 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
     GroupsBooksCubit cubit,
     GroupsBooksGovernanceState state,
   ) {
-    const List<(GroupsBooksManageTab, String)> tabs =
+    final List<(GroupsBooksManageTab, String)> tabs =
         <(GroupsBooksManageTab, String)>[
-      (GroupsBooksManageTab.groups, '财务分组'),
-      (GroupsBooksManageTab.members, '成员协作'),
-      (GroupsBooksManageTab.books, '正常账本'),
-      (GroupsBooksManageTab.booksRecycleBin, '账本回收站'),
+      (GroupsBooksManageTab.groups, context.tr('财务分组', 'Groups')),
+      (GroupsBooksManageTab.members, context.tr('成员协作', 'Members')),
+      (GroupsBooksManageTab.books, context.tr('正常账本', 'Books')),
+      (GroupsBooksManageTab.booksRecycleBin, context.tr('账本回收站', 'Trash')),
     ];
 
     return HigSegmentedControl<GroupsBooksManageTab>(
@@ -347,8 +359,11 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
     if (state.groups.isEmpty) {
       return _EmptySectionCard(
         cardKey: const ValueKey<String>('groups_empty_card'),
-        title: '暂无可访问的财务分组',
-        subtitle: '点击上方「新建分组」即可创建独立财务分组并自动成为管理员。',
+        title: context.tr('暂无可访问的财务分组', 'No Financial Groups'),
+        subtitle: context.tr(
+          '点击上方「新建分组」即可创建独立财务分组并自动成为管理员。',
+          'Tap "New Group" above to create a financial group and become its admin.',
+        ),
         surfaces: surfaces,
       );
     }
@@ -409,19 +424,23 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         runSpacing: 6.0,
                         children: <Widget>[
                           _StatusPillBadge(
-                            label:
-                                '角色：${group.roleType?.labelZh ?? group.roleTypeDesc}',
+                            label: context.tr(
+                              '角色：${group.roleType?.labelZh ?? group.roleTypeDesc}',
+                              'Role: ${group.roleType?.labelForLocale(context.languageCode) ?? context.trMsg(group.roleTypeDesc)}',
+                            ),
                             card: group.roleType == GroupRole.owner
                                 ? semantic.focusBlue
                                 : semantic.neutralGraphite,
                           ),
                           if (isPersonalDefault)
                             _StatusPillBadge(
-                              label: '个人默认组',
+                              label: context.tr('个人默认组', 'Personal Default'),
                               card: semantic.systemSuccessTeal,
                             ),
                           _StatusPillBadge(
-                            label: group.enable ? '已启用' : '已停用',
+                            label: group.enable
+                                ? context.tr('已启用', 'Active')
+                                : context.tr('已停用', 'Disabled'),
                             card: group.enable
                                 ? semantic.systemSuccessTeal
                                 : semantic.pendingAmber,
@@ -436,8 +455,12 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                     Text(
                       <String>[
                         if (group.defaultBookName.isNotEmpty)
-                          '组默认账本：${group.defaultBookName}',
-                        if (group.remark.isNotEmpty) '备注：${group.remark}',
+                          context.tr(
+                            '组默认账本：${group.defaultBookName}',
+                            'Default Book: ${group.defaultBookName}',
+                          ),
+                        if (group.remark.isNotEmpty)
+                          context.tr('备注：${group.remark}', 'Note: ${group.remark}'),
                       ].join(' · '),
                       style: TextStyle(
                         fontSize: 12.0,
@@ -454,7 +477,9 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         key: ValueKey<String>(
                           'group_activate_btn_${group.groupId}',
                         ),
-                        label: isActiveSelected ? '当前活跃组' : '切换至此组',
+                        label: isActiveSelected
+                            ? context.tr('当前活跃组', 'Active Group')
+                            : context.tr('切换至此组', 'Switch Here'),
                         variant: HigButtonVariant.secondary,
                         onPressed: isActiveSelected
                             ? null
@@ -464,7 +489,9 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         key: ValueKey<String>(
                           'group_set_default_btn_${group.groupId}',
                         ),
-                        label: isPersonalDefault ? '已是默认组' : '设为默认组',
+                        label: isPersonalDefault
+                            ? context.tr('已是默认组', 'Default Group')
+                            : context.tr('设为默认组', 'Set Default'),
                         variant: HigButtonVariant.secondary,
                         onPressed: canSetDefault
                             ? () => cubit.setPersonalDefaultGroup(group)
@@ -474,7 +501,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         key: ValueKey<String>(
                           'group_edit_btn_${group.groupId}',
                         ),
-                        label: '编辑分组',
+                        label: context.tr('编辑分组', 'Edit'),
                         variant: HigButtonVariant.secondary,
                         onPressed: canEditGroup
                             ? () => cubit.openModifyGroupModal(group)
@@ -484,7 +511,9 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         key: ValueKey<String>(
                           'group_toggle_enable_btn_${group.groupId}',
                         ),
-                        label: group.enable ? '停用分组' : '启用分组',
+                        label: group.enable
+                            ? context.tr('停用分组', 'Disable')
+                            : context.tr('启用分组', 'Enable'),
                         variant: HigButtonVariant.secondary,
                         onPressed: canToggleEnable
                             ? () => cubit.toggleGroupEnable(
@@ -497,7 +526,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         key: ValueKey<String>(
                           'group_delete_btn_${group.groupId}',
                         ),
-                        label: '删除分组',
+                        label: context.tr('删除分组', 'Delete'),
                         variant: HigButtonVariant.danger,
                         onPressed: canDeleteGroup
                             ? () => cubit.openDeleteGroupConfirmModal(group)
@@ -545,7 +574,9 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  isOwner ? '邀请成员加入当前分组' : '邀请成员（仅本分组管理员可用）',
+                  isOwner
+                      ? context.tr('邀请成员加入当前分组', 'Invite Member to Group')
+                      : context.tr('邀请成员（仅本分组管理员可用）', 'Invite Member (Group Admin Only)'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 const SizedBox(height: 10.0),
@@ -554,8 +585,8 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                       const ValueKey<String>('member_invite_username_field'),
                   controller: _inviteUsernameCtrl,
                   enabled: isOwner && !state.isMutating,
-                  label: '受邀用户名',
-                  hintText: '输入已注册成员的登录用户名',
+                  label: context.tr('受邀用户名', 'Username'),
+                  hintText: context.tr('输入已注册成员的登录用户名', 'Enter registered username'),
                   useInsetBackground: true,
                 ),
                 const SizedBox(height: 10.0),
@@ -579,7 +610,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                       ),
                     HigButton(
                       key: const ValueKey<String>('member_invite_submit_btn'),
-                      label: '发送邀请',
+                      label: context.tr('发送邀请', 'Send Invite'),
                       onPressed: (isOwner &&
                               !state.isMutating &&
                               _inviteUsernameCtrl.text.trim().isNotEmpty)
@@ -596,8 +627,11 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
         if (state.members.isEmpty)
           _EmptySectionCard(
             cardKey: const ValueKey<String>('members_empty_card'),
-            title: '暂无协作成员记录',
-            subtitle: '分组成员将在此处展示角色与协作关系。',
+            title: context.tr('暂无协作成员记录', 'No Members Found'),
+            subtitle: context.tr(
+              '分组成员将在此处展示角色与协作关系。',
+              'Group members and collaboration roles will appear here.',
+            ),
             surfaces: surfaces,
           )
         else
@@ -645,16 +679,19 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                                 ),
                               ),
                               _StatusPillBadge(
-                                label: member.roleTypeDesc.isNotEmpty
-                                    ? member.roleTypeDesc
-                                    : (member.roleType?.labelZh ?? '成员'),
+                                label: member.roleType != null
+                                    ? member.roleType!
+                                        .labelForLocale(context.languageCode)
+                                    : (member.roleTypeDesc.isNotEmpty
+                                        ? context.trMsg(member.roleTypeDesc)
+                                        : context.tr('成员', 'Member')),
                                 card: member.roleType == GroupRole.owner
                                     ? semantic.focusBlue
                                     : semantic.neutralGraphite,
                               ),
                               if (isSelf)
                                 _StatusPillBadge(
-                                  label: '当前登录本人',
+                                  label: context.tr('当前登录本人', 'You'),
                                   card: semantic.systemSuccessTeal,
                                 ),
                             ],
@@ -666,7 +703,9 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         key: ValueKey<String>(
                           'member_remove_btn_${member.userGroupRelationId}',
                         ),
-                        label: isSelf ? '本人不可移除' : '移除成员',
+                        label: isSelf
+                            ? context.tr('本人不可移除', 'Cannot Remove Self')
+                            : context.tr('移除成员', 'Remove'),
                         variant: HigButtonVariant.danger,
                         onPressed: canRemoveMember
                             ? () => cubit.openRemoveMemberFallbackModal(member)
@@ -706,12 +745,15 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             BalancedCjkLabel(
-              '本分组正常账本列表 (${state.activeBooks.length})',
+              context.tr(
+                '本分组正常账本列表 (${state.activeBooks.length})',
+                'Active Books (${state.activeBooks.length})',
+              ),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             HigButton(
               key: const ValueKey<String>('books_open_create_modal_btn'),
-              label: '新建账本',
+              label: context.tr('新建账本', 'New Book'),
               onPressed: canCreateOrEditBook ? cubit.openCreateBookModal : null,
             ),
           ],
@@ -735,8 +777,11 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
         if (state.activeBooks.isEmpty)
           _EmptySectionCard(
             cardKey: const ValueKey<String>('active_books_empty_card'),
-            title: '当前分组暂无正常账本',
-            subtitle: '管理员或协作者可点击「新建账本」创建（新建默认启用）。',
+            title: context.tr('当前分组暂无正常账本', 'No Active Books'),
+            subtitle: context.tr(
+              '管理员或协作者可点击「新建账本」创建（新建默认启用）。',
+              'Admins or collaborators can tap "New Book" to create one.',
+            ),
             surfaces: surfaces,
           )
         else
@@ -760,8 +805,8 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                 child: HigCupertinoPressableRow(
                   rowKey: ValueKey<String>('book_card_tap_row_${book.bookId}'),
                   semanticsLabel: isCurrentActiveBook
-                      ? '${book.bookName}（当前使用中）'
-                      : '切换至账本 ${book.bookName}',
+                      ? context.tr('${book.bookName}（当前使用中）', '${book.bookName} (In Use)')
+                      : context.tr('切换至账本 ${book.bookName}', 'Switch to ${book.bookName}'),
                   onTap: (!isCurrentActiveBook && book.enable)
                       ? () => cubit.activateBookInCurrentGroup(book)
                       : null,
@@ -787,22 +832,22 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                                   ),
                                   if (isCurrentActiveBook)
                                     _StatusPillBadge(
-                                      label: '当前使用中',
+                                      label: context.tr('当前使用中', 'In Use'),
                                       card: semantic.systemSuccessTeal,
                                     ),
                                   if (isGroupDefaultBook)
                                     _StatusPillBadge(
-                                      label: '默认账本',
+                                      label: context.tr('默认账本', 'Default'),
                                       card: semantic.focusBlue,
                                     ),
                                   if (!book.enable)
                                     _StatusPillBadge(
-                                      label: '已停用',
+                                      label: context.tr('已停用', 'Disabled'),
                                       card: semantic.pendingAmber,
                                     ),
                                   if (book.hasBillsOrOrders)
                                     _StatusPillBadge(
-                                      label: '已锁币种',
+                                      label: context.tr('已锁币种', 'Currency Locked'),
                                       card: semantic.neutralGraphite,
                                     ),
                                 ],
@@ -812,6 +857,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                                 _formatFourDefaultAccountsSummary(
                                   book,
                                   state.enabledAccountsInGroup,
+                                  english: context.isEn,
                                 ),
                                 key: ValueKey<String>(
                                   'book_default_accounts_summary_${book.bookId}',
@@ -824,7 +870,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                               if (book.remark.isNotEmpty) ...<Widget>[
                                 const SizedBox(height: 4.0),
                                 Text(
-                                  '备注：${book.remark}',
+                                  context.tr('备注：${book.remark}', 'Note: ${book.remark}'),
                                   style: TextStyle(
                                     fontSize: 12.0,
                                     color: surfaces.mutedInk,
@@ -834,7 +880,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                               if (!isCurrentActiveBook && book.enable) ...<Widget>[
                                 const SizedBox(height: 4.0),
                                 Text(
-                                  '轻点卡片即可切换至此账本',
+                                  context.tr('轻点卡片即可切换至此账本', 'Tap card to switch to this book'),
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: semantic.focusBlue.foreground,
@@ -850,7 +896,10 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                             'book_more_actions_btn_${book.bookId}',
                           ),
                           icon: Icons.more_horiz_rounded,
-                          semanticsLabel: '账本更多操作 ${book.bookName}',
+                          semanticsLabel: context.tr(
+                            '账本更多操作 ${book.bookName}',
+                            'More actions for ${book.bookName}',
+                          ),
                           onPressed: () => _openBookActionsBottomSheet(
                             context: context,
                             cubit: cubit,
@@ -918,7 +967,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                 if (!isCurrentActiveBook && book.enable) ...<Widget>[
                   HigButton(
                     key: ValueKey<String>('book_activate_btn_${book.bookId}'),
-                    label: '切换为当前账本',
+                    label: sheetCtx.tr('切换为当前账本', 'Set as Active Book'),
                     variant: HigButtonVariant.secondary,
                     expandFullWidth: true,
                     onPressed: () {
@@ -930,7 +979,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                 ],
                 HigButton(
                   key: ValueKey<String>('book_edit_btn_${book.bookId}'),
-                  label: '默认收支账户',
+                  label: sheetCtx.tr('默认收支账户', 'Default Accounts & Edit'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: canCreateOrEditBook
@@ -943,8 +992,9 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                 const SizedBox(height: 8.0),
                 HigButton(
                   key: ValueKey<String>('book_set_default_btn_${book.bookId}'),
-                  label:
-                      isGroupDefaultBook ? '已是分组默认账本' : '设为分组默认账本',
+                  label: isGroupDefaultBook
+                      ? sheetCtx.tr('已是分组默认账本', 'Group Default Book')
+                      : sheetCtx.tr('设为分组默认账本', 'Set as Group Default'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: canSetDefaultBook
@@ -959,7 +1009,9 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                   key: ValueKey<String>(
                     'book_toggle_enable_btn_${book.bookId}',
                   ),
-                  label: book.enable ? '停用账本' : '启用账本',
+                  label: book.enable
+                      ? sheetCtx.tr('停用账本', 'Disable Book')
+                      : sheetCtx.tr('启用账本', 'Enable Book'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: canToggleBookEnable
@@ -975,7 +1027,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                 const SizedBox(height: 8.0),
                 HigButton(
                   key: ValueKey<String>('book_recycle_btn_${book.bookId}'),
-                  label: '移入回收站',
+                  label: sheetCtx.tr('移入回收站', 'Move to Trash'),
                   variant: HigButtonVariant.danger,
                   expandFullWidth: true,
                   onPressed: canRecycleThisBook
@@ -1008,8 +1060,11 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
     if (state.recycledBooks.isEmpty) {
       return _EmptySectionCard(
         cardKey: const ValueKey<String>('recycle_books_empty_card'),
-        title: '账本回收站为空',
-        subtitle: '移入回收站的账本可由管理员/协作者恢复，仅本组管理员可执行彻底删除。',
+        title: context.tr('账本回收站为空', 'Book Trash Is Empty'),
+        subtitle: context.tr(
+          '移入回收站的账本可由管理员/协作者恢复，仅本组管理员可执行彻底删除。',
+          'Trashed books can be restored by admins or collaborators; permanent deletion requires Group Admin.',
+        ),
         surfaces: surfaces,
       );
     }
@@ -1043,7 +1098,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         style: textStyles.cardTitle(color: surfaces.primaryInk),
                       ),
                       _StatusPillBadge(
-                        label: '已移入回收站',
+                        label: context.tr('已移入回收站', 'In Trash'),
                         card: semantic.pendingAmber,
                       ),
                     ],
@@ -1057,7 +1112,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         key: ValueKey<String>(
                           'book_restore_btn_${book.bookId}',
                         ),
-                        label: '恢复账本',
+                        label: context.tr('恢复账本', 'Restore'),
                         variant: HigButtonVariant.secondary,
                         onPressed: canRestore
                             ? () => cubit.restoreBookFromRecycleBin(book)
@@ -1067,7 +1122,7 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                         key: ValueKey<String>(
                           'book_hard_delete_btn_${book.bookId}',
                         ),
-                        label: '彻底删除',
+                        label: context.tr('彻底删除', 'Delete Permanently'),
                         variant: HigButtonVariant.danger,
                         onPressed: canHardDelete
                             ? () => cubit.hardDeleteBookFromRecycleBin(book)
@@ -1086,20 +1141,29 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
 
   static String _formatFourDefaultAccountsSummary(
     FortuneBookDetailVo book,
-    List<EnabledAccountOptionDto> accounts,
-  ) {
+    List<EnabledAccountOptionDto> accounts, {
+    bool english = false,
+  }) {
     String labelFor(int? id, String voFallbackName) {
       if (id == null) {
-        return '未绑定';
+        return english ? 'Unbound' : '未绑定';
       }
       for (final EnabledAccountOptionDto acc in accounts) {
         if (acc.accountId == id) {
           return acc.accountName;
         }
       }
-      return voFallbackName.isNotEmpty ? voFallbackName : '已绑定账户';
+      return voFallbackName.isNotEmpty
+          ? voFallbackName
+          : (english ? 'Bound' : '已绑定账户');
     }
 
+    if (english) {
+      return 'Exp: ${labelFor(book.defaultExpenseAccountId, book.defaultExpenseAccountName)} · '
+          'Inc: ${labelFor(book.defaultIncomeAccountId, book.defaultIncomeAccountName)} · '
+          'Out: ${labelFor(book.defaultTransferOutAccountId, book.defaultTransferOutAccountName)} · '
+          'In: ${labelFor(book.defaultTransferInAccountId, book.defaultTransferInAccountName)}';
+    }
     return '默认支出：${labelFor(book.defaultExpenseAccountId, book.defaultExpenseAccountName)} · '
         '默认收入：${labelFor(book.defaultIncomeAccountId, book.defaultIncomeAccountName)} · '
         '默认转出：${labelFor(book.defaultTransferOutAccountId, book.defaultTransferOutAccountName)} · '
@@ -1273,7 +1337,10 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '默认收支账户与账本设置：${widget.book.bookName}',
+              context.tr(
+                '默认收支账户与账本设置：${widget.book.bookName}',
+                'Default Accounts & Book Settings: ${widget.book.bookName}',
+              ),
               style: TextStyle(
                 fontSize: 15.0,
                 fontWeight: FontWeight.w700,
@@ -1285,8 +1352,8 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
               textFieldKey: const ValueKey<String>('book_modify_name_field'),
               controller: _nameCtrl,
               enabled: !widget.isMutating && widget.canEdit,
-              label: '账本名称',
-              hintText: '输入账本名称',
+              label: context.tr('账本名称', 'Book Name'),
+              hintText: context.tr('输入账本名称', 'Enter book name'),
               useInsetBackground: true,
             ),
             const SizedBox(height: 12.0),
@@ -1302,7 +1369,10 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
                 child: Padding(
                   padding: const EdgeInsets.all(10.0),
                   child: Text(
-                    '账本默认币种（已有流水/单据只读锁定）：${widget.book.defaultCurrency}',
+                    context.tr(
+                      '账本默认币种（已有流水/单据只读锁定）：${widget.book.defaultCurrency}',
+                      'Base Currency (Locked by existing entries): ${widget.book.defaultCurrency}',
+                    ),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w700,
@@ -1314,9 +1384,10 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
             else ...<Widget>[
               FbPickerSummaryRow(
                 key: const ValueKey<String>('book_modify_currency_picker_row'),
-                label: '账本默认币种',
+                label: context.tr('账本默认币种', 'Base Currency'),
                 summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
                   rawCode: _defaultCurrency,
+                  languageCode: context.languageCode,
                 ),
                 onTap: widget.isMutating
                     ? null
@@ -1330,7 +1401,7 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
                         final FbPickerOption<String>? picked =
                             await FbSearchablePickerSheet.showSingle<String>(
                           context: context,
-                          title: '选择账本默认币种',
+                          title: context.tr('选择账本默认币种', 'Select Base Currency'),
                           initialSelectedValue: _defaultCurrency,
                           options: sortedCodes
                               .map(
@@ -1339,17 +1410,19 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
                                   label:
                                       FbCurrencyDisplayHelper.formatDisplayLabel(
                                     rawCode: c,
+                                    languageCode: context.languageCode,
                                   ),
                                   groupLabel: FbCurrencyDisplayHelper
                                           .isCommonCurrency(c)
-                                      ? '常用币种'
-                                      : '更多币种',
+                                      ? context.tr('常用币种', 'Common Currencies')
+                                      : context.tr('更多币种', 'More Currencies'),
                                   searchKeywords: FbCurrencyDisplayHelper
                                       .buildSearchKeywords(rawCode: c),
                                 ),
                               )
                               .toList(growable: false),
-                          searchHintText: '搜索货币代码或中文名...',
+                          searchHintText:
+                              context.tr('搜索货币代码或中文名...', 'Search currency code or name…'),
                         );
                         if (picked != null && mounted) {
                           setState(() => _defaultCurrency = picked.value);
@@ -1395,8 +1468,8 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
               controller: _remarkCtrl,
               enabled: !widget.isMutating && widget.canEdit,
               maxLines: 2,
-              label: '账本备注',
-              hintText: '选填，输入账本用途说明',
+              label: context.tr('账本备注', 'Note'),
+              hintText: context.tr('选填，输入账本用途说明', 'Optional book note'),
               useInsetBackground: true,
             ),
             const SizedBox(height: 14.0),
@@ -1406,13 +1479,15 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
               children: <Widget>[
                 HigButton(
                   key: const ValueKey<String>('book_modify_save_btn'),
-                  label: widget.isMutating ? '正在保存账本' : '保存账本修改',
+                  label: widget.isMutating
+                      ? context.tr('正在保存账本', 'Saving…')
+                      : context.tr('保存账本修改', 'Save Changes'),
                   isBlindHighFrequency: true,
                   onPressed: _canSubmit ? _handleSave : null,
                 ),
                 HigButton(
                   key: const ValueKey<String>('book_modify_cancel_btn'),
-                  label: '取消编辑',
+                  label: context.tr('取消编辑', 'Cancel'),
                   variant: HigButtonVariant.secondary,
                   onPressed: widget.isMutating ? null : widget.onCancel,
                 ),
@@ -1437,7 +1512,7 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
         )
         .toList(growable: false);
 
-    String summary = '未绑定';
+    String summary = context.tr('未绑定', 'Unbound');
     EnabledAccountOptionDto? selectedAcc;
     if (selectedAccountId != null) {
       for (final EnabledAccountOptionDto acc in eligible) {
@@ -1452,7 +1527,7 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
 
     return FbPickerSummaryRow(
       key: ValueKey<String>('book_modify_slot_${slot.jsonFieldKey}_picker'),
-      label: slot.labelZh,
+      label: slot.labelForLocale(context.languageCode),
       leadingWidget: selectedAcc == null
           ? null
           : FbAccountBrandAvatar(
@@ -1469,17 +1544,18 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
               final FbPickerOption<int>? picked =
                   await FbSearchablePickerSheet.showSingle<int>(
                 context: context,
-                title: '选择${slot.labelZh}',
+                title: context.tr('选择${slot.labelZh}', 'Select ${slot.labelEn}'),
                 initialSelectedValue: selectedAccountId,
                 allowClear: true,
-                clearLabel: '未绑定（清空）',
+                clearLabel: context.tr('未绑定（清空）', 'Unbound (Clear)'),
                 onCleared: () => onSelect(null),
                 options: eligible
                     .map(
                       (EnabledAccountOptionDto acc) => FbPickerOption<int>(
                         value: acc.accountId,
                         label: acc.accountName,
-                        groupLabel: acc.accountType.labelZh,
+                        groupLabel:
+                            acc.accountType.labelForLocale(context.languageCode),
                         leadingWidget: FbAccountBrandAvatar(
                           icon: acc.icon,
                           accountName: acc.accountName,
@@ -1495,7 +1571,8 @@ class _BookModifyEditorCardState extends State<_BookModifyEditorCard> {
                       ),
                     )
                     .toList(growable: false),
-                searchHintText: '搜索账户名称或币种...',
+                searchHintText:
+                    context.tr('搜索账户名称或币种...', 'Search account or currency…'),
               );
               if (picked != null) {
                 onSelect(picked.value);
@@ -1560,7 +1637,7 @@ class _GovernanceNoticeBanner extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12.0),
         child: Text(
-          message,
+          context.trMsg(message),
           style: TextStyle(
             fontSize: 12.0,
             fontWeight: FontWeight.w600,

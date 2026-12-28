@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 专属业务弹窗 `#1 handshake_detail` · 「首次连接安全确认」（`UI-P6A` 去运维黑话果味重塑 + 100% 严守 `G-M1-04` 64 位 SHA-256 强比对门禁）：
 ///
@@ -91,7 +92,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
     ParsedTlsPinPairingCode? parsed,
     String? liveFormatError,
     bool matchesProbeCert,
-  }) _evaluateLivePinState(String? probeSha256) {
+  }) _evaluateLivePinState(BuildContext context, String? probeSha256) {
     final String raw = _pinInputCtrl.text.trim();
     if (raw.isEmpty) {
       return (parsed: null, liveFormatError: null, matchesProbeCert: false);
@@ -104,7 +105,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
               probeSha256.trim().toLowerCase()) {
         return (
           parsed: parsed,
-          liveFormatError: '填写的安全指纹与该服务器当前证书不一致，请重新核对',
+          liveFormatError: context.tr(
+            '填写的安全指纹与该服务器当前证书不一致，请重新核对',
+            'The entered fingerprint does not match the server certificate.',
+          ),
           matchesProbeCert: false,
         );
       }
@@ -112,7 +116,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
     } on InvalidTlsPinFormatException catch (e) {
       return (
         parsed: null,
-        liveFormatError: e.message,
+        liveFormatError: context.trMsg(e.message),
         matchesProbeCert: false,
       );
     }
@@ -126,7 +130,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
     final String pasted = (clip?.text ?? '').trim();
     if (pasted.isEmpty) {
       setState(() {
-        _pinError = '剪贴板中暂无可粘贴的安全指纹内容';
+        _pinError = context.tr(
+          '剪贴板中暂无可粘贴的安全指纹内容',
+          'Clipboard is empty.',
+        );
       });
       return;
     }
@@ -146,7 +153,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
     try {
       parsed = const TlsPinOutOfBandParser().parse(rawInput);
     } on InvalidTlsPinFormatException catch (e) {
-      setState(() => _pinError = e.message);
+      setState(() => _pinError = context.trMsg(e.message));
       return;
     }
 
@@ -156,7 +163,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         parsed.sha256Fingerprint.toLowerCase() !=
             probeSha256.trim().toLowerCase()) {
       setState(() {
-        _pinError = '填写的安全指纹与服务器实际证书不一致，请重新核对';
+        _pinError = context.tr(
+          '填写的安全指纹与服务器实际证书不一致，请重新核对',
+          'Fingerprint does not match the server certificate.',
+        );
       });
       return;
     }
@@ -165,7 +175,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         widget.payload.onCommit64HexPin;
     if (callback == null) {
       setState(() {
-        _actionNotice = '安全指纹核对通过';
+        _actionNotice = context.tr('安全指纹核对通过', 'Fingerprint verified');
       });
       return;
     }
@@ -176,28 +186,37 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _actionNotice = '安全指纹核对通过，已信任并连接此服务器';
+          _actionNotice = context.tr(
+            '安全指纹核对通过，已信任并连接此服务器',
+            'Fingerprint verified. Server trusted and connected.',
+          );
         });
       }
     } on InvalidTlsPinFormatException catch (e) {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _pinError = e.message;
+          _pinError = context.trMsg(e.message);
         });
       }
     } on TlsPinMismatchException {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _pinError = '填写的安全指纹与服务器实际证书不一致，请重新核对';
+          _pinError = context.tr(
+            '填写的安全指纹与服务器实际证书不一致，请重新核对',
+            'Fingerprint does not match the server certificate.',
+          );
         });
       }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _pinError = '安全指纹保存失败：$e';
+          _pinError = context.tr(
+            '安全指纹保存失败：$e',
+            'Failed to save fingerprint: $e',
+          );
         });
       }
     }
@@ -217,15 +236,24 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
           _isFlushingOutbox = false;
           _pendingRevocationCount = remaining;
           _actionNotice = remaining == 0
-              ? '历史登录会话退出状态已全部同步完成'
-              : '已尝试同步，剩余 $remaining 条待联网后自动同步';
+              ? context.tr(
+                  '历史登录会话退出状态已全部同步完成',
+                  'All pending sign-out revocations synced.',
+                )
+              : context.tr(
+                  '已尝试同步，剩余 $remaining 条待联网后自动同步',
+                  'Sync attempted; $remaining pending item(s) will sync when online.',
+                );
         });
       }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
           _isFlushingOutbox = false;
-          _pinError = '历史会话退出同步暂未完成：$e';
+          _pinError = context.tr(
+            '历史会话退出同步暂未完成：$e',
+            'Pending sign-out sync incomplete: $e',
+          );
         });
       }
     }
@@ -248,7 +276,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
       ParsedTlsPinPairingCode? parsed,
       String? liveFormatError,
       bool matchesProbeCert,
-    }) livePin = _evaluateLivePinState(effectiveSha256);
+    }) livePin = _evaluateLivePinState(context, effectiveSha256);
 
     final String? inputOob8Suffix = livePin.parsed == null
         ? null
@@ -297,7 +325,9 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                     const SizedBox(width: 8.0),
                     Expanded(
                       child: BalancedCjkLabel(
-                        p.guardPassed ? '首次连接安全确认' : '已拦截未加密连接',
+                        p.guardPassed
+                            ? context.tr('首次连接安全确认', 'First-Time Security Verification')
+                            : context.tr('已拦截未加密连接', 'Unencrypted Connection Blocked'),
                         style: TextStyle(
                           fontSize: 14.0,
                           fontWeight: FontWeight.w700,
@@ -311,7 +341,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  '该私有服务器使用自签名加密证书，请核对服务器启动日志中的安全指纹以防连接被篡改。',
+                  context.tr(
+                    '该私有服务器使用自签名加密证书，请核对服务器启动日志中的安全指纹以防连接被篡改。',
+                    'This private server uses a self-signed TLS certificate. Verify its SHA-256 fingerprint from your server startup logs.',
+                  ),
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.4,
@@ -320,8 +353,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  '服务器：${p.rawEndpointUrl.isEmpty ? dynamicHost.hostPort : p.rawEndpointUrl}'
-                  '${p.apiPrefix.isEmpty ? "" : "（前缀 ${p.apiPrefix}）"}',
+                  context.tr(
+                    '服务器：${p.rawEndpointUrl.isEmpty ? dynamicHost.hostPort : p.rawEndpointUrl}${p.apiPrefix.isEmpty ? "" : "（前缀 ${p.apiPrefix}）"}',
+                    'Server: ${p.rawEndpointUrl.isEmpty ? dynamicHost.hostPort : p.rawEndpointUrl}${p.apiPrefix.isEmpty ? "" : " (prefix ${p.apiPrefix})"}',
+                  ),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.secondaryInk,
@@ -330,7 +365,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 if (serverOob8Suffix != null) ...<Widget>[
                   const SizedBox(height: 4.0),
                   Text(
-                    '当前服务器证书末尾 8 位核对码：$serverOob8Suffix',
+                    context.tr(
+                      '当前服务器证书末尾 8 位核对码：$serverOob8Suffix',
+                      'Certificate last-8 verification code: $serverOob8Suffix',
+                    ),
                     key: const ValueKey<String>('handshake_detail_oob8_text'),
                     style: TextStyle(
                       fontSize: 12.0,
@@ -348,7 +386,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         // 2. 快捷粘贴安全指纹按钮 + 无框分组输入框 + 实时核对反馈
         HigButton(
           key: const ValueKey<String>('handshake_paste_clipboard_pin_btn'),
-          label: '粘贴服务器安全指纹',
+          label: context.tr('粘贴服务器安全指纹', 'Paste Server Fingerprint'),
           variant: HigButtonVariant.secondary,
           expandFullWidth: true,
           onPressed: _isSubmittingPin ? null : _handlePasteFromClipboard,
@@ -360,8 +398,11 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
           child: HigCupertinoTextFieldRow(
             textFieldKey: const ValueKey<String>('handshake_pin_input_field'),
             controller: _pinInputCtrl,
-            label: '安全指纹',
-            hintText: '粘贴完整 64 位安全指纹或配对链接',
+            label: context.tr('安全指纹', 'Fingerprint'),
+            hintText: context.tr(
+              '粘贴完整 64 位安全指纹或配对链接',
+              'Paste full 64-char SHA-256 hex or pairing URI',
+            ),
             autocorrect: false,
             enableSuggestions: false,
             enabled: !_isSubmittingPin,
@@ -378,7 +419,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                '指纹核验匹配 · 末尾 8 位核对码：$inputOob8Suffix',
+                context.tr(
+                  '指纹核验匹配 · 末尾 8 位核对码：$inputOob8Suffix',
+                  'Fingerprint matched · Last 8 chars: $inputOob8Suffix',
+                ),
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -432,7 +476,9 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         const SizedBox(height: 12.0),
         HigButton(
           key: const ValueKey<String>('handshake_commit_pin_btn'),
-          label: _isSubmittingPin ? '正在信任并连接…' : '信任并连接',
+          label: _isSubmittingPin
+              ? context.tr('正在信任并连接…', 'Trusting & Connecting…')
+              : context.tr('信任并连接', 'Trust & Connect'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: canTrustAndConnect ? _handleCommitPin : null,
@@ -452,7 +498,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   BalancedCjkLabel(
-                    '历史登录退出同步（待同步 $_pendingRevocationCount 条）',
+                    context.tr(
+                      '历史登录退出同步（待同步 $_pendingRevocationCount 条）',
+                      'Pending Sign-Out Sync ($_pendingRevocationCount)',
+                    ),
                     style: textStyles.bodyPrimary(
                       color: semantic.pendingAmber.foreground,
                     ),
@@ -461,7 +510,9 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                     const SizedBox(height: 8.0),
                     HigButton(
                       key: const ValueKey<String>('handshake_flush_outbox_btn'),
-                      label: _isFlushingOutbox ? '正在同步退出状态' : '立即同步退出状态',
+                      label: _isFlushingOutbox
+                          ? context.tr('正在同步退出状态', 'Syncing Sign-Out…')
+                          : context.tr('立即同步退出状态', 'Sync Sign-Out Now'),
                       variant: HigButtonVariant.secondary,
                       onPressed: _isFlushingOutbox ? null : _handleFlushOutbox,
                     ),
@@ -485,7 +536,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 rowKey: const ValueKey<String>(
                   'handshake_toggle_fingerprint_help_btn',
                 ),
-                semanticsLabel: '如何查看服务器指纹',
+                semanticsLabel: context.tr(
+                  '如何查看服务器指纹',
+                  'How to find server fingerprint',
+                ),
                 onTap: () => setState(
                   () => _showFingerprintHelp = !_showFingerprintHelp,
                 ),
@@ -504,7 +558,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                       const SizedBox(width: 8.0),
                       Expanded(
                         child: BalancedCjkLabel(
-                          '如何查看服务器指纹',
+                          context.tr('如何查看服务器指纹', 'How to Find Server Fingerprint'),
                           style: TextStyle(
                             fontSize: 13.0,
                             fontWeight: FontWeight.w600,
@@ -527,7 +581,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Text(
-                        '方式一：查看好记服务端容器启动日志输出的 64 位安全指纹或配对串。',
+                        context.tr(
+                          '方式一：查看好记服务端容器启动日志输出的 64 位安全指纹或配对串。',
+                          'Option 1: Check the 64-character fingerprint or pairing URI printed in FortuneBoot server startup logs.',
+                        ),
                         style: TextStyle(
                           fontSize: 12.0,
                           height: 1.38,
@@ -536,7 +593,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                       ),
                       const SizedBox(height: 8.0),
                       Text(
-                        '方式二：在终端运行以下命令读取当前服务器证书指纹：',
+                        context.tr(
+                          '方式二：在终端运行以下命令读取当前服务器证书指纹：',
+                          'Option 2: Run the command below in your terminal to inspect the certificate digest:',
+                        ),
                         style: TextStyle(
                           fontSize: 12.0,
                           color: surfaces.secondaryInk,
@@ -556,8 +616,14 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                       const SizedBox(height: 8.0),
                       Text(
                         effectiveSha256 != null
-                            ? '当前探测证书 SHA-256(cert.der): $effectiveSha256'
-                            : '当前为公共受信任证书，或尚未发起首次连接探测',
+                            ? context.tr(
+                                '当前探测证书 SHA-256(cert.der): $effectiveSha256',
+                                'Detected Certificate SHA-256(cert.der): $effectiveSha256',
+                              )
+                            : context.tr(
+                                '当前为公共受信任证书，或尚未发起首次连接探测',
+                                'Publicly trusted CA certificate, or initial probe not run yet',
+                              ),
                         key: const ValueKey<String>(
                           'handshake_detail_sha256_text',
                         ),
@@ -568,34 +634,45 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                       ),
                       const SizedBox(height: 8.0),
                       _ProbeStepRow(
-                        endpointLabel: '1. 服务端版本兼容检测（>= 1.8.1）',
+                        endpointLabel: context.tr(
+                          '1. 服务端版本兼容检测（>= 1.8.1）',
+                          '1. Server API Compatibility (>= 1.8.1)',
+                        ),
                         status: p.apiVersionProbeStatus,
                         detail: p.stage1Snapshot == null
-                            ? '待探测'
+                            ? context.tr('待探测', 'Pending')
                             : 'v${p.stage1Snapshot!.apiVersion}',
                         semantic: semantic,
                         surfaces: surfaces,
                       ),
                       const SizedBox(height: 6.0),
                       _ProbeStepRow(
-                        endpointLabel: '2. 登录验证、注册开关与时区配置',
+                        endpointLabel: context.tr(
+                          '2. 登录验证、注册开关与时区配置',
+                          '2. Auth Config, Registration & Timezone',
+                        ),
                         status: p.configProbeStatus,
                         detail: p.stage1Snapshot == null
-                            ? '待探测'
-                            : '图形验证码：${p.stage1Snapshot!.isCaptchaOn ? "开启" : "关闭"} · '
-                                '时区：${p.stage1Snapshot!.serverTimezone}',
+                            ? context.tr('待探测', 'Pending')
+                            : context.tr(
+                                '图形验证码：${p.stage1Snapshot!.isCaptchaOn ? "开启" : "关闭"} · 时区：${p.stage1Snapshot!.serverTimezone}',
+                                'Captcha: ${p.stage1Snapshot!.isCaptchaOn ? "On" : "Off"} · Timezone: ${p.stage1Snapshot!.serverTimezone}',
+                              ),
                         semantic: semantic,
                         surfaces: surfaces,
                       ),
                       const SizedBox(height: 6.0),
                       _ProbeStepRow(
-                        endpointLabel: '3. 登录密码加密公钥（2048 位）',
+                        endpointLabel: context.tr(
+                          '3. 登录密码加密公钥（2048 位）',
+                          '3. Password Encryption Key (RSA 2048-bit)',
+                        ),
                         status: p.rsaKeyProbeStatus,
                         detail: (p.stage1Snapshot?.rsaPublicKeyBase64
                                     .isNotEmpty ??
                                 false)
-                            ? '已就绪'
-                            : '待探测',
+                            ? context.tr('已就绪', 'Ready')
+                            : context.tr('待探测', 'Pending'),
                         semantic: semantic,
                         surfaces: surfaces,
                       ),
@@ -630,22 +707,22 @@ class _ProbeStepRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final (String badgeText, Color fg, Color bg) = switch (status) {
       HandshakeProbeStepStatus.idle => (
-          '待执行',
+          context.tr('待执行', 'Idle'),
           surfaces.mutedInk,
           surfaces.cardPrimary,
         ),
       HandshakeProbeStepStatus.running => (
-          '探测中',
+          context.tr('探测中', 'Probing'),
           semantic.focusBlue.foreground,
           semantic.focusBlue.tintSurface,
         ),
       HandshakeProbeStepStatus.succeeded => (
-          '通过',
+          context.tr('通过', 'Passed'),
           semantic.systemSuccessTeal.foreground,
           semantic.systemSuccessTeal.tintSurface,
         ),
       HandshakeProbeStepStatus.failed => (
-          '失败',
+          context.tr('失败', 'Failed'),
           semantic.dangerCrimson.foreground,
           semantic.dangerCrimson.tintSurface,
         ),

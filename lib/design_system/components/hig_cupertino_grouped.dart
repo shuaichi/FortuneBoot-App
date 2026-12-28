@@ -8,6 +8,7 @@ import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// Apple HIG / Cupertino 分组卡片圆角与分割线缩进常量（`UI-P5` / `UI-P6A` 光学质感标准）。
 abstract final class HigCupertinoMetrics {
@@ -329,7 +330,9 @@ class _HigCupertinoPressableRowState extends State<HigCupertinoPressableRow> {
         minWidth: widget.minWidth,
         minHeight: widget.minHeight,
         selected: widget.selected,
-        semanticsLabel: widget.semanticsLabel,
+        semanticsLabel: (context.isEn && widget.semanticsLabel == '关闭面板')
+            ? 'Close'
+            : widget.semanticsLabel,
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: Duration(milliseconds: _isPressed ? 35 : 180),
@@ -859,7 +862,9 @@ class HigCupertinoSearchField extends StatelessWidget {
                     color: surfaces.primaryInk,
                   ),
                   decoration: InputDecoration(
-                    hintText: hintText,
+                    hintText: (context.isEn && (hintText == '搜索...' || hintText == '搜索'))
+                        ? 'Search...'
+                        : hintText,
                     hintMaxLines: 2,
                     hintStyle: TextStyle(
                       fontSize: 14.0,
@@ -887,7 +892,7 @@ class HigCupertinoSearchField extends StatelessWidget {
               }
               return HigTouchTarget(
                 key: clearButtonKey,
-                semanticsLabel: '清空搜索词',
+                semanticsLabel: context.tr('清空搜索词', 'Clear search'),
                 onTap: () {
                   HapticFeedback.selectionClick();
                   if (onClear != null) {

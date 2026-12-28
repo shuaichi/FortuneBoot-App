@@ -7,6 +7,7 @@ import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 enum HigTabletDualModalStyle {
   /// 平板双栏右侧 `336pt` 滑出式覆盖抽屉（对左栏与主舞台同加遮罩）。
@@ -185,7 +186,7 @@ class HigAdaptiveModal extends StatelessWidget {
           buttonKey: const ValueKey<String>(
             'hig_adaptive_modal_close_btn',
           ),
-          semanticsLabel: '关闭弹窗',
+          semanticsLabel: context.tr('关闭弹窗', 'Close'),
           onPressed: onClose,
         ),
       ],

@@ -28,14 +28,18 @@ int clampFinanceOrderV2PageSize(int requestedPageSize) {
 
 /// 单据 V2 生命周期整型状态枚举（严格对齐 `FinanceOrderStatusEnum.java`：`100 / 200 / 1000`）。
 enum FinanceOrderLifecycleStatus {
-  init(100, '草稿'),
-  using(200, '进行中'),
-  closed(1000, '已归档');
+  init(100, '草稿', 'Draft'),
+  using(200, '进行中', 'In Progress'),
+  closed(1000, '已归档', 'Archived');
 
-  const FinanceOrderLifecycleStatus(this.wireCode, this.labelZh);
+  const FinanceOrderLifecycleStatus(this.wireCode, this.labelZh, this.labelEn);
 
   final int wireCode;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   bool get isEditable =>
       this == FinanceOrderLifecycleStatus.init ||
@@ -53,63 +57,88 @@ enum FinanceOrderLifecycleStatus {
 
 /// 单据 V2 结算进度枚举（严格对齐 `FinanceOrderSettlementStateEnum.java`）。
 enum FinanceOrderSettlementState {
-  empty('EMPTY', '待添加明细'),
-  unsettled('UNSETTLED', '未结算'),
-  partial('PARTIAL', '部分结算'),
-  settled('SETTLED', '已结清'),
-  reviewRequired('REVIEW_REQUIRED', '待核对');
+  empty('EMPTY', '待添加明细', 'No Entries'),
+  unsettled('UNSETTLED', '未结算', 'Unsettled'),
+  partial('PARTIAL', '部分结算', 'Partially Settled'),
+  settled('SETTLED', '已结清', 'Settled'),
+  reviewRequired('REVIEW_REQUIRED', '待核对', 'Needs Review');
 
-  const FinanceOrderSettlementState(this.wireCode, this.labelZh);
+  const FinanceOrderSettlementState(this.wireCode, this.labelZh, this.labelEn);
 
   final String wireCode;
   final String labelZh;
+  final String labelEn;
 
-  static String labelForWire(String? raw) {
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+
+  static String labelForWire(String? raw, {String languageCode = 'zh'}) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
     final String upper = raw?.trim().toUpperCase() ?? '';
     for (final FinanceOrderSettlementState item in values) {
       if (item.wireCode == upper) {
-        return item.labelZh;
+        return isEn ? item.labelEn : item.labelZh;
       }
     }
-    return upper.isEmpty ? '未知状态' : upper;
+    return upper.isEmpty ? (isEn ? 'Unknown' : '未知状态') : upper;
   }
 }
 
 /// 单据内分录状态筛选枚举（严格对齐 `FinanceOrderEntryQuery.EntryStatus`）。
 enum FinanceOrderEntryStatusFilter {
-  active('ACTIVE', '有效分录'),
-  voided('VOIDED', '已作废'),
-  all('ALL', '全部');
+  active('ACTIVE', '有效分录', 'Active'),
+  voided('VOIDED', '已作废', 'Voided'),
+  all('ALL', '全部', 'All');
 
-  const FinanceOrderEntryStatusFilter(this.wireCode, this.labelZh);
+  const FinanceOrderEntryStatusFilter(this.wireCode, this.labelZh, this.labelEn);
 
   final String wireCode;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 /// 单据生命周期流转动作枚举（`POST /fortune/finance/order/v2/{bookId}/{orderId}/{action}`）。
 enum FinanceOrderTransitionAction {
-  close('close', '关闭归档'),
-  reopen('reopen', '重新开启'),
-  remove('remove', '删除空单据');
+  close('close', '关闭归档', 'Archive Order'),
+  reopen('reopen', '重新开启', 'Reopen Order'),
+  remove('remove', '删除空单据', 'Delete Empty Order');
 
-  const FinanceOrderTransitionAction(this.wirePathSegment, this.labelZh);
+  const FinanceOrderTransitionAction(
+    this.wirePathSegment,
+    this.labelZh,
+    this.labelEn,
+  );
 
   final String wirePathSegment;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 /// 单据分录生命周期动作枚举（`POST /fortune/finance/order/v2/{bookId}/{orderId}/entries/{billId}/{action}`）。
 enum FinanceOrderEntryLifecycleAction {
-  confirm('confirm', '确认入账'),
-  unconfirm('unconfirm', '撤销确认'),
-  voidEntry('void', '作废分录'),
-  restore('restore', '恢复分录');
+  confirm('confirm', '确认入账', 'Confirm Entry'),
+  unconfirm('unconfirm', '撤销确认', 'Unconfirm'),
+  voidEntry('void', '作废分录', 'Void Entry'),
+  restore('restore', '恢复分录', 'Restore Entry');
 
-  const FinanceOrderEntryLifecycleAction(this.wirePathSegment, this.labelZh);
+  const FinanceOrderEntryLifecycleAction(
+    this.wirePathSegment,
+    this.labelZh,
+    this.labelEn,
+  );
 
   final String wirePathSegment;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 /// 单据 V2 通用分页响应信封（对齐服务端 `PageDTO<T>`）。
@@ -392,6 +421,29 @@ class FinanceOrderDetailDto extends Equatable {
 
   String get displaySettlementLabel =>
       FinanceOrderSettlementState.labelForWire(settlementState);
+
+  String displayTypeLabelForLocale(String languageCode) {
+    if (languageCode.trim().toLowerCase().startsWith('en')) {
+      return orderTypeEnum.labelEn;
+    }
+    return displayTypeLabel;
+  }
+
+  String displayTypeShortBadgeForLocale(String languageCode) =>
+      orderTypeEnum.shortBadgeForLocale(languageCode);
+
+  String displayStatusLabelForLocale(String languageCode) {
+    if (languageCode.trim().toLowerCase().startsWith('en')) {
+      return lifecycleStatusEnum.labelEn;
+    }
+    return displayStatusLabel;
+  }
+
+  String displaySettlementLabelForLocale(String languageCode) =>
+      FinanceOrderSettlementState.labelForWire(
+        settlementState,
+        languageCode: languageCode,
+      );
 
   bool get isClosedArchived => status == 1000;
 
@@ -757,6 +809,15 @@ class FinanceOrderEntryDto extends Equatable {
   String get displayComponentLabel =>
       OrderComponentKind.tryFromWire(orderComponent)?.labelZh ??
       (isLegacyLedgerV0ReadOnly ? '历史账本(V0)' : '分录');
+
+  String displayComponentLabelForLocale(String languageCode) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
+    if (!isEn) {
+      return displayComponentLabel;
+    }
+    return OrderComponentKind.tryFromWire(orderComponent)?.labelEn ??
+        (isLegacyLedgerV0ReadOnly ? 'Legacy (V0)' : 'Entry');
+  }
 
   /// 转换为通用 `FortuneBillDto`（无损保留 `orderComponent`、`orderLedgerVersion`、`recycleBin` 与 4 位小数精度）。
   FortuneBillDto toFortuneBillDto() {

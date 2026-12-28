@@ -6,6 +6,7 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/recurring_bills/application/recurring_bills_cubit.dart';
 import 'package:fortuneboot/features/recurring_bills/data/recurring_bills_models_and_service.dart';
 import 'package:fortuneboot/features/recurring_bills/domain/quartz_visual_cron_codec.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L2` View 5.1 周期重复自动记账全姿态工作台（严格对齐《卷 A-02 §4.1 #4》《卷 B-02 §6 第一段》、门禁 `G-M5-02` 与 `UI-P2` 可搜索选择器改造）。
 ///
@@ -29,6 +30,7 @@ class RecurringBillsScreen extends StatefulWidget {
   static String? resolveTimezoneMismatchGentleHint(
     String rawServerTz, {
     Duration? localOffsetOverride,
+    String? languageCode,
   }) {
     final String clean = rawServerTz.trim();
     final int? serverOffsetMinutes = switch (clean) {
@@ -66,11 +68,22 @@ class RecurringBillsScreen extends StatefulWidget {
     final String utcLabel = mins == 0
         ? 'UTC$sign$hours'
         : 'UTC$sign$hours:${mins.toString().padLeft(2, "0")}';
-    return '按服务端时区 ($utcLabel) 执行';
+    return (languageCode ?? 'zh').toLowerCase().startsWith('en')
+        ? 'Executed in server timezone ($utcLabel)'
+        : '按服务端时区 ($utcLabel) 执行';
   }
 
   /// 将服务端或枚举返回的恢复策略标签统一翻译为无变量字母 `N` 的日常人话。
-  static String humanizeRecoveryStrategyLabel(int code, String rawLabel) {
+  static String humanizeRecoveryStrategyLabel(int code, String rawLabel, {String? languageCode}) {
+    final bool isEn = (languageCode ?? 'zh').toLowerCase().startsWith('en');
+    if (isEn) {
+      return switch (code) {
+        1 => 'Catch Up All Missed',
+        2 => 'Catch Up Recent N',
+        3 => 'Do Not Catch Up',
+        _ => rawLabel.contains('N') ? 'Catch Up Recent N' : AppLocalizations.translateDynamicMessage(rawLabel, 'en'),
+      };
+    }
     return switch (code) {
       1 => '自动补录全部漏记',
       2 => '自动补录最近漏记',
@@ -98,7 +111,7 @@ class RecurringBillsScreen extends StatefulWidget {
               children: <Widget>[
                 HigTouchTarget(
                   key: const ValueKey<String>('recurring_top_refresh_btn'),
-                  semanticsLabel: '刷新周期记账列表',
+                  semanticsLabel: ctx.tr('刷新周期记账列表', 'Refresh Recurring Bills'),
                   onTap: state.isLoading ? null : () => cubit.loadWorkspace(),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -119,7 +132,7 @@ class RecurringBillsScreen extends StatefulWidget {
                 const SizedBox(width: 4.0),
                 HigTouchTarget(
                   key: const ValueKey<String>('recurring_top_create_icon_btn'),
-                  semanticsLabel: canCreate ? '新建自动记账' : '新建自动记账（当前不可用）',
+                  semanticsLabel: canCreate ? ctx.tr('新建自动记账', 'New Recurring Rule') : ctx.tr('新建自动记账（当前不可用）', 'New Recurring Rule (Unavailable)'),
                   onTap: canCreate ? cubit.openCreateRuleWizard : null,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -298,6 +311,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
           label: acc.accountName,
           subtitle: FbCurrencyDisplayHelper.formatDisplayLabel(
             rawWireCode: acc.currencyCode,
+            languageCode: context.languageCode,
           ),
           searchKeywords: FbCurrencyDisplayHelper.buildSearchKeywords(
             rawWireCode: acc.currencyCode,
@@ -317,7 +331,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
       context: context,
       title: title,
-      searchHint: '搜索账户名称或币种',
+      searchHint: context.tr('搜索账户名称或币种', 'Search account or currency'),
       options: options,
       initialSelected:
           currentAccountId == null ? const <int>{} : <int>{currentAccountId},
@@ -337,8 +351,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
         _buildDictTreeNodes(eligibleCategories);
     final Set<int>? picked = await FbHierarchicalPickerSheet.show<int>(
       context: context,
-      title: '选择账单分类',
-      searchHint: '搜索一级、二级或三级分类',
+      title: context.tr('选择账单分类', 'Select Category'),
+      searchHint: context.tr('搜索一级、二级或三级分类', 'Search categories'),
       roots: roots,
       initialSelected: currentCategoryId == null
           ? const <int>{}
@@ -361,10 +375,10 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   }) async {
     const int clearSentinel = -1;
     final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
-      const FbPickerOption<int>(
+      FbPickerOption<int>(
         value: clearSentinel,
-        label: '不指定商户',
-        subtitle: '生成账单时不预填交易对象',
+        label: context.tr('不指定商户', 'No Payee'),
+        subtitle: context.tr('生成账单时不预填交易对象', 'Do not prefill a payee on generated bills'),
         leadingIcon: Icons.block_outlined,
       ),
       for (final FilterDictionaryOptionDto p in eligiblePayees)
@@ -377,8 +391,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     ];
     final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
       context: context,
-      title: '选择交易对象',
-      searchHint: '搜索商户或往来方名称',
+      title: context.tr('选择交易对象', 'Select Payee'),
+      searchHint: context.tr('搜索商户或往来方名称', 'Search payees'),
       options: options,
       initialSelected: <int>{currentPayeeId ?? clearSentinel},
       optionKeyBuilder: (int id) => id == clearSentinel
@@ -403,8 +417,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     final List<FbTreePickerNode<int>> roots = _buildDictTreeNodes(eligibleTags);
     final Set<int>? picked = await FbHierarchicalPickerSheet.show<int>(
       context: context,
-      title: '选择关联标签',
-      searchHint: '搜索标签名称或上级分类',
+      title: context.tr('选择关联标签', 'Select Tags'),
+      searchHint: context.tr('搜索标签名称或上级分类', 'Search tags'),
       roots: roots,
       multiSelect: true,
       initialSelected: currentTagIds.toSet(),
@@ -438,8 +452,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     ];
     final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
       context: context,
-      title: '选择关联成员',
-      searchHint: '搜索成员名称',
+      title: context.tr('选择关联成员', 'Select Members'),
+      searchHint: context.tr('搜索成员名称', 'Search members'),
       options: options,
       multiSelect: true,
       initialSelected: currentMemberIds.toSet(),
@@ -642,7 +656,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             state.bannerMessage!.trim().isNotEmpty) ...<Widget>[
           const SizedBox(height: 12.0),
           _buildBannerBox(
-            message: state.bannerMessage!,
+            message: context.trMsg(state.bannerMessage!),
             isError: state.isBannerError,
             semantic: semantic,
           ),
@@ -704,7 +718,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '周期自动记账',
+                  context.tr('周期自动记账', 'Recurring Bills'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 Wrap(
@@ -713,7 +727,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   children: <Widget>[
                     HigButton(
                       key: const ValueKey<String>('recurring_refresh_btn'),
-                      label: '刷新',
+                      label: context.tr('刷新', 'Refresh'),
                       variant: HigButtonVariant.secondary,
                       onPressed: state.isLoading
                           ? null
@@ -722,8 +736,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     HigButton(
                       key: const ValueKey<String>('recurring_open_create_btn'),
                       label: isVisitor
-                          ? '访客只读'
-                          : (quotaFull ? '已达规则上限' : '新建规则'),
+                          ? context.tr('访客只读', 'Read-Only')
+                          : (quotaFull ? context.tr('已达规则上限', 'Limit Reached') : context.tr('新建规则', 'New Rule')),
                       onPressed: (isVisitor || quotaFull)
                           ? null
                           : widget.cubit.openCreateRuleWizard,
@@ -739,7 +753,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               children: <Widget>[
                 _buildSmallSemanticBadge(
                   keyName: 'recurring_quota_badge',
-                  label: '共 ${state.totalRulesCount} 条自动记账',
+                  label: context.tr('共 ${state.totalRulesCount} 条自动记账', '${state.totalRulesCount} Rules'),
                   card: quotaFull
                       ? semantic.pendingAmber
                       : semantic.systemSuccessTeal,
@@ -753,6 +767,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     label:
                         RecurringBillsScreen.resolveTimezoneMismatchGentleHint(
                           serverTz,
+                          languageCode: context.languageCode,
                         )!,
                     card: semantic.focusBlue,
                   ),
@@ -776,7 +791,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
         HigCupertinoSearchField(
           textFieldKey: const ValueKey<String>('recurring_search_field'),
           controller: _searchCtrl,
-          hintText: '搜索自动记账规则名称',
+          hintText: context.tr('搜索自动记账规则名称', 'Search recurring rules...'),
           onChanged: widget.cubit.updateSearchKeywordDebounced,
           onSubmitted: (String kw) =>
               widget.cubit.applyFilters(searchKeyword: kw),
@@ -792,21 +807,21 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               widget.cubit.applyFilters(enableFilter: next);
             }
           },
-          items: const <HigSegmentItem<bool?>>[
+          items: <HigSegmentItem<bool?>>[
             HigSegmentItem<bool?>(
               value: null,
-              label: '全部',
-              itemKey: ValueKey<String>('recurring_filter_enable_all'),
+              label: context.tr('全部', 'All'),
+              itemKey: const ValueKey<String>('recurring_filter_enable_all'),
             ),
             HigSegmentItem<bool?>(
               value: true,
-              label: '启用中',
-              itemKey: ValueKey<String>('recurring_filter_enable_true'),
+              label: context.tr('启用中', 'Active'),
+              itemKey: const ValueKey<String>('recurring_filter_enable_true'),
             ),
             HigSegmentItem<bool?>(
               value: false,
-              label: '已停用',
-              itemKey: ValueKey<String>('recurring_filter_enable_false'),
+              label: context.tr('已停用', 'Paused'),
+              itemKey: const ValueKey<String>('recurring_filter_enable_false'),
             ),
           ],
         ),
@@ -867,29 +882,29 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                           style: textStyles.cardTitle(color: surfaces.primaryInk),
                         ),
                         _buildSmallSemanticBadge(
-                          label: rule.enable ? '启用中' : '已停用',
+                          label: rule.enable ? context.tr('启用中', 'Active') : context.tr('已停用', 'Paused'),
                           card: rule.enable
                               ? semantic.systemSuccessTeal
                               : semantic.neutralGraphite,
                         ),
                         _buildSmallSemanticBadge(
-                          label: tpl.billTypeLabelZh,
+                          label: context.trMsg(tpl.billTypeLabelZh),
                           card: tpl.isTransfer
                               ? semantic.transferPurple
                               : semantic.focusBlue,
                         ),
                         if (rule.isComplexReadOnlyCron)
                           _buildSmallSemanticBadge(
-                            label: '自定义周期',
+                            label: context.tr('自定义周期', 'Custom Cron'),
                             card: semantic.pendingAmber,
                           ),
                       ],
                     ),
                     const SizedBox(height: 4.0),
                     Text(
-                      '${tpl.title.isEmpty ? "未命名账单" : tpl.title} · '
-                      '${parsedCron != null ? parsedCron.summaryZh : "高级自定义周期"}'
-                      '${rule.nextExecutionTime != null ? " · 下次 ${rule.nextExecutionTime}" : ""}',
+                      '${tpl.title.isEmpty ? context.tr("未命名账单", "Untitled Bill") : tpl.title} · '
+                      '${parsedCron != null ? parsedCron.summaryForLocale(context.languageCode) : context.tr("高级自定义周期", "Custom Schedule")}'
+                      '${rule.nextExecutionTime != null ? context.tr(" · 下次 ${rule.nextExecutionTime}", " · Next ${rule.nextExecutionTime}") : ""}',
                       maxLines: isExpandedScale ? 3 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -921,7 +936,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   key: ValueKey<String>(
                     'recurring_card_more_btn_${rule.ruleId}',
                   ),
-                  semanticsLabel: '更多规则操作 ${rule.ruleName}',
+                  semanticsLabel: context.tr('更多规则操作 ${rule.ruleName}', 'More actions for ${rule.ruleName}'),
                   onTap: () => _showRecurringRuleActionSheet(
                     context: context,
                     rule: rule,
@@ -990,7 +1005,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '确认删除周期记账规则「${rule.ruleName}」？已生成的历史账单流水将保留不受影响。',
+                        context.tr('确认删除周期记账规则「${rule.ruleName}」？已生成的历史账单流水将保留不受影响。', 'Delete recurring rule "${rule.ruleName}"? Previously generated bills will remain intact.'),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w700,
@@ -1006,7 +1021,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                             key: ValueKey<String>(
                               'recurring_card_confirm_delete_btn_${rule.ruleId}',
                             ),
-                            label: '确认删除',
+                            label: context.tr('确认删除', 'Delete'),
                             variant: HigButtonVariant.danger,
                             onPressed: state.isSubmitting
                                 ? null
@@ -1017,7 +1032,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                             key: ValueKey<String>(
                               'recurring_card_cancel_delete_btn_${rule.ruleId}',
                             ),
-                            label: '取消',
+                            label: context.tr('取消', 'Cancel'),
                             variant: HigButtonVariant.secondary,
                             onPressed: widget.cubit.cancelDeleteRuleConfirm,
                           ),
@@ -1085,10 +1100,10 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                             Expanded(
                               child: BalancedCjkLabel(
                                 form.isComplexCronReadOnly
-                                    ? '周期规则只读详情'
+                                    ? context.tr('周期规则只读详情', 'Read-Only Rule Details')
                                     : (form.isModify
-                                        ? '编辑自动记账'
-                                        : '新建自动记账'),
+                                        ? context.tr('编辑自动记账', 'Edit Recurring Rule')
+                                        : context.tr('新建自动记账', 'New Recurring Rule')),
                                 style: textStyles.cardTitle(
                                   color: surfaces.primaryInk,
                                 ),
@@ -1098,7 +1113,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                               buttonKey: const ValueKey<String>(
                                 'recurring_wizard_close_btn',
                               ),
-                              semanticsLabel: '关闭自动记账面板',
+                              semanticsLabel: context.tr('关闭自动记账面板', 'Close Recurring Panel'),
                               onPressed: widget.cubit.closeWizard,
                             ),
                           ],
@@ -1133,7 +1148,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                   child: Padding(
                                     padding: const EdgeInsets.all(12.0),
                                     child: Text(
-                                      form.validationError!,
+                                      context.trMsg(form.validationError!),
                                       style: TextStyle(
                                         fontSize: 12.0,
                                         fontWeight: FontWeight.w700,
@@ -1157,9 +1172,9 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                   serverTz: serverTz,
                                 )
                               else ...<Widget>[
-                                const HigGroupedSectionHeader(
-                                  '规则名称与状态',
-                                  padding: EdgeInsets.fromLTRB(
+                                HigGroupedSectionHeader(
+                                  context.tr('规则名称与状态', 'Rule Name & Status'),
+                                  padding: const EdgeInsets.fromLTRB(
                                     4.0,
                                     2.0,
                                     4.0,
@@ -1175,8 +1190,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                           'recurring_form_rule_name_field',
                                         ),
                                         controller: _ruleNameCtrl,
-                                        label: '规则名称',
-                                        hintText: '如 每月1日房贷自动扣款',
+                                        label: context.tr('规则名称', 'Rule Name'),
+                                        hintText: context.tr('如 每月1日房贷自动扣款', 'e.g. Monthly Mortgage Auto-Pay'),
                                         enabled: !isVisitor,
                                         onChanged: (String v) => widget.cubit
                                             .updateRuleAndTemplateFields(
@@ -1196,7 +1211,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                           children: <Widget>[
                                             Expanded(
                                               child: BalancedCjkLabel(
-                                                '启用自动记账',
+                                                context.tr('启用自动记账', 'Enable Auto-Recording'),
                                                 style: TextStyle(
                                                   fontSize: 14.0,
                                                   fontWeight: FontWeight.w500,
@@ -1209,7 +1224,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                                 'recurring_form_enable_toggle',
                                               ),
                                               value: form.enable,
-                                              semanticsLabel: '启用自动记账',
+                                              semanticsLabel: context.tr('启用自动记账', 'Enable Auto-Recording'),
                                               onChanged: isVisitor
                                                   ? null
                                                   : (bool next) => widget.cubit
@@ -1281,7 +1296,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                               key: const ValueKey<String>(
                                 'recurring_save_rule_btn',
                               ),
-                              label: '保存重复规则',
+                              label: context.tr('保存重复规则', 'Save Recurring Rule'),
                               isBlindHighFrequency: true,
                               expandFullWidth: true,
                               onPressed: (isVisitor ||
@@ -1331,7 +1346,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 BalancedCjkLabel(
-                  kComplexCronReadOnlyBannerTitleZh,
+                  context.trMsg(kComplexCronReadOnlyBannerTitleZh),
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -1340,7 +1355,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  '该规则包含高级自定义执行计划，无法在常规按日/按周/按月/按年选择器中直接拆解。为避免误改原有计划，当前以只读方式展示（您仍可在列表中启用、停用或删除该规则）。',
+                  context.tr('该规则包含高级自定义执行计划，无法在常规按日/按周/按月/按年选择器中直接拆解。为避免误改原有计划，当前以只读方式展示（您仍可在列表中启用、停用或删除该规则）。', 'This rule uses a custom cron expression that cannot be edited visually. Displayed read-only to protect your schedule (you can still enable, pause, or delete it from the list).'),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.primaryInk,
@@ -1348,7 +1363,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 const SizedBox(height: 10.0),
                 Text(
-                  '高级周期规则：${form.cronExpression}',
+                  context.tr('高级周期规则：${form.cronExpression}', 'Cron Expression: ${form.cronExpression}'),
                   key: const ValueKey<String>('recurring_readonly_raw_cron_text'),
                   style: TextStyle(
                     fontSize: 13.0,
@@ -1359,7 +1374,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 if (form.originalNextExecutionTime != null) ...<Widget>[
                   const SizedBox(height: 4.0),
                   Text(
-                    '下次执行时间：${form.originalNextExecutionTime}',
+                    context.tr('下次执行时间：${form.originalNextExecutionTime}', 'Next Run: ${form.originalNextExecutionTime}'),
                     style: TextStyle(
                       fontSize: 12.0,
                       color: surfaces.secondaryInk,
@@ -1369,7 +1384,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 if (previewFires.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 6.0),
                   Text(
-                    '预计后续执行：${previewFires.join(" · ")}',
+                    context.tr('预计后续执行：${previewFires.join(" · ")}', 'Upcoming Runs: ${previewFires.join(" · ")}'),
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   ),
                 ],
@@ -1393,7 +1408,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '规则名称：${form.ruleName}',
+                  context.tr('规则名称：${form.ruleName}', 'Rule Name: ${form.ruleName}'),
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,
@@ -1402,7 +1417,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  '账单模板：${form.billTitle}',
+                  context.tr('账单模板：${form.billTitle}', 'Bill Template: ${form.billTitle}'),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.secondaryInk,
@@ -1414,7 +1429,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      '模板金额:',
+                      context.tr('模板金额:', 'Amount:'),
                       style: TextStyle(
                         fontSize: 12.0,
                         color: surfaces.mutedInk,
@@ -1484,7 +1499,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         key: ValueKey<String>(
                           'recurring_card_toggle_enable_btn_${rule.ruleId}',
                         ),
-                        label: rule.enable ? '停用规则' : '启用规则',
+                        label: rule.enable ? sheetContext.tr('停用规则', 'Pause Rule') : sheetContext.tr('启用规则', 'Enable Rule'),
                         variant: HigButtonVariant.secondary,
                         onPressed: isVisitor
                             ? null
@@ -1497,7 +1512,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         key: ValueKey<String>(
                           'recurring_card_edit_btn_${rule.ruleId}',
                         ),
-                        label: rule.isComplexReadOnlyCron ? '查看只读详情' : '编辑规则',
+                        label: rule.isComplexReadOnlyCron ? sheetContext.tr('查看只读详情', 'View Read-Only') : sheetContext.tr('编辑规则', 'Edit Rule'),
                         variant: HigButtonVariant.secondary,
                         onPressed: (isVisitor && !rule.isComplexReadOnlyCron)
                             ? null
@@ -1510,7 +1525,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         key: ValueKey<String>(
                           'recurring_card_logs_btn_${rule.ruleId}',
                         ),
-                        label: '执行记录',
+                        label: sheetContext.tr('执行记录', 'Execution Logs'),
                         variant: HigButtonVariant.secondary,
                         onPressed: () {
                           Navigator.of(sheetContext).pop();
@@ -1521,7 +1536,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         key: ValueKey<String>(
                           'recurring_card_delete_btn_${rule.ruleId}',
                         ),
-                        label: '删除规则',
+                        label: sheetContext.tr('删除规则', 'Delete Rule'),
                         variant: HigButtonVariant.danger,
                         onPressed: isVisitor
                             ? null
@@ -1550,19 +1565,19 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       for (int d = 1; d <= 31; d++)
         FbPickerOption<int>(
           value: d,
-          label: '每月 $d 日',
-          subtitle: d >= 29 ? '小月若无该日期将顺延至下个有效月份' : null,
-          searchKeywords: <String>['$d', '$d日'],
+          label: context.tr('每月 $d 日', 'Day $d of Month'),
+          subtitle: d >= 29 ? context.tr('小月若无该日期将顺延至下个有效月份', 'Months without this day skip to next valid month') : null,
+          searchKeywords: <String>['$d', '$d日', 'Day $d'],
           optionKey: ValueKey<String>('recurring_monthly_day_$d'),
         ),
     ];
     final FbPickerOption<int>? picked =
         await FbSearchablePickerSheet.showSingle<int>(
       context: context,
-      title: '选择每月执行日期',
+      title: context.tr('选择每月执行日期', 'Select Day of Month'),
       options: options,
       initialSelectedValue: currentDay,
-      searchHintText: '输入日期数字（1~31）...',
+      searchHintText: context.tr('输入日期数字（1~31）...', 'Enter day (1–31)...'),
     );
     if (picked != null && mounted) {
       widget.cubit.setVisualMonthlyMode(
@@ -1580,18 +1595,18 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       for (int m = 1; m <= 12; m++)
         FbPickerOption<int>(
           value: m,
-          label: '$m 月',
-          searchKeywords: <String>['$m', '$m月'],
+          label: context.tr('$m 月', 'Month $m'),
+          searchKeywords: <String>['$m', '$m月', 'Month $m'],
           optionKey: ValueKey<String>('recurring_yearly_month_btn_$m'),
         ),
     ];
     final FbPickerOption<int>? picked =
         await FbSearchablePickerSheet.showSingle<int>(
       context: context,
-      title: '选择每年执行月份',
+      title: context.tr('选择每年执行月份', 'Select Month'),
       options: options,
       initialSelectedValue: currentMonth,
-      searchHintText: '输入月份（1~12）...',
+      searchHintText: context.tr('输入月份（1~12）...', 'Enter month (1–12)...'),
     );
     if (picked != null && mounted) {
       widget.cubit.setVisualYearlyMonthAndDay(month: picked.value);
@@ -1608,18 +1623,18 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       for (int d = 1; d <= maxDom; d++)
         FbPickerOption<int>(
           value: d,
-          label: '$month 月 $d 日',
-          searchKeywords: <String>['$d', '$d日'],
+          label: context.tr('$month 月 $d 日', '$month/$d'),
+          searchKeywords: <String>['$d', '$d日', '$month/$d'],
           optionKey: ValueKey<String>('recurring_yearly_day_$d'),
         ),
     ];
     final FbPickerOption<int>? picked =
         await FbSearchablePickerSheet.showSingle<int>(
       context: context,
-      title: '选择 $month 月执行日期',
+      title: context.tr('选择 $month 月执行日期', 'Select Day in Month $month'),
       options: options,
       initialSelectedValue: currentDay.clamp(1, maxDom),
-      searchHintText: '输入日期（1~$maxDom）...',
+      searchHintText: context.tr('输入日期（1~$maxDom）...', 'Enter day (1–$maxDom)...'),
     );
     if (picked != null && mounted) {
       widget.cubit.setVisualYearlyMonthAndDay(dayOfMonth: picked.value);
@@ -1662,7 +1677,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         children: <Widget>[
                           Expanded(
                             child: Text(
-                              '选择执行时间 · $hh:$mm',
+                              sheetContext.tr('选择执行时间 · $hh:$mm', 'Execution Time · $hh:$mm'),
                               style: TextStyle(
                                 fontSize: 16.0,
                                 fontWeight: FontWeight.w700,
@@ -1674,7 +1689,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                             key: const ValueKey<String>(
                               'recurring_time_sheet_confirm_btn',
                             ),
-                            label: '确定',
+                            label: sheetContext.tr('确定', 'Done'),
                             onPressed: () {
                               widget.cubit
                                 ..setVisualHour(tempHour)
@@ -1686,7 +1701,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       ),
                       const SizedBox(height: 12.0),
                       Text(
-                        '常用整点',
+                        sheetContext.tr('常用整点', 'Quick Hours'),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w600,
@@ -1723,13 +1738,13 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                   key: const ValueKey<String>(
                                     'recurring_hour_prev_btn',
                                   ),
-                                  label: '时 -1',
+                                  label: sheetContext.tr('时 -1', 'Hr -1'),
                                   onTap: () => setSheetState(() {
                                     tempHour = (tempHour + 23) % 24;
                                   }),
                                 ),
                                 Text(
-                                  '$hh 时',
+                                  sheetContext.tr('$hh 时', '${hh}h'),
                                   style: TextStyle(
                                     fontSize: 13.0,
                                     fontWeight: FontWeight.w700,
@@ -1740,7 +1755,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                   key: const ValueKey<String>(
                                     'recurring_hour_next_btn',
                                   ),
-                                  label: '时 +1',
+                                  label: sheetContext.tr('时 +1', 'Hr +1'),
                                   onTap: () => setSheetState(() {
                                     tempHour = (tempHour + 1) % 24;
                                   }),
@@ -1752,7 +1767,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       ),
                       const SizedBox(height: 10.0),
                       Text(
-                        '分钟（$mm 分）',
+                        sheetContext.tr('分钟（$mm 分）', 'Minute (${mm}m)'),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w600,
@@ -1767,7 +1782,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                           for (final int mn in _quickMinutes)
                             HigActionChip(
                               key: ValueKey<String>('recurring_min_preset_$mn'),
-                              label: '${mn.toString().padLeft(2, "0")} 分',
+                              label: sheetContext.tr('${mn.toString().padLeft(2, "0")} 分', ':${mn.toString().padLeft(2, "0")}'),
                               selected: tempMinute == mn,
                               onTap: () => setSheetState(() {
                                 tempMinute = mn;
@@ -1777,7 +1792,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                             key: const ValueKey<String>(
                               'recurring_min_prev_btn',
                             ),
-                            label: '分 -1',
+                            label: sheetContext.tr('分 -1', 'Min -1'),
                             onTap: () => setSheetState(() {
                               tempMinute = (tempMinute + 59) % 60;
                             }),
@@ -1786,7 +1801,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                             key: const ValueKey<String>(
                               'recurring_min_next_btn',
                             ),
-                            label: '分 +1',
+                            label: sheetContext.tr('分 +1', 'Min +1'),
                             onTap: () => setSheetState(() {
                               tempMinute = (tempMinute + 1) % 60;
                             }),
@@ -1835,7 +1850,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '自动记账周期',
+                  context.tr('自动记账周期', 'Schedule'),
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,
@@ -1844,7 +1859,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 HigActionChip(
                   key: const ValueKey<String>('recurring_online_check_cron_btn'),
-                  label: '核对执行时间',
+                  label: context.tr('核对执行时间', 'Verify Schedule'),
                   semanticCard: semantic.focusBlue,
                   onTap: widget.cubit.verifyCronExpressionOnline,
                 ),
@@ -1852,7 +1867,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '执行计划：${spec.summaryZh}',
+              context.tr('执行计划：${spec.summaryZh}', 'Plan: ${spec.summaryForLocale(context.languageCode)}'),
               key: const ValueKey<String>('recurring_generated_cron_text'),
               style: TextStyle(
                 fontSize: 12.0,
@@ -1887,7 +1902,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     in VisualCronFrequency.values)
                   HigSegmentItem<VisualCronFrequency>(
                     value: freq,
-                    label: freq.labelZh,
+                    label: freq.labelForLocale(context.languageCode),
                     enabled: !isVisitor,
                     itemKey: ValueKey<String>(
                       'recurring_freq_btn_${freq.wireKey}',
@@ -1907,7 +1922,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       key: ValueKey<String>(
                         'recurring_weekday_btn_${wk.quartzSymbol}',
                       ),
-                      label: wk.labelZh,
+                      label: wk.labelForLocale(context.languageCode),
                       selected: spec.weekdays.contains(wk),
                       onTap: isVisitor
                           ? null
@@ -1931,7 +1946,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 items: <HigSegmentItem<bool>>[
                   HigSegmentItem<bool>(
                     value: false,
-                    label: '指定日期',
+                    label: context.tr('指定日期', 'Specific Day'),
                     enabled: !isVisitor,
                     itemKey: const ValueKey<String>(
                       'recurring_monthly_specific_day_btn',
@@ -1939,7 +1954,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   ),
                   HigSegmentItem<bool>(
                     value: true,
-                    label: '月末最后一天',
+                    label: context.tr('月末最后一天', 'Last Day of Month'),
                     enabled: !isVisitor,
                     itemKey: const ValueKey<String>(
                       'recurring_monthly_last_day_L_btn',
@@ -1954,8 +1969,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     'recurring_monthly_day_picker_row',
                   ),
                   leadingIcon: Icons.calendar_today_outlined,
-                  label: '每月执行日',
-                  summaryText: '每月 ${spec.dayOfMonth} 日',
+                  label: context.tr('每月执行日', 'Day of Month'),
+                  summaryText: context.tr('每月 ${spec.dayOfMonth} 日', 'Day ${spec.dayOfMonth}'),
                   isHighlighted: true,
                   enabled: !isVisitor,
                   onTap: () => _openMonthlyDayPickerSheet(
@@ -1973,8 +1988,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   'recurring_yearly_month_picker_row',
                 ),
                 leadingIcon: Icons.date_range_outlined,
-                label: '每年月份',
-                summaryText: '${spec.month} 月',
+                label: context.tr('每年月份', 'Month'),
+                summaryText: context.tr('${spec.month} 月', 'Month ${spec.month}'),
                 isHighlighted: true,
                 enabled: !isVisitor,
                 onTap: () => _openYearlyMonthPickerSheet(
@@ -1988,8 +2003,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   'recurring_yearly_day_picker_row',
                 ),
                 leadingIcon: Icons.event_outlined,
-                label: '执行日期',
-                summaryText: '${spec.month} 月 ${spec.dayOfMonth} 日',
+                label: context.tr('执行日期', 'Day'),
+                summaryText: context.tr('${spec.month} 月 ${spec.dayOfMonth} 日', '${spec.month}/${spec.dayOfMonth}'),
                 isHighlighted: true,
                 enabled: !isVisitor,
                 onTap: () => _openYearlyDayPickerSheet(
@@ -2004,7 +2019,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             FbPickerSummaryRow(
               rowKey: const ValueKey<String>('recurring_time_picker_row'),
               leadingIcon: Icons.schedule_rounded,
-              label: '执行时间',
+              label: context.tr('执行时间', 'Execution Time'),
               summaryText: '$hhText:$mmText',
               isHighlighted: true,
               enabled: !isVisitor,
@@ -2038,8 +2053,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                   serverTz,
                                 ) !=
                                 null
-                            ? '预计未来 ${previewFires.length} 次执行时间 · ${RecurringBillsScreen.resolveTimezoneMismatchGentleHint(serverTz)}'
-                            : '预计未来 ${previewFires.length} 次执行时间',
+                            ? context.tr('预计未来 ${previewFires.length} 次执行时间 · ${RecurringBillsScreen.resolveTimezoneMismatchGentleHint(serverTz, languageCode: context.languageCode)}', 'Next ${previewFires.length} scheduled runs · ${RecurringBillsScreen.resolveTimezoneMismatchGentleHint(serverTz, languageCode: context.languageCode)}')
+                            : context.tr('预计未来 ${previewFires.length} 次执行时间', 'Next ${previewFires.length} scheduled runs'),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w700,
@@ -2082,16 +2097,13 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         o.intValue ?? int.tryParse(o.rawValue) ?? 2;
                     return (
                       code,
-                      RecurringBillsScreen.humanizeRecoveryStrategyLabel(
-                        code,
-                        o.label,
-                      ),
+                      RecurringBillsScreen.humanizeRecoveryStrategyLabel(code, o.label, languageCode: context.languageCode),
                     );
                   },
                 )
                 .toList(growable: false)
             : RecurringRecoveryStrategyEnum.values
-                .map((RecurringRecoveryStrategyEnum e) => (e.code, e.labelZh))
+                .map((RecurringRecoveryStrategyEnum e) => (e.code, e.labelForLocale(context.languageCode)))
                 .toList(growable: false);
 
     final bool hasCustomAdvancedInput =
@@ -2103,7 +2115,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             form.validationError!.trim().isNotEmpty);
     final bool expanded = _isAdvancedSettingsExpanded || hasCustomAdvancedInput;
     final String activeStrategyLabel = RecurringBillsScreen
-        .humanizeRecoveryStrategyLabel(form.recoveryStrategy ?? 2, '');
+        .humanizeRecoveryStrategyLabel(form.recoveryStrategy ?? 2, '', languageCode: context.languageCode);
     final int currentMaxRec =
         (int.tryParse(_maxRecoveryCtrl.text.trim()) ?? 3).clamp(1, 99);
 
@@ -2117,7 +2129,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             rowKey: const ValueKey<String>(
               'recurring_advanced_settings_toggle_row',
             ),
-            semanticsLabel: expanded ? '收起高级设置' : '展开高级设置',
+            semanticsLabel: expanded ? context.tr('收起高级设置', 'Hide Advanced Settings') : context.tr('展开高级设置', 'Show Advanced Settings'),
             onTap: () => setState(() {
               _isAdvancedSettingsExpanded = !expanded;
             }),
@@ -2133,7 +2145,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         BalancedCjkLabel(
-                          '高级设置',
+                          context.tr('高级设置', 'Advanced Settings'),
                           style: TextStyle(
                             fontSize: 14.0,
                             fontWeight: FontWeight.w600,
@@ -2142,7 +2154,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         ),
                         const SizedBox(height: 2.0),
                         Text(
-                          '离线漏记自动补录（$activeStrategyLabel）与起止有效期',
+                          context.tr('离线漏记自动补录（$activeStrategyLabel）与起止有效期', 'Offline catch-up ($activeStrategyLabel) & active dates'),
                           style: TextStyle(
                             fontSize: 12.0,
                             color: surfaces.mutedInk,
@@ -2166,7 +2178,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   BalancedCjkLabel(
-                    '离线漏记自动补录',
+                    context.tr('离线漏记自动补录', 'Offline Missed-Run Catch-Up'),
                     style: TextStyle(
                       fontSize: 13.0,
                       fontWeight: FontWeight.w600,
@@ -2203,7 +2215,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   'recurring_form_max_recovery_field',
                 ),
                 controller: _maxRecoveryCtrl,
-                label: '最多补录次数',
+                label: context.tr('最多补录次数', 'Max Catch-Up Runs'),
                 hintText: '3',
                 enabled: !isVisitor,
                 keyboardType: TextInputType.number,
@@ -2216,7 +2228,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       key: const ValueKey<String>(
                         'recurring_max_recovery_minus_btn',
                       ),
-                      semanticsLabel: '减少最大补录次数',
+                      semanticsLabel: context.tr('减少最大补录次数', 'Decrease max catch-up runs'),
                       onTap: (isVisitor || currentMaxRec <= 1)
                           ? null
                           : () {
@@ -2249,7 +2261,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       key: const ValueKey<String>(
                         'recurring_max_recovery_plus_btn',
                       ),
-                      semanticsLabel: '增加最大补录次数',
+                      semanticsLabel: context.tr('增加最大补录次数', 'Increase max catch-up runs'),
                       onTap: isVisitor
                           ? null
                           : () {
@@ -2287,8 +2299,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 'recurring_form_start_date_field',
               ),
               controller: _startDateCtrl,
-              label: '生效开始日',
-              hintText: '选填，如 2026-01-01',
+              label: context.tr('生效开始日', 'Start Date'),
+              hintText: context.tr('选填，如 2026-01-01', 'Optional, YYYY-MM-DD'),
               enabled: !isVisitor,
               onChanged: (String v) =>
                   widget.cubit.updateRuleAndTemplateFields(startDate: v),
@@ -2301,8 +2313,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 'recurring_form_end_date_field',
               ),
               controller: _endDateCtrl,
-              label: '生效结束日',
-              hintText: '选填，留空长期有效',
+              label: context.tr('生效结束日', 'End Date'),
+              hintText: context.tr('选填，留空长期有效', 'Optional, leave blank for indefinite'),
               enabled: !isVisitor,
               onChanged: (String v) =>
                   widget.cubit.updateRuleAndTemplateFields(endDate: v),
@@ -2315,8 +2327,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 'recurring_form_max_exec_field',
               ),
               controller: _maxExecCtrl,
-              label: '最多执行次数',
-              hintText: '选填，留空不限次数',
+              label: context.tr('最多执行次数', 'Max Total Runs'),
+              hintText: context.tr('选填，留空不限次数', 'Optional, leave blank for unlimited'),
               enabled: !isVisitor,
               keyboardType: TextInputType.number,
               onChanged: (String v) => widget.cubit
@@ -2330,8 +2342,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 'recurring_form_rule_remark_field',
               ),
               controller: _ruleRemarkCtrl,
-              label: '规则备注',
-              hintText: '选填，如 房贷扣款日自动入账',
+              label: context.tr('规则备注', 'Rule Notes'),
+              hintText: context.tr('选填，如 房贷扣款日自动入账', 'Optional notes'),
               enabled: !isVisitor,
               onChanged: (String v) =>
                   widget.cubit.updateRuleAndTemplateFields(ruleRemark: v),
@@ -2416,7 +2428,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
         ? ''
         : (selectedTagNames.length <= 2
             ? selectedTagNames.join(' · ')
-            : '${selectedTagNames.first} 等 ${selectedTagNames.length} 项');
+            : context.tr('${selectedTagNames.first} 等 ${selectedTagNames.length} 项', '${selectedTagNames.first} +${selectedTagNames.length - 1}'));
 
     final List<String> selectedMemberNames = <String>[
       for (final FilterDictionaryOptionDto m in eligibleMembers)
@@ -2426,22 +2438,22 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
         ? ''
         : (selectedMemberNames.length <= 2
             ? selectedMemberNames.join(' · ')
-            : '${selectedMemberNames.first} 等 ${selectedMemberNames.length} 人');
+            : context.tr('${selectedMemberNames.first} 等 ${selectedMemberNames.length} 人', '${selectedMemberNames.first} +${selectedMemberNames.length - 1}'));
 
     final String primarySummary = selectedPrimaryAcc != null
         ? '${selectedPrimaryAcc.accountName} (${FbCurrencyDisplayHelper.cleanCurrencyCode(selectedPrimaryAcc.currencyCode)})'
         : (form.accountId != null
-            ? '已选指定账户'
-            : (primaryAccounts.isEmpty ? '暂无可用账户' : '请选择账户'));
+            ? context.tr('已选指定账户', 'Selected Account')
+            : (primaryAccounts.isEmpty ? context.tr('暂无可用账户', 'No Accounts Available') : context.tr('请选择账户', 'Select account')));
     final String targetSummary = selectedTargetAcc != null
         ? '${selectedTargetAcc.accountName} (${FbCurrencyDisplayHelper.cleanCurrencyCode(selectedTargetAcc.currencyCode)})'
         : (form.toAccountId != null
-            ? '已选目标账户'
-            : (transferTargets.isEmpty ? '暂无可转入账户' : '请选择转入账户'));
+            ? context.tr('已选目标账户', 'Selected Target Account')
+            : (transferTargets.isEmpty ? context.tr('暂无可转入账户', 'No Target Accounts') : context.tr('请选择转入账户', 'Select target account')));
     final String catSummary = selectedCat?.displayLabel ??
         (form.primaryCategoryId != null
-            ? '已选指定分类'
-            : (eligibleCategories.isEmpty ? '暂无可用分类' : '请选择分类'));
+            ? context.tr('已选指定分类', 'Selected Category')
+            : (eligibleCategories.isEmpty ? context.tr('暂无可用分类', 'No Categories Available') : context.tr('请选择分类', 'Select category')));
 
     return DecoratedBox(
       key: const ValueKey<String>('recurring_bill_template_section'),
@@ -2456,7 +2468,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '自动生成的账单模板',
+              context.tr('自动生成的账单模板', 'Generated Bill Template'),
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -2472,11 +2484,11 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 }
               },
               items: <HigSegmentItem<int>>[
-                for (final (int bt, String label) in const <(int, String)>[
-                  (1, '支出'),
-                  (2, '收入'),
-                  (3, '转账'),
-                  (5, '理财收益'),
+                for (final (int bt, String label) in <(int, String)>[
+                  (1, context.tr('支出', 'Expense')),
+                  (2, context.tr('收入', 'Income')),
+                  (3, context.tr('转账', 'Transfer')),
+                  (5, context.tr('理财收益', 'Return')),
                 ])
                   if (bt != 5 || form.billType == 5)
                     HigSegmentItem<int>(
@@ -2498,8 +2510,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       'recurring_form_bill_title_field',
                     ),
                     controller: _billTitleCtrl,
-                    label: '账单标题',
-                    hintText: '如 每月房贷扣款 / 视频会员订阅',
+                    label: context.tr('账单标题', 'Bill Title'),
+                    hintText: context.tr('如 每月房贷扣款 / 视频会员订阅', 'e.g. Monthly Mortgage / Streaming Plan'),
                     enabled: !isVisitor,
                     onChanged: (String v) =>
                         widget.cubit.updateRuleAndTemplateFields(billTitle: v),
@@ -2513,7 +2525,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     ),
                     controller: _billAmountCtrl,
                     currencyPrefix: currencyPrefix,
-                    labelText: '账单金额',
+                    labelText: context.tr('账单金额', 'Bill Amount'),
                     hintText: '0.00',
                     enabled: !isVisitor,
                     embeddedInGroupedCard: true,
@@ -2536,7 +2548,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       cardNo: selectedPrimaryAcc.cardNo,
                       accountTypeCode: selectedPrimaryAcc.accountType.code,
                     ),
-              label: form.isTransferTemplate ? '转出账户' : '资金账户',
+              label: form.isTransferTemplate ? context.tr('转出账户', 'From Account') : context.tr('资金账户', 'Account'),
               summaryText: primarySummary,
               isPlaceholder:
                   selectedPrimaryAcc == null && form.accountId == null,
@@ -2544,7 +2556,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               enabled: !isVisitor && primaryAccounts.isNotEmpty,
               onTap: () => _openAccountPickerSheet(
                 context: context,
-                title: form.isTransferTemplate ? '选择转出账户' : '选择资金账户',
+                title: form.isTransferTemplate ? context.tr('选择转出账户', 'Select Source Account') : context.tr('选择资金账户', 'Select Account'),
                 accounts: primaryAccounts,
                 currentAccountId: form.accountId,
                 optionKeyPrefix: 'recurring_account_chip_',
@@ -2567,7 +2579,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         cardNo: selectedTargetAcc.cardNo,
                         accountTypeCode: selectedTargetAcc.accountType.code,
                       ),
-                label: '转入目标账户',
+                label: context.tr('转入目标账户', 'To Account'),
                 summaryText: targetSummary,
                 isPlaceholder:
                     selectedTargetAcc == null && form.toAccountId == null,
@@ -2575,7 +2587,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 enabled: !isVisitor && transferTargets.isNotEmpty,
                 onTap: () => _openAccountPickerSheet(
                   context: context,
-                  title: '选择转入目标账户',
+                  title: context.tr('选择转入目标账户', 'Select Target Account'),
                   accounts: transferTargets,
                   currentAccountId: form.toAccountId,
                   optionKeyPrefix: 'recurring_to_account_chip_',
@@ -2588,7 +2600,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               FbPickerSummaryRow(
                 rowKey: const ValueKey<String>('recurring_category_picker_row'),
                 leadingIcon: Icons.category_outlined,
-                label: '账单分类',
+                label: context.tr('账单分类', 'Category'),
                 summaryText: catSummary,
                 isPlaceholder:
                     selectedCat == null && form.primaryCategoryId == null,
@@ -2608,8 +2620,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               FbPickerSummaryRow(
                 rowKey: const ValueKey<String>('recurring_payee_picker_row'),
                 leadingIcon: Icons.storefront_outlined,
-                label: '交易对象',
-                summaryText: selectedPayee?.name ?? '不指定商户（选填）',
+                label: context.tr('交易对象', 'Payee'),
+                summaryText: selectedPayee?.name ?? context.tr('不指定商户（选填）', 'None (optional)'),
                 isPlaceholder: selectedPayee == null,
                 isHighlighted: selectedPayee != null,
                 enabled: !isVisitor,
@@ -2626,8 +2638,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               FbPickerSummaryRow(
                 rowKey: const ValueKey<String>('recurring_tags_picker_row'),
                 leadingIcon: Icons.sell_outlined,
-                label: '关联标签',
-                summaryText: tagsSummary.isEmpty ? '未选（可多选）' : tagsSummary,
+                label: context.tr('关联标签', 'Tags'),
+                summaryText: tagsSummary.isEmpty ? context.tr('未选（可多选）', 'None (multi-select)') : tagsSummary,
                 isPlaceholder: form.tagIdList.isEmpty,
                 isHighlighted: form.tagIdList.isNotEmpty,
                 enabled: !isVisitor,
@@ -2644,9 +2656,9 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               FbPickerSummaryRow(
                 rowKey: const ValueKey<String>('recurring_members_picker_row'),
                 leadingIcon: Icons.group_outlined,
-                label: '关联成员',
+                label: context.tr('关联成员', 'Members'),
                 summaryText:
-                    membersSummary.isEmpty ? '未选（可多选）' : membersSummary,
+                    membersSummary.isEmpty ? context.tr('未选（可多选）', 'None (multi-select)') : membersSummary,
                 isPlaceholder: form.memberIdList.isEmpty,
                 isHighlighted: form.memberIdList.isNotEmpty,
                 enabled: !isVisitor,
@@ -2672,7 +2684,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       children: <Widget>[
                         Expanded(
                           child: BalancedCjkLabel(
-                            '生成后自动确认入账',
+                            context.tr('生成后自动确认入账', 'Auto-Confirm Generated Bills'),
                             style: TextStyle(
                               fontSize: 14.0,
                               fontWeight: FontWeight.w500,
@@ -2685,7 +2697,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                             'recurring_bill_confirm_toggle',
                           ),
                           value: form.confirm,
-                          semanticsLabel: '生成后自动确认入账',
+                          semanticsLabel: context.tr('生成后自动确认入账', 'Auto-Confirm Generated Bills'),
                           onChanged: isVisitor
                               ? null
                               : (bool next) =>
@@ -2708,7 +2720,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       children: <Widget>[
                         Expanded(
                           child: BalancedCjkLabel(
-                            '计入收支统计',
+                            context.tr('计入收支统计', 'Include in Stats'),
                             style: TextStyle(
                               fontSize: 14.0,
                               fontWeight: FontWeight.w500,
@@ -2721,7 +2733,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                             'recurring_bill_include_toggle',
                           ),
                           value: form.include,
-                          semanticsLabel: '计入收支统计',
+                          semanticsLabel: context.tr('计入收支统计', 'Include in Stats'),
                           onChanged: isVisitor
                               ? null
                               : (bool next) =>
@@ -2740,8 +2752,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                       'recurring_form_bill_remark_field',
                     ),
                     controller: _billRemarkCtrl,
-                    label: '账单备注',
-                    hintText: '选填，生成账单时附带的备注',
+                    label: context.tr('账单备注', 'Bill Notes'),
+                    hintText: context.tr('选填，生成账单时附带的备注', 'Optional note attached to generated bills'),
                     enabled: !isVisitor,
                     onChanged: (String v) =>
                         widget.cubit.updateRuleAndTemplateFields(billRemark: v),
@@ -2781,12 +2793,12 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '执行历史记录：${state.selectedLogRuleName}',
+                  context.tr('执行历史记录：${state.selectedLogRuleName}', 'Execution Logs: ${state.selectedLogRuleName}'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 HigButton(
                   key: const ValueKey<String>('recurring_logs_close_btn'),
-                  label: '关闭日志',
+                  label: context.tr('关闭日志', 'Close'),
                   variant: HigButtonVariant.secondary,
                   onPressed: widget.cubit.closeLogsPanel,
                 ),
@@ -2795,12 +2807,12 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             const SizedBox(height: 12.0),
             if (state.isLoadingLogs)
               Text(
-                '正在拉取规则执行历史...',
+                context.tr('正在拉取规则执行历史...', 'Loading execution logs...'),
                 style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
               )
             else if (state.activeRuleLogs.isEmpty)
               Text(
-                '该周期规则尚无历史触发执行记录。',
+                context.tr('该周期规则尚无历史触发执行记录。', 'No execution logs recorded for this rule yet.'),
                 key: const ValueKey<String>('recurring_logs_empty_text'),
                 style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
               )
@@ -2850,7 +2862,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 Text(
-                  log.executionTime.isEmpty ? '执行时刻未知' : log.executionTime,
+                  log.executionTime.isEmpty ? context.tr('执行时刻未知', 'Unknown Time') : log.executionTime,
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w700,
@@ -2859,21 +2871,23 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
                 _buildSmallSemanticBadge(
                   keyName: 'recurring_log_status_badge_${log.logId}',
-                  label: log.status.labelZh,
+                  label: log.status.labelForLocale(context.languageCode),
                   card: statusCard,
                 ),
               ],
             ),
             const SizedBox(height: 6.0),
             Text(
-              '耗时：${log.executionDuration != null ? "${log.executionDuration} ms" : "—"}'
-              '${log.triggerNote.isNotEmpty ? " · 说明：${log.triggerNote}" : ""}',
+              context.tr(
+                '耗时：${log.executionDuration != null ? "${log.executionDuration} ms" : "—"}${log.triggerNote.isNotEmpty ? " · 说明：${log.triggerNote}" : ""}',
+                'Duration: ${log.executionDuration != null ? "${log.executionDuration} ms" : "—"}${log.triggerNote.isNotEmpty ? " · Note: ${context.trMsg(log.triggerNote)}" : ""}',
+              ),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             if (log.errorMsg.isNotEmpty) ...<Widget>[
               const SizedBox(height: 4.0),
               Text(
-                '失败原因：${log.errorMsg}',
+                context.tr('失败原因：${log.errorMsg}', 'Failure Reason: ${context.trMsg(log.errorMsg)}'),
                 key: ValueKey<String>('recurring_log_error_${log.logId}'),
                 style: TextStyle(
                   fontSize: 12.0,
@@ -2888,7 +2902,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 alignment: Alignment.centerLeft,
                 child: HigActionChip(
                   key: ValueKey<String>('recurring_log_bill_link_${log.logId}'),
-                  label: '查看生成流水',
+                  label: context.tr('查看生成流水', 'View Generated Bill'),
                   semanticCard: semantic.systemSuccessTeal,
                   onTap: () => widget.cubit.penetrateToLoggedBill(log.billId!),
                 ),
@@ -2965,7 +2979,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       child: Padding(
         padding: const EdgeInsets.all(20.0),
         child: Text(
-          '正在同步周期重复记账规则...',
+          context.tr('正在同步周期重复记账规则...', 'Syncing recurring rules...'),
           style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
         ),
       ),
@@ -2989,7 +3003,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              '当前账本尚未配置周期重复自动记账规则。',
+              context.tr('当前账本尚未配置周期重复自动记账规则。', 'No recurring rules configured in this ledger.'),
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w600,
@@ -2999,8 +3013,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
             const SizedBox(height: 6.0),
             Text(
               isVisitor
-                  ? '当前分组为访客只读角色，可浏览现有规则与历史执行日志。'
-                  : '点击右上角「新建重复规则」，按每天、每周、每月或每年设置房贷、会员订阅或工资自动入账。',
+                  ? context.tr('当前分组为访客只读角色，可浏览现有规则与历史执行日志。', 'Read-only viewer: You can inspect existing rules and execution logs.')
+                  : context.tr('点击右上角「新建重复规则」，按每天、每周、每月或每年设置房贷、会员订阅或工资自动入账。', 'Tap "New Rule" to automate daily, weekly, monthly, or yearly bills such as rent, subscriptions, or salary.'),
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
           ],

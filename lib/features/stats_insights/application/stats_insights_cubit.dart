@@ -12,29 +12,37 @@ import 'package:meta/meta.dart';
 
 /// 统计洞察模块内部三子页路由枚举（主舞台 9 卡看板 / View 6.1 收支日历与热力图 / View 6.2 多维深度洞察）。
 enum InsightsSubViewTab {
-  mainStage('收支结构'),
-  calendarAndHeatmap('日历热力'),
-  deepReports('净值与借贷');
+  mainStage('收支结构', 'Breakdown'),
+  calendarAndHeatmap('日历热力', 'Calendar'),
+  deepReports('净值与借贷', 'Net Worth');
 
-  const InsightsSubViewTab(this.labelZh);
+  const InsightsSubViewTab(this.labelZh, this.labelEn);
 
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String? languageCode) =>
+      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 /// View 6.2 深度洞察多维排行榜当前激活维度。
 enum InsightsRankingDimension {
-  category('收支分类'),
-  tag('交易标签'),
-  payee('交易对象'),
-  member('账本成员'),
-  account('资金账户'),
-  billType('账单类型'),
-  billRank('大额单笔'),
-  periodCompare('期间对比');
+  category('收支分类', 'By Category'),
+  tag('交易标签', 'By Tag'),
+  payee('交易对象', 'By Payee'),
+  member('账本成员', 'By Member'),
+  account('资金账户', 'By Account'),
+  billType('账单类型', 'By Type'),
+  billRank('大额单笔', 'Top Bills'),
+  periodCompare('期间对比', 'Period Compare');
 
-  const InsightsRankingDimension(this.labelZh);
+  const InsightsRankingDimension(this.labelZh, this.labelEn);
 
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String? languageCode) =>
+      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 /// 统计洞察完整状态快照（100% 不可变 `Equatable`，承载全部 30 个 `FortuneIncludeRest` 端点数据与分域加载状态）。

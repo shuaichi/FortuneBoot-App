@@ -6,14 +6,18 @@ import 'package:meta/meta.dart';
 
 /// `L3` 纯无 UI 依赖的外观主题偏好三态枚举（在 `L1/L2` 映射至 Flutter `ThemeMode`）。
 enum AppThemePreferenceMode {
-  system('system', '跟随系统'),
-  light('light', '浅色模式'),
-  dark('dark', 'OLED 纯黑暗色');
+  system('system', '跟随系统', 'System'),
+  light('light', '浅色模式', 'Light'),
+  dark('dark', 'OLED 纯黑暗色', 'OLED Dark');
 
-  const AppThemePreferenceMode(this.storageCode, this.labelZh);
+  const AppThemePreferenceMode(this.storageCode, this.labelZh, this.labelEn);
 
   final String storageCode;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   static AppThemePreferenceMode fromStorageCode(String? raw) {
     final String clean = (raw ?? '').trim().toLowerCase();
@@ -27,14 +31,18 @@ enum AppThemePreferenceMode {
 
 /// `L3` 纯无 UI 依赖的多语言偏好枚举（在 `L1/L2` 映射至 `Locale?`）。
 enum AppLocalePreference {
-  zh('zh', '简体中文'),
-  en('en', 'English'),
-  system('system', '跟随系统');
+  zh('zh', '简体中文', '简体中文'),
+  en('en', 'English', 'English'),
+  system('system', '跟随系统', 'System');
 
-  const AppLocalePreference(this.storageCode, this.labelZh);
+  const AppLocalePreference(this.storageCode, this.labelZh, this.labelEn);
 
   final String storageCode;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   static AppLocalePreference fromStorageCode(String? raw) {
     final String clean = (raw ?? '').trim().toLowerCase();
@@ -95,6 +103,14 @@ class AppPreferencesState extends Equatable {
 
   String get shortMonthAnchorNoticeZh =>
       '短月自动锚定当月最后一天，如平年 2 月锚定 28 日、闰年 29 日、小月 30 日';
+
+  String get shortMonthAnchorNoticeEn =>
+      'Shorter months snap to the last day of the month (e.g. Feb 28/29 or 30th).';
+
+  String shortMonthAnchorNoticeForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en')
+          ? shortMonthAnchorNoticeEn
+          : shortMonthAnchorNoticeZh;
 
   bool get screenCaptureBlocked => !allowScreenCapture;
 
@@ -419,9 +435,13 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           monthStartDay: clamped,
-          statusBannerMessage: clamped >= 29
-              ? '已将账期起始日设为每月 $clamped 日（${state.shortMonthAnchorNoticeZh}）'
-              : '已将账期起始日设为每月 $clamped 日',
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? (clamped >= 29
+                  ? 'Billing cycle start set to day $clamped (${state.shortMonthAnchorNoticeEn})'
+                  : 'Billing cycle start set to day $clamped of each month')
+              : (clamped >= 29
+                  ? '已将账期起始日设为每月 $clamped 日（${state.shortMonthAnchorNoticeZh}）'
+                  : '已将账期起始日设为每月 $clamped 日'),
         ),
       );
     }
@@ -436,7 +456,9 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           themeMode: mode,
-          statusBannerMessage: '外观主题已切换为「${mode.labelZh}」',
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? 'Appearance switched to ${mode.labelEn}'
+              : '外观主题已切换为「${mode.labelZh}」',
         ),
       );
     }
@@ -448,7 +470,9 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           localePreference: locale,
-          statusBannerMessage: '界面语言已切换为「${locale.labelZh}」',
+          statusBannerMessage: locale == AppLocalePreference.en
+              ? 'Language switched to English'
+              : '界面语言已切换为「${locale.labelZh}」',
         ),
       );
     }
@@ -460,12 +484,19 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           financeColorMode: mode,
-          statusBannerMessage: switch (mode) {
-            ConvergedFinanceColorMode.modeA => '收支配色方案已切换为「红收绿支」',
-            ConvergedFinanceColorMode.modeB => '收支配色方案已切换为「绿收红支」',
-            ConvergedFinanceColorMode.modeC => '收支配色方案已切换为「红绿色觉友好」',
-            ConvergedFinanceColorMode.modeD => '收支配色方案已切换为「蓝黄色觉友好」',
-          },
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? switch (mode) {
+                  ConvergedFinanceColorMode.modeA => 'Color scheme set to Red In / Green Out',
+                  ConvergedFinanceColorMode.modeB => 'Color scheme set to Green In / Red Out',
+                  ConvergedFinanceColorMode.modeC => 'Color scheme set to Red-Green Safe',
+                  ConvergedFinanceColorMode.modeD => 'Color scheme set to Blue-Yellow Safe',
+                }
+              : switch (mode) {
+                  ConvergedFinanceColorMode.modeA => '收支配色方案已切换为「红收绿支」',
+                  ConvergedFinanceColorMode.modeB => '收支配色方案已切换为「绿收红支」',
+                  ConvergedFinanceColorMode.modeC => '收支配色方案已切换为「红绿色觉友好」',
+                  ConvergedFinanceColorMode.modeD => '收支配色方案已切换为「蓝黄色觉友好」',
+                },
         ),
       );
     }
@@ -477,8 +508,9 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           copyUsesCurrentTime: enabled,
-          statusBannerMessage:
-              enabled ? '复制流水将默认使用当前时间' : '复制流水将保留原流水交易时间',
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? (enabled ? 'Duplicated bills now use current time' : 'Duplicated bills now keep original time')
+              : (enabled ? '复制流水将默认使用当前时间' : '复制流水将保留原流水交易时间'),
         ),
       );
     }
@@ -491,7 +523,9 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           defaultHideAmounts: hide,
-          statusBannerMessage: hide ? '已开启金额默认隐藏保护' : '已关闭金额默认隐藏保护',
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? (hide ? 'Default amount privacy masking enabled' : 'Default amount privacy masking disabled')
+              : (hide ? '已开启金额默认隐藏保护' : '已关闭金额默认隐藏保护'),
         ),
       );
     }
@@ -504,8 +538,9 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           allowScreenCapture: allow,
-          statusBannerMessage:
-              allow ? '已允许系统截屏与录屏' : '已开启系统级防截屏与后台模糊防窥保护',
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? (allow ? 'Screen capture & recording allowed' : 'Screen capture blocked & background privacy blur enabled')
+              : (allow ? '已允许系统截屏与录屏' : '已开启系统级防截屏与后台模糊防窥保护'),
         ),
       );
     }
@@ -517,8 +552,9 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           leftHandedMode: leftHanded,
-          statusBannerMessage:
-              leftHanded ? '已开启左手持握模式，记账按钮已移至左侧' : '已恢复右手持握默认布局',
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? (leftHanded ? 'Left-handed mode enabled (Quick Record on left)' : 'Restored default right-handed dock layout')
+              : (leftHanded ? '已开启左手持握模式，记账按钮已移至左侧' : '已恢复右手持握默认布局'),
         ),
       );
     }
@@ -531,7 +567,9 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           dashboardResetCount: state.dashboardResetCount + 1,
-          statusBannerMessage: '总览卡片布局已恢复默认（快捷记账入口默认收纳）',
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? 'Overview card layout restored to default'
+              : '总览卡片布局已恢复默认（快捷记账入口默认收纳）',
         ),
       );
     }
@@ -544,7 +582,9 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           statsResetCount: state.statsResetCount + 1,
-          statusBannerMessage: '洞察卡片布局已恢复默认（扩展报表保持置底）',
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? 'Insights card layout restored to default'
+              : '洞察卡片布局已恢复默认（扩展报表保持置底）',
         ),
       );
     }
@@ -561,9 +601,13 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           lastOhosPurgeResult: res,
-          statusBannerMessage: res.confirmedCleared
-              ? '鸿蒙桌面卡片缓存已全部清空（无明文残留）'
-              : '鸿蒙桌面卡片已切换为隐私保护空状态，后台将继续完成同步清理',
+          statusBannerMessage: state.localePreference == AppLocalePreference.en
+              ? (res.confirmedCleared
+                  ? 'Desktop widget cache cleared with zero plaintext residue'
+                  : 'Desktop widgets switched to privacy-safe empty state')
+              : (res.confirmedCleared
+                  ? '鸿蒙桌面卡片缓存已全部清空（无明文残留）'
+                  : '鸿蒙桌面卡片已切换为隐私保护空状态，后台将继续完成同步清理'),
         ),
       );
     }

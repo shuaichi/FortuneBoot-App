@@ -4,6 +4,7 @@ import 'package:fortuneboot/core/security/amount_mask_cubit.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/settings_diagnostics/data/audit_logs_models_and_service.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 专属业务弹窗 `#14 log_detail`（单条登录日志 / 操作日志完整详情弹窗 · 对齐《卷 B-02 §6.4 #14》）：
 /// - 完整展示请求 URL、HTTP 方法、Java `calledMethod`、操作人/IP/归属地、入参 `operationParam` 与响应摘要 `operationResult` / 错误栈；
@@ -73,7 +74,7 @@ class AuditLogDetailModal extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     BalancedCjkLabel(
-                      '${payload.title} · [${payload.statusLabel}]',
+                      '${context.trMsg(payload.title)} · [${context.trMsg(payload.statusLabel)}]',
                       style: TextStyle(
                         fontSize: 14.0,
                         fontWeight: FontWeight.w700,
@@ -82,7 +83,7 @@ class AuditLogDetailModal extends StatelessWidget {
                     ),
                     const SizedBox(height: 4.0),
                     Text(
-                      '记录标识：#${payload.recordIdText} · 时间：${payload.timestampText.isEmpty ? "未记录" : payload.timestampText}',
+                      context.tr('记录标识：#${payload.recordIdText} · 时间：${payload.timestampText.isEmpty ? "未记录" : payload.timestampText}', 'Record #${payload.recordIdText} · Time: ${payload.timestampText.isEmpty ? "Not recorded" : payload.timestampText}'),
                       softWrap: true,
                       style: TextStyle(
                         fontSize: 12.0,
@@ -98,13 +99,13 @@ class AuditLogDetailModal extends StatelessWidget {
             // 2. 操作人、IP 与归属地
             _DetailFieldBlock(
               fieldKey: const ValueKey<String>('log_detail_operator_block'),
-              label: '操作账号 / 来源 IP / 归属地',
+              label: context.tr('操作账号 / 来源 IP / 归属地', 'Account / Source IP / Location'),
               value: <String>[
-                if (payload.username.isNotEmpty) '账号 ${payload.username}',
+                if (payload.username.isNotEmpty) context.tr('账号 ${payload.username}', 'User ${payload.username}'),
                 if (payload.userIdText.isNotEmpty) 'UID ${payload.userIdText}',
-                if (payload.operatorTypeStr.isNotEmpty) payload.operatorTypeStr,
+                if (payload.operatorTypeStr.isNotEmpty) context.trMsg(payload.operatorTypeStr),
                 if (payload.ipAddress.isNotEmpty) 'IP ${payload.ipAddress}',
-                if (payload.location.isNotEmpty) payload.location,
+                if (payload.location.isNotEmpty) context.trMsg(payload.location),
               ].join(' · '),
               surfaces: surfaces,
             ),
@@ -115,7 +116,7 @@ class AuditLogDetailModal extends StatelessWidget {
               const SizedBox(height: 8.0),
               _DetailFieldBlock(
                 fieldKey: const ValueKey<String>('log_detail_url_block'),
-                label: '请求方式与接口路径',
+                label: context.tr('请求方式与接口路径', 'HTTP Method & Endpoint'),
                 value: _softBreakableLongToken(
                   '${payload.httpMethod.isEmpty ? "HTTP" : payload.httpMethod} ${payload.requestUrl}',
                 ),
@@ -129,7 +130,7 @@ class AuditLogDetailModal extends StatelessWidget {
               _DetailFieldBlock(
                 fieldKey:
                     const ValueKey<String>('log_detail_called_method_block'),
-                label: '服务端处理方法',
+                label: context.tr('服务端处理方法', 'Server Handler'),
                 value: _softBreakableLongToken(payload.calledMethod),
                 surfaces: surfaces,
               ),
@@ -140,10 +141,12 @@ class AuditLogDetailModal extends StatelessWidget {
               const SizedBox(height: 8.0),
               _DetailFieldBlock(
                 fieldKey: const ValueKey<String>('log_detail_ua_block'),
-                label: '登录设备环境',
-                value: LoginLogDto.formatFriendlyDeviceSummary(
-                  payload.operationSystem,
-                  payload.browser,
+                label: context.tr('登录设备环境', 'Client Environment'),
+                value: context.trMsg(
+                  LoginLogDto.formatFriendlyDeviceSummary(
+                    payload.operationSystem,
+                    payload.browser,
+                  ),
                 ),
                 surfaces: surfaces,
               ),
@@ -154,7 +157,7 @@ class AuditLogDetailModal extends StatelessWidget {
               const SizedBox(height: 8.0),
               _DetailFieldBlock(
                 fieldKey: const ValueKey<String>('log_detail_param_block'),
-                label: '请求参数摘要',
+                label: context.tr('请求参数摘要', 'Request Parameters'),
                 value: _softBreakableLongToken(maskedParam),
                 surfaces: surfaces,
               ),
@@ -165,7 +168,7 @@ class AuditLogDetailModal extends StatelessWidget {
               const SizedBox(height: 8.0),
               _DetailFieldBlock(
                 fieldKey: const ValueKey<String>('log_detail_result_block'),
-                label: '响应结果摘要',
+                label: context.tr('响应结果摘要', 'Response Summary'),
                 value: _softBreakableLongToken(maskedResult),
                 surfaces: surfaces,
               ),
@@ -187,7 +190,7 @@ class AuditLogDetailModal extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '异常详情记录',
+                        context.tr('异常详情记录', 'Error Details'),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w700,
@@ -254,7 +257,7 @@ class _DetailFieldBlock extends StatelessWidget {
             ),
             const SizedBox(height: 4.0),
             Text(
-              value.isEmpty ? '无' : value,
+              value.isEmpty ? context.tr('无', 'None') : context.trMsg(value),
               softWrap: true,
               style: TextStyle(
                 fontSize: 12.0,

@@ -6,6 +6,7 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/accounts/application/accounts_cubit.dart';
 import 'package:fortuneboot/features/accounts/data/accounts_models_and_service.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// View 4.1 四类资金账户全生命周期、19 张内置银行图标与余额校准主工作台。
 ///
@@ -47,7 +48,7 @@ class AccountsCenterView extends StatefulWidget {
             HigIconButton(
               key: const ValueKey<String>('accounts_open_create_form_btn'),
               icon: Icons.add_rounded,
-              semanticsLabel: '新建账户',
+              semanticsLabel: context.tr('新建账户', 'New Account'),
               onPressed: canMutateAccount
                   ? () => cubit.openCreateAccountForm()
                   : null,
@@ -56,7 +57,7 @@ class AccountsCenterView extends StatefulWidget {
             HigIconButton(
               key: const ValueKey<String>('accounts_more_actions_menu_btn'),
               icon: Icons.more_horiz_rounded,
-              semanticsLabel: '更多账户工具',
+              semanticsLabel: context.tr('更多账户工具', 'More Account Tools'),
               onPressed: () => _showAccountsTopMoreSheet(
                 context: context,
                 cubit: cubit,
@@ -147,7 +148,7 @@ class AccountsCenterView extends StatefulWidget {
                 children: <Widget>[
                   Expanded(
                     child: BalancedCjkLabel(
-                      '资金账户管理',
+                      sheetCtx.tr('资金账户管理', 'Account Tools'),
                       style: TextStyle(
                         fontSize: 16.0,
                         fontWeight: FontWeight.w700,
@@ -163,7 +164,7 @@ class AccountsCenterView extends StatefulWidget {
               const SizedBox(height: 12.0),
               HigButton(
                 key: const ValueKey<String>('accounts_open_balance_adjust_btn'),
-                label: '账户余额校准',
+                label: sheetCtx.tr('账户余额校准', 'Adjust Account Balance'),
                 variant: HigButtonVariant.secondary,
                 expandFullWidth: true,
                 onPressed: canAdjustBalance
@@ -177,8 +178,14 @@ class AccountsCenterView extends StatefulWidget {
               HigButton(
                 key: const ValueKey<String>('accounts_toggle_recycle_bin_btn'),
                 label: state.isRecycleBinOpen
-                    ? '收起账户回收站 (${state.recycledAccounts.length})'
-                    : '账户回收站 (${state.recycledAccounts.length})',
+                    ? sheetCtx.tr(
+                        '收起账户回收站 (${state.recycledAccounts.length})',
+                        'Hide Account Trash (${state.recycledAccounts.length})',
+                      )
+                    : sheetCtx.tr(
+                        '账户回收站 (${state.recycledAccounts.length})',
+                        'Account Trash (${state.recycledAccounts.length})',
+                      ),
                 variant: HigButtonVariant.secondary,
                 expandFullWidth: true,
                 onPressed: () {
@@ -279,7 +286,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         children: <Widget>[
                           Expanded(
                             child: BalancedCjkLabel(
-                              '资金账户',
+                              context.tr('资金账户', 'Accounts'),
                               style: textStyles.cardTitle(
                                 color: surfaces.primaryInk,
                               ),
@@ -433,7 +440,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '分组净资产总览 ($baseCurrency)',
+                  context.tr('分组净资产总览 ($baseCurrency)', 'Group Net Worth ($baseCurrency)'),
                   style: textStyles.bodyPrimary(
                     color: HigColorTokens.cardPrimaryLight,
                   ),
@@ -457,9 +464,9 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                     final Widget assetsPair = Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
-                        const Text(
-                          '总资产 ',
-                          style: TextStyle(
+                        Text(
+                          context.tr('总资产 ', 'Assets '),
+                          style: const TextStyle(
                             fontSize: 12.0,
                             color: HigColorTokens.cardPrimaryLight,
                           ),
@@ -481,9 +488,9 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                     final Widget liabilitiesPair = Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
-                        const Text(
-                          '总负债 ',
-                          style: TextStyle(
+                        Text(
+                          context.tr('总负债 ', 'Liabilities '),
+                          style: const TextStyle(
                             fontSize: 12.0,
                             color: HigColorTokens.cardPrimaryLight,
                           ),
@@ -551,12 +558,12 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               BalancedCjkLabel(
-                '${type.labelZh} (${accounts.length})',
+                '${type.labelForLocale(context.languageCode)} (${accounts.length})',
                 style: textStyles.cardTitle(color: surfaces.primaryInk),
               ),
               HigActionChip(
                 key: ValueKey<String>('accounts_quick_add_type_${type.code}'),
-                label: '添加${type.labelZh}',
+                label: context.tr('添加${type.labelZh}', '+ Add'),
                 onTap: canMutateAccount
                     ? () => cubit.openCreateAccountForm(initialType: type)
                     : null,
@@ -574,7 +581,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
               child: Padding(
                 padding: const EdgeInsets.all(14.0),
                 child: Text(
-                  '暂无启用中的${type.labelZh}',
+                  context.tr('暂无启用中的${type.labelZh}', 'No active ${type.labelEn.toLowerCase()}'),
                   style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                 ),
               ),
@@ -660,7 +667,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
                               Text(
-                                '期初 ',
+                                sheetContext.tr('期初 ', 'Initial '),
                                 style: TextStyle(
                                   fontSize: 12.0,
                                   color: surfaces.mutedInk,
@@ -681,7 +688,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
                               Text(
-                                '年化利率 ',
+                                sheetContext.tr('年化利率 ', 'APR '),
                                 style: TextStyle(
                                   fontSize: 12.0,
                                   color: surfaces.mutedInk,
@@ -702,7 +709,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         key: ValueKey<String>(
                           'account_adjust_btn_${account.accountId}',
                         ),
-                        label: '余额校准',
+                        label: sheetContext.tr('余额校准', 'Adjust Balance'),
                         variant: HigButtonVariant.secondary,
                         onPressed: canAdjustBalance
                             ? () {
@@ -717,7 +724,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         key: ValueKey<String>(
                           'account_edit_btn_${account.accountId}',
                         ),
-                        label: '编辑账户',
+                        label: sheetContext.tr('编辑账户', 'Edit Account'),
                         variant: HigButtonVariant.secondary,
                         onPressed: canMutateAccount
                             ? () {
@@ -730,7 +737,9 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         key: ValueKey<String>(
                           'account_toggle_switches_btn_${account.accountId}',
                         ),
-                        label: showSwitches ? '收起记账权限' : '记账权限设置',
+                        label: showSwitches
+                            ? sheetContext.tr('收起记账权限', 'Hide Entry Permissions')
+                            : sheetContext.tr('记账权限设置', 'Entry Permissions'),
                         variant: HigButtonVariant.secondary,
                         onPressed: () {
                           Navigator.of(sheetContext).pop();
@@ -741,7 +750,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         key: ValueKey<String>(
                           'account_recycle_btn_${account.accountId}',
                         ),
-                        label: '移入回收站',
+                        label: sheetContext.tr('移入回收站', 'Move to Trash'),
                         variant: HigButtonVariant.danger,
                         onPressed: canMutateAccount
                             ? () {
@@ -845,12 +854,20 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         Text(
                           <String>[
                             cleanIso,
-                            account.accountType.labelZh,
-                            if (!account.include) '不计净值',
+                            account.accountType
+                                .labelForLocale(context.languageCode),
+                            if (!account.include)
+                              context.tr('不计净值', 'Excl. Net Worth'),
                             if (account.billDay != null)
-                              '账单 ${account.billDay}日',
+                              context.tr(
+                                '账单 ${account.billDay}日',
+                                'Stmt Day ${account.billDay}',
+                              ),
                             if (account.repayDay != null)
-                              '还款 ${account.repayDay}日',
+                              context.tr(
+                                '还款 ${account.repayDay}日',
+                                'Due Day ${account.repayDay}',
+                              ),
                           ].join(' · '),
                           maxLines: isExpandedScale ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
@@ -879,7 +896,10 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                       key: ValueKey<String>(
                         'account_more_actions_btn_${account.accountId}',
                       ),
-                      semanticsLabel: '更多账户操作 ${account.accountName}',
+                      semanticsLabel: context.tr(
+                        '更多账户操作 ${account.accountName}',
+                        'More actions for ${account.accountName}',
+                      ),
                       onTap: openSheet,
                       child: SizedBox(
                         width: 34.0,
@@ -954,7 +974,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: <Widget>[
                                   Text(
-                                    '额度 ',
+                                    context.tr('额度 ', 'Limit '),
                                     style: TextStyle(
                                       fontSize: 11.0,
                                       color: surfaces.mutedInk,
@@ -973,7 +993,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                   ),
                                   if (availCredit != null) ...<Widget>[
                                     Text(
-                                      '· 可用 ',
+                                      context.tr('· 可用 ', '· Avail '),
                                       style: TextStyle(
                                         fontSize: 11.0,
                                         color: surfaces.mutedInk,
@@ -1047,7 +1067,10 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
     final List<(String, bool, AccountAtomicSwitchKind, String)> items =
         <(String, bool, AccountAtomicSwitchKind, String)>[
       (
-        '支出：${account.canExpense ? "允许" : "禁止"}',
+        context.tr(
+          '支出：${account.canExpense ? "允许" : "禁止"}',
+          'Expense: ${account.canExpense ? "On" : "Off"}',
+        ),
         account.canExpense,
         account.canExpense
             ? AccountAtomicSwitchKind.cannotExpense
@@ -1055,7 +1078,10 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         'expense',
       ),
       (
-        '收入：${account.canIncome ? "允许" : "禁止"}',
+        context.tr(
+          '收入：${account.canIncome ? "允许" : "禁止"}',
+          'Income: ${account.canIncome ? "On" : "Off"}',
+        ),
         account.canIncome,
         account.canIncome
             ? AccountAtomicSwitchKind.cannotIncome
@@ -1063,7 +1089,10 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         'income',
       ),
       (
-        '转出：${account.canTransferOut ? "允许" : "禁止"}',
+        context.tr(
+          '转出：${account.canTransferOut ? "允许" : "禁止"}',
+          'Transfer Out: ${account.canTransferOut ? "On" : "Off"}',
+        ),
         account.canTransferOut,
         account.canTransferOut
             ? AccountAtomicSwitchKind.cannotTransferOut
@@ -1071,7 +1100,10 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         'transfer_out',
       ),
       (
-        '转入：${account.canTransferIn ? "允许" : "禁止"}',
+        context.tr(
+          '转入：${account.canTransferIn ? "允许" : "禁止"}',
+          'Transfer In: ${account.canTransferIn ? "On" : "Off"}',
+        ),
         account.canTransferIn,
         account.canTransferIn
             ? AccountAtomicSwitchKind.cannotTransferIn
@@ -1079,7 +1111,9 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         'transfer_in',
       ),
       (
-        account.include ? '计入净值' : '排除净值',
+        account.include
+            ? context.tr('计入净值', 'Incl. Net Worth')
+            : context.tr('排除净值', 'Excl. Net Worth'),
         account.include,
         account.include
             ? AccountAtomicSwitchKind.excludeAccount
@@ -1087,7 +1121,9 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         'include',
       ),
       (
-        account.enable ? '停用归档' : '重新启用',
+        account.enable
+            ? context.tr('停用归档', 'Archive')
+            : context.tr('重新启用', 'Re-enable'),
         account.enable,
         account.enable
             ? AccountAtomicSwitchKind.disable
@@ -1140,8 +1176,14 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
             HigActionChip(
               key: const ValueKey<String>('accounts_toggle_archived_chip'),
               label: state.isArchivedExpanded
-                  ? '收起已停用归档 (${state.archivedDisabledAccounts.length})'
-                  : '展开已停用归档 (${state.archivedDisabledAccounts.length})',
+                  ? context.tr(
+                      '收起已停用归档 (${state.archivedDisabledAccounts.length})',
+                      'Hide Archived (${state.archivedDisabledAccounts.length})',
+                    )
+                  : context.tr(
+                      '展开已停用归档 (${state.archivedDisabledAccounts.length})',
+                      'Show Archived (${state.archivedDisabledAccounts.length})',
+                    ),
               selected: state.isArchivedExpanded,
               onTap: cubit.toggleArchivedSection,
             ),
@@ -1168,7 +1210,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         key: ValueKey<String>(
                           'archived_account_enable_btn_${acc.accountId}',
                         ),
-                        label: '重新启用',
+                        label: context.tr('重新启用', 'Re-enable'),
                         variant: HigButtonVariant.secondary,
                         onPressed: canMutateAccount
                             ? () => cubit.toggleAtomicSwitch(
@@ -1208,13 +1250,16 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '资金账户回收站 (${state.recycledAccounts.length})',
+              context.tr(
+                '资金账户回收站 (${state.recycledAccounts.length})',
+                'Account Trash (${state.recycledAccounts.length})',
+              ),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 8.0),
             if (state.recycledAccounts.isEmpty)
               Text(
-                '当前分组账户回收站为空',
+                context.tr('当前分组账户回收站为空', 'Account trash is empty'),
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               )
             else
@@ -1267,7 +1312,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                 key: ValueKey<String>(
                                   'account_restore_btn_${acc.accountId}',
                                 ),
-                                label: '立即恢复',
+                                label: context.tr('立即恢复', 'Restore'),
                                 variant: HigButtonVariant.secondary,
                                 onPressed: canMutateAccount
                                     ? () => cubit
@@ -1278,7 +1323,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                 key: ValueKey<String>(
                                   'account_hard_delete_btn_${acc.accountId}',
                                 ),
-                                label: '彻底删除',
+                                label: context.tr('彻底删除', 'Delete Permanently'),
                                 variant: HigButtonVariant.danger,
                                 onPressed: canMutateAccount
                                     ? () => cubit
@@ -1569,7 +1614,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
             children: <Widget>[
               HigTouchTarget(
                 key: const ValueKey<String>('account_form_cancel_btn'),
-                semanticsLabel: '取消',
+                semanticsLabel: context.tr('取消', 'Cancel'),
                 onTap: widget.isMutating ? null : widget.onCancel,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1577,7 +1622,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                     vertical: 8.0,
                   ),
                   child: BalancedCjkLabel(
-                    '取消',
+                    context.tr('取消', 'Cancel'),
                     style: TextStyle(
                       fontSize: 15.0,
                       fontWeight: FontWeight.w500,
@@ -1588,7 +1633,9 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               ),
               Expanded(
                 child: BalancedCjkLabel(
-                  _isEditing ? '编辑账户' : '新建账户',
+                  _isEditing
+                      ? context.tr('编辑账户', 'Edit Account')
+                      : context.tr('新建账户', 'New Account'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 16.0,
@@ -1599,7 +1646,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               ),
               HigTouchTarget(
                 key: const ValueKey<String>('account_form_header_save_btn'),
-                semanticsLabel: '保存',
+                semanticsLabel: context.tr('保存', 'Save'),
                 onTap: canSaveNow ? _handleSubmit : null,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1607,7 +1654,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                     vertical: 8.0,
                   ),
                   child: BalancedCjkLabel(
-                    '保存',
+                    context.tr('保存', 'Save'),
                     style: TextStyle(
                       fontSize: 15.0,
                       fontWeight: FontWeight.w700,
@@ -1641,7 +1688,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                           (AccountTypeEnum t) =>
                               HigSegmentItem<AccountTypeEnum>(
                             value: t,
-                            label: t.labelZh,
+                            label: t.labelForLocale(context.languageCode),
                             itemKey: ValueKey<String>(
                               'account_form_type_chip_${t.code}',
                             ),
@@ -1670,7 +1717,10 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         runSpacing: 4.0,
                         children: <Widget>[
                           Text(
-                            '账本记录余额（只读 · 调平请走余额校准）',
+                            context.tr(
+                              '账本记录余额（只读 · 调平请走余额校准）',
+                              'Recorded Balance (Read-Only · Use Balance Adjust)',
+                            ),
                             style: TextStyle(
                               fontSize: 12.0,
                               fontWeight: FontWeight.w600,
@@ -1698,8 +1748,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                             const ValueKey<String>('account_form_name_field'),
                         controller: _nameCtrl,
                         enabled: !widget.isMutating && widget.canMutate,
-                        label: '账户名称',
-                        hintText: '如 微信零钱、招商银行储蓄卡',
+                        label: context.tr('账户名称', 'Name'),
+                        hintText: context.tr('如 微信零钱、招商银行储蓄卡', 'e.g. Main Checking, Wallet'),
                       ),
                       const HigInsetHairline(
                         indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1713,8 +1763,10 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         currencyPrefix: currencyPrefix,
                         enabled: !widget.isMutating && widget.canMutate,
                         embeddedInGroupedCard: true,
-                        labelText: _isEditing ? '期初余额' : '当前余额',
-                        hintText: '0.00（支持正负与小数）',
+                        labelText: _isEditing
+                            ? context.tr('期初余额', 'Initial Balance')
+                            : context.tr('当前余额', 'Current Balance'),
+                        hintText: context.tr('0.00（支持正负与小数）', '0.00 (supports negative & decimals)'),
                       ),
                     ],
                   ),
@@ -1724,10 +1776,11 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                   key: const ValueKey<String>(
                     'account_form_currency_picker_row',
                   ),
-                  label: '账户币种',
+                  label: context.tr('账户币种', 'Currency'),
                   leadingIcon: Icons.currency_exchange,
                   summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
                     rawCode: currencyPrefix,
+                    languageCode: context.languageCode,
                   ),
                   onTap: (widget.isMutating || !widget.canMutate)
                       ? null
@@ -1754,7 +1807,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                           final FbPickerOption<String>? picked =
                               await FbSearchablePickerSheet.showSingle<String>(
                             context: context,
-                            title: '选择账户币种',
+                            title: context.tr('选择账户币种', 'Select Currency'),
                             initialSelectedValue: currencyPrefix,
                             options: candidates
                                 .map(
@@ -1763,17 +1816,19 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                                     label: FbCurrencyDisplayHelper
                                         .formatDisplayLabel(
                                       rawCode: c,
+                                      languageCode: context.languageCode,
                                     ),
                                     groupLabel: FbCurrencyDisplayHelper
                                             .isCommonCurrency(c)
-                                        ? '常用币种'
-                                        : '更多币种',
+                                        ? context.tr('常用币种', 'Common Currencies')
+                                        : context.tr('更多币种', 'More Currencies'),
                                     searchKeywords: FbCurrencyDisplayHelper
                                         .buildSearchKeywords(rawCode: c),
                                   ),
                                 )
                                 .toList(growable: false),
-                            searchHintText: '搜索货币代码或中文名...',
+                            searchHintText:
+                                context.tr('搜索货币代码或中文名...', 'Search currency code or name…'),
                           );
                           if (picked != null && mounted) {
                             setState(() => _currencyCtrl.text = picked.value);
@@ -1793,8 +1848,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                           currencyPrefix: currencyPrefix,
                           enabled: !widget.isMutating && widget.canMutate,
                           embeddedInGroupedCard: true,
-                          labelText: '信用总额度',
-                          hintText: '输入信用总额度',
+                          labelText: context.tr('信用总额度', 'Credit Limit'),
+                          hintText: context.tr('输入信用总额度', 'Enter total credit limit'),
                         ),
                         const HigInsetHairline(
                           indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1805,8 +1860,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                           ),
                           controller: _billDayCtrl,
                           enabled: !widget.isMutating && widget.canMutate,
-                          label: '账单日',
-                          hintText: '选填，例如 2026-12-05',
+                          label: context.tr('账单日', 'Statement Date'),
+                          hintText: context.tr('选填，例如 2026-12-05', 'Optional, e.g. 2026-12-05'),
                         ),
                         const HigInsetHairline(
                           indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1817,8 +1872,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                           ),
                           controller: _repayDayCtrl,
                           enabled: !widget.isMutating && widget.canMutate,
-                          label: '还款日',
-                          hintText: '选填，例如 2026-12-25',
+                          label: context.tr('还款日', 'Due Date'),
+                          hintText: context.tr('选填，例如 2026-12-25', 'Optional, e.g. 2026-12-25'),
                         ),
                       ],
                     ),
@@ -1834,8 +1889,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       isPercentageField: true,
                       enabled: !widget.isMutating && widget.canMutate,
                       embeddedInGroupedCard: true,
-                      labelText: '年化利率 (%)',
-                      hintText: '选填，例如 3.85',
+                      labelText: context.tr('年化利率 (%)', 'APR (%)'),
+                      hintText: context.tr('选填，例如 3.85', 'Optional, e.g. 3.85'),
                     ),
                   ),
                 ],
@@ -1844,12 +1899,12 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                   key: const ValueKey<String>(
                     'account_form_bank_icon_picker_row',
                   ),
-                  label: '银行或渠道图标',
+                  label: context.tr('银行或渠道图标', 'Bank / Brand Icon'),
                   placeholder: _iconCtrl.text.trim().isEmpty,
                   summaryText: _iconCtrl.text.trim().isEmpty
-                      ? '可自动匹配或点击选择'
+                      ? context.tr('可自动匹配或点击选择', 'Auto-matched or tap to select')
                       : (BankIconCatalog.findByIconKey(_iconCtrl.text.trim())
-                              ?.fullNameZh ??
+                              ?.fullNameForLocale(context.languageCode) ??
                           _iconCtrl.text.trim()),
                   onTap: (widget.isMutating || !widget.canMutate)
                       ? null
@@ -1858,22 +1913,29 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                               await FbSearchablePickerSheet.showSingle<
                                   BankIconDescriptor>(
                             context: context,
-                            title: '选择银行或支付渠道图标',
+                            title:
+                                context.tr('选择银行或支付渠道图标', 'Select Bank or Channel Icon'),
                             options: BankIconCatalog.builtIn19BankIcons
                                 .map(
                                   (BankIconDescriptor desc) =>
                                       FbPickerOption<BankIconDescriptor>(
                                     value: desc,
-                                    label: desc.fullNameZh,
-                                    trailingBadgeText: desc.shortLabelZh,
+                                    label: desc
+                                        .fullNameForLocale(context.languageCode),
+                                    trailingBadgeText: desc.shortLabelForLocale(
+                                      context.languageCode,
+                                    ),
                                     searchKeywords: <String>[
+                                      desc.fullNameZh,
+                                      desc.fullNameEn,
                                       desc.shortLabelZh,
                                       desc.iconKey,
                                     ],
                                   ),
                                 )
                                 .toList(growable: false),
-                            searchHintText: '搜索银行或支付渠道名称...',
+                            searchHintText:
+                                context.tr('搜索银行或支付渠道名称...', 'Search bank or payment channel…'),
                           );
                           if (picked != null && mounted) {
                             setState(() {
@@ -1897,7 +1959,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       key: ValueKey<String>(
                         'account_form_bank_icon_${desc.iconKey}',
                       ),
-                      label: desc.shortLabelZh,
+                      label: desc.shortLabelForLocale(context.languageCode),
                       selected: selected,
                       onTap: widget.isMutating
                           ? null
@@ -1920,8 +1982,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         ),
                         controller: _cardNoCtrl,
                         enabled: !widget.isMutating && widget.canMutate,
-                        label: '卡号尾号',
-                        hintText: '选填，卡号或账号标识',
+                        label: context.tr('卡号尾号', 'Card / Acct No.'),
+                        hintText: context.tr('选填，卡号或账号标识', 'Optional last 4 digits or ID'),
                       ),
                       const HigInsetHairline(
                         indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1933,8 +1995,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         controller: _iconCtrl,
                         enabled: !widget.isMutating && widget.canMutate,
                         onChanged: (_) => _userManuallyEditedIcon = true,
-                        label: '图标代号',
-                        hintText: '选填，自动匹配',
+                        label: context.tr('图标代号', 'Icon Key'),
+                        hintText: context.tr('选填，自动匹配', 'Optional, auto-matched'),
                       ),
                       const HigInsetHairline(
                         indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1946,8 +2008,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         controller: _remarkCtrl,
                         enabled: !widget.isMutating && widget.canMutate,
                         maxLines: 2,
-                        label: '账户备注',
-                        hintText: '选填，用途说明',
+                        label: context.tr('账户备注', 'Note'),
+                        hintText: context.tr('选填，用途说明', 'Optional account note'),
                       ),
                     ],
                   ),
@@ -1959,7 +2021,9 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                   children: <Widget>[
                     HigActionChip(
                       key: const ValueKey<String>('account_form_include_chip'),
-                      label: _include ? '计入净资产' : '不计入净资产',
+                      label: _include
+                          ? context.tr('计入净资产', 'Include in Net Worth')
+                          : context.tr('不计入净资产', 'Exclude from Net Worth'),
                       selected: _include,
                       onTap: widget.isMutating
                           ? null
@@ -1967,7 +2031,9 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                     ),
                     HigActionChip(
                       key: const ValueKey<String>('account_form_enable_chip'),
-                      label: _enable ? '状态：启用' : '状态：停用',
+                      label: _enable
+                          ? context.tr('状态：启用', 'Status: Active')
+                          : context.tr('状态：停用', 'Status: Disabled'),
                       selected: _enable,
                       onTap: widget.isMutating
                           ? null
@@ -1977,7 +2043,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       key: const ValueKey<String>(
                         'account_form_can_expense_chip',
                       ),
-                      label: '可支出',
+                      label: context.tr('可支出', 'Allow Expense'),
                       selected: _canExpense,
                       onTap: widget.isMutating
                           ? null
@@ -1987,7 +2053,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       key: const ValueKey<String>(
                         'account_form_can_income_chip',
                       ),
-                      label: '可收入',
+                      label: context.tr('可收入', 'Allow Income'),
                       selected: _canIncome,
                       onTap: widget.isMutating
                           ? null
@@ -1997,7 +2063,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       key: const ValueKey<String>(
                         'account_form_can_transfer_out_chip',
                       ),
-                      label: '可转出',
+                      label: context.tr('可转出', 'Allow Transfer Out'),
                       selected: _canTransferOut,
                       onTap: widget.isMutating
                           ? null
@@ -2009,7 +2075,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       key: const ValueKey<String>(
                         'account_form_can_transfer_in_chip',
                       ),
-                      label: '可转入',
+                      label: context.tr('可转入', 'Allow Transfer In'),
                       selected: _canTransferIn,
                       onTap: widget.isMutating
                           ? null
@@ -2023,7 +2089,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                   _AccountsBanner(
                     bannerKey:
                         const ValueKey<String>('account_form_error_banner'),
-                    message: _validationError!,
+                    message: context.trMsg(_validationError!),
                     card: semantic.dangerCrimson,
                   ),
                 ],
@@ -2033,8 +2099,12 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                   child: HigButton(
                     key: const ValueKey<String>('account_form_submit_btn'),
                     label: _isEditing
-                        ? (widget.isMutating ? '正在保存修改…' : '保存账户修改')
-                        : (widget.isMutating ? '正在创建账户…' : '保存并创建账户'),
+                        ? (widget.isMutating
+                            ? context.tr('正在保存修改…', 'Saving Changes…')
+                            : context.tr('保存账户修改', 'Save Changes'))
+                        : (widget.isMutating
+                            ? context.tr('正在创建账户…', 'Creating Account…')
+                            : context.tr('保存并创建账户', 'Create Account')),
                     isBlindHighFrequency: true,
                     expandFullWidth: true,
                     onPressed: canSaveNow ? _handleSubmit : null,
@@ -2105,7 +2175,7 @@ class _AccountsBanner extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12.0),
         child: Text(
-          message,
+          context.trMsg(message),
           style: TextStyle(
             fontSize: 12.0,
             fontWeight: FontWeight.w600,

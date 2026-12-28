@@ -92,21 +92,26 @@ class SelectOptionDto extends Equatable {
 
 /// 四类权威资金账户类型枚举（严格对齐服务端 `AccountTypeEnum`：`1 活期 / 2 信用 / 3 资产 / 4 贷款`）。
 enum AccountTypeEnum {
-  current(1, 'CURRENT', '活期账户', false),
-  credit(2, 'CREDIT', '信用账户', true),
-  asset(3, 'ASSET', '资产账户', false),
-  loan(4, 'LOAN', '贷款账户', true);
+  current(1, 'CURRENT', '活期账户', 'Checking & Cash', false),
+  credit(2, 'CREDIT', '信用账户', 'Credit Cards', true),
+  asset(3, 'ASSET', '资产账户', 'Investments & Assets', false),
+  loan(4, 'LOAN', '贷款账户', 'Loans & Liabilities', true);
 
   const AccountTypeEnum(
     this.code,
     this.wireName,
     this.labelZh,
+    this.labelEn,
     this.isLiability,
   );
 
   final int code;
   final String wireName;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   /// 是否属于负债类账户（`2 信用` 与 `4 贷款`）。
   final bool isLiability;
@@ -124,15 +129,19 @@ enum AccountTypeEnum {
 
 /// 账本四向默认账户绑定槽位枚举（对齐 `FortuneBookModifyCommand` 四向默认账户字段）。
 enum DefaultBookAccountSlot {
-  expense('defaultExpenseAccountId', '默认支出账户'),
-  income('defaultIncomeAccountId', '默认收入账户'),
-  transferOut('defaultTransferOutAccountId', '默认转出账户'),
-  transferIn('defaultTransferInAccountId', '默认转入账户');
+  expense('defaultExpenseAccountId', '默认支出账户', 'Default Expense Account'),
+  income('defaultIncomeAccountId', '默认收入账户', 'Default Income Account'),
+  transferOut('defaultTransferOutAccountId', '默认转出账户', 'Default Transfer-Out'),
+  transferIn('defaultTransferInAccountId', '默认转入账户', 'Default Transfer-In');
 
-  const DefaultBookAccountSlot(this.jsonFieldKey, this.labelZh);
+  const DefaultBookAccountSlot(this.jsonFieldKey, this.labelZh, this.labelEn);
 
   final String jsonFieldKey;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 /// `L3` 跨特性轻量账户摘要（供 `groups_books` 绑定四向默认户、`bills` 筛选与 `quick_add` 选户及撤权诊断共享，严守 `L2` 零横向导入）。
@@ -245,6 +254,28 @@ class EnabledAccountOptionDto extends Equatable {
       1 || 7 || 9 || 12 => '允许支出',
       2 || 5 || 8 || 10 || 11 => '允许收入',
       _ => '可用记账',
+    };
+  }
+
+  static String requiredPermissionLabelForLocale(
+    int billType, {
+    required String languageCode,
+    bool isTransferTarget = false,
+  }) {
+    if (!languageCode.trim().toLowerCase().startsWith('en')) {
+      return requiredPermissionLabelZh(
+        billType,
+        isTransferTarget: isTransferTarget,
+      );
+    }
+    if (isTransferTarget) {
+      return 'Allow Transfer In';
+    }
+    return switch (billType) {
+      3 => 'Allow Transfer Out',
+      1 || 7 || 9 || 12 => 'Allow Expense',
+      2 || 5 || 8 || 10 || 11 => 'Allow Income',
+      _ => 'Available for Entry',
     };
   }
 
@@ -413,6 +444,49 @@ class BankIconDescriptor extends Equatable {
   final String assetPath;
   final List<String> keywords;
   final List<String> binPrefixes;
+
+  String get shortLabelEn => switch (iconKey) {
+        'huabei' => 'HB',
+        'baitiao' => 'BT',
+        'yunshanfu' => 'UP',
+        'qqwallet' => 'QQ',
+        'alipay' => 'ALI',
+        'wechat' => 'WX',
+        _ => iconKey.toUpperCase(),
+      };
+
+  String get fullNameEn => switch (iconKey) {
+        'huabei' => 'Ant Huabei',
+        'baitiao' => 'JD Baitiao',
+        'yunshanfu' => 'UnionPay QuickPass',
+        'qqwallet' => 'QQ Wallet',
+        'alipay' => 'Alipay',
+        'wechat' => 'WeChat Pay',
+        'adbc' => 'Agricultural Development Bank of China',
+        'abc' => 'Agricultural Bank of China',
+        'pbc' => "People's Bank of China",
+        'cdb' => 'China Development Bank',
+        'eximbank' => 'Export-Import Bank of China',
+        'icbc' => 'ICBC',
+        'ccb' => 'China Construction Bank',
+        'boc' => 'Bank of China',
+        'bocom' => 'Bank of Communications',
+        'cmb' => 'China Merchants Bank',
+        'ceb' => 'China Everbright Bank',
+        'psbc' => 'Postal Savings Bank of China',
+        'lyb' => 'Bank of Luoyang',
+        _ => iconKey.toUpperCase(),
+      };
+
+  String shortLabelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en')
+          ? shortLabelEn
+          : shortLabelZh;
+
+  String fullNameForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en')
+          ? fullNameEn
+          : fullNameZh;
 
   @override
   List<Object?> get props => <Object?>[iconKey, shortLabelZh, assetPath];

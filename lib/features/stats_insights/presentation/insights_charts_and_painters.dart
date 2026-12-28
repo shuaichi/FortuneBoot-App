@@ -7,6 +7,7 @@ import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/features/stats_insights/data/stats_card_catalog.dart';
 import 'package:fortuneboot/features/stats_insights/data/stats_insights_models_and_service.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 从 `FortuneSemanticTheme` 十张已注册语义色卡提取图表调色板（100% 源自 58 色白名单，自动适配 Mode A~D × 亮暗双主题）。
 List<Color> resolveInsights58ChartPalette(FortuneSemanticTheme semantic) {
@@ -82,10 +83,10 @@ class InsightsDonutChart extends StatelessWidget {
     );
 
     final String semanticsSummary = slices.isEmpty
-        ? '$title：暂无构成数据'
+        ? context.tr('$title：暂无构成数据', '$title: No breakdown data')
         : (hideAmounts
-            ? '$title：共 ${slices.length} 项构成，金额与占比已隐藏'
-            : '$title：共 ${slices.length} 项构成');
+            ? context.tr('$title：共 ${slices.length} 项构成，金额与占比已隐藏', '$title: ${slices.length} items, amounts hidden')
+            : context.tr('$title：共 ${slices.length} 项构成', '$title: ${slices.length} items'));
 
     return Semantics(
       container: true,
@@ -110,7 +111,7 @@ class InsightsDonutChart extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(22.0),
               child: Text(
-                hideAmounts ? '占比隐藏' : '${slices.length} 项',
+                hideAmounts ? context.tr('占比隐藏', 'Hidden') : context.tr('${slices.length} 项', '${slices.length} items'),
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -261,8 +262,8 @@ class InsightsLineTrendChart extends StatelessWidget {
     return Semantics(
       container: true,
       label: hideAmounts
-          ? '$title：共 $pointCount 个时间节点，趋势金额已隐藏'
-          : '$title：共 $pointCount 个时间节点',
+          ? context.tr('$title：共 $pointCount 个时间节点，趋势金额已隐藏', '$title: $pointCount points, amounts hidden')
+          : context.tr('$title：共 $pointCount 个时间节点', '$title: $pointCount points'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -295,7 +296,7 @@ class InsightsLineTrendChart extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      '峰值',
+                      context.tr('峰值', 'Peak'),
                       style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
                     ),
                     SensitiveAmountText(
@@ -819,7 +820,7 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              '${gridSpec.year} 年（全年 ${gridSpec.daysInYear} 天按周分布）',
+              context.tr('${gridSpec.year} 年（全年 ${gridSpec.daysInYear} 天按周分布）', '${gridSpec.year} (${gridSpec.daysInYear} days by week)'),
               style: TextStyle(
                 fontSize: 11.0,
                 fontWeight: FontWeight.w600,
@@ -830,7 +831,7 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  '低',
+                  context.tr('低', 'Low'),
                   style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
                 ),
                 const SizedBox(width: 4.0),
@@ -852,14 +853,14 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
                   ),
                 const SizedBox(width: 4.0),
                 Text(
-                  '高',
+                  context.tr('高', 'High'),
                   style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
                 ),
               ],
             ),
             if (hideAmounts)
               Text(
-                '热力阈值已隐藏 ($currencyPrefix ${AmountPrivacyMasker.maskedToken})',
+                context.tr('热力阈值已隐藏 ($currencyPrefix ${AmountPrivacyMasker.maskedToken})', 'Heatmap scale hidden ($currencyPrefix ${AmountPrivacyMasker.maskedToken})'),
                 key: const ValueKey<String>('heatmap_legend_threshold_label'),
                 style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
               )
@@ -870,7 +871,7 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   Text(
-                    '单日峰值',
+                    context.tr('单日峰值', 'Daily Peak'),
                     style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
                   ),
                   SensitiveAmountText(

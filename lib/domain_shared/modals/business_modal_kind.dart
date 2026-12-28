@@ -124,6 +124,28 @@ enum BusinessModalKind {
   final String sourceViewCode;
   final String titleZh;
 
+  String get titleEn => switch (this) {
+        BusinessModalKind.handshakeDetail => 'Security Certificate Verification',
+        BusinessModalKind.pwdChange => 'Change Password',
+        BusinessModalKind.applockRecovery => 'Forgot App Lock · Online Recovery',
+        BusinessModalKind.groupCreate => 'New Group',
+        BusinessModalKind.groupModify => 'Edit Group',
+        BusinessModalKind.groupDeleteConfirm => 'Delete Group',
+        BusinessModalKind.memberRemoveFallback => 'Remove Member',
+        BusinessModalKind.bookCreate => 'New Book',
+        BusinessModalKind.dictForm => 'New Category',
+        BusinessModalKind.dictHardDelete => 'Delete Permanently',
+        BusinessModalKind.balanceAdjust => 'Adjust Account Balance',
+        BusinessModalKind.goodsLightbox => 'Item Attachment Preview',
+        BusinessModalKind.importedBillsModal => 'Imported Bills Receipt',
+        BusinessModalKind.logDetail => 'Audit Log Details',
+        BusinessModalKind.calendarDayDrawer => 'Daily Transactions',
+        BusinessModalKind.includePolicy => 'Stats & Display Rules',
+      };
+
+  String titleForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? titleEn : titleZh;
+
   /// 平板双栏姿态是否优先采用右侧 `336pt` Slide-Over 侧滑抽屉（对齐《卷 B-02 §6.4》#9/#15）。
   bool get prefersSlideOverOnTabletDual =>
       this == BusinessModalKind.dictForm ||

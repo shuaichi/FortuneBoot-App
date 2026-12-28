@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L1` 应用锁顶层全屏毛玻璃覆层（`HigAppLockOverlay` · 对齐《卷 B-02 §3.4》与《卷 C-01 §4.4 图 3》）。
 ///
@@ -181,7 +182,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
           scopesRoute: true,
           namesRoute: true,
           explicitChildNodes: true,
-          label: '好记安全应用锁',
+          label: context.tr('好记安全应用锁', 'FortuneBoot App Lock'),
           child: HigFrostedSecurityBackdrop(
             backdropFilterKey:
                 const ValueKey<String>('hig_app_lock_backdrop_filter'),
@@ -237,6 +238,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
         return const SizedBox.shrink();
       case AppLockOverlayMode.pinUnlock:
         return _buildPinUnlockSection(
+          context: context,
           state: state,
           controller: controller,
           semantic: semantic,
@@ -244,6 +246,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
         );
       case AppLockOverlayMode.legacyPatternVerify:
         return _buildLegacyPatternSection(
+          context: context,
           state: state,
           controller: controller,
           semantic: semantic,
@@ -251,10 +254,11 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
         );
       case AppLockOverlayMode.patternUpgradePinSetup:
         return _buildNewPinSetupSection(
+          context: context,
           title: state.pinSetupStep == NewPinSetupStep.enterFirstPin
-              ? '升级设置新数字 PIN'
-              : '再次输入确认新数字 PIN',
-          subtitle: '旧版九宫格手势已离线验证通过，请设置 6~12 位纯数字新 PIN',
+              ? context.tr('升级设置新数字 PIN', 'Set New Numeric PIN')
+              : context.tr('再次输入确认新数字 PIN', 'Confirm New Numeric PIN'),
+          subtitle: context.tr('旧版九宫格手势已离线验证通过，请设置 6~12 位纯数字新 PIN', 'Legacy pattern verified offline. Set a new 6–12 digit PIN.'),
           state: state,
           controller: controller,
           semantic: semantic,
@@ -264,10 +268,11 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
         if (state.onlineRecoveryStage ==
             OnlineRecoveryStage.setNewPinAfterOnlineAuth) {
           return _buildNewPinSetupSection(
+            context: context,
             title: state.pinSetupStep == NewPinSetupStep.enterFirstPin
-                ? '设置全新数字 PIN'
-                : '确认全新数字 PIN',
-            subtitle: '联机身份核验通过，请设置 6~12 位纯数字新 PIN 完成恢复',
+                ? context.tr('设置全新数字 PIN', 'Set New Numeric PIN')
+                : context.tr('确认全新数字 PIN', 'Confirm New Numeric PIN'),
+            subtitle: context.tr('联机身份核验通过，请设置 6~12 位纯数字新 PIN 完成恢复', 'Online identity verified. Set a new 6–12 digit PIN.'),
             state: state,
             controller: controller,
             semantic: semantic,
@@ -275,6 +280,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
           );
         }
         return _buildOnlineRecoveryPasswordSection(
+          context: context,
           state: state,
           controller: controller,
           semantic: semantic,
@@ -386,6 +392,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
   }
 
   Widget _buildPinUnlockSection({
+    required BuildContext context,
     required AppLockViewState state,
     required AppLockController controller,
     required FortuneSemanticTheme semantic,
@@ -397,8 +404,8 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
       children: <Widget>[
         _buildHeader(
           icon: Icons.lock_rounded,
-          title: '好记已锁定',
-          subtitle: '请输入 6~12 位数字 PIN 解锁账本数据',
+          title: context.tr('好记已锁定', 'FortuneBoot Locked'),
+          subtitle: context.tr('请输入 6~12 位数字 PIN 解锁账本数据', 'Enter your 6–12 digit PIN to unlock'),
           semantic: semantic,
           surfaces: surfaces,
           errorMessage: state.errorMessage,
@@ -417,7 +424,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
         ),
         const SizedBox(height: 10.0),
         _buildForgotRecoveryLinkButton(
-          label: '忘记 PIN · 联机验证恢复',
+          label: context.tr('忘记 PIN · 联机验证恢复', 'Forgot PIN · Online Recovery'),
           onTap: controller.enterForgotCredentialOnlineRecovery,
           surfaces: surfaces,
           semantic: semantic,
@@ -427,6 +434,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
   }
 
   Widget _buildLegacyPatternSection({
+    required BuildContext context,
     required AppLockViewState state,
     required AppLockController controller,
     required FortuneSemanticTheme semantic,
@@ -438,8 +446,8 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
       children: <Widget>[
         _buildHeader(
           icon: Icons.gesture_rounded,
-          title: '验证旧版手势以升级 PIN',
-          subtitle: '请划出原九宫格手势（至少 4 点），离线核验通过后将升级为 6~12 位数字 PIN',
+          title: context.tr('验证旧版手势以升级 PIN', 'Verify Legacy Pattern to Upgrade'),
+          subtitle: context.tr('请划出原九宫格手势（至少 4 点），离线核验通过后将升级为 6~12 位数字 PIN', 'Draw your original pattern (at least 4 nodes) to upgrade to a 6–12 digit PIN'),
           semantic: semantic,
           surfaces: surfaces,
           errorMessage: state.errorMessage,
@@ -455,7 +463,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
         ),
         const SizedBox(height: 10.0),
         _buildForgotRecoveryLinkButton(
-          label: '忘记旧手势 · 联机验证恢复',
+          label: context.tr('忘记旧手势 · 联机验证恢复', 'Forgot Pattern · Online Recovery'),
           onTap: controller.enterForgotCredentialOnlineRecovery,
           surfaces: surfaces,
           semantic: semantic,
@@ -465,6 +473,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
   }
 
   Widget _buildNewPinSetupSection({
+    required BuildContext context,
     required String title,
     required String subtitle,
     required AppLockViewState state,
@@ -494,7 +503,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
               isFirstStep ? null : state.setupFirstPinDraft.length,
           showBiometricSlot: false,
           enabled: !state.isBusy,
-          confirmLabel: isFirstStep ? '下一步确认 PIN' : '完成设置并解锁',
+          confirmLabel: isFirstStep ? context.tr('下一步确认 PIN', 'Next') : context.tr('完成设置并解锁', 'Save & Unlock'),
           onDigitTap: controller.appendSetupPinDigit,
           onBackspaceTap: controller.backspaceSetupPinDigit,
           onConfirmTap: () => controller.advanceOrCommitSetupPin(),
@@ -504,6 +513,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
   }
 
   Widget _buildOnlineRecoveryPasswordSection({
+    required BuildContext context,
     required AppLockViewState state,
     required AppLockController controller,
     required FortuneSemanticTheme semantic,
@@ -517,9 +527,9 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
         _buildHeader(
           icon: Icons.verified_user_outlined,
           title: state.corruptedRecoveryRequired
-              ? '应用锁凭证修复 · 联机身份核验'
-              : '忘记本地锁 · 联机身份核验',
-          subtitle: '已锁定当前连接的服务器与账号，验证登录密码后即可重设解锁密码',
+              ? context.tr('应用锁凭证修复 · 联机身份核验', 'App Lock Repair · Online Verification')
+              : context.tr('忘记本地锁 · 联机身份核验', 'Forgot App Lock · Online Verification'),
+          subtitle: context.tr('已锁定当前连接的服务器与账号，验证登录密码后即可重设解锁密码', 'Locked to your active server and account. Verify your password to reset PIN.'),
           semantic: semantic,
           surfaces: surfaces,
           errorMessage: state.errorMessage,
@@ -530,7 +540,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
           // 只读锁定服务端节点（严禁开放 URL 编辑框防伪造服务端绕过！）
           _ReadOnlyLockedAnchorRow(
             boxKey: const ValueKey<String>('applock_locked_server_origin'),
-            label: '锁定服务端节点（只读不可改）',
+            label: context.tr('锁定服务端节点（只读不可改）', 'Locked Server Origin (Read-Only)'),
             value: state.lockedServerDisplayUrl,
             surfaces: surfaces,
           ),
@@ -538,7 +548,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
           // 只读锁定账号用户名（严禁开放用户名切换防跨号绕过！）
           _ReadOnlyLockedAnchorRow(
             boxKey: const ValueKey<String>('applock_locked_username'),
-            label: '锁定当前账号（只读不可改）',
+            label: context.tr('锁定当前账号（只读不可改）', 'Locked Account (Read-Only)'),
             value: state.lockedUsername,
             surfaces: surfaces,
           ),
@@ -562,8 +572,8 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
                 enableSuggestions: false,
                 enabled: !state.isBusy,
                 style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-                decoration: const InputDecoration(
-                  labelText: '当前账号登录密码',
+                decoration: InputDecoration(
+                  labelText: context.tr('当前账号登录密码', 'Account Password'),
                   hintMaxLines: 2,
                   border: InputBorder.none,
                 ),
@@ -590,9 +600,9 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
                   enableSuggestions: false,
                   enabled: !state.isBusy,
                   style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
-                  decoration: const InputDecoration(
-                    labelText: '图形验证码',
-                    hintText: '输入下方图形验证码',
+                  decoration: InputDecoration(
+                    labelText: context.tr('图形验证码', 'Security Code'),
+                    hintText: context.tr('输入下方图形验证码', 'Enter code shown below'),
                     hintMaxLines: 2,
                     border: InputBorder.none,
                   ),
@@ -611,7 +621,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
                   ),
                   rawImagePayload: state.captchaImageBase64,
                   isEmptyState: state.captchaImageBase64.trim().isEmpty,
-                  emptyLabel: state.isBusy ? '加载验证码…' : '点击获取验证码',
+                  emptyLabel: state.isBusy ? context.tr('加载验证码…', 'Loading…') : context.tr('点击获取验证码', 'Tap for code'),
                   onTapRefresh: state.isBusy
                       ? null
                       : () => controller.prepareOnlineRecoveryConfig(
@@ -622,7 +632,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
                   key: const ValueKey<String>(
                     'applock_recovery_captcha_refresh_btn',
                   ),
-                  label: '换一张',
+                  label: context.tr('换一张', 'Refresh'),
                   variant: HigButtonVariant.secondary,
                   onPressed: state.isBusy
                       ? null
@@ -638,7 +648,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
             key: const ValueKey<String>('applock_recovery_verify_btn'),
             minWidth: HigTouchTargets.minBlindControlDimension,
             minHeight: HigTouchTargets.minBlindControlDimension,
-            semanticsLabel: '联机核验登录密码',
+            semanticsLabel: context.tr('联机核验登录密码', 'Verify Account Password'),
             onTap: state.isBusy
                 ? null
                 : () {
@@ -661,7 +671,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
                 ),
                 child: Center(
                   child: BalancedCjkLabel(
-                    state.isBusy ? '正在核验身份' : '联机核验登录密码',
+                    state.isBusy ? context.tr('正在核验身份', 'Verifying…') : context.tr('联机核验登录密码', 'Verify Account Password'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14.0,
@@ -680,7 +690,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
             const SizedBox(height: 8.0),
             _buildForgotRecoveryLinkButton(
               keyId: 'applock_cancel_voluntary_recovery_btn',
-              label: '返回本地解锁',
+              label: context.tr('返回本地解锁', 'Back to Local Unlock'),
               onTap: controller.cancelVoluntaryForgotRecovery,
               surfaces: surfaces,
               semantic: semantic,
@@ -695,8 +705,10 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
             child: Padding(
               padding: const EdgeInsets.all(12.0),
               child: Text(
-                '当前设备未保存活跃已登录会话，无法在线核验旧账号。'
-                '您可以安全清空本地会话缓存并回到登录引导页重新连接。',
+                context.tr(
+                  '当前设备未保存活跃已登录会话，无法在线核验旧账号。您可以安全清空本地会话缓存并回到登录引导页重新连接。',
+                  'No active signed-in session found on this device for online verification. You can safely clear local session cache and return to sign-in.',
+                ),
                 style: TextStyle(
                   fontSize: 12.0,
                   height: 1.4,
@@ -710,7 +722,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
             key: const ValueKey<String>('applock_recovery_evict_reset_btn'),
             minWidth: HigTouchTargets.minBlindControlDimension,
             minHeight: HigTouchTargets.minBlindControlDimension,
-            semanticsLabel: '清空本地会话并重新登录',
+            semanticsLabel: context.tr('清空本地会话并重新登录', 'Clear Local Session & Sign In'),
             onTap: state.isBusy
                 ? null
                 : controller
@@ -727,7 +739,7 @@ class _LockedOverlayContentState extends State<_LockedOverlayContent> {
                 ),
                 child: Center(
                   child: BalancedCjkLabel(
-                    '清空本地会话并重新登录',
+                    context.tr('清空本地会话并重新登录', 'Clear Local Session & Sign In'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14.0,

@@ -9,15 +9,19 @@ import 'package:meta/meta.dart';
 
 /// 四类字典与回收站顶层页签枚举。
 enum DictionariesCenterTab {
-  categories('分类'),
-  tags('标签'),
-  payees('交易对象'),
-  members('成员'),
-  recycleBin('回收站');
+  categories('分类', 'Categories'),
+  tags('标签', 'Tags'),
+  payees('交易对象', 'Payees'),
+  members('成员', 'Members'),
+  recycleBin('回收站', 'Trash');
 
-  const DictionariesCenterTab(this.labelZh);
+  const DictionariesCenterTab(this.labelZh, this.labelEn);
 
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 @immutable

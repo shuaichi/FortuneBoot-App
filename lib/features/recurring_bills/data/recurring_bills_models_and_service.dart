@@ -30,15 +30,19 @@ const String kComplexCronReadOnlyBannerTitleZh = '自定义周期规则 · 暂�
 
 /// 停机补偿恢复策略枚举（对接 `GET /fortune/recurring/bill/getRecoveryStrategy`）。
 enum RecurringRecoveryStrategyEnum {
-  fullRecovery(1, 'FULL_RECOVERY', '自动补录全部漏记'),
-  recentNRecovery(2, 'RECENT_N_RECOVERY', '自动补录最近漏记'),
-  noRecovery(3, 'NO_RECOVERY', '不自动补录');
+  fullRecovery(1, 'FULL_RECOVERY', '自动补录全部漏记', 'Catch Up All Missed'),
+  recentNRecovery(2, 'RECENT_N_RECOVERY', '自动补录最近漏记', 'Catch Up Recent N'),
+  noRecovery(3, 'NO_RECOVERY', '不自动补录', 'Do Not Catch Up');
 
-  const RecurringRecoveryStrategyEnum(this.code, this.wireName, this.labelZh);
+  const RecurringRecoveryStrategyEnum(this.code, this.wireName, this.labelZh, this.labelEn);
 
   final int code;
   final String wireName;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String? languageCode) =>
+      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   static RecurringRecoveryStrategyEnum fromCode(int? code) {
     return switch (code) {
@@ -51,15 +55,19 @@ enum RecurringRecoveryStrategyEnum {
 
 /// 周期规则执行日志状态三态枚举（严格 1:1 锁定服务端 `RecurringBillLogStatusEnum`，绝不捏造第四种伪状态！）。
 enum RecurringBillLogStatusEnum {
-  running(1, 'RUNNING', '执行中'),
-  success(2, 'SUCCESS', '成功'),
-  failure(3, 'FAILURE', '失败');
+  running(1, 'RUNNING', '执行中', 'Running'),
+  success(2, 'SUCCESS', '成功', 'Success'),
+  failure(3, 'FAILURE', '失败', 'Failed');
 
-  const RecurringBillLogStatusEnum(this.code, this.wireName, this.labelZh);
+  const RecurringBillLogStatusEnum(this.code, this.wireName, this.labelZh, this.labelEn);
 
   final int code;
   final String wireName;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String? languageCode) =>
+      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   static RecurringBillLogStatusEnum fromWire(Object? raw) {
     if (raw is int) {

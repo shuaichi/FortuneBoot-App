@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 专属业务弹窗 `#16 include_policy`（服务端统计口径契约与 `getDisplayConfig` 默认显隐配置说明 · 对齐《卷 B-02 §6.2 & §6.4 #16》）。
 ///
@@ -90,7 +91,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '当前账本统计口径与显示规则',
+              context.tr('当前账本统计口径与显示规则', 'Statistics & Display Rules'),
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -107,7 +108,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
               child: Padding(
                 padding: const EdgeInsets.all(10.0),
                 child: Text(
-                  '以下为系统汇总口径；如需排除特定账户或单笔账单，可在对应账户或流水详情中关闭『计入统计』开关。',
+                  context.tr('以下为系统汇总口径；如需排除特定账户或单笔账单，可在对应账户或流水详情中关闭『计入统计』开关。', 'These rules govern ledger-wide aggregations. Toggle "Include in Stats" on any account or bill to exclude individual items.'),
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.4,
@@ -129,7 +130,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(10.0),
                   child: Text(
-                    _errorMessage!,
+                    context.trMsg(_errorMessage!),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -152,7 +153,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(14.0),
                   child: Text(
-                    '正在读取当前统计口径规则...',
+                    context.tr('正在读取当前统计口径规则...', 'Loading statistics rules...'),
                     style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
                   ),
                 ),
@@ -162,10 +163,10 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 itemKey: const ValueKey<String>(
                   'include_rule_exclude_transfer',
                 ),
-                title: '账户间转账不计入收支',
+                title: context.tr('账户间转账不计入收支', 'Exclude Internal Transfers'),
                 statusText:
-                    _snapshot.excludeTransferFromExpense ? '已开启' : '未开启',
-                description: '账户间内部划转仅平移资产位置，不虚增当期总支出与总收入。',
+                    _snapshot.excludeTransferFromExpense ? context.tr('已开启', 'Enabled') : context.tr('未开启', 'Disabled'),
+                description: context.tr('账户间内部划转仅平移资产位置，不虚增当期总支出与总收入。', 'Internal transfers move funds between accounts without inflating total income or expense.'),
                 activeCard: _snapshot.excludeTransferFromExpense
                     ? semantic.systemSuccessTeal
                     : semantic.pendingAmber,
@@ -174,10 +175,10 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
               const SizedBox(height: 8.0),
               _buildRuleItemCard(
                 itemKey: const ValueKey<String>('include_rule_exclude_loan'),
-                title: '借贷本金不计入日常收支',
+                title: context.tr('借贷本金不计入日常收支', 'Exclude Loan Principal'),
                 statusText:
-                    _snapshot.excludeLoanFromExpense ? '已开启' : '未开启',
-                description: '借入、借出、还款与收款归入债权债务本金变动，仅利息费用计入损益收支。',
+                    _snapshot.excludeLoanFromExpense ? context.tr('已开启', 'Enabled') : context.tr('未开启', 'Disabled'),
+                description: context.tr('借入、借出、还款与收款归入债权债务本金变动，仅利息费用计入损益收支。', 'Loan principal disbursements and repayments affect receivables/payables; only interest and fees count as income/expense.'),
                 activeCard: _snapshot.excludeLoanFromExpense
                     ? semantic.systemSuccessTeal
                     : semantic.pendingAmber,
@@ -188,11 +189,11 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 itemKey: const ValueKey<String>(
                   'include_rule_include_unconfirmed',
                 ),
-                title: '待确认流水是否计入统计',
+                title: context.tr('待确认流水是否计入统计', 'Unconfirmed Entries Policy'),
                 statusText: _snapshot.includeUnconfirmed
-                    ? '计入统计'
-                    : '仅统计已确认流水',
-                description: '决定尚未确认入账的预约或待核对流水是否纳入收支趋势与分类占比。',
+                    ? context.tr('计入统计', 'Included')
+                    : context.tr('仅统计已确认流水', 'Confirmed Only'),
+                description: context.tr('决定尚未确认入账的预约或待核对流水是否纳入收支趋势与分类占比。', 'Controls whether pending or unconfirmed entries are included in trends and category shares.'),
                 activeCard: _snapshot.includeUnconfirmed
                     ? semantic.pendingAmber
                     : semantic.focusBlue,
@@ -201,11 +202,11 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
               const SizedBox(height: 8.0),
               _buildRuleItemCard(
                 itemKey: const ValueKey<String>('include_rule_display_config'),
-                title: '首页金额默认显示状态',
+                title: context.tr('首页金额默认显示状态', 'Default Overview Amount Visibility'),
                 statusText: _snapshot.isAccountDisplayDefaultEnabled
-                    ? '首页默认显示金额'
-                    : '首页默认隐藏金额',
-                description: '决定打开应用进入总览首页时，是否默认直接展示各项金额数值。',
+                    ? context.tr('首页默认显示金额', 'Shown by Default')
+                    : context.tr('首页默认隐藏金额', 'Hidden by Default'),
+                description: context.tr('决定打开应用进入总览首页时，是否默认直接展示各项金额数值。', 'Controls whether monetary amounts on Overview are shown or masked on startup.'),
                 activeCard: _snapshot.isAccountDisplayDefaultEnabled
                     ? semantic.orderIndigo
                     : semantic.neutralGraphite,

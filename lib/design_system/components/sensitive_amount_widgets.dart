@@ -7,6 +7,7 @@ import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 金额文本语义着色角色。
 enum AmountSemanticTone {
@@ -55,6 +56,7 @@ class SensitiveAmountText extends StatelessWidget {
         );
         final String semanticsLabel = maskState.masker.formatSemanticsLabel(
           visibleLabel: formatted,
+          english: context.isEn,
         );
         final TextStyle effectiveStyle = TextStyle(
           fontSize: 15.0,
@@ -134,19 +136,25 @@ class SensitiveRateText extends StatelessWidget {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     return BlocBuilder<AmountMaskCubit, AmountMaskState>(
       builder: (BuildContext context, AmountMaskState maskState) {
+        final bool isEn = context.isEn;
         final String formatted = _isForwardReverse
             ? maskState.masker.formatForwardReverseRate(
                 forwardRate: forwardRate,
                 reverseRate: reverseRate!,
+                english: isEn,
               )
             : maskState.masker.formatReferenceRate(
                 fromCurrency: fromCurrency,
                 toCurrency: toCurrency,
                 rate: forwardRate,
                 labeled: labeled,
+                english: isEn,
               );
         return Semantics(
-          label: maskState.masker.formatSemanticsLabel(visibleLabel: formatted),
+          label: maskState.masker.formatSemanticsLabel(
+            visibleLabel: formatted,
+            english: isEn,
+          ),
           excludeSemantics: true,
           child: Text(
             formatted,
@@ -189,7 +197,10 @@ class SensitivePercentageText extends StatelessWidget {
           fractionDigits: fractionDigits,
         );
         return Semantics(
-          label: maskState.masker.formatSemanticsLabel(visibleLabel: formatted),
+          label: maskState.masker.formatSemanticsLabel(
+            visibleLabel: formatted,
+            english: context.isEn,
+          ),
           excludeSemantics: true,
           child: Text(
             formatted,
@@ -442,7 +453,7 @@ class _SensitiveAmountFieldState extends State<SensitiveAmountField> {
           return decoratedRow;
         }
         return Semantics(
-          label: '$cleanLabel ${AmountPrivacyMasker.hiddenSemanticsZh}'.trim(),
+          label: '$cleanLabel ${context.isEn ? AmountPrivacyMasker.hiddenSemanticsEn : AmountPrivacyMasker.hiddenSemanticsZh}'.trim(),
           excludeSemantics: true,
           child: decoratedRow,
         );

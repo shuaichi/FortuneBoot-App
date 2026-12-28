@@ -16,6 +16,7 @@ const int kMaxDictionaryTreeDepth = 3;
 
 /// 未绑定家庭/协作成员的账单明细全局唯一标准兜底文案（对齐《卷 B-02 §4.2 View 3.4》）。
 const String kUnassignedMemberLabelZh = '未指定';
+const String kUnassignedMemberLabelEn = 'Unassigned';
 
 /// 四类账本级主数据字典域枚举（对应 Views 3.1 ~ 3.4）。
 enum DictionaryDomainKind {
@@ -84,6 +85,23 @@ enum DictionaryDomainKind {
   final String wireSegment;
   final String labelZh;
   final String shortTabZh;
+
+  String get labelEn => switch (this) {
+        DictionaryDomainKind.category => 'Categories',
+        DictionaryDomainKind.tag => 'Tags',
+        DictionaryDomainKind.payee => 'Payees',
+        DictionaryDomainKind.member => 'Members',
+      };
+
+  String get shortTabEn => labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+
+  String shortTabForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en')
+          ? shortTabEn
+          : shortTabZh;
   final String idJsonKey;
   final String nameJsonKey;
   final String viewCode;
@@ -95,13 +113,17 @@ enum DictionaryDomainKind {
 
 /// 分类收支类型枚举（`1 支出分类` / `2 收入分类`，对齐服务端 `CategoryTypeEnum`）。
 enum CategoryTypeEnum {
-  expense(1, '支出分类'),
-  income(2, '收入分类');
+  expense(1, '支出分类', 'Expense Categories'),
+  income(2, '收入分类', 'Income Categories');
 
-  const CategoryTypeEnum(this.code, this.labelZh);
+  const CategoryTypeEnum(this.code, this.labelZh, this.labelEn);
 
   final int code;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   static CategoryTypeEnum fromCode(int? raw) {
     return raw == 2 ? CategoryTypeEnum.income : CategoryTypeEnum.expense;
@@ -110,17 +132,21 @@ enum CategoryTypeEnum {
 
 /// 6 类主数据回收站全域治理维度（分组级：① 账本、② 资金账户；账本级：③ 分类、④ 标签、⑤ 交易对象、⑥ 成员）。
 enum MasterRecycleBinDomain {
-  books('账本回收站', true),
-  accounts('账户回收站', true),
-  categories('分类回收站', false),
-  tags('标签回收站', false),
-  payees('商户回收站', false),
-  members('成员回收站', false);
+  books('账本回收站', 'Books Trash', true),
+  accounts('账户回收站', 'Accounts Trash', true),
+  categories('分类回收站', 'Categories Trash', false),
+  tags('标签回收站', 'Tags Trash', false),
+  payees('商户回收站', 'Payees Trash', false),
+  members('成员回收站', 'Members Trash', false);
 
-  const MasterRecycleBinDomain(this.labelZh, this.isGroupScoped);
+  const MasterRecycleBinDomain(this.labelZh, this.labelEn, this.isGroupScoped);
 
   final String labelZh;
+  final String labelEn;
   final bool isGroupScoped;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   DictionaryDomainKind? get dictionaryKind => switch (this) {
         MasterRecycleBinDomain.categories => DictionaryDomainKind.category,
@@ -254,6 +280,26 @@ final class DictionaryIconPresetCatalog {
     ('mdi:storefront-outline', '商户'),
     ('mdi:account-outline', '成员'),
   ];
+
+  static const Map<String, String> _presetLabelsEn = <String, String>{
+    'mdi:food-fork-drink': 'Dining',
+    'mdi:cart-outline': 'Shopping',
+    'mdi:train-car': 'Transit',
+    'mdi:home-city-outline': 'Housing',
+    'mdi:medical-bag': 'Medical',
+    'mdi:school-outline': 'Education',
+    'mdi:cash-plus': 'Salary',
+    'mdi:tag-outline': 'Tag',
+    'mdi:storefront-outline': 'Payee',
+    'mdi:account-outline': 'Member',
+  };
+
+  static String labelForPreset(String iconKey, String fallbackZh, String languageCode) {
+    if (languageCode.trim().toLowerCase().startsWith('en')) {
+      return _presetLabelsEn[iconKey] ?? fallbackZh;
+    }
+    return fallbackZh;
+  }
 }
 
 /// 附件文件大类枚举（供账单详情与归物灯箱精确分流 `88x88pt` 图像缩略图 vs Apple Files 风格文件卡片）。
@@ -690,7 +736,28 @@ class BillPreviewItemDto extends Equatable {
 
   String get billTypeLabelZh => billTypeLabelFor(billType);
 
-  static String billTypeLabelFor(int code) {
+  String billTypeLabelForLocale(String languageCode) =>
+      billTypeLabelFor(billType, languageCode: languageCode);
+
+  static String billTypeLabelFor(int code, {String languageCode = 'zh'}) {
+    if (languageCode.trim().toLowerCase().startsWith('en')) {
+      return switch (code) {
+        1 => 'Expense',
+        2 => 'Income',
+        3 => 'Transfer',
+        4 => 'Adjust',
+        5 => 'Gain',
+        6 => 'Loss',
+        7 => 'Advance',
+        8 => 'Reimburse',
+        9 => 'Borrow',
+        10 => 'Lend',
+        11 => 'Repay',
+        12 => 'Collect',
+        61 => 'Refund',
+        _ => 'Entry',
+      };
+    }
     return switch (code) {
       1 => '支出',
       2 => '收入',

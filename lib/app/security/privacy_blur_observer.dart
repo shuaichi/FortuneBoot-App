@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:fortuneboot/core/security/app_lock_controller.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L1` 全局前后台防窥监听器（`PrivacyBlurObserver` · 对齐《卷 B-02 §3.4》与《卷 C-01 §4.4 图 3》）。
 ///
@@ -135,7 +136,7 @@ class PrivacyBlurObserverState extends State<PrivacyBlurObserver>
                           ),
                           const SizedBox(height: 10.0),
                           BalancedCjkLabel(
-                            '好记隐私防窥保护中',
+                            context.tr('好记隐私防窥保护中', 'FortuneBoot Privacy Shield Active'),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 15.0,

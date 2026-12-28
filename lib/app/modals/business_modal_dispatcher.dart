@@ -11,6 +11,7 @@ import 'package:fortuneboot/features/goods_keeper/goods_keeper.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/features/stats_insights/stats_insights.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L1` 16 类专属业务模态弹窗统一 **16 / 16 严格 1:1 双射** 调度层（对齐《卷 B-02 §6.4》与门禁 `G-M2-02`）。
 ///
@@ -83,14 +84,18 @@ class BusinessModalDispatcher extends StatelessWidget {
   final PostureMetrics posture;
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
 
-  static String _resolveModalDisplayTitle(BusinessModalRequest req) {
+  static String _resolveModalDisplayTitle(
+    BusinessModalRequest req, {
+    String languageCode = 'zh',
+  }) {
     if (req.kind == BusinessModalKind.dictForm &&
         req.payload is DictFormModalPayload) {
       return DictFormModal.resolveNaturalModalTitle(
         req.payload! as DictFormModalPayload,
+        languageCode: languageCode,
       );
     }
-    return req.kind.titleZh;
+    return req.kind.titleForLocale(languageCode);
   }
 
   @override
@@ -109,7 +114,7 @@ class BusinessModalDispatcher extends StatelessWidget {
             'business_modal_container_${req.kind.wireKey}_${req.openNonce}',
           ),
           posture: posture,
-          title: _resolveModalDisplayTitle(req),
+          title: _resolveModalDisplayTitle(req, languageCode: context.languageCode),
           wideDialogMaxWidth: 480.0,
           fullScreenLightbox: req.kind.isFullScreenLightbox,
           tabletDualStyle: req.kind.prefersSlideOverOnTabletDual
@@ -187,7 +192,7 @@ class BusinessModalDispatcher extends StatelessWidget {
                 ? payload
                 : GroupDeleteConfirmModalPayload(
                     groupId: 1,
-                    groupName: '当前分组',
+                    groupName: context.tr('当前分组', 'Current Group'),
                     onCompleted: hostCubit.closeModal,
                   );
         return GroupDeleteConfirmModal(payload: effectivePayload);
@@ -198,10 +203,10 @@ class BusinessModalDispatcher extends StatelessWidget {
                 ? payload
                 : MemberRemoveFallbackModalPayload(
                     groupId: 1,
-                    groupName: '当前分组',
+                    groupName: context.tr('当前分组', 'Current Group'),
                     userGroupRelationId: 1,
                     memberUsername: 'member',
-                    memberDisplayName: '协作成员',
+                    memberDisplayName: context.tr('协作成员', 'Member'),
                     onCompleted: hostCubit.closeModal,
                   );
         return MemberRemoveFallbackModal(payload: effectivePayload);
@@ -235,7 +240,7 @@ class BusinessModalDispatcher extends StatelessWidget {
                     domain: DictionaryDomainKind.category,
                     bookId: 1,
                     recordId: 1,
-                    recordName: '待删除条目',
+                    recordName: context.tr('待删除条目', 'Selected Item'),
                     onCompleted: hostCubit.closeModal,
                   );
         return DictHardDeleteModal(payload: effectivePayload);
@@ -269,11 +274,11 @@ class BusinessModalDispatcher extends StatelessWidget {
         final AuditLogDetailModalPayload effectivePayload =
             payload is AuditLogDetailModalPayload
                 ? payload
-                : const AuditLogDetailModalPayload(
+                : AuditLogDetailModalPayload(
                     category: AuditLogDetailCategory.operationLog,
                     recordIdText: '0',
-                    title: '审计日志详情',
-                    statusLabel: '正常',
+                    title: context.tr('审计日志详情', 'Audit Log Details'),
+                    statusLabel: context.tr('正常', 'Success'),
                     isSuccess: true,
                     timestampText: '',
                   );

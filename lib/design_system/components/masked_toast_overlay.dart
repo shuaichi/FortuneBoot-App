@@ -9,6 +9,7 @@ import 'package:fortuneboot/design_system/components/hig_touch_targets.dart';
 import 'package:fortuneboot/design_system/layout/posture_metrics.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 enum MaskedToastSeverity {
   info,
@@ -194,8 +195,9 @@ class _MaskedToastOverlayState extends State<MaskedToastOverlay> {
                 constraints: const BoxConstraints(maxWidth: 420.0),
                 child: BlocBuilder<AmountMaskCubit, AmountMaskState>(
                   builder: (BuildContext context, AmountMaskState maskState) {
-                    final String safeText =
-                        maskState.masker.maskToastMessage(entry.rawMessage);
+                    final String safeText = maskState.masker.maskToastMessage(
+                      context.trMsg(entry.rawMessage),
+                    );
 
                     return Semantics(
                       liveRegion: true,
@@ -230,7 +232,7 @@ class _MaskedToastOverlayState extends State<MaskedToastOverlay> {
                               const SizedBox(width: 8.0),
                               HigIconButton(
                                 icon: Icons.close_rounded,
-                                semanticsLabel: '关闭提示',
+                                semanticsLabel: context.tr('关闭提示', 'Dismiss'),
                                 onPressed: widget.controller.dismiss,
                                 foregroundColor: card.foreground,
                                 backgroundColor: card.tintSurface,

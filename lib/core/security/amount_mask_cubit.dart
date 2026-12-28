@@ -29,11 +29,13 @@ class AmountPrivacyMasker extends Equatable {
   );
 
   static final RegExp _forwardReversePairRegex = RegExp(
-    r'[+\-\u2212]?\d[\d,]*(?:\.\d+)?\s*\(\s*反向\s*[+\-\u2212]?\d[\d,]*(?:\.\d+)?\s*\)',
+    r'[+\-\u2212]?\d[\d,]*(?:\.\d+)?\s*\(\s*(反向|Inverse)\s*[+\-\u2212]?\d[\d,]*(?:\.\d+)?\s*\)',
+    caseSensitive: false,
   );
 
   static final RegExp _labeledRateRegex = RegExp(
-    r'(参考汇率|当前汇率|折算汇率|实时汇率|反向汇率|汇率|反向)\s*[:：=]?\s*[+\-\u2212]?\d[\d,]*(?:\.\d+)?(?:\s*[/／]\s*[+\-\u2212]?\d[\d,]*(?:\.\d+)?)?',
+    r'(参考汇率|当前汇率|折算汇率|实时汇率|反向汇率|汇率|反向|Ref\.?\s*Rate|Exchange\s*Rate|Inverse\s*Rate|Inverse)\s*[:：=]?\s*[+\-\u2212]?\d[\d,]*(?:\.\d+)?(?:\s*[/／]\s*[+\-\u2212]?\d[\d,]*(?:\.\d+)?)?',
+    caseSensitive: false,
   );
 
   static final RegExp _percentageRegex = RegExp(
@@ -168,27 +170,31 @@ class AmountPrivacyMasker extends Equatable {
     required String toCurrency,
     required Decimal rate,
     bool labeled = false,
+    bool english = false,
     int maxFractionDigits = 4,
   }) {
     final String from = fromCurrency.trim().toUpperCase();
     final String to = toCurrency.trim().toUpperCase();
+    final String ratePrefix = english ? 'Ref. Rate' : '参考汇率';
     if (hideAmounts) {
-      return labeled ? '参考汇率 $maskedToken' : '1 $from = $maskedToken $to';
+      return labeled ? '$ratePrefix $maskedToken' : '1 $from = $maskedToken $to';
     }
     final String rateText = _formatRateDecimal(
       rate,
       maxFractionDigits: maxFractionDigits,
     );
-    return labeled ? '参考汇率 $rateText' : '1 $from = $rateText $to';
+    return labeled ? '$ratePrefix $rateText' : '1 $from = $rateText $to';
   }
 
   String formatForwardReverseRate({
     required Decimal forwardRate,
     required Decimal reverseRate,
+    bool english = false,
     int maxFractionDigits = 4,
   }) {
+    final String invWord = english ? 'Inverse' : '反向';
     if (hideAmounts) {
-      return '$maskedToken (反向 $maskedToken)';
+      return '$maskedToken ($invWord $maskedToken)';
     }
     final String fwd = _formatRateDecimal(
       forwardRate,
@@ -198,7 +204,7 @@ class AmountPrivacyMasker extends Equatable {
       reverseRate,
       maxFractionDigits: maxFractionDigits,
     );
-    return '$fwd (反向 $rev)';
+    return '$fwd ($invWord $rev)';
   }
 
   String formatPercentage(
@@ -248,10 +254,10 @@ class AmountPrivacyMasker extends Equatable {
       return '1 $c1 = $maskedToken $c2';
     });
 
-    result = result.replaceAll(
-      _forwardReversePairRegex,
-      '$maskedToken (反向 $maskedToken)',
-    );
+    result = result.replaceAllMapped(_forwardReversePairRegex, (Match m) {
+      final String word = m.group(1) ?? '反向';
+      return '$maskedToken ($word $maskedToken)';
+    });
     result = result.replaceAllMapped(_labeledRateRegex, (Match m) {
       return '${m.group(1)} $maskedToken';
     });
@@ -439,6 +445,7 @@ class AmountMaskCubit extends Cubit<AmountMaskState> {
     required String toCurrency,
     required Decimal rate,
     bool labeled = false,
+    bool english = false,
     int maxFractionDigits = 4,
   }) {
     return state.masker.formatReferenceRate(
@@ -446,6 +453,7 @@ class AmountMaskCubit extends Cubit<AmountMaskState> {
       toCurrency: toCurrency,
       rate: rate,
       labeled: labeled,
+      english: english,
       maxFractionDigits: maxFractionDigits,
     );
   }
@@ -453,11 +461,13 @@ class AmountMaskCubit extends Cubit<AmountMaskState> {
   String formatForwardReverseRate({
     required Decimal forwardRate,
     required Decimal reverseRate,
+    bool english = false,
     int maxFractionDigits = 4,
   }) {
     return state.masker.formatForwardReverseRate(
       forwardRate: forwardRate,
       reverseRate: reverseRate,
+      english: english,
       maxFractionDigits: maxFractionDigits,
     );
   }

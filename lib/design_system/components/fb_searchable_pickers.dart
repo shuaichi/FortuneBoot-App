@@ -9,6 +9,7 @@ import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 通用平面/分组可搜索选择项数据契约（L4A 零业务耦合）。
 @immutable
@@ -234,7 +235,7 @@ class FbPickerSummaryRow extends StatelessWidget {
     return HigCupertinoPressableRow(
       rowKey: rowKey,
             onTap: interactive ? onTap : null,
-      semanticsLabel: semanticsLabel ?? '$label：$summaryText',
+      semanticsLabel: semanticsLabel ?? (context.isEn ? '$label: $summaryText' : '$label：$summaryText'),
       restingColor: bg,
       borderRadius: BorderRadius.circular(14.0),
       child: Padding(
@@ -415,7 +416,7 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
   return showGeneralDialog<R>(
     context: context,
     barrierDismissible: true,
-    barrierLabel: '关闭选择面板',
+    barrierLabel: context.tr('关闭选择面板', 'Close picker'),
     barrierColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.42),
     // 保持 180ms 原生跟手抽屉动效（同时严守 <= 200ms 路由退场窗口契约，避免异步 I/O 门禁单步 200ms pump 残留退场帧）。
     transitionDuration: const Duration(milliseconds: 180),
@@ -782,6 +783,19 @@ class _FbSearchablePickerSheetState<T>
         .where((FbPickerOption<T> opt) => opt.matchesQuery(normalizedQuery))
         .toList(growable: false);
     final List<_OptionGroupSection<T>> groupedSections = _groupOptions(filtered);
+    final bool isEn = context.isEn;
+    final String resolvedSearchHint = isEn
+        ? switch (widget.searchHintText) {
+            '搜索名称或编码...' || '搜索名称...' || '搜索...' => 'Search...',
+            _ => widget.searchHintText,
+          }
+        : widget.searchHintText;
+    final String resolvedEmptyText = isEn
+        ? switch (widget.emptyResultText) {
+            '未找到匹配项' => 'No matching items',
+            _ => widget.emptyResultText,
+          }
+        : widget.emptyResultText;
     final bool showClearCard = !widget.multiSelect && widget.allowClearSingle;
 
     return Column(
@@ -816,7 +830,7 @@ class _FbSearchablePickerSheetState<T>
                           key: const ValueKey<String>(
                             'fb_picker_multi_clear_btn',
                           ),
-                          label: '清空',
+                          label: context.tr('清空', 'Clear'),
                           variant: HigButtonVariant.secondary,
                           onPressed: _workingMultiSelected.isEmpty
                               ? null
@@ -829,7 +843,7 @@ class _FbSearchablePickerSheetState<T>
                           key: const ValueKey<String>(
                             'fb_picker_multi_done_btn',
                           ),
-                          label: '完成 (${_workingMultiSelected.length})',
+                          label: context.tr('完成 (${_workingMultiSelected.length})', 'Done (${_workingMultiSelected.length})'),
                           onPressed: () => Navigator.of(context).pop(
                             Set<T>.from(_workingMultiSelected),
                           ),
@@ -838,7 +852,7 @@ class _FbSearchablePickerSheetState<T>
                       ],
                       HigSheetCloseButton(
                         buttonKey: const ValueKey<String>('fb_picker_close_btn'),
-                        semanticsLabel: '关闭选择面板',
+                        semanticsLabel: context.tr('关闭选择面板', 'Close picker'),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                     ],
@@ -856,7 +870,7 @@ class _FbSearchablePickerSheetState<T>
                     'fb_picker_search_clear_btn',
                   ),
                   controller: _searchCtrl,
-                  hintText: widget.searchHintText,
+                  hintText: resolvedSearchHint,
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -871,7 +885,7 @@ class _FbSearchablePickerSheetState<T>
                   child: Padding(
                     padding: const EdgeInsets.all(24.0),
                     child: BalancedCjkLabel(
-                      widget.emptyResultText,
+                      resolvedEmptyText,
                       textAlign: TextAlign.center,
                       style: textStyles.bodyPrimary(color: surfaces.mutedInk),
                     ),
@@ -980,7 +994,7 @@ class _FbSearchablePickerSheetState<T>
           children: <Widget>[
             Expanded(
               child: BalancedCjkLabel(
-                widget.clearSingleLabel,
+                (context.isEn && (widget.clearSingleLabel == '不限 / 未选择' || widget.clearSingleLabel == '不限 / 清除已选')) ? 'All / Clear selection' : widget.clearSingleLabel,
                 style: TextStyle(
                   fontSize: 14.0,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
@@ -1458,6 +1472,15 @@ class _FbHierarchicalPickerSheetState<T>
         ? scaler.isExpandedAccessibilityLayout
         : scaleFactor >= 1.35;
     final bool extremeScale2x = scaleFactor >= 2.0;
+    final bool isEn = context.isEn;
+    final String resolvedTreeSearchHint = isEn
+        ? switch (widget.searchHintText) {
+            '搜索分类名称...' => 'Search categories...',
+            '搜索标签名称...' => 'Search tags...',
+            '搜索名称或编码...' || '搜索名称...' || '搜索...' => 'Search...',
+            _ => widget.searchHintText,
+          }
+        : widget.searchHintText;
     final String normalizedQuery = _searchCtrl.text.trim().toLowerCase();
 
     return Column(
@@ -1484,7 +1507,7 @@ class _FbHierarchicalPickerSheetState<T>
                       buttonKey: const ValueKey<String>(
                         'fb_tree_picker_close_btn',
                       ),
-                      semanticsLabel: '关闭选择面板',
+                      semanticsLabel: context.tr('关闭选择面板', 'Close picker'),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
@@ -1510,7 +1533,7 @@ class _FbHierarchicalPickerSheetState<T>
                           key: const ValueKey<String>(
                             'fb_tree_picker_multi_clear_btn',
                           ),
-                          label: '清空',
+                          label: context.tr('清空', 'Clear'),
                           variant: HigButtonVariant.secondary,
                           onPressed: _workingMultiSelected.isEmpty
                               ? null
@@ -1522,7 +1545,7 @@ class _FbHierarchicalPickerSheetState<T>
                           key: const ValueKey<String>(
                             'fb_tree_picker_multi_done_btn',
                           ),
-                          label: '完成 (${_workingMultiSelected.length})',
+                          label: context.tr('完成 (${_workingMultiSelected.length})', 'Done (${_workingMultiSelected.length})'),
                           onPressed: () => Navigator.of(context).pop(
                             Set<T>.from(_workingMultiSelected),
                           ),
@@ -1532,7 +1555,7 @@ class _FbHierarchicalPickerSheetState<T>
                           buttonKey: const ValueKey<String>(
                             'fb_tree_picker_close_btn',
                           ),
-                          semanticsLabel: '关闭选择面板',
+                          semanticsLabel: context.tr('关闭选择面板', 'Close picker'),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ],
@@ -1550,7 +1573,7 @@ class _FbHierarchicalPickerSheetState<T>
                     'fb_tree_picker_search_clear_btn',
                   ),
                   controller: _searchCtrl,
-                  hintText: widget.searchHintText,
+                  hintText: resolvedTreeSearchHint,
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -1565,7 +1588,7 @@ class _FbHierarchicalPickerSheetState<T>
                       return Padding(
                         padding: const EdgeInsets.only(right: 6.0),
                         child: HigCupertinoPressableRow(
-                                                    semanticsLabel: '移除已选 $chipText',
+                          semanticsLabel: context.tr('移除已选 $chipText', 'Remove $chipText'),
                           restingColor: semantic.focusBlue.tintSurface,
                           borderRadius: BorderRadius.circular(999.0),
                           onTap: () =>
@@ -1650,7 +1673,9 @@ class _FbHierarchicalPickerSheetState<T>
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: BalancedCjkLabel(
-            widget.emptyResultText,
+            (context.isEn && (widget.emptyResultText == '未找到匹配节点' || widget.emptyResultText == '未找到匹配标签' || widget.emptyResultText == '未找到匹配项'))
+                ? 'No matching items'
+                : widget.emptyResultText,
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14.0, color: surfaces.mutedInk),
           ),
@@ -1767,7 +1792,7 @@ class _FbHierarchicalPickerSheetState<T>
               ValueKey<String>('fb_tree_l1_direct_${activeRoot.value}'),
           selected: isRootDirectSelected,
           minHeight: 48.0,
-          semanticsLabel: '选择「${activeRoot.label}」全部',
+          semanticsLabel: context.tr('选择「${activeRoot.label}」全部', 'Select All in ${activeRoot.label}'),
           onTap: () => _handleSelectValue(activeRoot.value),
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -1778,7 +1803,7 @@ class _FbHierarchicalPickerSheetState<T>
               children: <Widget>[
                 Expanded(
                   child: BalancedCjkLabel(
-                    '选择「${activeRoot.label}」全部',
+                    context.tr('选择「${activeRoot.label}」全部', 'Select All in ${activeRoot.label}'),
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: isRootDirectSelected
@@ -1866,8 +1891,9 @@ class _FbHierarchicalPickerSheetState<T>
                     child: HigCupertinoPressableRow(
                       rowKey: ValueKey<String>('fb_tree_l2_toggle_${l2.value}'),
                       minHeight: 48.0,
-                      semanticsLabel:
-                          '${isL2Expanded ? "收起" : "展开"}${l2.label}子分类（共${l2.children.length}项）',
+                      semanticsLabel: context.isEn
+                          ? '${isL2Expanded ? "Collapse" : "Expand"} ${l2.label} (${l2.children.length} items)'
+                          : '${isL2Expanded ? "收起" : "展开"}${l2.label}子分类（共${l2.children.length}项）',
                       onTap: () {
                         setState(() {
                           if (isL2Expanded) {
@@ -1938,7 +1964,7 @@ class _FbHierarchicalPickerSheetState<T>
                     minWidth: 48.0,
                     minHeight: 48.0,
                     selected: isL2Selected,
-                    semanticsLabel: '直接选择二级分类 ${l2.label}',
+                    semanticsLabel: context.tr('直接选择二级分类 ${l2.label}', 'Select ${l2.label}'),
                     onTap: l2.selectable
                         ? () => _handleSelectValue(l2.value)
                         : null,
@@ -2372,8 +2398,9 @@ class _FbHierarchicalPickerSheetState<T>
                     rowKey:
                         ValueKey<String>('fb_tree_node_toggle_${node.value}'),
                     minHeight: 48.0,
-                    semanticsLabel:
-                        '${isExpanded ? "收起" : "展开"} ${node.label}（共${node.children.length}项）',
+                    semanticsLabel: context.isEn
+                        ? '${isExpanded ? "Collapse" : "Expand"} ${node.label} (${node.children.length} items)'
+                        : '${isExpanded ? "收起" : "展开"} ${node.label}（共${node.children.length}项）',
                     onTap: () {
                       setState(() {
                         if (isExpanded) {
@@ -2478,7 +2505,7 @@ class _FbHierarchicalPickerSheetState<T>
                     minWidth: 48.0,
                     minHeight: 48.0,
                     selected: isSelected,
-                    semanticsLabel: '选择 ${node.label}',
+                    semanticsLabel: context.tr('选择 ${node.label}', 'Select ${node.label}'),
                     onTap: () => _handleSelectValue(node.value),
                     child: Center(
                       child: AnimatedContainer(
@@ -2533,7 +2560,9 @@ class _FbHierarchicalPickerSheetState<T>
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: BalancedCjkLabel(
-            widget.emptyResultText,
+            (context.isEn && (widget.emptyResultText == '未找到匹配节点' || widget.emptyResultText == '未找到匹配标签' || widget.emptyResultText == '未找到匹配项'))
+                ? 'No matching items'
+                : widget.emptyResultText,
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14.0, color: surfaces.mutedInk),
           ),

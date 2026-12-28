@@ -11,6 +11,7 @@ import 'package:fortuneboot/features/accounts/accounts.dart';
 import 'package:fortuneboot/features/currencies/currencies.dart';
 import 'package:fortuneboot/features/dictionaries/dictionaries.dart';
 import 'package:fortuneboot/features/quick_add/quick_add.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 根级唯一常驻极速记账编辑宿主（`StableEditorHost` · `UI-P5` Apple HIG / Cupertino 光学质感与物理动效全面升级）。
 ///
@@ -353,7 +354,16 @@ class StableEditorHostState extends State<StableEditorHost> {
     return semantic.negativeOutflow;
   }
 
-  String _resolveDirectionBadgeCaption(QuickAddState s) {
+  String _resolveDirectionBadgeCaption(BuildContext context, QuickAddState s) {
+    if (context.isEn) {
+      return switch (s.billType) {
+        1 => 'EXP',
+        2 => 'INC',
+        3 => 'XFER',
+        5 => 'GAIN',
+        _ => s.orderAction?.labelEn ?? s.capability.labelEn,
+      };
+    }
     return switch (s.billType) {
       1 => '支出',
       2 => '收入',
@@ -578,6 +588,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                                             QuickAddState s,
                                           ) {
                                             return _buildPublicBillTypeTabs(
+                                              context: context,
                                               cubit: cubit,
                                               state: s,
                                               surfaces: surfaces,
@@ -740,8 +751,10 @@ class StableEditorHostState extends State<StableEditorHost> {
                               final (String rawExpr, String evalPreview) =
                                   s.activeKeypadEchoPair;
                               final String commitBtnLabel = s.isEditMode
-                                  ? '保存修改'
-                                  : (s.isSubmitting ? '提交中' : '完成入账');
+                                  ? context.tr('保存修改', 'Save')
+                                  : (s.isSubmitting
+                                      ? context.tr('提交中', 'Saving…')
+                                      : context.tr('完成入账', 'Save'));
                               final bool hasAuthSession =
                                   QuickAddLiveEquationAndFxPanel
                                       .activeScopeCubitHasSession(context);
@@ -772,6 +785,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                                 );
                               } else {
                                 bottomChild = _buildCollapsedStickyActionBar(
+                                  context: context,
                                   state: s,
                                   commitBtnLabel: commitBtnLabel,
                                   commitReady: commitReady,
@@ -821,6 +835,7 @@ class StableEditorHostState extends State<StableEditorHost> {
   }
 
   Widget _buildCollapsedStickyActionBar({
+    required BuildContext context,
     required QuickAddState state,
     required String commitBtnLabel,
     required bool commitReady,
@@ -846,7 +861,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                         key: const ValueKey<String>(
                           'quick_add_record_another_btn',
                         ),
-                        label: '再记一笔',
+                        label: context.tr('再记一笔', 'Save & Next'),
                         variant: HigButtonVariant.secondary,
                         isBlindHighFrequency: true,
                         expandFullWidth: true,
@@ -873,7 +888,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                         key: const ValueKey<String>(
                           'quick_add_record_another_btn',
                         ),
-                        label: '再记一笔',
+                        label: context.tr('再记一笔', 'Save & Next'),
                         variant: HigButtonVariant.secondary,
                         isBlindHighFrequency: true,
                         expandFullWidth: true,
@@ -922,13 +937,13 @@ class StableEditorHostState extends State<StableEditorHost> {
             if (canStashDraft)
               HigTouchTarget(
                 key: const ValueKey<String>('quick_add_stash_draft_btn'),
-                semanticsLabel: '暂存草稿',
+                semanticsLabel: context.tr('暂存草稿', 'Save Draft'),
                 onTap: cubit.stashOrArbitrateCurrentDraft,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8.0),
                   child: Center(
                     child: BalancedCjkLabel(
-                      '暂存',
+                      context.tr('暂存', 'Draft'),
                       style: TextStyle(
                         fontSize: 14.0,
                         fontWeight: FontWeight.w600,
@@ -947,7 +962,7 @@ class StableEditorHostState extends State<StableEditorHost> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6.0),
                 child: BalancedCjkLabel(
-                  widget.activeBookTitle,
+                  (context.isEn && widget.activeBookTitle == '默认账本') ? 'Default Ledger' : widget.activeBookTitle,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12.5,
@@ -960,7 +975,7 @@ class StableEditorHostState extends State<StableEditorHost> {
             if (widget.showCollapseButton)
               HigSheetCloseButton(
                 buttonKey: const ValueKey<String>('stable_editor_collapse_btn'),
-                semanticsLabel: '收起记账台',
+                semanticsLabel: context.tr('收起记账台', 'Close'),
                 onPressed: _handleCollapseTap,
               )
             else if (canStashDraft)
@@ -976,6 +991,7 @@ class StableEditorHostState extends State<StableEditorHost> {
 
   /// 纯粹对称三态物理滑动分段栏 `[支出 | 收入 | 转账]`（编辑/复制历史 `type=5` 等类型时展示只读标题）。
   Widget _buildPublicBillTypeTabs({
+    required BuildContext context,
     required QuickAddCubit cubit,
     required QuickAddState state,
     required FortuneSurfacePalette surfaces,
@@ -983,10 +999,10 @@ class StableEditorHostState extends State<StableEditorHost> {
     final bool isStandardPublicThreeTab =
         state.billType == 1 || state.billType == 2 || state.billType == 3;
     if (!state.isEditMode && !state.isOrderV2Mode && isStandardPublicThreeTab) {
-      const List<(int, String)> tabs = <(int, String)>[
-        (1, '支出'),
-        (2, '收入'),
-        (3, '转账'),
+      final List<(int, String)> tabs = <(int, String)>[
+        (1, context.tr('支出', 'Expense')),
+        (2, context.tr('收入', 'Income')),
+        (3, context.tr('转账', 'Transfer')),
       ];
       return HigSegmentedControl<int>(
         key: const ValueKey<String>('editor_bill_type_segmented_control'),
@@ -1003,11 +1019,12 @@ class StableEditorHostState extends State<StableEditorHost> {
       );
     }
 
+    final String capLabel = state.capability.labelForLocale(context.languageCode);
     final String readOnlyModeTitle = state.isEditMode
-        ? '编辑${state.capability.labelZh}'
+        ? context.tr('编辑${state.capability.labelZh}', 'Edit $capLabel')
         : (state.isCopyMode
-            ? '复制${state.capability.labelZh}'
-            : (state.orderAction?.labelZh ?? state.capability.labelZh));
+            ? context.tr('复制${state.capability.labelZh}', 'Duplicate $capLabel')
+            : (state.orderAction?.labelForLocale(context.languageCode) ?? capLabel));
 
     return DecoratedBox(
       key: const ValueKey<String>('editor_bill_type_readonly_title'),
@@ -1062,7 +1079,7 @@ class StableEditorHostState extends State<StableEditorHost> {
             );
             final SemanticColorCard directionCard =
                 _resolveDirectionAccentCard(semantic, s);
-            final String directionCaption = _resolveDirectionBadgeCaption(s);
+            final String directionCaption = _resolveDirectionBadgeCaption(context, s);
 
             final bool hasMainFormula =
                 HigNumericKeypad.hasPendingOperator(s.mainExpression);
@@ -1075,12 +1092,16 @@ class StableEditorHostState extends State<StableEditorHost> {
                 s.keypadFocusSlot != QuickAddKeypadFocusSlot.mainAmount;
             final String? activeFocusHint = switch (s.keypadFocusSlot) {
               QuickAddKeypadFocusSlot.mainAmount => null,
-              QuickAddKeypadFocusSlot.discount => '正在输入优惠金额',
-              QuickAddKeypadFocusSlot.fee => '正在输入手续费',
-              QuickAddKeypadFocusSlot.splitRow =>
-                '正在输入拆分明细 ${s.focusedSplitRowIndex + 1} 金额',
+              QuickAddKeypadFocusSlot.discount =>
+                context.tr('正在输入优惠金额', 'Editing Discount'),
+              QuickAddKeypadFocusSlot.fee =>
+                context.tr('正在输入手续费', 'Editing Fee'),
+              QuickAddKeypadFocusSlot.splitRow => context.tr(
+                  '正在输入拆分明细 ${s.focusedSplitRowIndex + 1} 金额',
+                  'Editing Split #${s.focusedSplitRowIndex + 1}',
+                ),
               QuickAddKeypadFocusSlot.transferConvertedAmount =>
-                '正在输入转入折算额',
+                context.tr('正在输入转入折算额', 'Editing Converted Amount'),
             };
             final (String activeSlotExpr, String activeSlotEval) =
                 s.activeKeypadEchoPair;
@@ -1248,8 +1269,11 @@ class StableEditorHostState extends State<StableEditorHost> {
                                     // 恒定索引 0：永不随算式态/防窥态/姿态增删移位，100% 保护 EditableTextState 零重建！
                                     Semantics(
                                       label: hidden
-                                          ? AmountPrivacyMasker
-                                              .hiddenSemanticsZh
+                                          ? (context.isEn
+                                              ? AmountPrivacyMasker
+                                                  .hiddenSemanticsEn
+                                              : AmountPrivacyMasker
+                                                  .hiddenSemanticsZh)
                                           : null,
                                       excludeSemantics: hidden,
                                       child: ConstrainedBox(
@@ -1306,8 +1330,11 @@ class StableEditorHostState extends State<StableEditorHost> {
                                     if (hasMainFormula)
                                       Semantics(
                                         label: masker.formatSemanticsLabel(
-                                          visibleLabel:
-                                              '实时计算结果 $mainEvaluatedText',
+                                          visibleLabel: context.tr(
+                                            '实时计算结果 $mainEvaluatedText',
+                                            'Evaluated result $mainEvaluatedText',
+                                          ),
+                                          english: context.isEn,
                                         ),
                                         excludeSemantics: true,
                                         child: Text(
@@ -1403,8 +1430,8 @@ class StableEditorHostState extends State<StableEditorHost> {
               ),
               decoration: InputDecoration(
                 hintText: s.isWriteOffAction
-                    ? '请填写核销或债务豁免原因（必填）'
-                    : '添加备注...',
+                    ? context.tr('请填写核销或债务豁免原因（必填）', 'Enter write-off / forgiveness reason (required)')
+                    : context.tr('添加备注...', 'Add note...'),
                 hintMaxLines: 2,
                 hintStyle: TextStyle(
                   fontSize: 13.5,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fortuneboot/design_system/components/hig_cupertino_grouped.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 仓库内置 19 张银行与支付渠道品牌图标元数据（`L4A design_system` 零领域耦合，严格仅引用 `assets/images/banks/*.png` 真实入库资产）。
 ///
@@ -15,12 +16,14 @@ class FbBuiltInBankBrandSpec {
   const FbBuiltInBankBrandSpec({
     required this.key,
     required this.labelZh,
+    required this.labelEn,
     required this.nameKeywords,
     this.binPrefixes = const <String>[],
   });
 
   final String key;
   final String labelZh;
+  final String labelEn;
   final List<String> nameKeywords;
   final List<String> binPrefixes;
 
@@ -67,104 +70,123 @@ class FbAccountBrandAvatar extends StatelessWidget {
     FbBuiltInBankBrandSpec(
       key: 'yuebao',
       labelZh: '余额宝',
+      labelEn: "Yu'e Bao",
       nameKeywords: <String>['余额宝', 'YUEBAO'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'huabei',
       labelZh: '蚂蚁花呗',
+      labelEn: 'Ant Credit Pay',
       nameKeywords: <String>['花呗', '借呗', 'HUABEI', 'ANT CREDIT'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'zhima',
       labelZh: '芝麻信用',
+      labelEn: 'Zhima Credit',
       nameKeywords: <String>['芝麻信用', '芝麻分', '芝麻', 'ZHIMA'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'alipay',
       labelZh: '支付宝',
+      labelEn: 'Alipay',
       nameKeywords: <String>['支付宝', 'ALIPAY'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'wechat',
       labelZh: '微信支付',
+      labelEn: 'WeChat Pay',
       nameKeywords: <String>['微信支付', '微信零钱', '零钱通', '微信', '零钱', 'WECHAT', 'WEIXIN'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'icbc',
       labelZh: '中国工商银行',
+      labelEn: 'ICBC',
       nameKeywords: <String>['工商银行', '工行', 'ICBC'],
       binPrefixes: <String>['622202', '622208', '621226', '620200', '955880'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'abc',
       labelZh: '中国农业银行',
+      labelEn: 'Agricultural Bank of China',
       nameKeywords: <String>['农业银行', '农行', 'ABC'],
       binPrefixes: <String>['622848', '622845', '621336'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'ccb',
       labelZh: '中国建设银行',
+      labelEn: 'China Construction Bank',
       nameKeywords: <String>['建设银行', '建行', 'CCB'],
       binPrefixes: <String>['621700', '622700', '436742', '621284'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'cmb',
       labelZh: '招商银行',
+      labelEn: 'China Merchants Bank',
       nameKeywords: <String>['招商银行', '招行', '掌上生活', 'CMB'],
       binPrefixes: <String>['622588', '621483', '622609', '439225'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'bocom',
       labelZh: '交通银行',
+      labelEn: 'Bank of Communications',
       nameKeywords: <String>['交通银行', '交行', '买单吧', 'BOCOM', 'COMM'],
       binPrefixes: <String>['622260', '622262', '458123'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'psbc',
       labelZh: '中国邮政储蓄银行',
+      labelEn: 'Postal Savings Bank of China',
       nameKeywords: <String>['邮政储蓄', '邮储银行', '邮政银行', '邮储', 'PSBC'],
       binPrefixes: <String>['622188', '621799', '622150'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'ceb',
       labelZh: '中国光大银行',
+      labelEn: 'China Everbright Bank',
       nameKeywords: <String>['光大银行', '光大', 'CEB'],
       binPrefixes: <String>['622660', '622662', '622666'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'adbc',
       labelZh: '中国农业发展银行',
+      labelEn: 'Agricultural Development Bank of China',
       nameKeywords: <String>['农业发展银行', '农发行', 'ADBC'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'cdb',
       labelZh: '国家开发银行',
+      labelEn: 'China Development Bank',
       nameKeywords: <String>['国家开发银行', '国开行', 'CDB'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'eximbank',
       labelZh: '中国进出口银行',
+      labelEn: 'Export-Import Bank of China',
       nameKeywords: <String>['进出口银行', '口行', 'EXIMBANK', 'EXIM'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'pbc',
       labelZh: '中国人民银行',
+      labelEn: "People's Bank of China",
       nameKeywords: <String>['中国人民银行', '人民银行', '央行', 'PBC', 'PBOC'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'mybank',
       labelZh: '网商银行',
+      labelEn: 'MYbank',
       nameKeywords: <String>['网商银行', '余利宝', '网商', 'MYBANK'],
     ),
     FbBuiltInBankBrandSpec(
       key: 'lyb',
       labelZh: '辽阳银行',
+      labelEn: 'Bank of Liaoyang',
       nameKeywords: <String>['辽阳银行', '辽阳', 'LYB'],
     ),
     // 注意：'中国银行'/'中行'/'BOC' 置于 '中国人民银行'/'中国工商银行'/'中国农业银行'/'中国建设银行'/'交通银行(BOCOM)' 之后，防止短码 BOC 误伤 BOCOM。
     FbBuiltInBankBrandSpec(
       key: 'boc',
       labelZh: '中国银行',
+      labelEn: 'Bank of China',
       nameKeywords: <String>['中国银行', '中行', '中银', 'BOC'],
       binPrefixes: <String>['621661', '621660', '456351', '601382'],
     ),
@@ -349,7 +371,7 @@ class FbAccountBrandAvatar extends StatelessWidget {
             brand.assetPath,
             key: ValueKey<String>('fb_bank_brand_asset_${brand.key}'),
             fit: BoxFit.contain,
-            semanticLabel: brand.labelZh,
+            semanticLabel: context.isEn ? brand.labelEn : brand.labelZh,
             errorBuilder: (
               BuildContext context,
               Object error,

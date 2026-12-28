@@ -471,6 +471,19 @@ class OrderPendingResolutionDto extends Equatable {
           '报销/借贷待确认',
       };
 
+  String get capsuleTitleEn => switch (grade) {
+        OrderPendingBaselineGrade.degradedLegacyUnversionedOver100 =>
+          'Pending Claims/Loans (Incl. Legacy)',
+        OrderPendingBaselineGrade.exactModernNode ||
+        OrderPendingBaselineGrade.exactLegacyBounded100 =>
+          'Pending Claims/Loans',
+      };
+
+  String capsuleTitleForLocale(String languageCode) =>
+      languageCode.toLowerCase().startsWith('en')
+          ? capsuleTitleEn
+          : capsuleTitleZh;
+
   @override
   List<Object?> get props => <Object?>[
         displayPendingCount,
@@ -482,18 +495,22 @@ class OrderPendingResolutionDto extends Equatable {
 
 /// `DashboardCardCatalog` 法定 7 张总览卡片枚举（严格对齐《卷 A-02 §4.4》）。
 enum DashboardCardId {
-  netWorth('netWorth', '分组净资产主卡'),
-  monthExpense('monthExpense', '本账期支出'),
-  monthIncome('monthIncome', '本账期收入'),
-  trend('trend', '近期趋势快览'),
-  recentBills('recentBills', '近期入账流水'),
-  categoryTop('categoryTop', '本账期支出构成'),
-  quickAdd('quickAdd', '快捷记账入口卡');
+  netWorth('netWorth', '分组净资产主卡', 'Group Net Worth'),
+  monthExpense('monthExpense', '本账期支出', 'Period Expense'),
+  monthIncome('monthIncome', '本账期收入', 'Period Income'),
+  trend('trend', '近期趋势快览', 'Recent Trend'),
+  recentBills('recentBills', '近期入账流水', 'Recent Entries'),
+  categoryTop('categoryTop', '本账期支出构成', 'Top Expense Categories'),
+  quickAdd('quickAdd', '快捷记账入口卡', 'Quick Record Card');
 
-  const DashboardCardId(this.wireId, this.titleZh);
+  const DashboardCardId(this.wireId, this.titleZh, this.titleEn);
 
   final String wireId;
   final String titleZh;
+  final String titleEn;
+
+  String titleForLocale(String languageCode) =>
+      languageCode.toLowerCase().startsWith('en') ? titleEn : titleZh;
 
   static DashboardCardId? tryFromWireId(String? raw) {
     if (raw == null) {

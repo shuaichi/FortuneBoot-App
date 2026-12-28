@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 专属业务弹窗 `#9 dict_form`（分类、标签、交易对象与账本成员新建/编辑表单 · 对齐《卷 B-02 §4.2 & §6.4 #9》与 `UI-P2`）。
 ///
@@ -22,8 +23,22 @@ class DictFormModal extends StatefulWidget {
   final DictFormModalPayload payload;
 
   /// 根据当前载荷动态生成自然中文弹窗标题（如「新建支出分类」「编辑标签」「新建交易对象」）。
-  static String resolveNaturalModalTitle(DictFormModalPayload payload) {
+  static String resolveNaturalModalTitle(
+    DictFormModalPayload payload, {
+    String languageCode = 'zh',
+  }) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
     final bool isEdit = payload.isEditMode;
+    if (isEn) {
+      final String action = isEdit ? 'Edit' : 'New';
+      return switch (payload.domain) {
+        DictionaryDomainKind.category =>
+          '$action ${(payload.editingItem?.categoryType ?? payload.initialCategoryType) == CategoryTypeEnum.income ? "Income Category" : "Expense Category"}',
+        DictionaryDomainKind.tag => '$action Tag',
+        DictionaryDomainKind.payee => '$action Payee',
+        DictionaryDomainKind.member => '$action Member',
+      };
+    }
     final String action = isEdit ? '编辑' : '新建';
     return switch (payload.domain) {
       DictionaryDomainKind.category =>
@@ -106,17 +121,17 @@ class _DictFormModalState extends State<DictFormModal> {
     super.dispose();
   }
 
-  String get _shortNoun => switch (widget.payload.domain) {
-        DictionaryDomainKind.category => '分类',
-        DictionaryDomainKind.tag => '标签',
-        DictionaryDomainKind.payee => '交易对象',
-        DictionaryDomainKind.member => '成员',
+  String _shortNoun(BuildContext context) => switch (widget.payload.domain) {
+        DictionaryDomainKind.category => context.tr('分类', 'Category'),
+        DictionaryDomainKind.tag => context.tr('标签', 'Tag'),
+        DictionaryDomainKind.payee => context.tr('交易对象', 'Payee'),
+        DictionaryDomainKind.member => context.tr('成员', 'Member'),
       };
 
-  String get _rootParentSummaryLabel =>
+  String _rootParentSummaryLabel(BuildContext context) =>
       widget.payload.domain == DictionaryDomainKind.category
-          ? '无（作为一级分类）'
-          : '无（作为一级标签）';
+          ? context.tr('无（作为一级分类）', 'None (Top-Level Category)')
+          : context.tr('无（作为一级标签）', 'None (Top-Level Tag)');
 
   ParentSelectorCandidateDto? _findParentCandidate(int parentId) {
     if (parentId == kDictionaryRootParentId) {
@@ -194,16 +209,25 @@ class _DictFormModalState extends State<DictFormModal> {
     final DictionaryDomainKind domain = widget.payload.domain;
     final int? pickedParentId = await FbHierarchicalPickerSheet.showSingle<int>(
       context: context,
-      title: '选择所属上级$_shortNoun',
+      title: context.tr(
+        '选择所属上级${_shortNoun(context)}',
+        'Select Parent ${_shortNoun(context)}',
+      ),
       roots: _buildParentTreeNodes(filteredCandidates),
       initialSelectedValue: _selectedParentId,
       rootSentinelOption: FbPickerOption<int>(
         value: kDictionaryRootParentId,
-        label: _rootParentSummaryLabel,
+        label: _rootParentSummaryLabel(context),
         optionKey: const ValueKey<String>('dict_form_parent_root_chip'),
       ),
-      searchHintText: '搜索上级$_shortNoun名称...',
-      emptyResultText: '暂无可选上级$_shortNoun',
+      searchHintText: context.tr(
+        '搜索上级${_shortNoun(context)}名称...',
+        'Search parent ${_shortNoun(context).toLowerCase()}…',
+      ),
+      emptyResultText: context.tr(
+        '暂无可选上级${_shortNoun(context)}',
+        'No available parent ${_shortNoun(context).toLowerCase()}',
+      ),
     );
     if (pickedParentId == null || !mounted) {
       return;
@@ -232,13 +256,18 @@ class _DictFormModalState extends State<DictFormModal> {
     }
 
     final String cleanName = _nameCtrl.text.trim();
+    final String noun = _shortNoun(context);
     if (cleanName.isEmpty) {
-      setState(() => _errorMessage = '请输入$_shortNoun名称');
+      setState(
+        () => _errorMessage =
+            context.tr('请输入$noun名称', 'Please enter a ${noun.toLowerCase()} name'),
+      );
       return;
     }
     if (cleanName.runes.length > 50) {
       setState(
-        () => _errorMessage = '$_shortNoun名称请控制在 50 个字以内',
+        () => _errorMessage =
+            context.tr('$noun名称请控制在 50 个字以内', '$noun name must be <= 50 characters'),
       );
       return;
     }
@@ -254,7 +283,12 @@ class _DictFormModalState extends State<DictFormModal> {
 
     final String cleanRemark = _remarkCtrl.text.trim();
     if (cleanRemark.runes.length > 512) {
-      setState(() => _errorMessage = '备注内容过长，请精简后再试');
+      setState(
+        () => _errorMessage = context.tr(
+          '备注内容过长，请精简后再试',
+          'Note is too long (max 512 characters).',
+        ),
+      );
       return;
     }
     final int parsedSort = int.tryParse(_sortCtrl.text.trim()) ??
@@ -357,8 +391,9 @@ class _DictFormModalState extends State<DictFormModal> {
         _findParentCandidate(_selectedParentId);
     final String parentSummaryText =
         _selectedParentId == kDictionaryRootParentId
-            ? _rootParentSummaryLabel
-            : (selectedParent?.breadcrumbPath ?? '已选上级');
+            ? _rootParentSummaryLabel(context)
+            : (selectedParent?.breadcrumbPath ??
+                context.tr('已选上级', 'Parent Selected'));
 
     return DecoratedBox(
       key: const ValueKey<String>('modal_dict_form_root'),
@@ -377,7 +412,10 @@ class _DictFormModalState extends State<DictFormModal> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10.0),
                 child: Text(
-                  '当前为访客只读模式，无法新增或修改$_shortNoun',
+                  context.tr(
+                    '当前为访客只读模式，无法新增或修改${_shortNoun(context)}',
+                    'Read-only viewer mode: cannot create or edit ${_shortNoun(context).toLowerCase()}',
+                  ),
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w600,
@@ -397,7 +435,7 @@ class _DictFormModalState extends State<DictFormModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(10.0),
                   child: Text(
-                    _errorMessage!,
+                    context.trMsg(_errorMessage!),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -415,8 +453,12 @@ class _DictFormModalState extends State<DictFormModal> {
                 key: const ValueKey<String>('dict_form_name_field'),
                 controller: _nameCtrl,
                 enabled: hasActorPerm,
-                labelText: '$_shortNoun名称',
-                hintText: '请输入$_shortNoun名称',
+                labelText:
+                    context.tr('${_shortNoun(context)}名称', '${_shortNoun(context)} Name'),
+                hintText: context.tr(
+                  '请输入${_shortNoun(context)}名称',
+                  'Enter ${_shortNoun(context).toLowerCase()} name',
+                ),
                 surfaces: surfaces,
                 semantic: semantic,
               ),
@@ -435,7 +477,7 @@ class _DictFormModalState extends State<DictFormModal> {
                       key: ValueKey<String>(
                         'dict_form_category_type_${ct.code}',
                       ),
-                      label: ct.labelZh,
+                      label: ct.labelForLocale(context.languageCode),
                       selected: _selectedCategoryType == ct,
                       onTap: !hasActorPerm
                           ? null
@@ -459,7 +501,7 @@ class _DictFormModalState extends State<DictFormModal> {
               const SizedBox(height: 10.0),
               FbPickerSummaryRow(
                 key: const ValueKey<String>('dict_form_parent_picker_row'),
-                label: '所属上级',
+                label: context.tr('所属上级', 'Parent'),
                 leadingIcon: Icons.account_tree_outlined,
                 summaryText: parentSummaryText,
                 onTap: hasActorPerm
@@ -477,7 +519,7 @@ class _DictFormModalState extends State<DictFormModal> {
                 if (domain.supportsExpenseSwitch)
                   HigActionChip(
                     key: const ValueKey<String>('dict_form_can_expense_toggle'),
-                    label: '可用于支出',
+                    label: context.tr('可用于支出', 'Allow Expense'),
                     selected: _canExpense,
                     onTap: hasActorPerm
                         ? () => setState(() => _canExpense = !_canExpense)
@@ -486,7 +528,7 @@ class _DictFormModalState extends State<DictFormModal> {
                 if (domain.supportsIncomeSwitch)
                   HigActionChip(
                     key: const ValueKey<String>('dict_form_can_income_toggle'),
-                    label: '可用于收入',
+                    label: context.tr('可用于收入', 'Allow Income'),
                     selected: _canIncome,
                     onTap: hasActorPerm
                         ? () => setState(() => _canIncome = !_canIncome)
@@ -497,7 +539,7 @@ class _DictFormModalState extends State<DictFormModal> {
                     key: const ValueKey<String>(
                       'dict_form_can_transfer_toggle',
                     ),
-                    label: '可用于转账',
+                    label: context.tr('可用于转账', 'Allow Transfer'),
                     selected: _canTransfer,
                     onTap: hasActorPerm
                         ? () => setState(() => _canTransfer = !_canTransfer)
@@ -505,7 +547,9 @@ class _DictFormModalState extends State<DictFormModal> {
                   ),
                 HigActionChip(
                   key: const ValueKey<String>('dict_form_enable_toggle'),
-                  label: _enable ? '启用中' : '已停用',
+                  label: _enable
+                      ? context.tr('启用中', 'Active')
+                      : context.tr('已停用', 'Disabled'),
                   selected: _enable,
                   semanticCard: _enable
                       ? semantic.systemSuccessTeal
@@ -516,7 +560,9 @@ class _DictFormModalState extends State<DictFormModal> {
                 ),
                 FbQuickTriggerChip(
                   key: const ValueKey<String>('dict_form_toggle_more_btn'),
-                  label: _showAdvancedFields ? '收起更多选项' : '图标、排序与备注',
+                  label: _showAdvancedFields
+                      ? context.tr('收起更多选项', 'Hide Options')
+                      : context.tr('图标、排序与备注', 'Icon, Sort & Note'),
                   active: _showAdvancedFields,
                   onTap: () => setState(
                     () => _showAdvancedFields = !_showAdvancedFields,
@@ -535,7 +581,7 @@ class _DictFormModalState extends State<DictFormModal> {
                       in DictionaryIconPresetCatalog.presets.take(6))
                     HigActionChip(
                       key: ValueKey<String>('dict_form_icon_preset_$iconKey'),
-                      label: shortZh,
+                      label: context.trMsg(shortZh),
                       selected: _iconCtrl.text.trim() == iconKey,
                       onTap: hasActorPerm
                           ? () => setState(() => _iconCtrl.text = iconKey)
@@ -553,8 +599,8 @@ class _DictFormModalState extends State<DictFormModal> {
                       key: const ValueKey<String>('dict_form_icon_field'),
                       controller: _iconCtrl,
                       enabled: hasActorPerm,
-                      labelText: '图标代号',
-                      hintText: '可点选上方预设图标',
+                      labelText: context.tr('图标代号', 'Icon Key'),
+                      hintText: context.tr('可点选上方预设图标', 'Tap a preset icon above'),
                       surfaces: surfaces,
                       semantic: semantic,
                     ),
@@ -564,8 +610,8 @@ class _DictFormModalState extends State<DictFormModal> {
                       controller: _sortCtrl,
                       enabled: hasActorPerm,
                       keyboardType: TextInputType.number,
-                      labelText: '排序序号',
-                      hintText: '数字越小越靠前，默认为 0',
+                      labelText: context.tr('排序序号', 'Sort Order'),
+                      hintText: context.tr('数字越小越靠前，默认为 0', 'Smaller comes first, default 0'),
                       surfaces: surfaces,
                       semantic: semantic,
                     ),
@@ -575,8 +621,8 @@ class _DictFormModalState extends State<DictFormModal> {
                       controller: _remarkCtrl,
                       enabled: hasActorPerm,
                       maxLines: 2,
-                      labelText: '备注说明',
-                      hintText: '选填',
+                      labelText: context.tr('备注说明', 'Note'),
+                      hintText: context.tr('选填', 'Optional'),
                       surfaces: surfaces,
                       semantic: semantic,
                     ),
@@ -588,7 +634,10 @@ class _DictFormModalState extends State<DictFormModal> {
             if (domain == DictionaryDomainKind.member) ...<Widget>[
               const SizedBox(height: 10.0),
               Text(
-                '未指定成员的账单流水，在列表与统计中统一显示为「$kUnassignedMemberLabelZh」。',
+                context.tr(
+                  '未指定成员的账单流水，在列表与统计中统一显示为「$kUnassignedMemberLabelZh」。',
+                  'Bills without a member assigned are grouped under "$kUnassignedMemberLabelEn" in lists and insights.',
+                ),
                 style: TextStyle(
                   fontSize: 12.0,
                   color: surfaces.mutedInk,
@@ -599,7 +648,9 @@ class _DictFormModalState extends State<DictFormModal> {
             const SizedBox(height: 14.0),
             HigButton(
               key: const ValueKey<String>('dict_form_submit_btn'),
-              label: _isSubmitting ? '保存中...' : '保存',
+              label: _isSubmitting
+                  ? context.tr('保存中...', 'Saving…')
+                  : context.tr('保存', 'Save'),
               isBlindHighFrequency: true,
               expandFullWidth: true,
               onPressed: canSubmit ? () => _handleSubmit(authorizer) : null,
@@ -730,7 +781,10 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '确认彻底删除${domain.labelZh}「${widget.payload.recordName}」？',
+              context.tr(
+                '确认彻底删除${domain.labelZh}「${widget.payload.recordName}」？',
+                'Permanently delete ${domain.labelEn.toLowerCase()} "${widget.payload.recordName}"?',
+              ),
               style: TextStyle(
                 fontSize: 15.0,
                 fontWeight: FontWeight.w700,
@@ -739,7 +793,10 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
             ),
             const SizedBox(height: 8.0),
             Text(
-              '将永久删除：$targetDisplay（删除后不可恢复）',
+              context.tr(
+                '将永久删除：$targetDisplay（删除后不可恢复）',
+                'Will be permanently deleted: $targetDisplay (cannot be undone)',
+              ),
               style: TextStyle(
                 fontSize: 12.0,
                 color: surfaces.primaryInk,
@@ -756,7 +813,10 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(10.0),
                   child: Text(
-                    '同时影响：该节点下仍有 ${widget.payload.recycledDescendantCount} 个回收站子项，删除后无法恢复。',
+                    context.tr(
+                      '同时影响：该节点下仍有 ${widget.payload.recycledDescendantCount} 个回收站子项，删除后无法恢复。',
+                      'Also affects ${widget.payload.recycledDescendantCount} trashed sub-item(s) under this node.',
+                    ),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -768,7 +828,10 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
             ],
             const SizedBox(height: 8.0),
             Text(
-              '安全保护：若该${domain.labelZh}已被历史账单、周期记账或物品记录关联，系统将自动阻止删除以保护历史账目完整。',
+              context.tr(
+                '安全保护：若该${domain.labelZh}已被历史账单、周期记账或物品记录关联，系统将自动阻止删除以保护历史账目完整。',
+                'Safety guard: Deletion will be blocked automatically if referenced by historical bills, recurring rules, or items.',
+              ),
               style: TextStyle(
                 fontSize: 12.0,
                 color: surfaces.secondaryInk,
@@ -777,7 +840,7 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
             if (_errorMessage != null) ...<Widget>[
               const SizedBox(height: 10.0),
               Text(
-                _errorMessage!,
+                context.trMsg(_errorMessage!),
                 key: const ValueKey<String>('dict_hard_delete_error_text'),
                 style: TextStyle(
                   fontSize: 12.0,
@@ -793,13 +856,15 @@ class _DictHardDeleteModalState extends State<DictHardDeleteModal> {
               children: <Widget>[
                 HigButton(
                   key: const ValueKey<String>('dict_hard_delete_cancel_btn'),
-                  label: '保留在回收站',
+                  label: context.tr('保留在回收站', 'Keep in Trash'),
                   variant: HigButtonVariant.secondary,
                   onPressed: _isDeleting ? null : widget.payload.onCompleted,
                 ),
                 HigButton(
                   key: const ValueKey<String>('dict_hard_delete_confirm_btn'),
-                  label: _isDeleting ? '正在删除...' : '彻底删除',
+                  label: _isDeleting
+                      ? context.tr('正在删除...', 'Deleting…')
+                      : context.tr('彻底删除', 'Delete Permanently'),
                   variant: HigButtonVariant.danger,
                   onPressed: (hasActorPerm && !_isDeleting)
                       ? () => _handleConfirm(authorizer)

@@ -5,32 +5,37 @@ import 'package:meta/meta.dart';
 
 /// 四频可视化周期模式枚举（对齐《卷 A-02 §4.1 #4》与《卷 B-02 §6 第一段》）。
 enum VisualCronFrequency {
-  daily('daily', '每日'),
-  weekly('weekly', '每周'),
-  monthly('monthly', '每月'),
-  yearly('yearly', '每年');
+  daily('daily', '每日', 'Daily'),
+  weekly('weekly', '每周', 'Weekly'),
+  monthly('monthly', '每月', 'Monthly'),
+  yearly('yearly', '每年', 'Yearly');
 
-  const VisualCronFrequency(this.wireKey, this.labelZh);
+  const VisualCronFrequency(this.wireKey, this.labelZh, this.labelEn);
 
   final String wireKey;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String? languageCode) =>
+      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 /// Quartz 星期枚举（周一至周日 UI 展示顺序；输出采用无歧义英文三字母缩写 `MON..SUN`，双向兼容解析 Quartz 数字 `1=SUN..7=SAT`）。
 enum QuartzWeekday {
-  mon('MON', 2, DateTime.monday, '周一'),
-  tue('TUE', 3, DateTime.tuesday, '周二'),
-  wed('WED', 4, DateTime.wednesday, '周三'),
-  thu('THU', 5, DateTime.thursday, '周四'),
-  fri('FRI', 6, DateTime.friday, '周五'),
-  sat('SAT', 7, DateTime.saturday, '周六'),
-  sun('SUN', 1, DateTime.sunday, '周日');
+  mon('MON', 2, DateTime.monday, '周一', 'Mon'),
+  tue('TUE', 3, DateTime.tuesday, '周二', 'Tue'),
+  wed('WED', 4, DateTime.wednesday, '周三', 'Wed'),
+  thu('THU', 5, DateTime.thursday, '周四', 'Thu'),
+  fri('FRI', 6, DateTime.friday, '周五', 'Fri'),
+  sat('SAT', 7, DateTime.saturday, '周六', 'Sat'),
+  sun('SUN', 1, DateTime.sunday, '周日', 'Sun');
 
   const QuartzWeekday(
     this.quartzSymbol,
     this.quartzNumber,
     this.isoWeekday,
     this.labelZh,
+    this.labelEn,
   );
 
   /// Quartz 标准英文三字母符号（`MON..SUN`）。
@@ -43,6 +48,10 @@ enum QuartzWeekday {
   final int isoWeekday;
 
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String? languageCode) =>
+      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   /// 双向解析单个 Quartz 星期 token（仅接受无修饰符的 `MON..SUN` 或 `1..7`；含 `#`/`L`/`/`/`-` 返回 `null`）。
   static QuartzWeekday? tryParseSingleToken(String rawToken) {
@@ -170,6 +179,24 @@ class VisualCronSpec extends Equatable {
           : '每月 $dayOfMonth 日 $hh:$mm 自动执行',
       VisualCronFrequency.yearly =>
         '每年 $month 月 $dayOfMonth 日 $hh:$mm 自动执行',
+    };
+  }
+
+  String summaryForLocale(String? languageCode) {
+    if (!(languageCode ?? 'zh').toLowerCase().startsWith('en')) {
+      return summaryZh;
+    }
+    final String hh = hour.toString().padLeft(2, '0');
+    final String mm = minute.toString().padLeft(2, '0');
+    return switch (frequency) {
+      VisualCronFrequency.daily => 'Daily at $hh:$mm',
+      VisualCronFrequency.weekly =>
+        'Weekly on ${weekdays.map((QuartzWeekday w) => w.labelEn).join(", ")} at $hh:$mm',
+      VisualCronFrequency.monthly => isLastDayOfMonth
+          ? 'Monthly on last day (L) at $hh:$mm'
+          : 'Monthly on day $dayOfMonth at $hh:$mm',
+      VisualCronFrequency.yearly =>
+        'Yearly on $month/$dayOfMonth at $hh:$mm',
     };
   }
 

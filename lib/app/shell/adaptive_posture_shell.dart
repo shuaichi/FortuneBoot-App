@@ -880,7 +880,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   }) {
     if (isVisitorReadOnly) {
       toastController.show(
-        '当前为访客只读角色，可自由查阅与导出报表',
+        context.tr(
+          '当前为访客只读角色，可自由查阅与导出报表',
+          'Read-only viewer role: browse and export reports freely',
+        ),
       );
       return;
     }
@@ -991,7 +994,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         : l10n.parentingDedicatedBook;
   }
 
-  String _resolveAvatarInitial(ActiveScopeState scopeState) {
+  String _resolveAvatarInitial(ActiveScopeState scopeState, {bool isEn = false}) {
     final UserDto? u = scopeState.currentUser?.userInfo;
     final String nick = u?.nickname.trim() ?? '';
     if (nick.isNotEmpty) {
@@ -1003,10 +1006,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     if (uname.isNotEmpty) {
       return String.fromCharCode(uname.runes.first).toUpperCase();
     }
-    return '好';
+    return isEn ? 'F' : '好';
   }
 
-  String _resolveUserDisplayName(ActiveScopeState scopeState) {
+  String _resolveUserDisplayName(ActiveScopeState scopeState, {bool isEn = false}) {
     final UserDto? u = scopeState.currentUser?.userInfo;
     final String nick = u?.nickname.trim() ?? '';
     if (nick.isNotEmpty) {
@@ -1015,10 +1018,17 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     final String uname =
         (u?.username.trim().isNotEmpty == true ? u!.username : scopeState.username)
             .trim();
-    return uname.isNotEmpty ? uname : '当前成员';
+    return uname.isNotEmpty ? uname : (isEn ? 'Current Member' : '当前成员');
   }
 
-  String _resolveRoleSummaryLabel(GroupRole? role) {
+  String _resolveRoleSummaryLabel(GroupRole? role, {bool isEn = false}) {
+    if (isEn) {
+      return switch (role) {
+        GroupRole.owner || null => 'Admin (Full Access)',
+        GroupRole.actor => 'Member (Record & Manage)',
+        GroupRole.visitor => 'Viewer (Read-Only & Export)',
+      };
+    }
     return switch (role) {
       GroupRole.owner => '管理员（全部权限）',
       GroupRole.actor => '协作者（可记账与维护账户分类）',
@@ -1027,7 +1037,23 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     };
   }
 
-  String _subViewTitle(ShellSecondarySubView subView) {
+  String _subViewTitle(ShellSecondarySubView subView, {bool isEn = false}) {
+    if (isEn) {
+      return switch (subView) {
+        ShellSecondarySubView.none => '',
+        ShellSecondarySubView.userProfileCenter => 'Profile & Account',
+        ShellSecondarySubView.globalPreferencesCenter => 'Preferences & App Lock',
+        ShellSecondarySubView.groupsBooksGovernance => 'Groups, Members & Books',
+        ShellSecondarySubView.dictionariesGovernance => 'Categories, Tags & Payees',
+        ShellSecondarySubView.accountsCenter => 'Accounts',
+        ShellSecondarySubView.financeOrdersCenter => 'Claims & Loans',
+        ShellSecondarySubView.goodsKeeperCenter => 'Items & Depreciation',
+        ShellSecondarySubView.recurringBillsCenter => 'Recurring Bills',
+        ShellSecondarySubView.currenciesCenter => 'Exchange Rates & Currencies',
+        ShellSecondarySubView.billImportExportCenter => 'Import & Export',
+        ShellSecondarySubView.diagnosticsAuditCenter => 'Server & Audit Logs',
+      };
+    }
     return switch (subView) {
       ShellSecondarySubView.none => '',
       ShellSecondarySubView.userProfileCenter => '个人资料',
@@ -1219,7 +1245,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                         ),
                         onCommitSubmitted: (DecimalMoney amount) {
                           toastController.show(
-                            '入账成功：¥ ${amount.toWireFixed2()}（参考汇率 1 USD = 7.2345 CNY）',
+                            context.tr('入账成功：¥ ${amount.toWireFixed2()}（参考汇率 1 USD = 7.2345 CNY）', 'Saved: ¥ ${amount.toWireFixed2()} (Ref. Rate 1 USD = 7.2345 CNY)'),
                             severity: MaskedToastSeverity.success,
                           );
                         },
@@ -1232,7 +1258,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 if (_isAdaptiveDialogOpen)
                   HigAdaptiveModal(
                     posture: posture,
-                    title: '汇率中心与余额校准',
+                    title: context.tr('汇率中心与余额校准', 'FX Rates & Balance Adjust'),
                     onClose: closeAdaptiveModal,
                     child: _buildDemoModalBody(semantic, surfaces),
                   )
@@ -1245,7 +1271,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     ) {
                       return HigAdaptiveModal(
                         posture: posture,
-                        title: '切换分组与账本',
+                        title: context.tr('切换分组与账本', 'Switch Group & Book'),
                         onClose: closeBookSwitcherSheet,
                         child: HigBookSwitcherModalBody(
                           groups: gbState.groups,
@@ -1261,7 +1287,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                           ),
                           fallbackCurrency: scopeState.snapshot.baseCurrency,
                           fallbackRoleLabel:
-                              scopeState.groupRole?.labelZh ?? '管理员',
+                              scopeState.groupRole?.labelForLocale(context.languageCode) ?? context.tr('管理员', 'Admin'),
                           onSelectGroup: (FortuneGroupDetailVo g) {
                             activeGroupsBooksCubit
                                 .selectAndActivateGroup(g.groupId);
@@ -1282,12 +1308,12 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 else if (_isSettingsHubOpen)
                   HigAdaptiveModal(
                     posture: posture,
-                    title: '设置与账本管理中心',
+                    title: context.tr('设置与账本管理中心', 'Settings & Books'),
                     onClose: closeSettingsHubSheet,
                     child: HigSettingsHubModalBody(
-                      userDisplayName: _resolveUserDisplayName(scopeState),
+                      userDisplayName: _resolveUserDisplayName(scopeState, isEn: context.isEn),
                       roleSummaryLabel:
-                          _resolveRoleSummaryLabel(scopeState.groupRole),
+                          _resolveRoleSummaryLabel(scopeState.groupRole, isEn: context.isEn),
                       onOpenGroupsBooks: () => showSecondarySubView(
                         ShellSecondarySubView.groupsBooksGovernance,
                       ),
@@ -1708,7 +1734,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                   groupsState,
                   l10n,
                 ),
-                fallbackRoleLabel: scopeState.groupRole?.labelZh ?? '管理员',
+                fallbackRoleLabel: scopeState.groupRole?.labelForLocale(context.languageCode) ?? context.tr('管理员', 'Admin'),
                 onQuickAddTap: () => _handleQuickAddOrbPrimaryTap(
                   context: context,
                   isVisitorReadOnly: isVisitor,
@@ -1766,7 +1792,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                   groupsState,
                   l10n,
                 ),
-                fallbackRoleLabel: scopeState.groupRole?.labelZh ?? '管理员',
+                fallbackRoleLabel: scopeState.groupRole?.labelForLocale(context.languageCode) ?? context.tr('管理员', 'Admin'),
                 onQuickAddTap: () => _handleQuickAddOrbPrimaryTap(
                   context: context,
                   isVisitorReadOnly: isVisitor,
@@ -1892,7 +1918,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                       monthStartDay: prefsState.monthStartDay,
                       baseCurrency: scopeState.snapshot.baseCurrency,
                       hideAmounts: maskState.hideAmounts,
-                      avatarInitial: _resolveAvatarInitial(scopeState),
+                      avatarInitial: _resolveAvatarInitial(scopeState, isEn: context.isEn),
                       hideBookPill: has214Sidebar,
                       onTapScopePill: openBookSwitcherSheet,
                       onToggleHideAmounts: () =>
@@ -2123,7 +2149,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                                   HigSegmentItem<int>(
                                     value: 0,
                                     label:
-                                        '账户 (${accState.activeAccounts.length})',
+                                        context.tr('账户 (${accState.activeAccounts.length})', 'Accounts (${accState.activeAccounts.length})'),
                                     itemKey: const ValueKey<String>(
                                       'assets_tab_segment_accounts',
                                     ),
@@ -2131,7 +2157,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                                   HigSegmentItem<int>(
                                     value: 1,
                                     label:
-                                        '报销与借贷 (${ordState.orders.length})',
+                                        context.tr('报销与借贷 (${ordState.orders.length})', 'Orders (${ordState.orders.length})'),
                                     itemKey: const ValueKey<String>(
                                       'assets_tab_segment_orders',
                                     ),
@@ -2139,7 +2165,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                                   HigSegmentItem<int>(
                                     value: 2,
                                     label:
-                                        '物品与折旧 (${gState.items.length})',
+                                        context.tr('物品与折旧 (${gState.items.length})', 'Items (${gState.items.length})'),
                                     itemKey: const ValueKey<String>(
                                       'assets_tab_segment_goods',
                                     ),
@@ -2201,7 +2227,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           child: UserProfileDangerView(
             cubit: _resolveUserProfileCubit(context),
@@ -2217,7 +2243,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           child: GlobalPreferencesView(
             cubit: _resolveAppPreferencesCubit(context),
@@ -2243,7 +2269,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           child: GroupsBooksGovernanceView(
             cubit: _resolveGroupsBooksCubit(context),
@@ -2255,7 +2281,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           child: DictionariesGovernanceView(
             cubit: _resolveDictionariesCubit(context),
@@ -2274,7 +2300,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           subViewTrailingAction: AccountsCenterView.buildTopBarActions(
             context: context,
@@ -2294,7 +2320,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           subViewTrailingAction: FinanceOrdersScreen.buildTopBarActions(
             context: context,
@@ -2314,7 +2340,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           subViewTrailingAction: GoodsKeeperScreen.buildTopBarActions(
             context: context,
@@ -2334,7 +2360,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           subViewTrailingAction: RecurringBillsScreen.buildTopBarActions(
             context: context,
@@ -2361,7 +2387,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           child: CurrenciesCenterView(
             cubit: _resolveCurrenciesCubit(context),
@@ -2374,7 +2400,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           child: BillImportExportCenterView(
             cubit: _resolveBillImportExportCubit(context),
@@ -2387,7 +2413,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           context: context,
           posture: posture,
           l10n: l10n,
-          largeTitle: _subViewTitle(_activeSubView),
+          largeTitle: _subViewTitle(_activeSubView, isEn: l10n.isEn),
           isSecondarySubView: true,
           child: DiagnosticsAuditCenterView(
             cubit: _resolveDiagnosticsCubit(context),
@@ -2491,8 +2517,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
               child: SensitiveAmountField(
                 key: const ValueKey<String>('stage_filter_min_amount_field'),
                 controller: _demoThresholdFilterCtrl,
-                labelText: '最低筛选金额',
-                hintText: '输入最低金额',
+                labelText: context.tr('最低筛选金额', 'Min Amount'),
+                hintText: context.tr('输入最低金额', 'Enter minimum amount'),
               ),
             ),
           ),
@@ -2538,7 +2564,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   BalancedCjkLabel(
-                    '当前分组净资产',
+                    context.tr('当前分组净资产', 'Group Net Worth'),
                     style: textStyles.bodyPrimary(
                       color: HigColorTokens.cardPrimaryLight,
                     ),
@@ -2613,7 +2639,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       BalancedCjkLabel(
-                        '全球参考汇率与金额筛选',
+                        context.tr('全球参考汇率与金额筛选', 'Global FX Rates & Amount Filter'),
                         style: textStyles.cardTitle(color: surfaces.primaryInk),
                       ),
                       const SizedBox(height: 8.0),
@@ -2655,7 +2681,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                           const SizedBox(width: 10.0),
                           Expanded(
                             child: BalancedCjkLabel(
-                              '消费热力日历档位',
+                              context.tr('消费热力日历档位', 'Spending Heatmap Level'),
                               style: textStyles.bodyPrimary(
                                 color: surfaces.mutedInk,
                               ),
@@ -2669,8 +2695,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                           'stage_filter_min_amount_field',
                         ),
                         controller: _demoThresholdFilterCtrl,
-                        labelText: '最低筛选金额',
-                        hintText: '输入最低金额',
+                        labelText: context.tr('最低筛选金额', 'Min Amount'),
+                        hintText: context.tr('输入最低金额', 'Enter minimum amount'),
                       ),
                     ],
                   );
@@ -2707,15 +2733,15 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 SensitiveAmountField(
                   key: const ValueKey<String>('modal_balance_adjust_field'),
                   controller: _demoAdjustGuard.targetBalanceController,
-                  labelText: '目标实盘余额',
-                  hintText: '输入实盘余额',
+                  labelText: context.tr('目标实盘余额', 'Target Actual Balance'),
+                  hintText: context.tr('输入实盘余额', 'Enter actual balance'),
                 ),
                 const SizedBox(height: 12.0),
                 HigButton(
                   key: const ValueKey<String>(
                     'modal_balance_adjust_submit_btn',
                   ),
-                  label: '确认余额校准',
+                  label: context.tr('确认余额校准', 'Confirm Balance Adjust'),
                   expandFullWidth: true,
                   onPressed: canSubmit ? closeAdaptiveModal : null,
                 ),

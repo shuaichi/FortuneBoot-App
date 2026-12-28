@@ -6,6 +6,7 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/bills/application/bill_import_export_cubit.dart';
 import 'package:fortuneboot/features/bills/data/bill_import_export_models_and_service.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L2` View 5.2 账单数据导入导出中心（对齐《卷 B-02 §6 / §6.4 #13》与门禁 `G-M3-05`）：
 /// 1. 下载标准导入模板：`GET /fortune/bill/{bookId}/excelTemplate`（`OWNER/ACTOR/VISITOR` 三角色开放）；
@@ -134,7 +135,7 @@ class _BillImportExportCenterViewState
                 child: Row(
                   children: <Widget>[
                     HigTouchTarget(
-                      semanticsLabel: '清空日期',
+                      semanticsLabel: context.tr('清空日期', 'Clear Date'),
                       onTap: () {
                         setState(() => controller.clear());
                         _applySegmentedDateRange();
@@ -145,7 +146,7 @@ class _BillImportExportCenterViewState
                         child: Center(
                           widthFactor: 1.0,
                           child: Text(
-                            '清空',
+                            context.tr('清空', 'Clear'),
                             style: TextStyle(
                               fontSize: 14.5,
                               color: surfaces.secondaryInk,
@@ -167,7 +168,7 @@ class _BillImportExportCenterViewState
                       ),
                     ),
                     HigTouchTarget(
-                      semanticsLabel: '确认选择日期',
+                      semanticsLabel: context.tr('确认选择日期', 'Confirm Date'),
                       onTap: () {
                         setState(() => controller.text = _fmtYmd(tempPicked));
                         _applySegmentedDateRange();
@@ -178,7 +179,7 @@ class _BillImportExportCenterViewState
                         child: Center(
                           widthFactor: 1.0,
                           child: Text(
-                            '确定',
+                            context.tr('确定', 'Done'),
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
@@ -221,10 +222,10 @@ class _BillImportExportCenterViewState
         final bool canImportWrite =
             scopeState.bookCapabilities.canWriteBillsAndOrders;
         final String roleBadgeZh = switch (scopeState.groupRole) {
-          GroupRole.owner => '管理员',
-          GroupRole.actor => '协作者',
-          GroupRole.visitor => '访客只读',
-          null => '未选定分组角色',
+          GroupRole.owner => context.tr('管理员', 'Admin'),
+          GroupRole.actor => context.tr('协作者', 'Collaborator'),
+          GroupRole.visitor => context.tr('访客只读', 'Read-Only'),
+          null => context.tr('未选定分组角色', 'No Role'),
         };
 
         return BlocConsumer<BillImportExportCubit, BillImportExportState>(
@@ -310,7 +311,7 @@ class _BillImportExportCenterViewState
     required HigTextStyles textStyles,
   }) {
     final String cleanBookName = scopeState.activeBookName.trim();
-    final String bookLabel = cleanBookName.isNotEmpty ? cleanBookName : '当前账本';
+    final String bookLabel = cleanBookName.isNotEmpty ? cleanBookName : context.tr('当前账本', 'Current Ledger');
 
     return DecoratedBox(
       key: const ValueKey<String>('view_5_2_header_card'),
@@ -330,7 +331,7 @@ class _BillImportExportCenterViewState
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '账单数据导入与导出中心',
+                  context.tr('账单数据导入与导出中心', 'Bill Import & Export'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 _buildRoleBadge(
@@ -344,8 +345,12 @@ class _BillImportExportCenterViewState
             ),
             const SizedBox(height: 8.0),
             Text(
-              '当前账本：$bookLabel · 本位币：${FbCurrencyDisplayHelper.extractCleanIsoCode(scopeState.snapshot.baseCurrency)}。 '
-              '支持导出对账 CSV 与 Excel 账单；批量导入面向管理员与协作者开放。',
+              context.tr(
+                '当前账本：$bookLabel · 本位币：${FbCurrencyDisplayHelper.extractCleanIsoCode(scopeState.snapshot.baseCurrency)}。 '
+                '支持导出对账 CSV 与 Excel 账单；批量导入面向管理员与协作者开放。',
+                'Active Ledger: $bookLabel · Base: ${FbCurrencyDisplayHelper.extractCleanIsoCode(scopeState.snapshot.baseCurrency)}. '
+                'Export reconciliation CSVs or Excel workbooks; batch import is open to Admins and Collaborators.',
+              ),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
           ],
@@ -373,12 +378,12 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '按日期导出对账 CSV',
+              context.tr('按日期导出对账 CSV', 'Export Reconciliation CSV by Date'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              '导出包含原币与本位币金额的对账 CSV 表格（单次最多 10,000 笔，完整保留小数精度、退款记录与外币折算信息）。',
+              context.tr('导出包含原币与本位币金额的对账 CSV 表格（单次最多 10,000 笔，完整保留小数精度、退款记录与外币折算信息）。', 'Export dual-currency reconciliation CSVs (up to 10,000 entries per export, preserving full decimal precision, refunds, and FX conversions).'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -391,26 +396,26 @@ class _BillImportExportCenterViewState
                 _endDateCtrl.text,
               ),
               onChanged: _selectQuickPeriod,
-              items: const <HigSegmentItem<String>>[
+              items: <HigSegmentItem<String>>[
                 HigSegmentItem<String>(
                   value: 'this_month',
-                  label: '本月',
-                  itemKey: ValueKey<String>('view_5_2_period_this_month'),
+                  label: context.tr('本月', 'This Month'),
+                  itemKey: const ValueKey<String>('view_5_2_period_this_month'),
                 ),
                 HigSegmentItem<String>(
                   value: 'last_month',
-                  label: '上月',
-                  itemKey: ValueKey<String>('view_5_2_period_last_month'),
+                  label: context.tr('上月', 'Last Month'),
+                  itemKey: const ValueKey<String>('view_5_2_period_last_month'),
                 ),
                 HigSegmentItem<String>(
                   value: 'this_year',
-                  label: '本年',
-                  itemKey: ValueKey<String>('view_5_2_period_this_year'),
+                  label: context.tr('本年', 'This Year'),
+                  itemKey: const ValueKey<String>('view_5_2_period_this_year'),
                 ),
                 HigSegmentItem<String>(
                   value: 'all',
-                  label: '全部',
-                  itemKey: ValueKey<String>('view_5_2_period_all'),
+                  label: context.tr('全部', 'All'),
+                  itemKey: const ValueKey<String>('view_5_2_period_all'),
                 ),
               ],
             ),
@@ -428,8 +433,8 @@ class _BillImportExportCenterViewState
                       'view_5_2_export_start_date_picker_btn',
                     ),
                     controller: _startDateCtrl,
-                    label: '开始日期',
-                    hint: '不限起始日（点击选择）',
+                    label: context.tr('开始日期', 'Start Date'),
+                    hint: context.tr('不限起始日（点击选择）', 'Any start date'),
                     semantic: semantic,
                   ),
                   const HigInsetHairline(
@@ -441,8 +446,8 @@ class _BillImportExportCenterViewState
                       'view_5_2_export_end_date_picker_btn',
                     ),
                     controller: _endDateCtrl,
-                    label: '结束日期',
-                    hint: '不限结束日（点击选择）',
+                    label: context.tr('结束日期', 'End Date'),
+                    hint: context.tr('不限结束日（点击选择）', 'Any end date'),
                     semantic: semantic,
                   ),
                 ],
@@ -452,13 +457,13 @@ class _BillImportExportCenterViewState
             Semantics(
               button: true,
               enabled: !state.isExportingReconcileCsv,
-              label: '导出当前筛选主流水双币种对账 CSV',
+              label: context.tr('导出当前筛选主流水双币种对账 CSV', 'Export Dual-Currency Reconciliation CSV'),
               excludeSemantics: true,
               child: HigButton(
                 key: const ValueKey<String>('view_5_2_export_reconcile_csv_btn'),
                 label: state.isExportingReconcileCsv
-                    ? '正在拉取并生成双币种对账 CSV...'
-                    : '导出双币种对账 CSV',
+                    ? context.tr('正在拉取并生成双币种对账 CSV...', 'Generating Dual-Currency CSV...')
+                    : context.tr('导出双币种对账 CSV', 'Export Dual-Currency CSV'),
                 variant: HigButtonVariant.secondary,
                 expandFullWidth: true,
                 onPressed: state.isExportingReconcileCsv
@@ -476,7 +481,7 @@ class _BillImportExportCenterViewState
                 card: state.reconcileCsvIsError
                     ? semantic.dangerCrimson
                     : semantic.systemSuccessTeal,
-                message: state.reconcileCsvMessage!,
+                message: context.trMsg(state.reconcileCsvMessage!),
               ),
             ],
           ],
@@ -504,20 +509,20 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '① 下载当前账本标准导入模板',
+              context.tr('① 下载当前账本标准导入模板', '1. Download Standard Import Template'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              '生成包含当前账本账户、分类、标签与成员选项的标准表格《账单导入模板.xlsx》，填写后可直接批量导入。',
+              context.tr('生成包含当前账本账户、分类、标签与成员选项的标准表格《账单导入模板.xlsx》，填写后可直接批量导入。', 'Generate a standard Excel template prefilled with accounts, categories, tags, and members for this ledger.'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
             HigButton(
               key: const ValueKey<String>('view_5_2_download_template_btn'),
               label: state.isDownloadingTemplate
-                  ? '正在下载标准模板...'
-                  : '下载《账单导入模板.xlsx》',
+                  ? context.tr('正在下载标准模板...', 'Downloading Template...')
+                  : context.tr('下载《账单导入模板.xlsx》', 'Download Template (.xlsx)'),
               variant: HigButtonVariant.secondary,
               expandFullWidth: true,
               onPressed: state.isDownloadingTemplate
@@ -531,7 +536,7 @@ class _BillImportExportCenterViewState
                 card: state.templateIsError
                     ? semantic.dangerCrimson
                     : semantic.systemSuccessTeal,
-                message: state.templateMessage!,
+                message: context.trMsg(state.templateMessage!),
               ),
             ],
           ],
@@ -572,7 +577,7 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '② 导出可重新导入的 Excel 账单',
+              context.tr('② 导出可重新导入的 Excel 账单', '2. Export Re-importable Excel'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 8.0),
@@ -588,7 +593,7 @@ class _BillImportExportCenterViewState
               child: Padding(
                 padding: const EdgeInsets.all(12.0),
                 child: Text(
-                  BillImportExportApiService.reimportableSubsetDisclosureZh,
+                  context.trMsg(BillImportExportApiService.reimportableSubsetDisclosureZh),
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w600,
@@ -603,8 +608,8 @@ class _BillImportExportCenterViewState
                 'view_5_2_export_reimportable_excel_btn',
               ),
               label: state.isExportingReimportableExcel
-                  ? '正在预检行数并导出可回导 Excel...'
-                  : '预检并导出可回导 Excel 子集',
+                  ? context.tr('正在预检行数并导出可回导 Excel...', 'Prechecking & Exporting Excel...')
+                  : context.tr('预检并导出可回导 Excel 子集', 'Export Re-importable Excel'),
               variant: HigButtonVariant.secondary,
               expandFullWidth: true,
               onPressed: state.isExportingReimportableExcel
@@ -621,7 +626,7 @@ class _BillImportExportCenterViewState
                   'view_5_2_reimportable_excel_feedback',
                 ),
                 card: feedbackCard,
-                message: state.reimportableExcelMessage!,
+                message: context.trMsg(state.reimportableExcelMessage!),
               ),
             ],
           ],
@@ -653,12 +658,12 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '③ Excel 表格批量导入',
+              context.tr('③ Excel 表格批量导入', '3. Batch Import Excel Workbook'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              '支持导入 10MB 以内的 .xls 或 .xlsx 账单表格（单次最多 5,000 行）。若存在格式有误的行，将自动导出带批注的《账单导入错误.xlsx》方便修正。',
+              context.tr('支持导入 10MB 以内的 .xls 或 .xlsx 账单表格（单次最多 5,000 行）。若存在格式有误的行，将自动导出带批注的《账单导入错误.xlsx》方便修正。', 'Supports .xls or .xlsx workbooks up to 10 MB (max 5,000 rows). Invalid rows generate an annotated error workbook for quick fixing.'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -674,7 +679,7 @@ class _BillImportExportCenterViewState
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Text(
-                    '当前为访客只读角色，可下载模板与导出账单，不支持批量导入新流水。',
+                    context.tr('当前为访客只读角色，可下载模板与导出账单，不支持批量导入新流水。', 'Read-only viewers can download templates and export bills, but cannot import new entries.'),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -697,7 +702,7 @@ class _BillImportExportCenterViewState
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Text(
-                    '已选工作簿：${picked.fileName}（${picked.sizeBytes} 字节）',
+                    context.tr('已选工作簿：${picked.fileName}（${picked.sizeBytes} 字节）', 'Selected: ${picked.fileName} (${picked.sizeBytes} B)'),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -715,7 +720,7 @@ class _BillImportExportCenterViewState
               children: <Widget>[
                 HigButton(
                   key: const ValueKey<String>('view_5_2_pick_import_excel_btn'),
-                  label: '选择 Excel 工作簿 (.xls/.xlsx)',
+                  label: context.tr('选择 Excel 工作簿 (.xls/.xlsx)', 'Select Excel Workbook (.xls/.xlsx)'),
                   variant: HigButtonVariant.secondary,
                   onPressed: (!canImportWrite || state.isUploadingImportExcel)
                       ? null
@@ -726,8 +731,8 @@ class _BillImportExportCenterViewState
                     'view_5_2_submit_import_excel_btn',
                   ),
                   label: state.isUploadingImportExcel
-                      ? '正在上传并校验...'
-                      : '开始批量导入',
+                      ? context.tr('正在上传并校验...', 'Uploading & Validating...')
+                      : context.tr('开始批量导入', 'Start Batch Import'),
                   onPressed: (!canImportWrite ||
                           state.isUploadingImportExcel ||
                           picked == null)
@@ -739,7 +744,7 @@ class _BillImportExportCenterViewState
                     key: const ValueKey<String>(
                       'view_5_2_reset_import_wizard_chip',
                     ),
-                    label: '重置重新选文件',
+                    label: context.tr('重置重新选文件', 'Reset File'),
                     leadingIcon: Icons.refresh_outlined,
                     onTap: state.isUploadingImportExcel
                         ? null
@@ -755,7 +760,7 @@ class _BillImportExportCenterViewState
                   'view_5_2_import_local_validation_error',
                 ),
                 card: semantic.dangerCrimson,
-                message: state.localValidationOrRbacError!,
+                message: context.trMsg(state.localValidationOrRbacError!),
               ),
             ],
 
@@ -767,7 +772,7 @@ class _BillImportExportCenterViewState
                 key: const ValueKey<String>('view_5_2_import_biz_error_card'),
                 card: semantic.dangerCrimson,
                 message:
-                    '导入未通过：${state.lastImportBizErrorMessage}',
+                    context.tr('导入未通过：${state.lastImportBizErrorMessage}', 'Import rejected: ${context.trMsg(state.lastImportBizErrorMessage!)}'),
               ),
             ],
 
@@ -790,8 +795,12 @@ class _BillImportExportCenterViewState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Text(
-                        '批量导入完成：总计解析 ${successVo.totalCount} 行，成功入账 ${successVo.successCount} 笔，失败 ${successVo.failCount} 笔。'
-                        '${successVo.message.isEmpty ? "" : "（${successVo.message}）"}',
+                        context.tr(
+                          '批量导入完成：总计解析 ${successVo.totalCount} 行，成功入账 ${successVo.successCount} 笔，失败 ${successVo.failCount} 笔。'
+                          '${successVo.message.isEmpty ? "" : "（${successVo.message}）"}',
+                          'Import complete: ${successVo.totalCount} parsed, ${successVo.successCount} recorded, ${successVo.failCount} failed.'
+                          '${successVo.message.isEmpty ? "" : " (${context.trMsg(successVo.message)})" }',
+                        ),
                         style: TextStyle(
                           fontSize: 13.0,
                           fontWeight: FontWeight.w700,
@@ -803,7 +812,7 @@ class _BillImportExportCenterViewState
                         key: const ValueKey<String>(
                           'view_5_2_open_imported_bills_modal_btn',
                         ),
-                        label: '查看本次入账明细',
+                        label: context.tr('查看本次入账明细', 'View Imported Entries'),
                         expandFullWidth: true,
                         onPressed: () =>
                             widget.cubit.openLastImportedBillsModal(),
@@ -831,7 +840,7 @@ class _BillImportExportCenterViewState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Text(
-                        '导入存在校验未通过行：服务端已生成带逐行错误原因批注的《${state.pendingErrorWorkbookFileName}》（${state.pendingErrorWorkbookBytes!.length} 字节），请下载修正后重新选择上传。',
+                        context.tr('导入存在校验未通过行：服务端已生成带逐行错误原因批注的《${state.pendingErrorWorkbookFileName}》（${state.pendingErrorWorkbookBytes!.length} 字节），请下载修正后重新选择上传。', 'Validation errors found: Download the annotated error workbook (${state.pendingErrorWorkbookBytes!.length} B), fix the highlighted rows, and upload again.'),
                         style: TextStyle(
                           fontSize: 13.0,
                           fontWeight: FontWeight.w700,
@@ -843,7 +852,7 @@ class _BillImportExportCenterViewState
                         key: const ValueKey<String>(
                           'view_5_2_download_error_xlsx_btn',
                         ),
-                        label: '下载《${state.pendingErrorWorkbookFileName}》',
+                        label: context.tr('下载《${state.pendingErrorWorkbookFileName}》', 'Download Error Workbook (.xlsx)'),
                         variant: HigButtonVariant.danger,
                         expandFullWidth: true,
                         onPressed: () =>
@@ -852,7 +861,7 @@ class _BillImportExportCenterViewState
                       if (state.errorWorkbookSavedMessage != null) ...<Widget>[
                         const SizedBox(height: 8.0),
                         Text(
-                          state.errorWorkbookSavedMessage!,
+                          context.trMsg(state.errorWorkbookSavedMessage!),
                           key: const ValueKey<String>(
                             'view_5_2_error_xlsx_saved_hint',
                           ),
@@ -894,11 +903,11 @@ class _BillImportExportCenterViewState
       onSubmitted: (_) => _applySegmentedDateRange(),
       trailing: HigTouchTarget(
         key: pickerBtnKey,
-        semanticsLabel: '选择$label',
+        semanticsLabel: context.tr('选择$label', 'Select $label'),
         onTap: () => _pickExportDate(
           context: context,
           controller: controller,
-          title: '选择$label',
+          title: context.tr('选择$label', 'Select $label'),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4.0),

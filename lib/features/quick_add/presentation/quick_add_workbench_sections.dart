@@ -56,8 +56,10 @@ class QuickAddSessionModeBanner extends StatelessWidget {
         expandedScale: expandedScale,
         icon: Icons.copy_rounded,
         tone: HigBadgeTone.focusBlue,
-        message:
-            '复制自流水 #${state.copySourceBillId ?? "-"} · 旧附件已清空${state.modifiedSinceCopy ? "（已修改）" : ""}',
+        message: context.tr(
+          '复制自流水 #${state.copySourceBillId ?? "-"} · 旧附件已清空${state.modifiedSinceCopy ? "（已修改）" : ""}',
+          'Copied from #${state.copySourceBillId ?? "-"} · Attachments cleared${state.modifiedSinceCopy ? " (Edited)" : ""}',
+        ),
         actionKey: const ValueKey<String>('quick_add_header_discard_copy_btn'),
         actionLabel: l10n.discardCopyAndCreateNew,
         accentColor: semantic.focusBlue.foreground,
@@ -75,9 +77,12 @@ class QuickAddSessionModeBanner extends StatelessWidget {
         expandedScale: expandedScale,
         icon: Icons.edit_rounded,
         tone: HigBadgeTone.focusBlue,
-        message: '正在编辑流水 #${state.editingBillId} · ${state.capability.labelZh}',
+        message: context.tr(
+          '正在编辑流水 #${state.editingBillId} · ${state.capability.labelZh}',
+          'Editing #${state.editingBillId} · ${state.capability.labelForLocale(context.languageCode)}',
+        ),
         actionKey: const ValueKey<String>('quick_add_cancel_edit_btn'),
-        actionLabel: '退出编辑',
+        actionLabel: context.tr('退出编辑', 'Exit Edit'),
         accentColor: semantic.focusBlue.foreground,
         onActionTap: () => cubit.enterCleanCreate(
           billType: state.capability.allowPublicCreate ? state.billType : 1,
@@ -92,12 +97,16 @@ class QuickAddSessionModeBanner extends StatelessWidget {
         expandedScale: expandedScale,
         icon: Icons.receipt_long_rounded,
         tone: HigBadgeTone.orderIndigo,
-        message:
-            '已关联单据 #${state.orderContext!.orderId} · ${state.orderAction?.labelZh ?? state.capability.labelZh}',
+        message: context.tr(
+          '已关联单据 #${state.orderContext!.orderId} · ${state.orderAction?.labelZh ?? state.capability.labelZh}',
+          'Linked Order #${state.orderContext!.orderId} · ${state.orderAction?.labelForLocale(context.languageCode) ?? state.capability.labelForLocale(context.languageCode)}',
+        ),
         actionKey: (!state.isEditMode && !state.isCopyMode)
             ? const ValueKey<String>('quick_add_unbind_order_btn')
             : null,
-        actionLabel: (!state.isEditMode && !state.isCopyMode) ? '解除关联' : null,
+        actionLabel: (!state.isEditMode && !state.isCopyMode)
+            ? context.tr('解除关联', 'Unlink')
+            : null,
         accentColor: semantic.focusBlue.foreground,
         onActionTap: (!state.isEditMode && !state.isCopyMode)
             ? cubit.clearOrderBindingToOrdinaryExpense
@@ -225,11 +234,25 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
   static String formatConciseNonZeroExtrasSummary({
     required QuickAddEquationSummary eq,
     required AmountPrivacyMasker masker,
+    String languageCode = 'zh',
   }) {
+    final bool isEn = languageCode.toLowerCase().startsWith('en');
     final String sym = resolveQuickAddCurrencySymbol(eq.accountCurrency);
     String fmt(DecimalMoney m) =>
         masker.formatMoney(m, currencyPrefix: sym);
 
+    if (isEn) {
+      final List<String> partsEn = <String>[
+        'Gross ${fmt(eq.grossAmount)}',
+        if (!eq.discountTotal.isZero) 'Discount -${fmt(eq.discountTotal)}',
+        if (!eq.feeTotal.isZero) 'Fee +${fmt(eq.feeTotal)}',
+        switch (eq.billType) {
+          2 || 5 => 'Net In ${fmt(eq.primaryAccountNetSettlement)}',
+          _ => 'Net ${fmt(eq.primaryAccountNetSettlement)}',
+        },
+      ];
+      return partsEn.join(' · ');
+    }
     final List<String> parts = <String>[
       '原价 ${fmt(eq.grossAmount)}',
       if (!eq.discountTotal.isZero) '优惠 -${fmt(eq.discountTotal)}',
@@ -299,21 +322,21 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
                   onTapEquationOrFocusSlot?.call(nextSlot);
                 },
                 items: <HigSegmentItem<QuickAddKeypadFocusSlot>>[
-                  const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                  HigSegmentItem<QuickAddKeypadFocusSlot>(
                     value: QuickAddKeypadFocusSlot.mainAmount,
-                    label: '主金额',
-                    itemKey: ValueKey<String>('quick_add_focus_main_amount'),
+                    label: context.tr('主金额', 'Amount'),
+                    itemKey: const ValueKey<String>('quick_add_focus_main_amount'),
                   ),
                   if (state.billType == 1)
-                    const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                    HigSegmentItem<QuickAddKeypadFocusSlot>(
                       value: QuickAddKeypadFocusSlot.discount,
-                      label: '优惠',
-                      itemKey: ValueKey<String>('quick_add_focus_discount'),
+                      label: context.tr('优惠', 'Discount'),
+                      itemKey: const ValueKey<String>('quick_add_focus_discount'),
                     ),
-                  const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                  HigSegmentItem<QuickAddKeypadFocusSlot>(
                     value: QuickAddKeypadFocusSlot.fee,
-                    label: '手续费',
-                    itemKey: ValueKey<String>('quick_add_focus_fee'),
+                    label: context.tr('手续费', 'Fee'),
+                    itemKey: const ValueKey<String>('quick_add_focus_fee'),
                   ),
                 ],
               ),
@@ -327,10 +350,12 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
                   final String summaryLine = formatConciseNonZeroExtrasSummary(
                     eq: eq,
                     masker: masker,
+                    languageCode: context.languageCode,
                   );
                   return Semantics(
                     label: masker.formatSemanticsLabel(
                       visibleLabel: summaryLine,
+                      english: context.isEn,
                     ),
                     excludeSemantics: true,
                     child: GestureDetector(
@@ -368,7 +393,8 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
               Semantics(
                 label: masker.formatSemanticsLabel(
                   visibleLabel:
-                      '${eq.formatForeignPrimaryLine(masker)}，${eq.formatForeignSecondaryLine(masker)}',
+                      '${eq.formatForeignPrimaryLine(masker)}${context.tr("，", ", ")}${eq.formatForeignSecondaryLine(masker, languageCode: context.languageCode)}',
+                  english: context.isEn,
                 ),
                 excludeSemantics: true,
                 child: HigGroupedSectionCard(
@@ -395,7 +421,10 @@ class QuickAddLiveEquationAndFxPanel extends StatelessWidget {
                         ),
                         const SizedBox(height: 2.0),
                         Text(
-                          eq.formatForeignSecondaryLine(masker),
+                          eq.formatForeignSecondaryLine(
+                            masker,
+                            languageCode: context.languageCode,
+                          ),
                           key: const ValueKey<String>('quick_add_fx_line_2'),
                           softWrap: true,
                           style: TextStyle(
@@ -615,15 +644,15 @@ class _QuickAddStructuredFormSectionsState
     );
     final String pickerTitle =
         state.capability.categoryTreeDomain == CategoryTreeDomain.income
-            ? '选择收入分类'
-            : '选择支出分类';
+            ? context.tr('选择收入分类', 'Select Income Category')
+            : context.tr('选择支出分类', 'Select Expense Category');
     final int? pickedId = await FbHierarchicalPickerSheet.showSingle<int>(
       context: context,
       title: pickerTitle,
       roots: roots,
       useSplitRootRail: true,
       initialSelectedValue: state.selectedPrimaryCategoryId,
-      emptyResultText: '未找到匹配的分类',
+      emptyResultText: context.tr('未找到匹配的分类', 'No matching categories'),
     );
     if (pickedId != null) {
       cubit.selectPrimaryCategory(pickedId);
@@ -643,11 +672,13 @@ class _QuickAddStructuredFormSectionsState
         isDiscount ? state.discountCategoryId : state.feeCategoryId;
     final int? pickedId = await FbHierarchicalPickerSheet.showSingle<int>(
       context: context,
-      title: isDiscount ? '选择优惠关联分类' : '选择手续费关联分类',
+      title: isDiscount
+          ? context.tr('选择优惠关联分类', 'Select Discount Category')
+          : context.tr('选择手续费关联分类', 'Select Fee Category'),
       roots: roots,
       useSplitRootRail: true,
       initialSelectedValue: currentId ?? state.selectedPrimaryCategoryId,
-      emptyResultText: '未找到匹配的分类',
+      emptyResultText: context.tr('未找到匹配的分类', 'No matching categories'),
     );
     if (pickedId != null) {
       if (isDiscount) {
@@ -692,8 +723,10 @@ class _QuickAddStructuredFormSectionsState
 
     final List<FbPickerOption<int>> pickerOptions = sorted
         .map((EnabledAccountOptionDto acc) {
+          final String lang = context.languageCode;
           final String currDisplay = FbCurrencyDisplayHelper.formatDisplayLabel(
             rawCode: acc.currencyCode,
+            languageCode: lang,
           );
           final String cleanIso =
               FbCurrencyDisplayHelper.extractCleanIsoCode(acc.currencyCode);
@@ -703,7 +736,7 @@ class _QuickAddStructuredFormSectionsState
           return FbPickerOption<int>(
             value: acc.accountId,
             label: acc.accountName,
-            groupLabel: acc.accountType.labelZh,
+            groupLabel: acc.accountType.labelForLocale(lang),
             trailingBadgeText: cleanIso,
             leadingIcon: Icons.account_balance_wallet_rounded,
             leadingWidget: FbAccountBrandAvatar(
@@ -724,13 +757,18 @@ class _QuickAddStructuredFormSectionsState
             ),
             searchKeywords: <String>[
               acc.accountType.labelZh,
+              acc.accountType.labelEn,
               currDisplay,
               ...FbCurrencyDisplayHelper.buildSearchKeywords(
                 rawCode: acc.currencyCode,
               ),
             ],
             semanticsLabel: masker.formatSemanticsLabel(
-              visibleLabel: '${acc.accountName}，余额 $balanceShown',
+              visibleLabel: context.tr(
+                '${acc.accountName}，余额 $balanceShown',
+                '${acc.accountName}, balance $balanceShown',
+              ),
+              english: context.isEn,
             ),
           );
         })
@@ -742,8 +780,10 @@ class _QuickAddStructuredFormSectionsState
       title: title,
       options: pickerOptions,
       initialSelectedValue: selectedAccountId,
-      searchHintText: '搜索账户名称、分组或币种...',
-      emptyResultText: '未找到匹配的资金账户',
+      searchHintText:
+          context.tr('搜索账户名称、分组或币种...', 'Search account, type, or currency…'),
+      emptyResultText:
+          context.tr('未找到匹配的资金账户', 'No matching accounts'),
     );
     if (picked != null) {
       onSelected(picked.value);
@@ -758,11 +798,12 @@ class _QuickAddStructuredFormSectionsState
     );
     final Set<int>? picked = await FbHierarchicalPickerSheet.showMulti<int>(
       context: context,
-      title: '选择标签（可多选）',
+      title: context.tr('选择标签（可多选）', 'Select Tags'),
       roots: roots,
       initialSelectedValues: state.selectedTagIds.toSet(),
-      searchHintText: '搜索标签名称或上级路径...',
-      emptyResultText: '未找到匹配的标签',
+      searchHintText:
+          context.tr('搜索标签名称或上级路径...', 'Search tag name or path…'),
+      emptyResultText: context.tr('未找到匹配的标签', 'No matching tags'),
     );
     if (picked != null) {
       cubit.setTagIdList(picked.toList(growable: false));
@@ -783,14 +824,15 @@ class _QuickAddStructuredFormSectionsState
     final FbPickerOption<int>? picked =
         await FbSearchablePickerSheet.showSingle<int>(
       context: context,
-      title: '选择交易对象',
+      title: context.tr('选择交易对象', 'Select Payee'),
       options: options,
       initialSelectedValue: state.selectedPayeeId,
       allowClear: true,
-      clearLabel: '不指定交易对象',
+      clearLabel: context.tr('不指定交易对象', 'No Payee'),
       onCleared: () => cubit.selectPayee(null),
-      searchHintText: '搜索商户或往来对象名称...',
-      emptyResultText: '未找到匹配的交易对象',
+      searchHintText:
+          context.tr('搜索商户或往来对象名称...', 'Search merchant or counterparty…'),
+      emptyResultText: context.tr('未找到匹配的交易对象', 'No matching payees'),
     );
     if (picked != null) {
       cubit.selectPayee(picked.value);
@@ -810,11 +852,11 @@ class _QuickAddStructuredFormSectionsState
         .toList(growable: false);
     final Set<int>? picked = await FbSearchablePickerSheet.showMulti<int>(
       context: context,
-      title: '选择账本成员（可多选）',
+      title: context.tr('选择账本成员（可多选）', 'Select Members'),
       options: options,
       initialSelectedValues: state.selectedMemberIds.toSet(),
-      searchHintText: '搜索成员名称...',
-      emptyResultText: '未找到匹配的账本成员',
+      searchHintText: context.tr('搜索成员名称...', 'Search member name…'),
+      emptyResultText: context.tr('未找到匹配的账本成员', 'No matching members'),
     );
     if (picked != null) {
       cubit.setMemberIdList(picked.toList(growable: false));
@@ -855,29 +897,35 @@ class _QuickAddStructuredFormSectionsState
     final DateTime yesterday = base.subtract(const Duration(days: 1));
     final DateTime twoDaysAgo = base.subtract(const Duration(days: 2));
 
+    final String quickGroup = context.tr('快捷时间', 'Quick Presets');
+    final String nowFmt = _formatCompactTradeTime(fmt(now), english: context.isEn);
+    final String yestFmt =
+        _formatCompactTradeTime(fmt(yesterday), english: context.isEn);
+    final String twoAgoFmt =
+        _formatCompactTradeTime(fmt(twoDaysAgo), english: context.isEn);
     final List<FbPickerOption<String>> presets = <FbPickerOption<String>>[
       FbPickerOption<String>(
         value: fmt(now),
-        label: '当前时间（${_formatCompactTradeTime(fmt(now))}）',
-        groupLabel: '快捷时间',
+        label: context.tr('当前时间（$nowFmt）', 'Now ($nowFmt)'),
+        groupLabel: quickGroup,
         leadingIcon: Icons.access_time_filled_rounded,
       ),
       FbPickerOption<String>(
         value: fmt(yesterday),
-        label: '昨天同一时刻（${_formatCompactTradeTime(fmt(yesterday))}）',
-        groupLabel: '快捷时间',
+        label: context.tr('昨天同一时刻（$yestFmt）', 'Yesterday ($yestFmt)'),
+        groupLabel: quickGroup,
         leadingIcon: Icons.history_rounded,
       ),
       FbPickerOption<String>(
         value: fmt(twoDaysAgo),
-        label: '前天同一时刻（${_formatCompactTradeTime(fmt(twoDaysAgo))}）',
-        groupLabel: '快捷时间',
+        label: context.tr('前天同一时刻（$twoAgoFmt）', '2 Days Ago ($twoAgoFmt)'),
+        groupLabel: quickGroup,
         leadingIcon: Icons.history_rounded,
       ),
-      const FbPickerOption<String>(
+      FbPickerOption<String>(
         value: '__PICK_CUSTOM_DATE__',
-        label: '自定义日期与时间…',
-        groupLabel: '精确选择',
+        label: context.tr('自定义日期与时间…', 'Custom Date & Time…'),
+        groupLabel: context.tr('精确选择', 'Custom'),
         leadingIcon: Icons.calendar_month_rounded,
       ),
     ];
@@ -885,9 +933,9 @@ class _QuickAddStructuredFormSectionsState
     final FbPickerOption<String>? chosen =
         await FbSearchablePickerSheet.showSingle<String>(
       context: context,
-      title: '选择记账时间',
+      title: context.tr('选择记账时间', 'Select Date & Time'),
       options: presets,
-      searchHintText: '搜索快捷日期...',
+      searchHintText: context.tr('搜索快捷日期...', 'Search date presets…'),
     );
     if (chosen == null) {
       return;
@@ -928,22 +976,23 @@ class _QuickAddStructuredFormSectionsState
     return DateTime.tryParse(normalized);
   }
 
-  static String _formatCompactTradeTime(String raw) {
+  static String _formatCompactTradeTime(String raw, {bool english = false}) {
     final String t = raw.trim();
     final DateTime? dt = _tryParseTradeTime(t);
+    final String todayWord = english ? 'Today' : '今天';
     if (dt != null) {
       final DateTime now = DateTime.now();
       String p2(int n) => n.toString().padLeft(2, '0');
       final String hhmm = '${p2(dt.hour)}:${p2(dt.minute)}';
       if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
-        return '今天 $hhmm';
+        return '$todayWord $hhmm';
       }
       return '${p2(dt.month)}-${p2(dt.day)} $hhmm';
     }
     if (t.length >= 16) {
       return t.substring(5, 16);
     }
-    return t.isEmpty ? '今天' : t;
+    return t.isEmpty ? todayWord : t;
   }
 
   Widget? _buildSelectedAccountAvatar({
@@ -979,6 +1028,7 @@ class _QuickAddStructuredFormSectionsState
   }
 
   String _formatAccountSummary({
+    required BuildContext context,
     required List<EnabledAccountOptionDto> options,
     required int? selectedId,
     required AccountSlotDiagnostic diag,
@@ -1005,12 +1055,15 @@ class _QuickAddStructuredFormSectionsState
     if (options.isEmpty) {
       return emptyHint;
     }
-    return '请选择账户';
+    return context.tr('请选择账户', 'Select account');
   }
 
-  String _formatTagsRowValue({bool compactForOverview = false}) {
+  String _formatTagsRowValue(
+    BuildContext context, {
+    bool compactForOverview = false,
+  }) {
     if (state.selectedTagIds.isEmpty) {
-      return '未选择';
+      return context.tr('未选择', 'None');
     }
     String firstName = '';
     for (final FilterDictionaryOptionDto t in state.dictionaries.tags) {
@@ -1019,34 +1072,37 @@ class _QuickAddStructuredFormSectionsState
         break;
       }
     }
-    if (state.selectedTagIds.length == 1) {
-      return firstName.isEmpty ? '已选 1 项' : '#$firstName';
+    final int n = state.selectedTagIds.length;
+    if (n == 1) {
+      return firstName.isEmpty
+          ? context.tr('已选 1 项', '1 selected')
+          : '#$firstName';
     }
     if (compactForOverview) {
       return firstName.isEmpty
-          ? '标签${state.selectedTagIds.length}项'
-          : '#$firstName 等${state.selectedTagIds.length}项';
+          ? context.tr('标签$n项', '$n tags')
+          : context.tr('#$firstName 等$n项', '#$firstName +${n - 1}');
     }
     return firstName.isEmpty
-        ? '已选 ${state.selectedTagIds.length} 项'
-        : '#$firstName 等 ${state.selectedTagIds.length} 项';
+        ? context.tr('已选 $n 项', '$n selected')
+        : context.tr('#$firstName 等 $n 项', '#$firstName +${n - 1}');
   }
 
-  String _formatPayeeRowValue() {
+  String _formatPayeeRowValue(BuildContext context) {
     if (state.selectedPayeeId == null) {
-      return '未指定';
+      return context.tr('未指定', 'None');
     }
     for (final FilterDictionaryOptionDto p in state.dictionaries.payees) {
       if (p.id == state.selectedPayeeId) {
         return p.name;
       }
     }
-    return '已指定';
+    return context.tr('已指定', 'Selected');
   }
 
-  String _formatMembersRowValue() {
+  String _formatMembersRowValue(BuildContext context) {
     if (state.selectedMemberIds.isEmpty) {
-      return '未指定';
+      return context.tr('未指定', 'None');
     }
     String firstName = '';
     for (final FilterDictionaryOptionDto m in state.dictionaries.members) {
@@ -1055,74 +1111,85 @@ class _QuickAddStructuredFormSectionsState
         break;
       }
     }
-    if (state.selectedMemberIds.length == 1) {
-      return firstName.isEmpty ? '已选 1 人' : firstName;
+    final int n = state.selectedMemberIds.length;
+    if (n == 1) {
+      return firstName.isEmpty
+          ? context.tr('已选 1 人', '1 member')
+          : firstName;
     }
     return firstName.isEmpty
-        ? '已选 ${state.selectedMemberIds.length} 人'
-        : '$firstName 等 ${state.selectedMemberIds.length} 人';
+        ? context.tr('已选 $n 人', '$n members')
+        : context.tr('$firstName 等 $n 人', '$firstName +${n - 1}');
   }
 
-  String _formatExtrasRowValue(AmountPrivacyMasker masker) {
+  String _formatExtrasRowValue(
+    BuildContext context,
+    AmountPrivacyMasker masker,
+  ) {
     final QuickAddEquationSummary eq = state.liveEquationSummary;
     final String sym = resolveQuickAddCurrencySymbol(eq.accountCurrency);
     final List<String> segments = <String>[];
     if (state.discountEnabled || !eq.discountTotal.isZero) {
       final String val =
           masker.formatMoney(eq.discountTotal, currencyPrefix: sym);
-      segments.add('优惠 $val');
+      segments.add('${context.tr("优惠", "Discount")} $val');
     }
     if (state.feeEnabled || !eq.feeTotal.isZero) {
       final String val = masker.formatMoney(eq.feeTotal, currencyPrefix: sym);
-      segments.add('手续费 $val');
+      segments.add('${context.tr("手续费", "Fee")} $val');
     }
-    return segments.isEmpty ? '无' : segments.join(' / ');
+    return segments.isEmpty ? context.tr('无', 'None') : segments.join(' / ');
   }
 
-  String _formatOrderRowValue() {
+  String _formatOrderRowValue(BuildContext context) {
     final FinanceOrderQuickAddContextDto? ord = state.orderContext;
     if (ord == null) {
-      return '不关联';
+      return context.tr('不关联', 'None');
     }
     final String title = ord.title.trim().isEmpty
-        ? '单据 #${ord.orderId}'
+        ? context.tr('单据 #${ord.orderId}', 'Order #${ord.orderId}')
         : '${ord.title.trim()} (#${ord.orderId})';
     return title;
   }
 
-  String _formatCollapsedMoreOptionsOverview(AmountPrivacyMasker masker) {
+  String _formatCollapsedMoreOptionsOverview(
+    BuildContext context,
+    AmountPrivacyMasker masker,
+  ) {
+    final String defaultOverview =
+        context.tr('标签 · 商户 · 优惠 · 拆分', 'Tags · Payee · Discount · Split');
     if (!_hasNonDefaultAdvancedOptions(state)) {
-      return '标签 · 商户 · 优惠 · 拆分';
+      return defaultOverview;
     }
     final List<String> modified = <String>[];
     if (state.selectedTagIds.isNotEmpty) {
-      modified.add(_formatTagsRowValue(compactForOverview: true));
+      modified.add(_formatTagsRowValue(context, compactForOverview: true));
     }
     if (state.selectedPayeeId != null) {
-      modified.add(_formatPayeeRowValue());
+      modified.add(_formatPayeeRowValue(context));
     }
     if (state.selectedMemberIds.isNotEmpty) {
-      modified.add(_formatMembersRowValue());
+      modified.add(_formatMembersRowValue(context));
     }
     if (state.discountEnabled ||
         !state.liveEquationSummary.discountTotal.isZero ||
         state.feeEnabled ||
         !state.liveEquationSummary.feeTotal.isZero) {
-      modified.add(_formatExtrasRowValue(masker));
+      modified.add(_formatExtrasRowValue(context, masker));
     }
     if (state.isMultiSplitMode) {
-      modified.add('多分类拆分');
+      modified.add(context.tr('多分类拆分', 'Split Categories'));
     }
     if (state.orderContext != null) {
-      modified.add(_formatOrderRowValue());
+      modified.add(_formatOrderRowValue(context));
     }
     if (!state.confirm) {
-      modified.add('待确认');
+      modified.add(context.tr('待确认', 'Unconfirmed'));
     }
     if (!state.include) {
-      modified.add('不计入统计');
+      modified.add(context.tr('不计入统计', 'Excluded'));
     }
-    return modified.isEmpty ? '标签 · 商户 · 优惠 · 拆分' : modified.join(' · ');
+    return modified.isEmpty ? defaultOverview : modified.join(' · ');
   }
 
   @override
@@ -1155,8 +1222,8 @@ class _QuickAddStructuredFormSectionsState
             semantic: semantic,
             accountName: state.selectedPrimaryCategoryName.isNotEmpty
                 ? state.selectedPrimaryCategoryName
-                : '原选失效分类',
-            warningMessage: '! ${catFail.reasonZh}',
+                : context.tr('原选失效分类', 'Invalid Category'),
+            warningMessage: '! ${context.trMsg(catFail.reasonZh)}',
           ),
           const SizedBox(height: 8.0),
         ],
@@ -1168,10 +1235,12 @@ class _QuickAddStructuredFormSectionsState
             ),
             semantic: semantic,
             accountName: primaryDiag.boundAccountName,
-            warningMessage: primaryDiag.crimsonWarningMessage ??
-                (state.billType == 3
-                    ? '! 原选账户权限已变更，请重新选择转出账户'
-                    : '! 原选账户权限已撤销，请手动改选其他账户'),
+            warningMessage: context.trMsg(
+              primaryDiag.crimsonWarningMessage ??
+                  (state.billType == 3
+                      ? '! 原选账户权限已变更，请重新选择转出账户'
+                      : '! 原选账户权限已撤销，请手动改选其他账户'),
+            ),
           ),
           const SizedBox(height: 8.0),
         ],
@@ -1180,8 +1249,10 @@ class _QuickAddStructuredFormSectionsState
             key: const ValueKey<String>('quick_add_revoked_to_account_card'),
             semantic: semantic,
             accountName: toDiag.boundAccountName,
-            warningMessage: toDiag.crimsonWarningMessage ??
-                '! 原选转入账户权限已变更，请重新选择转入账户',
+            warningMessage: context.trMsg(
+              toDiag.crimsonWarningMessage ??
+                  '! 原选转入账户权限已变更，请重新选择转入账户',
+            ),
           ),
           const SizedBox(height: 8.0),
         ],
@@ -1217,7 +1288,7 @@ class _QuickAddStructuredFormSectionsState
             final bool hasModifiedAdvanced =
                 _hasNonDefaultAdvancedOptions(state);
             final String overviewText =
-                _formatCollapsedMoreOptionsOverview(masker);
+                _formatCollapsedMoreOptionsOverview(context, masker);
 
             return HigGroupedSectionCard(
               key: const ValueKey<String>('quick_add_advanced_grouped_card'),
@@ -1235,13 +1306,15 @@ class _QuickAddStructuredFormSectionsState
                     badgeTone: hasModifiedAdvanced
                         ? HigBadgeTone.focusBlue
                         : HigBadgeTone.neutralSlate,
-                    label: '更多选项',
+                    label: context.tr('更多选项', 'More Options'),
                     valueText: overviewText,
                     isPlaceholder: !hasModifiedAdvanced,
                     isEmphasizedValue: hasModifiedAdvanced,
                     chevronExpanded: _isMoreOptionsExpanded,
                     semanticsLabel: masker.formatSemanticsLabel(
-                      visibleLabel: '更多选项，$overviewText',
+                      visibleLabel:
+                          '${context.tr("更多选项", "More Options")}${context.tr("，", ", ")}$overviewText',
+                      english: context.isEn,
                     ),
                     onTap: () {
                       widget.onNonAmountControlInteract?.call();
@@ -1365,14 +1438,16 @@ class _QuickAddStructuredFormSectionsState
                     diag: primaryDiag,
                     fallbackIcon: Icons.arrow_upward_rounded,
                   ),
-                  label: '转出账户',
+                  label: context.tr('转出账户', 'From Account'),
                   valueText: canDirectCreateSource
-                      ? '+ 创建首个资金账户'
+                      ? context.tr('+ 创建首个资金账户', '+ Create First Account')
                       : _formatAccountSummary(
+                          context: context,
                           options: state.eligiblePrimaryAccounts,
                           selectedId: state.selectedAccountId,
                           diag: primaryDiag,
-                          emptyHint: '暂无可用转出账户',
+                          emptyHint:
+                              context.tr('暂无可用转出账户', 'No source accounts'),
                         ),
                   isPlaceholder:
                       !canDirectCreateSource && state.selectedAccountId == null,
@@ -1391,7 +1466,7 @@ class _QuickAddStructuredFormSectionsState
                           ? () => widget.onNonAmountControlInteract?.call()
                           : () => _openAccountPickerSheet(
                                 context: context,
-                                title: '选择转出账户',
+                                title: context.tr('选择转出账户', 'Select Source Account'),
                                 options: state.eligiblePrimaryAccounts,
                                 selectedAccountId: state.selectedAccountId,
                                 onSelected: (int id) =>
@@ -1422,7 +1497,8 @@ class _QuickAddStructuredFormSectionsState
                     rowKey: const ValueKey<String>(
                       'quick_add_swap_transfer_accounts_btn',
                     ),
-                    semanticsLabel: '互换转出与转入账户',
+                    semanticsLabel:
+                        context.tr('互换转出与转入账户', 'Swap source and target accounts'),
                     borderRadius: BorderRadius.circular(999.0),
                     onTap: () {
                       widget.onNonAmountControlInteract?.call();
@@ -1474,14 +1550,16 @@ class _QuickAddStructuredFormSectionsState
                     fallbackIcon: Icons.arrow_downward_rounded,
                     fallbackTone: HigBadgeTone.transferPurple,
                   ),
-                  label: '转入账户',
+                  label: context.tr('转入账户', 'To Account'),
                   valueText: canDirectCreateTarget
-                      ? '+ 创建首个资金账户'
+                      ? context.tr('+ 创建首个资金账户', '+ Create First Account')
                       : _formatAccountSummary(
+                          context: context,
                           options: state.eligibleTransferTargetAccounts,
                           selectedId: state.selectedToAccountId,
                           diag: toDiag,
-                          emptyHint: '暂无可用转入账户',
+                          emptyHint:
+                              context.tr('暂无可用转入账户', 'No target accounts'),
                         ),
                   isPlaceholder: !canDirectCreateTarget &&
                       state.selectedToAccountId == null,
@@ -1500,7 +1578,7 @@ class _QuickAddStructuredFormSectionsState
                           ? () => widget.onNonAmountControlInteract?.call()
                           : () => _openAccountPickerSheet(
                                 context: context,
-                                title: '选择转入账户',
+                                title: context.tr('选择转入账户', 'Select Target Account'),
                                 options: state.eligibleTransferTargetAccounts,
                                 selectedAccountId: state.selectedToAccountId,
                                 onSelected: cubit.selectTransferTargetAccount,
@@ -1516,8 +1594,10 @@ class _QuickAddStructuredFormSectionsState
                 ),
                 icon: Icons.currency_exchange_rounded,
                 badgeTone: HigBadgeTone.orderIndigo,
-                label:
-                    '转入折算额 (${FbCurrencyDisplayHelper.extractCleanIsoCode(toDiag.currencyCode.isEmpty ? state.bookBaseCurrency : toDiag.currencyCode)})',
+                label: context.tr(
+                  '转入折算额 (${FbCurrencyDisplayHelper.extractCleanIsoCode(toDiag.currencyCode.isEmpty ? state.bookBaseCurrency : toDiag.currencyCode)})',
+                  'Converted In (${FbCurrencyDisplayHelper.extractCleanIsoCode(toDiag.currencyCode.isEmpty ? state.bookBaseCurrency : toDiag.currencyCode)})',
+                ),
                 rawExpression: state.transferConvertedAmountExpression,
                 isFocused: state.keypadFocusSlot ==
                     QuickAddKeypadFocusSlot.transferConvertedAmount,
@@ -1555,8 +1635,10 @@ class _QuickAddStructuredFormSectionsState
                       surfaces: surfaces,
                       expandedScale: expandedScale,
                       icon: Icons.grid_view_rounded,
-                      label: '分类',
-                      valueText: catPath.isEmpty ? '请选择分类' : catPath,
+                      label: context.tr('分类', 'Category'),
+                      valueText: catPath.isEmpty
+                          ? context.tr('请选择分类', 'Select category')
+                          : catPath,
                       isPlaceholder: catPath.isEmpty,
                       onTap: () => _openCategoryTreePicker(context),
                     )
@@ -1591,7 +1673,10 @@ class _QuickAddStructuredFormSectionsState
                 const SizedBox(width: 12.0),
                 Expanded(
                   child: BalancedCjkLabel(
-                    '差额核销不产生实际收付款，无需选择账户',
+                    context.tr(
+                      '差额核销不产生实际收付款，无需选择账户',
+                      'Write-off generates no cash flow; no account needed',
+                    ),
                     style: TextStyle(
                       fontSize: 13.0,
                       color: surfaces.secondaryInk,
@@ -1625,16 +1710,17 @@ class _QuickAddStructuredFormSectionsState
               fallbackIcon: Icons.account_balance_wallet_rounded,
               fallbackTone: HigBadgeTone.successTeal,
             ),
-            label: '账户',
+            label: context.tr('账户', 'Account'),
             valueText: canDirectCreatePrimary
-                ? '+ 创建首个资金账户'
+                ? context.tr('+ 创建首个资金账户', '+ Create First Account')
                 : _formatAccountSummary(
+                    context: context,
                     options: state.eligiblePrimaryAccounts,
                     selectedId: state.selectedAccountId,
                     diag: primaryDiag,
                     emptyHint: primaryDiag.isRevokedOrInvalidLocked
-                        ? '暂无可选替代账户'
-                        : '暂无可用账户',
+                        ? context.tr('暂无可选替代账户', 'No alternative accounts')
+                        : context.tr('暂无可用账户', 'No available accounts'),
                   ),
             isPlaceholder:
                 !canDirectCreatePrimary && state.selectedAccountId == null,
@@ -1652,7 +1738,7 @@ class _QuickAddStructuredFormSectionsState
                     ? () => widget.onNonAmountControlInteract?.call()
                     : () => _openAccountPickerSheet(
                           context: context,
-                          title: '选择资金账户',
+                          title: context.tr('选择资金账户', 'Select Account'),
                           options: state.eligiblePrimaryAccounts,
                           selectedAccountId: state.selectedAccountId,
                           onSelected: (int id) =>
@@ -1672,8 +1758,9 @@ class _QuickAddStructuredFormSectionsState
         expandedScale: expandedScale,
         icon: Icons.schedule_rounded,
         badgeTone: HigBadgeTone.orderIndigo,
-        label: '时间',
-        valueText: _formatCompactTradeTime(state.tradeTime),
+        label: context.tr('时间', 'Time'),
+        valueText:
+            _formatCompactTradeTime(state.tradeTime, english: context.isEn),
         isPlaceholder: false,
         onTap: () => _openTradeTimeQuickSheet(context),
       ),
@@ -1694,6 +1781,7 @@ class _QuickAddStructuredFormSectionsState
             Expanded(child: widget.inlineNoteField),
             const SizedBox(width: 4.0),
             _buildAttachmentClipButton(
+              context: context,
               semantic: semantic,
               surfaces: surfaces,
             ),
@@ -1708,6 +1796,7 @@ class _QuickAddStructuredFormSectionsState
       addHairline();
       children.add(
         _buildMonochromeAttachmentsList(
+          context: context,
           semantic: semantic,
           surfaces: surfaces,
         ),
@@ -1718,13 +1807,19 @@ class _QuickAddStructuredFormSectionsState
   }
 
   Widget _buildAttachmentClipButton({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
     final int count = state.activeAttachmentCount;
     return HigCupertinoPressableRow(
       rowKey: const ValueKey<String>('quick_add_pick_attachment_btn'),
-      semanticsLabel: count > 0 ? '管理票据附件（已选 $count 个）' : '上传票据附件',
+      semanticsLabel: count > 0
+          ? context.tr(
+              '管理票据附件（已选 $count 个）',
+              'Manage attachments ($count selected)',
+            )
+          : context.tr('上传票据附件', 'Attach receipt'),
       borderRadius: BorderRadius.circular(12.0),
       onTap: () {
         widget.onNonAmountControlInteract?.call();
@@ -1802,8 +1897,8 @@ class _QuickAddStructuredFormSectionsState
         expandedScale: expandedScale,
         icon: Icons.sell_rounded,
         badgeTone: HigBadgeTone.pendingAmber,
-        label: '标签',
-        valueText: _formatTagsRowValue(),
+        label: context.tr('标签', 'Tags'),
+        valueText: _formatTagsRowValue(context),
         isPlaceholder: state.selectedTagIds.isEmpty,
         onTap: () => _openTagsMultiPicker(context),
       ),
@@ -1817,8 +1912,8 @@ class _QuickAddStructuredFormSectionsState
           surfaces: surfaces,
           expandedScale: expandedScale,
           icon: Icons.storefront_rounded,
-          label: '交易对象',
-          valueText: _formatPayeeRowValue(),
+          label: context.tr('交易对象', 'Payee'),
+          valueText: _formatPayeeRowValue(context),
           isPlaceholder: state.selectedPayeeId == null,
           onTap: () => _openPayeeSinglePicker(context),
         ),
@@ -1833,8 +1928,8 @@ class _QuickAddStructuredFormSectionsState
         expandedScale: expandedScale,
         icon: Icons.people_alt_rounded,
         badgeTone: HigBadgeTone.neutralSlate,
-        label: '成员',
-        valueText: _formatMembersRowValue(),
+        label: context.tr('成员', 'Members'),
+        valueText: _formatMembersRowValue(context),
         isPlaceholder: state.selectedMemberIds.isEmpty,
         onTap: () => _openMembersMultiPicker(context),
       ),
@@ -1842,7 +1937,9 @@ class _QuickAddStructuredFormSectionsState
 
     // 4. 优惠与手续费行（230ms Curves.easeOutQuart 平滑展开内联面板）
     if (supportsExtras) {
-      final String extrasSummary = _formatExtrasRowValue(masker);
+      final String extrasSummary = _formatExtrasRowValue(context, masker);
+      final String noneText = context.tr('无', 'None');
+      final String extrasLabel = context.tr('优惠与手续费', 'Discount & Fee');
       final bool showInlineExtras =
           _isExtrasSectionExpanded || state.discountEnabled || state.feeEnabled;
       addRow(
@@ -1852,12 +1949,14 @@ class _QuickAddStructuredFormSectionsState
           expandedScale: expandedScale,
           icon: Icons.local_offer_rounded,
           badgeTone: HigBadgeTone.pendingAmber,
-          label: '优惠与手续费',
+          label: extrasLabel,
           valueText: extrasSummary,
-          isPlaceholder: extrasSummary == '无',
+          isPlaceholder: extrasSummary == noneText,
           chevronExpanded: showInlineExtras,
           semanticsLabel: masker.formatSemanticsLabel(
-            visibleLabel: '优惠与手续费，$extrasSummary',
+            visibleLabel:
+                '$extrasLabel${context.tr("，", ", ")}$extrasSummary',
+            english: context.isEn,
           ),
           onTap: () {
             setState(() => _isExtrasSectionExpanded = !showInlineExtras);
@@ -1897,7 +1996,7 @@ class _QuickAddStructuredFormSectionsState
           expandedScale: expandedScale,
           icon: Icons.call_split_rounded,
           badgeTone: HigBadgeTone.transferPurple,
-          label: '多分类拆分',
+          label: context.tr('多分类拆分', 'Split Categories'),
           value: state.isMultiSplitMode,
           activeTrackColor: semantic.focusBlue.solidFill,
           onToggle: () {
@@ -1917,8 +2016,8 @@ class _QuickAddStructuredFormSectionsState
           expandedScale: expandedScale,
           icon: Icons.receipt_long_rounded,
           badgeTone: HigBadgeTone.orderIndigo,
-          label: '关联报销 / 借贷单',
-          valueText: _formatOrderRowValue(),
+          label: context.tr('关联报销 / 借贷单', 'Link Claim / Loan Order'),
+          valueText: _formatOrderRowValue(context),
           isPlaceholder: state.orderContext == null,
           onTap: () => _openOrderBindingBottomSheet(context),
         ),
@@ -1936,7 +2035,7 @@ class _QuickAddStructuredFormSectionsState
         expandedScale: expandedScale,
         icon: Icons.verified_rounded,
         badgeTone: HigBadgeTone.successTeal,
-        label: '已确认',
+        label: context.tr('已确认', 'Confirmed'),
         value: state.confirm,
         enabled: !confirmLocked,
         activeTrackColor: semantic.systemSuccessTeal.solidFill,
@@ -1957,7 +2056,7 @@ class _QuickAddStructuredFormSectionsState
         expandedScale: expandedScale,
         icon: Icons.pie_chart_rounded,
         badgeTone: HigBadgeTone.focusBlue,
-        label: '计入统计',
+        label: context.tr('计入统计', 'Include in Stats'),
         value: state.include,
         activeTrackColor: semantic.focusBlue.solidFill,
         onToggle: () {
@@ -1998,14 +2097,18 @@ class _QuickAddStructuredFormSectionsState
             categories: state.dictionaries.categories,
             categoryId: state.discountCategoryId,
           )
-        : (fallbackCatPath.isEmpty ? '跟随主分类' : '跟随主分类 ($fallbackCatPath)');
+        : (fallbackCatPath.isEmpty
+            ? context.tr('跟随主分类', 'Follow Primary Category')
+            : context.tr('跟随主分类 ($fallbackCatPath)', 'Follow Primary ($fallbackCatPath)'));
 
     final String feeCatText = state.feeCategoryId != null
         ? QuickAddStructuredFormSections.formatCategoryHierarchyPath(
             categories: state.dictionaries.categories,
             categoryId: state.feeCategoryId,
           )
-        : (fallbackCatPath.isEmpty ? '跟随主分类' : '跟随主分类 ($fallbackCatPath)');
+        : (fallbackCatPath.isEmpty
+            ? context.tr('跟随主分类', 'Follow Primary Category')
+            : context.tr('跟随主分类 ($fallbackCatPath)', 'Follow Primary ($fallbackCatPath)'));
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -2049,20 +2152,20 @@ class _QuickAddStructuredFormSectionsState
                 widget.onAmountSlotInteract?.call();
               },
               items: <HigSegmentItem<QuickAddKeypadFocusSlot>>[
-                const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                HigSegmentItem<QuickAddKeypadFocusSlot>(
                   value: QuickAddKeypadFocusSlot.mainAmount,
-                  label: '主金额',
+                  label: context.tr('主金额', 'Amount'),
                 ),
                 if (state.billType == 1)
-                  const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                  HigSegmentItem<QuickAddKeypadFocusSlot>(
                     value: QuickAddKeypadFocusSlot.discount,
-                    label: '优惠',
-                    itemKey: ValueKey<String>('editor_chip_discount'),
+                    label: context.tr('优惠', 'Discount'),
+                    itemKey: const ValueKey<String>('editor_chip_discount'),
                   ),
-                const HigSegmentItem<QuickAddKeypadFocusSlot>(
+                HigSegmentItem<QuickAddKeypadFocusSlot>(
                   value: QuickAddKeypadFocusSlot.fee,
-                  label: '手续费',
-                  itemKey: ValueKey<String>('editor_chip_fee'),
+                  label: context.tr('手续费', 'Fee'),
+                  itemKey: const ValueKey<String>('editor_chip_fee'),
                 ),
               ],
             ),
@@ -2079,16 +2182,16 @@ class _QuickAddStructuredFormSectionsState
                   widget.onNonAmountControlInteract?.call();
                   cubit.setTransferExtraAccountSide(side);
                 },
-                items: const <HigSegmentItem<int>>[
+                items: <HigSegmentItem<int>>[
                   HigSegmentItem<int>(
                     value: 1,
-                    label: '转出方多扣',
-                    itemKey: ValueKey<String>('quick_add_transfer_side_1'),
+                    label: context.tr('转出方多扣', 'Charge Sender'),
+                    itemKey: const ValueKey<String>('quick_add_transfer_side_1'),
                   ),
                   HigSegmentItem<int>(
                     value: 2,
-                    label: '转入方少收',
-                    itemKey: ValueKey<String>('quick_add_transfer_side_2'),
+                    label: context.tr('转入方少收', 'Deduct Recipient'),
+                    itemKey: const ValueKey<String>('quick_add_transfer_side_2'),
                   ),
                 ],
               ),
@@ -2099,7 +2202,7 @@ class _QuickAddStructuredFormSectionsState
             const HigInsetHairline(),
             _buildInlineAmountSlotRow(
               rowKey: const ValueKey<String>('quick_add_discount_slot_tile'),
-              label: '优惠金额',
+              label: context.tr('优惠金额', 'Discount Amount'),
               rawExpression: state.discountExpression,
               isFocused:
                   state.keypadFocusSlot == QuickAddKeypadFocusSlot.discount,
@@ -2130,7 +2233,7 @@ class _QuickAddStructuredFormSectionsState
                 ),
                 surfaces: surfaces,
                 expandedScale: expandedScale,
-                label: '优惠归属分类',
+                label: context.tr('优惠归属分类', 'Discount Category'),
                 valueText: discountCatText,
                 isPlaceholder: state.discountCategoryId == null,
                 onTap: () => _openExtraCategoryPicker(
@@ -2145,7 +2248,7 @@ class _QuickAddStructuredFormSectionsState
             const HigInsetHairline(),
             _buildInlineAmountSlotRow(
               rowKey: const ValueKey<String>('quick_add_fee_slot_tile'),
-              label: '手续费金额',
+              label: context.tr('手续费金额', 'Fee Amount'),
               rawExpression: state.feeExpression,
               isFocused: state.keypadFocusSlot == QuickAddKeypadFocusSlot.fee,
               semantic: semantic,
@@ -2174,7 +2277,7 @@ class _QuickAddStructuredFormSectionsState
                 rowKey: const ValueKey<String>('quick_add_fee_category_row'),
                 surfaces: surfaces,
                 expandedScale: expandedScale,
-                label: '手续费归属分类',
+                label: context.tr('手续费归属分类', 'Fee Category'),
                 valueText: feeCatText,
                 isPlaceholder: state.feeCategoryId == null,
                 onTap: () => _openExtraCategoryPicker(
@@ -2250,15 +2353,20 @@ class _QuickAddStructuredFormSectionsState
                                   rowKey: ValueKey<String>(
                                     'quick_add_split_${i}_cat_picker',
                                   ),
-                                  semanticsLabel:
-                                      '拆分明细 ${i + 1} 分类：${catPath.isEmpty ? "选择分类" : catPath}',
+                                  semanticsLabel: context.tr(
+                                    '拆分明细 ${i + 1} 分类：${catPath.isEmpty ? "选择分类" : catPath}',
+                                    'Split ${i + 1} category: ${catPath.isEmpty ? "Select category" : catPath}',
+                                  ),
                                   onTap: () async {
                                     widget.onNonAmountControlInteract?.call();
                                     final int? picked =
                                         await FbHierarchicalPickerSheet
                                             .showSingle<int>(
                                       context: context,
-                                      title: '选择拆分明细 ${i + 1} 分类',
+                                      title: context.tr(
+                                        '选择拆分明细 ${i + 1} 分类',
+                                        'Select Split ${i + 1} Category',
+                                      ),
                                       roots: treeRoots,
                                       useSplitRootRail: true,
                                       initialSelectedValue: row.categoryId,
@@ -2270,7 +2378,10 @@ class _QuickAddStructuredFormSectionsState
                                   child: Align(
                                     alignment: Alignment.centerLeft,
                                     child: BalancedCjkLabel(
-                                      '拆分 ${i + 1}：${catPath.isEmpty ? "选择分类 ›" : "$catPath ›"}',
+                                      context.tr(
+                                        '拆分 ${i + 1}：${catPath.isEmpty ? "选择分类 ›" : "$catPath ›"}',
+                                        'Split ${i + 1}: ${catPath.isEmpty ? "Select category ›" : "$catPath ›"}',
+                                      ),
                                       style: TextStyle(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.w500,
@@ -2287,7 +2398,10 @@ class _QuickAddStructuredFormSectionsState
                                   key: ValueKey<String>(
                                     'quick_add_split_remove_$i',
                                   ),
-                                  semanticsLabel: '移除拆分明细 ${i + 1}',
+                                  semanticsLabel: context.tr(
+                                    '移除拆分明细 ${i + 1}',
+                                    'Remove split ${i + 1}',
+                                  ),
                                   onTap: () {
                                     widget.onNonAmountControlInteract?.call();
                                     cubit.removeSplitRow(i);
@@ -2308,7 +2422,11 @@ class _QuickAddStructuredFormSectionsState
                             ),
                             semanticsLabel:
                                 maskState.masker.formatSemanticsLabel(
-                              visibleLabel: '拆分明细 ${i + 1} 金额 $shownAmount',
+                              visibleLabel: context.tr(
+                                '拆分明细 ${i + 1} 金额 $shownAmount',
+                                'Split ${i + 1} amount $shownAmount',
+                              ),
+                              english: context.isEn,
                             ),
                             onTap: () {
                               cubit.setKeypadFocusSlot(
@@ -2356,15 +2474,20 @@ class _QuickAddStructuredFormSectionsState
                               'quick_add_split_${i}_cat_picker',
                             ),
                             minHeight: 48.0,
-                            semanticsLabel:
-                                '拆分明细 ${i + 1} 分类：${catPath.isEmpty ? "选择分类" : catPath}',
+                            semanticsLabel: context.tr(
+                              '拆分明细 ${i + 1} 分类：${catPath.isEmpty ? "选择分类" : catPath}',
+                              'Split ${i + 1} category: ${catPath.isEmpty ? "Select category" : catPath}',
+                            ),
                             onTap: () async {
                               widget.onNonAmountControlInteract?.call();
                               final int? picked =
                                   await FbHierarchicalPickerSheet
                                       .showSingle<int>(
                                 context: context,
-                                title: '选择拆分明细 ${i + 1} 分类',
+                                title: context.tr(
+                                  '选择拆分明细 ${i + 1} 分类',
+                                  'Select Split ${i + 1} Category',
+                                ),
                                 roots: treeRoots,
                                 useSplitRootRail: true,
                                 initialSelectedValue: row.categoryId,
@@ -2377,7 +2500,9 @@ class _QuickAddStructuredFormSectionsState
                               children: <Widget>[
                                 Flexible(
                                   child: BalancedCjkLabel(
-                                    catPath.isEmpty ? '选择分类' : catPath,
+                                    catPath.isEmpty
+                                        ? context.tr('选择分类', 'Select category')
+                                        : catPath,
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w500,
@@ -2409,7 +2534,11 @@ class _QuickAddStructuredFormSectionsState
                             minHeight: 48.0,
                             semanticsLabel:
                                 maskState.masker.formatSemanticsLabel(
-                              visibleLabel: '拆分明细 ${i + 1} 金额 $shownAmount',
+                              visibleLabel: context.tr(
+                                '拆分明细 ${i + 1} 金额 $shownAmount',
+                                'Split ${i + 1} amount $shownAmount',
+                              ),
+                              english: context.isEn,
                             ),
                             onTap: () {
                               cubit.setKeypadFocusSlot(
@@ -2445,7 +2574,10 @@ class _QuickAddStructuredFormSectionsState
                         if (state.splitRows.length > 1)
                           HigTouchTarget(
                             key: ValueKey<String>('quick_add_split_remove_$i'),
-                            semanticsLabel: '移除拆分明细 ${i + 1}',
+                            semanticsLabel: context.tr(
+                              '移除拆分明细 ${i + 1}',
+                              'Remove split ${i + 1}',
+                            ),
                             onTap: () {
                               widget.onNonAmountControlInteract?.call();
                               cubit.removeSplitRow(i);
@@ -2470,7 +2602,7 @@ class _QuickAddStructuredFormSectionsState
         HigCupertinoPressableRow(
           rowKey: const ValueKey<String>('quick_add_add_split_row_btn'),
           minHeight: 46.0,
-          semanticsLabel: '添加拆分项',
+          semanticsLabel: context.tr('添加拆分项', 'Add Split Row'),
           onTap: cubit.addSplitRow,
           child: Padding(
             padding: const EdgeInsets.only(
@@ -2486,7 +2618,7 @@ class _QuickAddStructuredFormSectionsState
                 ),
                 const SizedBox(width: 6.0),
                 BalancedCjkLabel(
-                  '添加拆分项',
+                  context.tr('添加拆分项', 'Add Split Row'),
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
@@ -2531,6 +2663,7 @@ class _QuickAddStructuredFormSectionsState
                 minHeight: 48.0,
                 semanticsLabel: maskState.masker.formatSemanticsLabel(
                   visibleLabel: '$label $shownValue',
+                  english: context.isEn,
                 ),
                 onTap: onTap,
                 child: Padding(
@@ -2630,7 +2763,7 @@ class _QuickAddStructuredFormSectionsState
             ),
             if (onClear != null)
               HigTouchTarget(
-                semanticsLabel: '清除$label',
+                semanticsLabel: context.tr('清除$label', 'Clear $label'),
                 onTap: onClear,
                 child: Center(
                   child: Icon(
@@ -2807,7 +2940,10 @@ class _QuickAddStructuredFormSectionsState
       rowKey: rowKey,
       minHeight: 49.0,
       selected: value,
-      semanticsLabel: '$label：${value ? "已开启" : "已关闭"}',
+      semanticsLabel: context.tr(
+        '$label：${value ? "已开启" : "已关闭"}',
+        '$label: ${value ? "On" : "Off"}',
+      ),
       onTap: enabled ? onToggle : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16.0, 5.0, 12.0, 5.0),
@@ -2863,6 +2999,7 @@ class _QuickAddStructuredFormSectionsState
   }
 
   Widget _buildMonochromeAttachmentsList({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
@@ -2890,7 +3027,10 @@ class _QuickAddStructuredFormSectionsState
                     Expanded(
                       child: BalancedCjkLabel(
                         existing.markedForRemoval
-                            ? '待移除：${existing.vo.originalName}'
+                            ? context.tr(
+                                '待移除：${existing.vo.originalName}',
+                                'Pending removal: ${existing.vo.originalName}',
+                              )
                             : '${existing.vo.originalName} (${existing.vo.formattedSizeText})',
                         style: TextStyle(
                           fontSize: 12.5,
@@ -2905,7 +3045,10 @@ class _QuickAddStructuredFormSectionsState
                         key: ValueKey<String>(
                           'quick_add_remove_existing_file_${existing.vo.fileId}',
                         ),
-                        semanticsLabel: '移除附件 ${existing.vo.originalName}',
+                        semanticsLabel: context.tr(
+                          '移除附件 ${existing.vo.originalName}',
+                          'Remove attachment ${existing.vo.originalName}',
+                        ),
                         onTap: () => cubit.markExistingAttachmentRemoved(
                           existing.vo.fileId,
                         ),
@@ -2915,7 +3058,7 @@ class _QuickAddStructuredFormSectionsState
                               horizontal: 8.0,
                             ),
                             child: Text(
-                              '移除',
+                              context.tr('移除', 'Remove'),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w500,
@@ -2930,7 +3073,10 @@ class _QuickAddStructuredFormSectionsState
                         key: ValueKey<String>(
                           'quick_add_undo_existing_file_${existing.vo.fileId}',
                         ),
-                        semanticsLabel: '撤销移除 ${existing.vo.originalName}',
+                        semanticsLabel: context.tr(
+                          '撤销移除 ${existing.vo.originalName}',
+                          'Undo removal ${existing.vo.originalName}',
+                        ),
                         onTap: () => cubit.undoExistingAttachmentRemoval(
                           existing.vo.fileId,
                         ),
@@ -2940,7 +3086,7 @@ class _QuickAddStructuredFormSectionsState
                               horizontal: 8.0,
                             ),
                             child: Text(
-                              '撤销',
+                              context.tr('撤销', 'Undo'),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -2979,7 +3125,10 @@ class _QuickAddStructuredFormSectionsState
                 ),
                 HigTouchTarget(
                   key: ValueKey<String>('quick_add_remove_new_file_$i'),
-                  semanticsLabel: '移除新增附件 ${state.newAttachments[i].fileName}',
+                  semanticsLabel: context.tr(
+                    '移除新增附件 ${state.newAttachments[i].fileName}',
+                    'Remove new attachment ${state.newAttachments[i].fileName}',
+                  ),
                   onTap: () => cubit.removeNewlyPickedAttachmentAt(i),
                   child: Center(
                     child: Padding(
@@ -3024,7 +3173,7 @@ class _QuickAddStructuredFormSectionsState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              '已锁定原绑定项：$accountName',
+              context.tr('已锁定原绑定项：$accountName', 'Invalid binding locked: $accountName'),
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -3101,7 +3250,8 @@ class _QuickAddOrderBindingSheetState
             .where((FilterDictionaryOptionDto p) => p.enable)
             .toList(growable: false);
 
-        String selectedPayeeLabel = '从已有交易对象中选择';
+        String selectedPayeeLabel =
+            context.tr('从已有交易对象中选择', 'Select from existing payees');
         if (_selectedPayeeId != null) {
           for (final FilterDictionaryOptionDto p in enabledPayees) {
             if (p.id == _selectedPayeeId) {
@@ -3143,7 +3293,7 @@ class _QuickAddOrderBindingSheetState
                     children: <Widget>[
                       Expanded(
                         child: BalancedCjkLabel(
-                          '关联报销 / 借贷单',
+                          context.tr('关联报销 / 借贷单', 'Link Claim / Loan Order'),
                           style:
                               textStyles.cardTitle(color: surfaces.primaryInk),
                         ),
@@ -3152,7 +3302,8 @@ class _QuickAddOrderBindingSheetState
                         buttonKey: const ValueKey<String>(
                           'quick_add_order_sheet_close',
                         ),
-                        semanticsLabel: '关闭单据面板',
+                        semanticsLabel:
+                            context.tr('关闭单据面板', 'Close order sheet'),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                     ],
@@ -3175,7 +3326,7 @@ class _QuickAddOrderBindingSheetState
                             in FinanceOrderType.values)
                           HigSegmentItem<int>(
                             value: t.code,
-                            label: t.labelZh,
+                            label: t.labelForLocale(context.languageCode),
                             itemKey: ValueKey<String>(
                               'quick_add_order_opt_type_${t.code}',
                             ),
@@ -3192,7 +3343,8 @@ class _QuickAddOrderBindingSheetState
                           'quick_add_order_search_field',
                         ),
                         controller: _searchCtrl,
-                        hintText: '搜索单据标题或编号...',
+                        hintText:
+                            context.tr('搜索单据标题或编号...', 'Search order title or ID…'),
                         onChanged: (_) => setState(() {}),
                       ),
                     ),
@@ -3215,8 +3367,9 @@ class _QuickAddOrderBindingSheetState
                           'quick_add_toggle_quick_create_order_btn',
                         ),
                         minHeight: 48.0,
-                        semanticsLabel:
-                            _showQuickCreate ? '返回选择已有单据' : '新建单据',
+                        semanticsLabel: _showQuickCreate
+                            ? context.tr('返回选择已有单据', 'Back to existing orders')
+                            : context.tr('新建单据', 'New Order'),
                         onTap: () =>
                             setState(() => _showQuickCreate = !_showQuickCreate),
                         child: Padding(
@@ -3231,7 +3384,9 @@ class _QuickAddOrderBindingSheetState
                               const SizedBox(width: 12.0),
                               Expanded(
                                 child: BalancedCjkLabel(
-                                  _showQuickCreate ? '返回选择已有单据' : '+ 新建单据',
+                                  _showQuickCreate
+                                      ? context.tr('返回选择已有单据', 'Back to Existing Orders')
+                                      : context.tr('+ 新建单据', '+ New Order'),
                                   style: TextStyle(
                                     fontSize: 14.0,
                                     fontWeight: FontWeight.w600,
@@ -3255,7 +3410,7 @@ class _QuickAddOrderBindingSheetState
                             'quick_add_sheet_unbind_order_row',
                           ),
                           minHeight: 48.0,
-                          semanticsLabel: '不关联单据',
+                          semanticsLabel: context.tr('不关联单据', 'Unlink order'),
                           onTap: () {
                             widget.cubit.clearOrderBindingToOrdinaryExpense();
                             Navigator.of(context).pop();
@@ -3267,7 +3422,7 @@ class _QuickAddOrderBindingSheetState
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: BalancedCjkLabel(
-                                '不关联单据（解除当前关联）',
+                                context.tr('不关联单据（解除当前关联）', 'No Order (Unlink Current)'),
                                 style: TextStyle(
                                   fontSize: 14.0,
                                   fontWeight: FontWeight.w500,
@@ -3287,7 +3442,7 @@ class _QuickAddOrderBindingSheetState
                           padding: const EdgeInsets.symmetric(vertical: 20.0),
                           child: Center(
                             child: Text(
-                              '正在加载进行中单据…',
+                              context.tr('正在加载进行中单据…', 'Loading active orders…'),
                               style: TextStyle(
                                 fontSize: 13.0,
                                 color: surfaces.mutedInk,
@@ -3300,7 +3455,10 @@ class _QuickAddOrderBindingSheetState
                           padding: const EdgeInsets.symmetric(vertical: 20.0),
                           child: Center(
                             child: BalancedCjkLabel(
-                              '当前分类暂无可关联单据，可点击上方「+ 新建单据」',
+                              context.tr(
+                                '当前分类暂无可关联单据，可点击上方「+ 新建单据」',
+                                'No active orders in this category. Tap "+ New Order" above.',
+                              ),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 13.0,
@@ -3328,7 +3486,7 @@ class _QuickAddOrderBindingSheetState
                                             opt.orderId;
                                     final String titleText =
                                         opt.title.trim().isEmpty
-                                            ? '单据 #${opt.orderId}'
+                                            ? context.tr('单据 #${opt.orderId}', 'Order #${opt.orderId}')
                                             : '${opt.title.trim()} (#${opt.orderId})';
                                     return HigCupertinoPressableRow(
                                       rowKey: ValueKey<String>(
@@ -3398,9 +3556,9 @@ class _QuickAddOrderBindingSheetState
                               textFieldKey: const ValueKey<String>(
                                 'quick_add_order_create_title',
                               ),
-                              label: '单据标题',
+                              label: context.tr('单据标题', 'Title'),
                               controller: _quickTitleCtrl,
-                              hintText: '例如：杭州出差报销',
+                              hintText: context.tr('例如：杭州出差报销', 'e.g. Business Trip Claim'),
                             ),
                             if (enabledPayees.isNotEmpty) ...<Widget>[
                               const HigInsetHairline(indent: 16.0),
@@ -3411,7 +3569,7 @@ class _QuickAddOrderBindingSheetState
                                     'quick_add_order_create_payee_picker',
                                   ),
                                   leadingIcon: Icons.storefront_rounded,
-                                  label: '已有对象',
+                                  label: context.tr('已有对象', 'Existing Payee'),
                                   placeholder: _selectedPayeeId == null,
                                   summaryText: selectedPayeeLabel,
                                   onTap: () async {
@@ -3420,7 +3578,7 @@ class _QuickAddOrderBindingSheetState
                                         await FbSearchablePickerSheet.showSingle<
                                             FilterDictionaryOptionDto>(
                                       context: context,
-                                      title: '选择往来对象',
+                                      title: context.tr('选择往来对象', 'Select Counterparty'),
                                       options: enabledPayees
                                           .map(
                                             (FilterDictionaryOptionDto p) =>
@@ -3433,7 +3591,8 @@ class _QuickAddOrderBindingSheetState
                                             ),
                                           )
                                           .toList(growable: false),
-                                      searchHintText: '搜索对象名称...',
+                                      searchHintText:
+                                          context.tr('搜索对象名称...', 'Search counterparty…'),
                                     );
                                     if (picked != null) {
                                       setState(() {
@@ -3451,9 +3610,9 @@ class _QuickAddOrderBindingSheetState
                               textFieldKey: const ValueKey<String>(
                                 'quick_add_order_create_counterparty',
                               ),
-                              label: '往来对象',
+                              label: context.tr('往来对象', 'Counterparty'),
                               controller: _quickCounterpartyCtrl,
-                              hintText: '商户或往来对象名称',
+                              hintText: context.tr('商户或往来对象名称', 'Merchant or person name'),
                               onChanged: (_) {
                                 if (_selectedPayeeId != null) {
                                   setState(() => _selectedPayeeId = null);
@@ -3471,7 +3630,7 @@ class _QuickAddOrderBindingSheetState
                                 key: const ValueKey<String>(
                                   'quick_add_order_create_submit_btn',
                                 ),
-                                label: '立即创建并关联',
+                                label: context.tr('立即创建并关联', 'Create & Link'),
                                 expandFullWidth: true,
                                 onPressed: () async {
                                   await widget.cubit.quickCreateAndBindOrder(

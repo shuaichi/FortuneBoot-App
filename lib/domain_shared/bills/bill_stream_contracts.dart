@@ -332,6 +332,11 @@ class BillExtraItemDto extends Equatable {
 
   String get extraTypeLabelZh => isDiscount ? '优惠' : '手续费';
 
+  String extraTypeLabelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en')
+          ? (isDiscount ? 'Discount' : 'Fee')
+          : extraTypeLabelZh;
+
   @override
   List<Object?> get props => <Object?>[
         extraId,
@@ -525,6 +530,15 @@ class FortuneBillDto extends Equatable {
     return '未知日期';
   }
 
+  String tradeDateKeyForLocale(String languageCode) {
+    if (tradeTime.length >= 10) {
+      return tradeTime.substring(0, 10);
+    }
+    return languageCode.trim().toLowerCase().startsWith('en')
+        ? 'Unknown Date'
+        : '未知日期';
+  }
+
   /// 成员列表展示文案：**当 `memberList` 为空时恒显 `未指定`，绝不回退显示“本人”！**
   String get displayMemberNames {
     final List<String> names = memberList
@@ -538,6 +552,18 @@ class FortuneBillDto extends Equatable {
   }
 
   /// 分类汇总路径文案。
+  String displayMemberNamesForLocale(String languageCode) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
+    final List<String> names = memberList
+        .map((BillMemberItemDto m) => m.memberName.trim())
+        .where((String s) => s.isNotEmpty)
+        .toList(growable: false);
+    if (names.isEmpty) {
+      return isEn ? kUnassignedMemberLabelEn : kUnassignedMemberLabelZh;
+    }
+    return names.join(isEn ? ', ' : '、');
+  }
+
   String get displayCategorySummary {
     final List<String> names = categoryAmountPair
         .map((BillCategoryAmountDto c) => c.categoryName.trim())
@@ -547,6 +573,27 @@ class FortuneBillDto extends Equatable {
       return capability.labelZh;
     }
     return names.join(' · ');
+  }
+
+  String displayCategorySummaryForLocale(String languageCode) {
+    final List<String> names = categoryAmountPair
+        .map((BillCategoryAmountDto c) => c.categoryName.trim())
+        .where((String s) => s.isNotEmpty)
+        .toList(growable: false);
+    if (names.isEmpty) {
+      return capability.labelForLocale(languageCode);
+    }
+    return names.join(' · ');
+  }
+
+  String displayTitleForLocale(String languageCode) {
+    if (!languageCode.trim().toLowerCase().startsWith('en')) {
+      return title;
+    }
+    if (title == capability.labelZh || title == '账单流水' || title == '单据分录') {
+      return capability.labelEn;
+    }
+    return title;
   }
 
   /// 安全解析账本本位币折算额（对齐 `M0-S4 / M0-S5` 与旧 `< 1.8.2` 节点安全回退契约）：
@@ -596,7 +643,9 @@ class FortuneBillDto extends Equatable {
   /// 计算真实有符号会计方向展示契约（对齐《卷 A-02 §5.1》：禁止盲目 `abs()` 硬贴死正负号）。
   SignedBillAccountingDisplay resolveAccountingDisplay({
     DecimalMoney? targetAmount,
+    String languageCode = 'zh',
   }) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
     final DecimalMoney m = targetAmount ?? amount;
     switch (billType) {
       // 支出向：正支出 `−¥x` vs 负支出（消费退款）`退款 +¥x`
@@ -615,7 +664,7 @@ class FortuneBillDto extends Equatable {
         }
         if (m.isNegative) {
           return SignedBillAccountingDisplay(
-            semanticPrefix: '退款',
+            semanticPrefix: isEn ? 'Refund' : '退款',
             signedDisplayMoney: m.abs(),
             forcePlusSign: true,
             flowDirection: AccountingFlowDirection.inflow,
@@ -644,7 +693,7 @@ class FortuneBillDto extends Equatable {
         }
         if (m.isNegative) {
           return SignedBillAccountingDisplay(
-            semanticPrefix: '冲减',
+            semanticPrefix: isEn ? 'Offset' : '冲减',
             signedDisplayMoney: -m.abs(),
             forcePlusSign: false,
             flowDirection: AccountingFlowDirection.outflow,
@@ -661,7 +710,7 @@ class FortuneBillDto extends Equatable {
       case 3:
         if (m.isNegative) {
           return SignedBillAccountingDisplay(
-            semanticPrefix: '冲回',
+            semanticPrefix: isEn ? 'Reversal' : '冲回',
             signedDisplayMoney: m,
             forcePlusSign: false,
             flowDirection: AccountingFlowDirection.transfer,
@@ -678,7 +727,7 @@ class FortuneBillDto extends Equatable {
       case 4:
         if (m.isPositive) {
           return SignedBillAccountingDisplay(
-            semanticPrefix: '调增',
+            semanticPrefix: isEn ? 'Adj+' : '调增',
             signedDisplayMoney: m,
             forcePlusSign: true,
             flowDirection: AccountingFlowDirection.inflow,
@@ -686,14 +735,14 @@ class FortuneBillDto extends Equatable {
         }
         if (m.isNegative) {
           return SignedBillAccountingDisplay(
-            semanticPrefix: '调减',
+            semanticPrefix: isEn ? 'Adj−' : '调减',
             signedDisplayMoney: m,
             forcePlusSign: false,
             flowDirection: AccountingFlowDirection.outflow,
           );
         }
         return SignedBillAccountingDisplay(
-          semanticPrefix: '调平',
+          semanticPrefix: isEn ? 'Adj' : '调平',
           signedDisplayMoney: DecimalMoney.zero,
           forcePlusSign: false,
           flowDirection: AccountingFlowDirection.neutral,
@@ -1000,26 +1049,34 @@ class BillPageResultDto extends Equatable {
 /// 主流水排序列枚举（对齐 `FortuneBillQuery.orderColumn`）。
 enum BillSortColumn {
   /// 默认「按日分组」时间轴模式（走 `(bill.trade_time, bill.bill_id)` 同向复合索引）。
-  tradeTime('tradeTime', '按日分组'),
+  tradeTime('tradeTime', '按日分组', 'By Time'),
 
   /// 「大额平铺」本位币金额分析模式（走 `(bill.book_converted_amount, bill.bill_id)` 同向复合索引）。
-  convertedAmount('convertedAmount', '大额平铺');
+  convertedAmount('convertedAmount', '大额平铺', 'By Amount');
 
-  const BillSortColumn(this.wireName, this.labelZh);
+  const BillSortColumn(this.wireName, this.labelZh, this.labelEn);
 
   final String wireName;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 /// 主流水排序方向枚举（严格对齐服务端 `AbstractQuery.java:29-30`，**严禁发送缩写 `'desc'` / `'asc'`**！）。
 enum BillSortDirection {
-  descending('descending', '降序 ↓'),
-  ascending('ascending', '升序 ↑');
+  descending('descending', '降序 ↓', 'Desc ↓'),
+  ascending('ascending', '升序 ↑', 'Asc ↑');
 
-  const BillSortDirection(this.wireName, this.labelZh);
+  const BillSortDirection(this.wireName, this.labelZh, this.labelEn);
 
   final String wireName;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 }
 
 /// 主流水全量 13 项筛选控件 + 2 项显式排序参数（映射全部 17 个精确查询排序参数）。
@@ -1692,6 +1749,18 @@ class FinanceOrderQuickAddContextDto extends Equatable {
       200 => '进行中',
       1000 => '已归档',
       _ => '状态 ($status)',
+    };
+  }
+
+  String displayStatusLabelForLocale(String languageCode) {
+    if (!languageCode.trim().toLowerCase().startsWith('en')) {
+      return displayStatusLabel;
+    }
+    return switch (status) {
+      100 => 'Draft',
+      200 => 'In Progress',
+      1000 => 'Archived',
+      _ => 'Status ($status)',
     };
   }
 

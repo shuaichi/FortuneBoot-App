@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:fortuneboot/design_system/components/hig_touch_targets.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// L4A 零第三方依赖图形验证码渲染器（同时支持服务端 `SvgCaptchaUtil` 矢量 `<svg>` 路径图元与 PNG/JPEG/WEBP/GIF/BMP 光栅图像）。
 ///
@@ -200,8 +201,12 @@ class FbCaptchaImageBox extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6.0),
           child: Text(
             (isEmptyState || rawImagePayload.trim().isEmpty)
-                ? emptyLabel
-                : fallbackErrorLabel,
+                ? (context.isEn && emptyLabel == '点击获取验证码'
+                    ? 'Tap for code'
+                    : emptyLabel)
+                : (context.isEn && fallbackErrorLabel == '点击重试加载'
+                    ? 'Tap to reload'
+                    : fallbackErrorLabel),
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -234,7 +239,7 @@ class FbCaptchaImageBox extends StatelessWidget {
     return HigTouchTarget(
       minWidth: math.max(width, 44.0),
       minHeight: math.max(height, 44.0),
-      semanticsLabel: '图形验证码，点击刷新',
+      semanticsLabel: context.tr('图形验证码，点击刷新', 'Security code, tap to refresh'),
       onTap: onTapRefresh,
       child: box,
     );

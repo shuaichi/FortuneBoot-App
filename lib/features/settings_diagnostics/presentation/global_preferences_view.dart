@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// View 6.4 全局偏好设置、隐私安全中心、四档 58 色觉语义切换与 7 卡/9 卡双看板重置工作台
 /// （`UI-P5` Apple Settings 无框超椭圆分组白卡岛 + `28×28` 彩底图标徽章 + `56pt` 缩进 `0.5pt` 细线 + 原生 `CupertinoSwitch` 升级）。
@@ -202,7 +203,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
       rowKey: rowKey,
       minHeight: 52.0,
       selected: value,
-      semanticsLabel: '$title：${value ? "已开启" : "已关闭"}',
+      semanticsLabel: context.tr('$title：${value ? "已开启" : "已关闭"}', '$title: ${value ? "On" : "Off"}'),
       onTap: onToggle,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16.0, 8.0, 12.0, 8.0),
@@ -300,12 +301,12 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '账期起始日与复制记账偏好',
+                  context.tr('账期起始日与复制记账偏好', 'Billing Cycle & Duplicate Behavior'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  '切换后总览与统计报表同步按新账期统计',
+                  context.tr('切换后总览与统计报表同步按新账期统计', 'Overview and Insights recalculate immediately using the new cycle'),
                   style: TextStyle(
                     fontSize: 12.5,
                     color: surfaces.secondaryInk,
@@ -315,8 +316,8 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                 FbPickerSummaryRow(
                   key: const ValueKey<String>('month_start_day_picker_trigger'),
                   leadingIcon: Icons.calendar_month_rounded,
-                  label: '每月账期起始日',
-                  summaryText: '每月 ${prefs.monthStartDay} 日',
+                  label: context.tr('每月账期起始日', 'Monthly Cycle Start Day'),
+                  summaryText: context.tr('每月 ${prefs.monthStartDay} 日', 'Day ${prefs.monthStartDay} of Month'),
                   onTap: () => _openMonthStartDayPickerSheet(
                     context: context,
                     currentDay: prefs.monthStartDay,
@@ -339,7 +340,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     child: Padding(
                       padding: const EdgeInsets.all(12.0),
                       child: Text(
-                        prefs.shortMonthAnchorNoticeZh,
+                        context.trMsg(prefs.shortMonthAnchorNoticeZh),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -359,10 +360,10 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
             ),
             icon: Icons.schedule_send_rounded,
             tone: HigBadgeTone.orderIndigo,
-            title: '复制流水时采用当前时间',
+            title: context.tr('复制流水时采用当前时间', 'Use Current Time When Duplicating'),
             subtitle: prefs.copyUsesCurrentTime
-                ? '已开启：复制同款默认填入此刻时间'
-                : '已关闭：复制同款保留原历史交易时间',
+                ? context.tr('已开启：复制同款默认填入此刻时间', 'On: Duplicated bills default to current time')
+                : context.tr('已关闭：复制同款保留原历史交易时间', 'Off: Duplicated bills keep original trade time'),
             value: prefs.copyUsesCurrentTime,
             onToggle: () => widget.cubit.setCopyUsesCurrentTime(
               !prefs.copyUsesCurrentTime,
@@ -403,7 +404,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                 children: <Widget>[
                   Expanded(
                     child: BalancedCjkLabel(
-                      '选择每月账期起始日',
+                      sheetContext.tr('选择每月账期起始日', 'Select Monthly Cycle Start Day'),
                       style: TextStyle(
                         fontSize: 16.0,
                         fontWeight: FontWeight.w700,
@@ -414,7 +415,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                   HigSheetCloseButton(
                     buttonKey:
                         const ValueKey<String>('month_start_day_sheet_close'),
-                    semanticsLabel: '关闭账期起始日选择',
+                    semanticsLabel: sheetContext.tr('关闭账期起始日选择', 'Close cycle day picker'),
                     onPressed: () => Navigator.of(sheetContext).pop(),
                   ),
                 ],
@@ -442,7 +443,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                                     key: ValueKey<String>(
                                       'month_start_day_chip_$day',
                                     ),
-                                    label: '$day日',
+                                    label: sheetContext.tr('$day日', 'Day $day'),
                                     selected: currentDay == day,
                                     semanticCard: semantic.focusBlue,
                                     onTap: () =>
@@ -480,12 +481,12 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '外观主题、语言、单手持握与收支配色',
+              context.tr('外观主题、语言、单手持握与收支配色', 'Appearance, Language, Handedness & Colors'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 10.0),
             Text(
-              '外观模式',
+              context.tr('外观模式', 'Appearance'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 6.0),
@@ -499,13 +500,13 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                   HigSegmentItem<AppThemePreferenceMode>(
                     value: mode,
                     itemKey: ValueKey<String>('pref_theme_${mode.storageCode}'),
-                    label: mode.labelZh,
+                    label: mode.labelForLocale(context.languageCode),
                   ),
               ],
             ),
             const SizedBox(height: 12.0),
             Text(
-              '界面语言',
+              context.tr('界面语言', 'Language'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 6.0),
@@ -518,13 +519,13 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                   HigSegmentItem<AppLocalePreference>(
                     value: loc,
                     itemKey: ValueKey<String>('pref_locale_${loc.storageCode}'),
-                    label: loc.labelZh,
+                    label: loc.labelZh == '跟随系统' ? context.tr('跟随系统', 'System') : loc.labelZh,
                   ),
               ],
             ),
             const SizedBox(height: 12.0),
             Text(
-              '手机单手持握习惯（记账主按钮位置）',
+              context.tr('手机单手持握习惯（记账主按钮位置）', 'One-Handed Reach (Quick Record Button)'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 6.0),
@@ -532,22 +533,22 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
               key: const ValueKey<String>('pref_handedness_segmented_control'),
               selectedValue: prefs.leftHandedMode,
               onChanged: widget.cubit.setLeftHandedMode,
-              items: const <HigSegmentItem<bool>>[
+              items: <HigSegmentItem<bool>>[
                 HigSegmentItem<bool>(
                   value: false,
-                  itemKey: ValueKey<String>('pref_handedness_right'),
-                  label: '右手默认（靠右）',
+                  itemKey: const ValueKey<String>('pref_handedness_right'),
+                  label: context.tr('右手默认（靠右）', 'Right-Handed'),
                 ),
                 HigSegmentItem<bool>(
                   value: true,
-                  itemKey: ValueKey<String>('pref_handedness_left'),
-                  label: '左手持握（靠左）',
+                  itemKey: const ValueKey<String>('pref_handedness_left'),
+                  label: context.tr('左手持握（靠左）', 'Left-Handed'),
                 ),
               ],
             ),
             const SizedBox(height: 12.0),
             Text(
-              '收支配色方案（包含色觉友好高对比配色）',
+              context.tr('收支配色方案（包含色觉友好高对比配色）', 'Cash Flow Color Palette (Color-Vision Friendly)'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 6.0),
@@ -557,7 +558,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
               children: <Widget>[
                 HigActionChip(
                   key: const ValueKey<String>('pref_finance_color_modeA'),
-                  label: '红收绿支（默认）',
+                  label: context.tr('红收绿支（默认）', 'Red In · Green Out (CN)'),
                   selected:
                       prefs.financeColorMode == ConvergedFinanceColorMode.modeA,
                   onTap: () => widget.cubit.setFinanceColorMode(
@@ -566,7 +567,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                 ),
                 HigActionChip(
                   key: const ValueKey<String>('pref_finance_color_modeB'),
-                  label: '绿收红支（国际惯例）',
+                  label: context.tr('绿收红支（国际惯例）', 'Green In · Red Out (Intl)'),
                   selected:
                       prefs.financeColorMode == ConvergedFinanceColorMode.modeB,
                   onTap: () => widget.cubit.setFinanceColorMode(
@@ -575,7 +576,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                 ),
                 HigActionChip(
                   key: const ValueKey<String>('pref_finance_color_modeC'),
-                  label: '琥珀收·蓝支（色觉友好）',
+                  label: context.tr('琥珀收·蓝支（色觉友好）', 'Amber In · Blue Out (CVD)'),
                   selected:
                       prefs.financeColorMode == ConvergedFinanceColorMode.modeC,
                   onTap: () => widget.cubit.setFinanceColorMode(
@@ -584,7 +585,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                 ),
                 HigActionChip(
                   key: const ValueKey<String>('pref_finance_color_modeD'),
-                  label: '蓝收·绯红支（高对比）',
+                  label: context.tr('蓝收·绯红支（高对比）', 'Blue In · Crimson Out (HC)'),
                   selected:
                       prefs.financeColorMode == ConvergedFinanceColorMode.modeD,
                   onTap: () => widget.cubit.setFinanceColorMode(
@@ -601,12 +602,12 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
               children: <Widget>[
                 _buildSemanticPreviewBadge(
                   keyName: 'preview_income_badge',
-                  label: '收入示例 +¥1,280.00',
+                  label: context.tr('收入示例 +¥1,280.00', 'Income +¥1,280.00'),
                   card: semantic.positiveInflow,
                 ),
                 _buildSemanticPreviewBadge(
                   keyName: 'preview_expense_badge',
-                  label: '支出示例 -¥360.00',
+                  label: context.tr('支出示例 -¥360.00', 'Expense -¥360.00'),
                   card: semantic.negativeOutflow,
                 ),
               ],
@@ -663,12 +664,12 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '金额隐私、屏幕保护与本机应用锁',
+                  context.tr('金额隐私、屏幕保护与本机应用锁', 'Privacy, Screen Shield & Local App Lock'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  '应用锁密码仅保存在当前设备，修改登录密码或切换账号不会影响本机解锁设置。',
+                  context.tr('应用锁密码仅保存在当前设备，修改登录密码或切换账号不会影响本机解锁设置。', 'App Lock PIN is stored locally on this device only. Changing account passwords or switching users will not affect it.'),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.secondaryInk,
@@ -684,10 +685,10 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
             ),
             icon: Icons.visibility_off_rounded,
             tone: HigBadgeTone.focusBlue,
-            title: '启动时默认隐藏金额',
+            title: context.tr('启动时默认隐藏金额', 'Mask Amounts on Launch'),
             subtitle: prefs.defaultHideAmounts
-                ? '已开启：冷启动自动开启防窥星号遮蔽'
-                : '已关闭：启动时默认显示真实金额',
+                ? context.tr('已开启：冷启动自动开启防窥星号遮蔽', 'On: Amounts are masked with asterisks on cold launch')
+                : context.tr('已关闭：启动时默认显示真实金额', 'Off: Exact amounts are shown on launch'),
             value: prefs.defaultHideAmounts,
             onToggle: () => widget.cubit.setDefaultHideAmounts(
               !prefs.defaultHideAmounts,
@@ -703,10 +704,10 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
             ),
             icon: Icons.screenshot_monitor_rounded,
             tone: HigBadgeTone.successTeal,
-            title: '允许截屏与录屏',
+            title: context.tr('允许截屏与录屏', 'Allow Screenshots & Recording'),
             subtitle: prefs.allowScreenCapture
-                ? '已开启：允许系统截屏与多任务预览'
-                : '已关闭：限制截屏并启用后台高斯模糊保护',
+                ? context.tr('已开启：允许系统截屏与多任务预览', 'On: Allow screenshots and app-switcher previews')
+                : context.tr('已关闭：限制截屏并启用后台高斯模糊保护', 'Off: Restrict capture and blur app switcher'),
             value: prefs.allowScreenCapture,
             activeTrackColor: semantic.pendingAmber.solidFill,
             onToggle: () => widget.cubit.setAllowScreenCapture(
@@ -723,7 +724,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                 'pref_open_include_policy_modal_btn',
               ),
               minHeight: 49.0,
-              semanticsLabel: '查看统计口径说明',
+              semanticsLabel: context.tr('查看统计口径说明', 'View Statistics Rules'),
               onTap: widget.onOpenIncludePolicyModal,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16.0, 10.0, 14.0, 10.0),
@@ -736,7 +737,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     const SizedBox(width: 12.0),
                     Expanded(
                       child: BalancedCjkLabel(
-                        '查看统计口径说明',
+                        context.tr('查看统计口径说明', 'View Statistics Rules'),
                         style: TextStyle(
                           fontSize: 14.0,
                           fontWeight: FontWeight.w500,
@@ -771,8 +772,8 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                         children: <Widget>[
                           Text(
                             lockState.enabled
-                                ? '本机应用锁：已开启（${lockState.knownPinLength ?? 6} 位数字密码）'
-                                : '本机应用锁：未开启（支持 6~12 位数字密码）',
+                                ? context.tr('本机应用锁：已开启（${lockState.knownPinLength ?? 6} 位数字密码）', 'Local App Lock: On (${lockState.knownPinLength ?? 6}-digit PIN)')
+                                : context.tr('本机应用锁：未开启（支持 6~12 位数字密码）', 'Local App Lock: Off (supports 6–12 digit PIN)'),
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
@@ -812,11 +813,11 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                                 ),
                                 label: lockState.enabled
                                     ? (_showAppLockPinEditor
-                                        ? '收起密码设置'
-                                        : '修改或关闭应用锁')
+                                        ? context.tr('收起密码设置', 'Hide PIN Setup')
+                                        : context.tr('修改或关闭应用锁', 'Change or Turn Off Lock'))
                                     : (_showAppLockPinEditor
-                                        ? '收起密码设置'
-                                        : '开启本机应用锁'),
+                                        ? context.tr('收起密码设置', 'Hide PIN Setup')
+                                        : context.tr('开启本机应用锁', 'Enable Local App Lock')),
                                 selected: _showAppLockPinEditor,
                                 onTap: () => setState(() {
                                   _showAppLockPinEditor =
@@ -829,8 +830,8 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                                     'pref_toggle_biometric_unlock',
                                   ),
                                   label: lockState.biometricEnabled
-                                      ? '生物识别辅助解锁：已启用'
-                                      : '生物识别辅助解锁：已关闭',
+                                      ? context.tr('生物识别辅助解锁：已启用', 'Biometric Unlock: On')
+                                      : context.tr('生物识别辅助解锁：已关闭', 'Biometric Unlock: Off'),
                                   selected: lockState.biometricEnabled,
                                   onTap: () =>
                                       lockCtrl.setBiometricUnlockEnabled(
@@ -841,7 +842,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                           ),
                           const SizedBox(height: 10.0),
                           Text(
-                            '切入后台自动锁定时间',
+                            context.tr('切入后台自动锁定时间', 'Auto-Lock Grace Period'),
                             style: TextStyle(
                               fontSize: 12.0,
                               color: surfaces.secondaryInk,
@@ -854,23 +855,23 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                             ),
                             selectedValue: lockState.gracePeriod,
                             onChanged: lockCtrl.setGracePeriod,
-                            items: const <HigSegmentItem<AppLockGracePeriod>>[
+                            items: <HigSegmentItem<AppLockGracePeriod>>[
                               HigSegmentItem<AppLockGracePeriod>(
                                 value: AppLockGracePeriod.immediate,
-                                itemKey: ValueKey<String>(
+                                itemKey: const ValueKey<String>(
                                   'pref_grace_immediate',
                                 ),
-                                label: '立即锁定',
+                                label: context.tr('立即锁定', 'Immediate'),
                               ),
                               HigSegmentItem<AppLockGracePeriod>(
                                 value: AppLockGracePeriod.oneMinute,
-                                itemKey: ValueKey<String>('pref_grace_1m'),
-                                label: '1 分钟后',
+                                itemKey: const ValueKey<String>('pref_grace_1m'),
+                                label: context.tr('1 分钟后', 'After 1 min'),
                               ),
                               HigSegmentItem<AppLockGracePeriod>(
                                 value: AppLockGracePeriod.fiveMinutes,
-                                itemKey: ValueKey<String>('pref_grace_5m'),
-                                label: '5 分钟后',
+                                itemKey: const ValueKey<String>('pref_grace_5m'),
+                                label: context.tr('5 分钟后', 'After 5 min'),
                               ),
                             ],
                           ),
@@ -880,7 +881,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                               _buildPinTextField(
                                 fieldKey: 'pref_applock_current_pin_input',
                                 controller: _currentPinCtrl,
-                                label: '当前 PIN 码（6~12 位数字）',
+                                label: context.tr('当前 PIN 码（6~12 位数字）', 'Current PIN (6–12 digits)'),
                                 surfaces: surfaces,
                               ),
                               const SizedBox(height: 8.0),
@@ -888,14 +889,14 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                             _buildPinTextField(
                               fieldKey: 'pref_applock_new_pin_input',
                               controller: _newPinCtrl,
-                              label: '新 PIN 码（6~12 位纯数字）',
+                              label: context.tr('新 PIN 码（6~12 位纯数字）', 'New PIN (6–12 digits)'),
                               surfaces: surfaces,
                             ),
                             const SizedBox(height: 8.0),
                             _buildPinTextField(
                               fieldKey: 'pref_applock_confirm_pin_input',
                               controller: _confirmPinCtrl,
-                              label: '确认新 PIN 码',
+                              label: context.tr('确认新 PIN 码', 'Confirm New PIN'),
                               surfaces: surfaces,
                             ),
                             const SizedBox(height: 10.0),
@@ -908,8 +909,8 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                                     'pref_applock_save_pin_btn',
                                   ),
                                   label: lockState.enabled
-                                      ? '确认更新 PIN 码'
-                                      : '确认启用应用锁',
+                                      ? context.tr('确认更新 PIN 码', 'Update PIN')
+                                      : context.tr('确认启用应用锁', 'Enable App Lock'),
                                   onPressed: () async {
                                     final bool ok =
                                         await lockCtrl.configurePinFromSettings(
@@ -932,7 +933,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                                     key: const ValueKey<String>(
                                       'pref_applock_disable_btn',
                                     ),
-                                    label: '验证当前 PIN 并关闭应用锁',
+                                    label: context.tr('验证当前 PIN 并关闭应用锁', 'Verify PIN & Disable Lock'),
                                     semanticCard: semantic.dangerCrimson,
                                     onTap: () async {
                                       final bool ok = await lockCtrl
@@ -975,7 +976,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
       textFieldKey: ValueKey<String>(fieldKey),
       controller: controller,
       label: label,
-      hintText: '6~12 位数字 PIN',
+      hintText: context.tr('6~12 位数字 PIN', '6–12 digit PIN'),
       obscureText: true,
       autocorrect: false,
       enableSuggestions: false,
@@ -998,12 +999,12 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '看板自定义卡片布局一键恢复默认',
+              context.tr('看板自定义卡片布局一键恢复默认', 'Reset Custom Card Layouts'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              '可分别将「总览」与「洞察」页面的卡片排列顺序恢复为初始默认状态。',
+              context.tr('可分别将「总览」与「洞察」页面的卡片排列顺序恢复为初始默认状态。', 'Restore the default card visibility and order on Overview or Insights.'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -1013,13 +1014,13 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
               children: <Widget>[
                 HigActionChip(
                   key: const ValueKey<String>('reset_dashboard_7_cards_btn'),
-                  label: '恢复总览默认布局',
+                  label: context.tr('恢复总览默认布局', 'Reset Overview Layout'),
                   semanticCard: semantic.focusBlue,
                   onTap: () => widget.cubit.resetDashboard7CardLayout(),
                 ),
                 HigActionChip(
                   key: const ValueKey<String>('reset_stats_9_cards_btn'),
-                  label: '恢复洞察默认布局',
+                  label: context.tr('恢复洞察默认布局', 'Reset Insights Layout'),
                   semanticCard: semantic.orderIndigo,
                   onTap: () => widget.cubit.resetStats9CardLayout(),
                 ),
@@ -1045,7 +1046,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '桌面小组件清理、本机诊断与关于好记',
+              context.tr('桌面小组件清理、本机诊断与关于好记', 'Widget Cache & About FortuneBoot'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 10.0),
@@ -1055,7 +1056,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
               children: <Widget>[
                 HigActionChip(
                   key: const ValueKey<String>('manual_ohos_widget_wipe_btn'),
-                  label: '清空桌面小组件缓存',
+                  label: context.tr('清空桌面小组件缓存', 'Clear Home Widget Cache'),
                   onTap: () => widget.cubit.purgeOhosDesktopWidgetsManually(),
                 ),
 
@@ -1076,7 +1077,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      '好记（FortuneBoot）v3.0 开源自托管记账客户端',
+                      context.tr('好记（FortuneBoot）v2.0.0 开源自托管记账客户端', 'FortuneBoot v2.0.0 · Open-Source Self-Hosted Ledger'),
                       style: TextStyle(
                         fontSize: 13.0,
                         fontWeight: FontWeight.w700,
@@ -1085,7 +1086,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     ),
                     const SizedBox(height: 2.0),
                     Text(
-                      '当前发布版本：${AppReleaseVersion.display}',
+                      context.tr('当前发布版本：${AppReleaseVersion.display}', 'Release Version: ${AppReleaseVersion.displayForLocale(context.languageCode)}'),
                       key: const ValueKey<String>(
                         'about_app_release_version_text',
                       ),
@@ -1097,7 +1098,7 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                     ),
                     const SizedBox(height: 4.0),
                     Text(
-                      '专注个人与家庭隐私安全的自托管多账本记账工具 · 感谢开源社区项目支持。',
+                      context.tr('专注个人与家庭隐私安全的自托管多账本记账工具 · 感谢开源社区项目支持。', 'Privacy-first self-hosted multi-ledger personal & family finance app · Powered by the open-source community.'),
                       style: TextStyle(
                         fontSize: 12.0,
                         color: surfaces.secondaryInk,

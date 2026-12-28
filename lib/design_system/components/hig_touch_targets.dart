@@ -7,6 +7,7 @@ import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// HIG 按钮视觉语义变体（全部色彩 100% 取自 58 色白名单与 `FortuneSemanticTheme`）。
 enum HigButtonVariant {
@@ -705,7 +706,7 @@ class _HigThumbFabState extends State<HigThumbFab> {
         onTap: widget.onTap,
         minWidth: HigTouchTargets.mobileThumbFabDimension,
         minHeight: HigTouchTargets.mobileThumbFabDimension,
-        semanticsLabel: '访客只读',
+        semanticsLabel: context.tr('访客只读', 'Read-only access'),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(999.0),
           child: BackdropFilter(
@@ -738,7 +739,7 @@ class _HigThumbFabState extends State<HigThumbFab> {
                     ),
                     const SizedBox(width: 4.0),
                     BalancedCjkLabel(
-                      '只读',
+                      context.tr('只读', 'Read-Only'),
                       style: TextStyle(
                         fontSize: 11.0,
                         fontWeight: FontWeight.w700,
@@ -766,7 +767,9 @@ class _HigThumbFabState extends State<HigThumbFab> {
         onSecondaryTap: _handleSecondaryTap,
         minWidth: HigTouchTargets.mobileThumbFabDimension,
         minHeight: HigTouchTargets.mobileThumbFabDimension,
-        semanticsLabel: widget.semanticsLabel,
+        semanticsLabel: (context.isEn && widget.semanticsLabel == '极速记账')
+            ? 'Quick Record'
+            : widget.semanticsLabel,
         child: SizedBox(
           width: HigTouchTargets.mobileThumbFabDimension,
           height: HigTouchTargets.mobileThumbFabDimension,

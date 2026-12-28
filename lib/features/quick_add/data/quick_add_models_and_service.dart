@@ -618,7 +618,9 @@ class QuickAddEquationSummary extends Equatable {
   String formatEquationLine(
     AmountPrivacyMasker masker, {
     String? transferTargetCurrency,
+    String languageCode = 'zh',
   }) {
+    final bool isEn = languageCode.toLowerCase().startsWith('en');
     final String origSym = currencySymbolForIso(accountCurrency);
     switch (billType) {
       case 1:
@@ -650,6 +652,10 @@ class QuickAddEquationSummary extends Equatable {
           symbol: origSym,
           forcePlusSign: isRefund,
         );
+        if (isEn) {
+          final String netLabelEn = isRefund ? 'Refund' : 'Net';
+          return 'Gross $grossFmt $kUnicodeTrueMinus Discount $discFmt + Fee $feeFmt = $netLabelEn $netFmt';
+        }
         final String netLabel = isRefund ? '退款入账' : '实扣';
         return '原价 $grossFmt $kUnicodeTrueMinus 优惠 $discFmt + 手续费 $feeFmt = $netLabel $netFmt';
 
@@ -674,7 +680,13 @@ class QuickAddEquationSummary extends Equatable {
             feeTotal,
             symbol: origSym,
           );
+          if (isEn) {
+            return 'Out $outFmt (incl. fee $feeFmt) → In $inFmt';
+          }
           return '转出扣减 $outFmt (含费 $feeFmt) → 转入到账 $inFmt';
+        }
+        if (isEn) {
+          return 'Out $outFmt → In $inFmt';
         }
         return '转出扣减 $outFmt → 转入到账 $inFmt';
 
@@ -691,6 +703,10 @@ class QuickAddEquationSummary extends Equatable {
           symbol: origSym,
           forcePlusSign: !isReversal && !grossAmount.isZero,
         );
+        if (isEn) {
+          final String targetLabelEn = isReversal ? 'Reversal Out' : 'Net In';
+          return 'Total $grossFmt = $targetLabelEn $grossFmt';
+        }
         final String targetLabel = isReversal ? '冲减出账' : '账户实际入账';
         return '分类合计 $grossFmt = $targetLabel $grossFmt';
     }
@@ -715,11 +731,17 @@ class QuickAddEquationSummary extends Equatable {
   }
 
   /// 外币账户第 2 行无截断折算文案（例如 `折合账本本位币 ≈ ¥304.29 CNY · 参考汇率 7.2450`，隐藏态全掩码 `••••`）。
-  String formatForeignSecondaryLine(AmountPrivacyMasker masker) {
+  String formatForeignSecondaryLine(
+    AmountPrivacyMasker masker, {
+    String languageCode = 'zh',
+  }) {
+    final bool isEn = languageCode.toLowerCase().startsWith('en');
     final String baseIso = bookBaseCurrency.trim().toUpperCase();
     final String baseSym = currencySymbolForIso(baseIso);
     if (fxReferenceRateToBook == null || estimatedBookBaseNetAmount == null) {
-      return '折合账本本位币（$baseIso）· 实时参考汇率待获取';
+      return isEn
+          ? 'Book Base ($baseIso) · Live reference rate pending'
+          : '折合账本本位币（$baseIso）· 实时参考汇率待获取';
     }
     final String bookAmtFmt = _formatFixed2WithMasker(
       masker,
@@ -732,6 +754,9 @@ class QuickAddEquationSummary extends Equatable {
               .roundHalfUp(scale: 4)
               .value
               .toStringAsFixed(4);
+    if (isEn) {
+      return 'Book Base ≈ $bookAmtFmt $baseIso · Ref. Rate $rateFmt';
+    }
     return '折合账本本位币 ≈ $bookAmtFmt $baseIso · 参考汇率 $rateFmt';
   }
 

@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/widgets.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 历史遗留明文 `http://` 节点被零字节硬阻断后生成的 HTTPS + 256-bit 钉扎升级引导状态。
 @immutable
@@ -62,7 +63,10 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '检测到旧版非加密连接，请升级为 HTTPS 安全连接',
+              context.tr(
+                '检测到旧版非加密连接，请升级为 HTTPS 安全连接',
+                'Unencrypted HTTP Detected — Please Upgrade to HTTPS',
+              ),
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -71,7 +75,10 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
             ),
             const SizedBox(height: 6.0),
             Text(
-              '为保护账本隐私，好记已停止连接旧地址 ${upgradeState.legacyHttpUrl}，请切换至 ${upgradeState.suggestedHttpsUrl} 并核对服务器证书指纹。',
+              context.tr(
+                '为保护账本隐私，好记已停止连接旧地址 ${upgradeState.legacyHttpUrl}，请切换至 ${upgradeState.suggestedHttpsUrl} 并核对服务器证书指纹。',
+                'To protect your ledger privacy, FortuneBoot blocked ${upgradeState.legacyHttpUrl}. Switch to ${upgradeState.suggestedHttpsUrl} and verify the server fingerprint.',
+              ),
               style: TextStyle(
                 fontSize: 12.0,
                 height: 1.35,
@@ -83,7 +90,10 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
               key: const ValueKey<String>('legacy_http_upgrade_action_btn'),
               minWidth: HigTouchTargets.minBlindControlDimension,
               minHeight: HigTouchTargets.minBlindControlDimension,
-              semanticsLabel: '升级至 HTTPS 并核验证书指纹',
+              semanticsLabel: context.tr(
+                '升级至 HTTPS 并核验证书指纹',
+                'Upgrade to HTTPS & Verify Fingerprint',
+              ),
               onTap: onStartHttpsPinningTap ?? () {},
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -97,7 +107,10 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
                   ),
                   child: Center(
                     child: BalancedCjkLabel(
-                      '升级至 HTTPS 并核验证书指纹',
+                      context.tr(
+                        '升级至 HTTPS 并核验证书指纹',
+                        'Upgrade to HTTPS & Verify Fingerprint',
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13.0,

@@ -84,6 +84,17 @@ class UserProfileDetailDto extends Equatable {
         _ => '保密',
       };
 
+  String get sexLabelEn => switch (sex) {
+        1 => 'Male',
+        2 => 'Female',
+        _ => 'Not Set',
+      };
+
+  String sexLabelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en')
+          ? sexLabelEn
+          : sexLabelZh;
+
   UserProfileDetailDto copyWith({
     String? roleName,
     String? nickname,
@@ -284,6 +295,21 @@ class GroupSelfDeletionImpactItem extends Equatable {
   final int memberCount;
   final GroupRole selfRole;
   final String dispositionSummaryZh;
+
+  String dispositionSummaryForLocale(String languageCode) {
+    if (!languageCode.trim().toLowerCase().startsWith('en')) {
+      return dispositionSummaryZh;
+    }
+    return switch (branch) {
+      GroupDeletionDispositionBranch.branch1SoleGroupCascadeDelete =>
+        'Personal Group · Permanently deletes this group and all its books, accounts, bills, orders, items, and recurring rules',
+      GroupDeletionDispositionBranch
+            .branch2UniqueOwnerTransferToFirstSuccessor =>
+        'Shared Group Kept · Admin role transfers automatically to ${(successorDisplayName ?? "").trim().isNotEmpty ? successorDisplayName!.trim() : "the first member"}',
+      GroupDeletionDispositionBranch.branch3SharedGroupRemoveSelfOnly =>
+        'Shared Group Kept · Only removes your membership without affecting other members or books',
+    };
+  }
   final String? successorDisplayName;
   final String? successorUsername;
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fortuneboot/design_system/components/hig_touch_targets.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 模块级五态加载统一视图状态枚举（对齐《卷 A-02 §6 第 3 点》）。
 enum ModuleLoadPhase {
@@ -224,7 +225,7 @@ class HigModuleInlineRetryCard extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: HigButton(
-                label: retryLabel,
+                label: (context.isEn && retryLabel == '原地重试') ? 'Retry' : retryLabel,
                 variant: HigButtonVariant.secondary,
                 leadingIcon: Icons.refresh_outlined,
                 onPressed: onRetry,

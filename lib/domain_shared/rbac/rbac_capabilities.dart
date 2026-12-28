@@ -23,15 +23,19 @@ class RbacPermissionDeniedException implements Exception {
 
 /// 分组三级业务角色（对齐服务端 `OWNER(1)` / `ACTOR(2)` / `VISITOR(3)` 与 Compat P2 `roleType: "1"/"2"/"3"`）。
 enum GroupRole {
-  owner(1, '1', '管理员'),
-  actor(2, '2', '协作者'),
-  visitor(3, '3', '访客');
+  owner(1, '1', '管理员', 'Admin'),
+  actor(2, '2', '协作者', 'Member'),
+  visitor(3, '3', '访客', 'Viewer');
 
-  const GroupRole(this.numericCode, this.wireCode, this.labelZh);
+  const GroupRole(this.numericCode, this.wireCode, this.labelZh, this.labelEn);
 
   final int numericCode;
   final String wireCode;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   bool get isAtLeastActor => this == GroupRole.owner || this == GroupRole.actor;
 

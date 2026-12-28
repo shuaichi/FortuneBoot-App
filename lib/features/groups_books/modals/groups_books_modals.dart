@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 const List<SelectOptionDto> _kFallbackCurrencyOptions = <SelectOptionDto>[
   SelectOptionDto(rawValue: '1', label: 'CNY', intValue: 1),
@@ -30,10 +31,11 @@ Future<SelectOptionDto?> _showSearchableCurrencyTemplatePicker({
           label: FbCurrencyDisplayHelper.formatDisplayLabel(
             rawCode: opt.currencyCode,
             rawLabel: opt.label,
+            languageCode: context.languageCode,
           ),
           groupLabel: FbCurrencyDisplayHelper.isCommonCurrency(opt.currencyCode)
-              ? '常用币种'
-              : '更多币种',
+              ? context.tr('常用币种', 'Common Currencies')
+              : context.tr('更多币种', 'More Currencies'),
           trailingBadgeText:
               FbCurrencyDisplayHelper.extractCleanIsoCode(opt.currencyCode),
           searchKeywords: FbCurrencyDisplayHelper.buildSearchKeywords(
@@ -61,8 +63,11 @@ Future<SelectOptionDto?> _showSearchableCurrencyTemplatePicker({
     title: title,
     options: pickerOptions,
     initialSelectedValue: initialMatch,
-    searchHintText: '搜索货币代码或中文名（如 CNY、美元、印尼盾）...',
-    emptyResultText: '未找到匹配的币种',
+    searchHintText: context.tr(
+      '搜索货币代码或中文名（如 CNY、美元、印尼盾）...',
+      'Search currency code or name (e.g. USD, EUR, IDR)…',
+    ),
+    emptyResultText: context.tr('未找到匹配的币种', 'No matching currencies'),
   );
   return picked?.value;
 }
@@ -264,7 +269,10 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
         return opt.label;
       }
     }
-    return _templates.isEmpty ? '默认分类模板' : _templates.first.label;
+    final String raw = _templates.isEmpty
+        ? context.tr('默认分类模板', 'Default Template')
+        : context.trMsg(_templates.first.label);
+    return raw;
   }
 
   @override
@@ -278,7 +286,10 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          '创建独立财务分组后，您将自动成为该分组管理员。',
+          context.tr(
+            '创建独立财务分组后，您将自动成为该分组管理员。',
+            'You will automatically become the administrator of this new financial group.',
+          ),
           style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
         ),
         const SizedBox(height: 12.0),
@@ -286,17 +297,18 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
           textFieldKey: const ValueKey<String>('group_create_name_field'),
           controller: _nameCtrl,
           enabled: !_isSubmitting,
-          label: '分组名称',
-          hintText: '例如：家庭账本、个人日常',
+          label: context.tr('分组名称', 'Group Name'),
+          hintText: context.tr('例如：家庭账本、个人日常', 'e.g. Family, Personal'),
           useInsetBackground: true,
         ),
         const SizedBox(height: 12.0),
         FbPickerSummaryRow(
           key: const ValueKey<String>('group_create_currency_picker_row'),
-          label: '默认币种',
+          label: context.tr('默认币种', 'Default Currency'),
           leadingIcon: Icons.currency_exchange,
           summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
             rawCode: _selectedCurrencyCode,
+            languageCode: context.languageCode,
           ),
           onTap: _isSubmitting
               ? null
@@ -304,7 +316,10 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
                   final SelectOptionDto? picked =
                       await _showSearchableCurrencyTemplatePicker(
                     context: context,
-                    title: '选择分组默认币种（创建后不可更改）',
+                    title: context.tr(
+                      '选择分组默认币种（创建后不可更改）',
+                      'Select Default Currency (Fixed After Creation)',
+                    ),
                     allCurrencies: _currencies,
                     selectedWireCode: _selectedCurrencyCode,
                   );
@@ -321,7 +336,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
           const SizedBox(height: 12.0),
           FbPickerSummaryRow(
             key: const ValueKey<String>('group_create_template_picker_row'),
-            label: '初始账本模板',
+            label: context.tr('初始账本模板', 'Initial Template'),
             leadingIcon: Icons.auto_stories_outlined,
             summaryText: _resolveSelectedTemplateLabel(),
             onTap: _isSubmitting
@@ -352,10 +367,10 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
                         await FbSearchablePickerSheet.showSingle<
                             SelectOptionDto>(
                       context: context,
-                      title: '选择初始账本模板',
+                      title: context.tr('选择初始账本模板', 'Select Ledger Template'),
                       options: tmplOpts,
                       initialSelectedValue: currentTmpl,
-                      searchHintText: '搜索模板名称...',
+                      searchHintText: context.tr('搜索模板名称...', 'Search template…'),
                     );
                     if (picked != null &&
                         picked.value.intValue != null &&
@@ -378,7 +393,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
             child: Padding(
               padding: const EdgeInsets.all(8.0),
               child: Text(
-                '模板说明：$_templateRemark',
+                context.tr('模板说明：$_templateRemark', 'Template: ${context.trMsg(_templateRemark!)}'),
                 style: TextStyle(
                   fontSize: 12.0,
                   color: semantic.focusBlue.foreground,
@@ -395,7 +410,9 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
           children: <Widget>[
             HigActionChip(
               key: const ValueKey<String>('group_create_enable_toggle_chip'),
-              label: _enable ? '状态：默认启用' : '状态：创建后停用',
+              label: _enable
+                  ? context.tr('状态：默认启用', 'Status: Active')
+                  : context.tr('状态：创建后停用', 'Status: Disabled'),
               selected: _enable,
               onTap: _isSubmitting
                   ? null
@@ -403,7 +420,7 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
             ),
             if (_isLoadingOptions)
               Text(
-                '正在加载币种与模板...',
+                context.tr('正在加载币种与模板...', 'Loading currencies & templates…'),
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               ),
           ],
@@ -414,8 +431,8 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
           controller: _remarkCtrl,
           enabled: !_isSubmitting,
           maxLines: 2,
-          label: '分组备注',
-          hintText: '选填，补充分组用途说明',
+          label: context.tr('分组备注', 'Note'),
+          hintText: context.tr('选填，补充分组用途说明', 'Optional group note'),
           useInsetBackground: true,
         ),
         if (_errorMessage != null) ...<Widget>[
@@ -429,7 +446,9 @@ class _GroupCreateModalState extends State<GroupCreateModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('group_create_submit_btn'),
-          label: _isSubmitting ? '正在创建...' : '创建分组',
+          label: _isSubmitting
+              ? context.tr('正在创建...', 'Creating…')
+              : context.tr('创建分组', 'Create Group'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: _canSubmit ? _handleSubmit : null,
@@ -559,7 +578,8 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
         .where((FortuneBookSummaryDto b) => b.enable)
         .toList(growable: false);
 
-    String selectedBookSummary = '请选择默认账本';
+    String selectedBookSummary =
+        context.tr('请选择默认账本', 'Select default ledger');
     for (final FortuneBookSummaryDto b in enabledBooks) {
       if (b.bookId == _selectedDefaultBookId) {
         selectedBookSummary =
@@ -591,7 +611,10 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '默认币种（只读锁定）：$cleanLockedIso',
+                  context.tr(
+                    '默认币种（只读锁定）：$cleanLockedIso',
+                    'Default Currency (Locked): $cleanLockedIso',
+                  ),
                   key: const ValueKey<String>(
                     'group_modify_locked_currency_value',
                   ),
@@ -603,7 +626,10 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  '分组创建后默认本位币保持固定，以确保净资产汇总口径一致。',
+                  context.tr(
+                    '分组创建后默认本位币保持固定，以确保净资产汇总口径一致。',
+                    'Group base currency stays fixed after creation to keep net worth summaries consistent.',
+                  ),
                   style: TextStyle(
                     fontSize: 11.0,
                     color: surfaces.secondaryInk,
@@ -618,15 +644,15 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
           textFieldKey: const ValueKey<String>('group_modify_name_field'),
           controller: _nameCtrl,
           enabled: !_isSubmitting && _isOwnerAllowed,
-          label: '分组名称',
-          hintText: '输入财务分组名称',
+          label: context.tr('分组名称', 'Group Name'),
+          hintText: context.tr('输入财务分组名称', 'Enter group name'),
           useInsetBackground: true,
         ),
         if (enabledBooks.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12.0),
           FbPickerSummaryRow(
             key: const ValueKey<String>('group_modify_default_book_picker_row'),
-            label: '本组默认账本',
+            label: context.tr('本组默认账本', 'Default Ledger'),
             leadingIcon: Icons.book_outlined,
             placeholder: _selectedDefaultBookId == null,
             summaryText: selectedBookSummary,
@@ -636,7 +662,7 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
                     final FbPickerOption<int>? picked =
                         await FbSearchablePickerSheet.showSingle<int>(
                       context: context,
-                      title: '选择本组默认账本',
+                      title: context.tr('选择本组默认账本', 'Select Default Ledger'),
                       initialSelectedValue: _selectedDefaultBookId,
                       options: enabledBooks
                           .map(
@@ -653,7 +679,8 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
                             ),
                           )
                           .toList(growable: false),
-                      searchHintText: '搜索账本名称...',
+                      searchHintText:
+                          context.tr('搜索账本名称...', 'Search ledger name…'),
                     );
                     if (picked != null && mounted) {
                       setState(() => _selectedDefaultBookId = picked.value);
@@ -664,7 +691,9 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
         const SizedBox(height: 12.0),
         HigActionChip(
           key: const ValueKey<String>('group_modify_enable_chip'),
-          label: _enable ? '分组状态：已启用' : '分组状态：已停用',
+          label: _enable
+              ? context.tr('分组状态：已启用', 'Status: Active')
+              : context.tr('分组状态：已停用', 'Status: Disabled'),
           selected: _enable,
           onTap: (_isSubmitting ||
                   !_isOwnerAllowed ||
@@ -678,8 +707,8 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
           controller: _remarkCtrl,
           enabled: !_isSubmitting && _isOwnerAllowed,
           maxLines: 2,
-          label: '分组备注',
-          hintText: '选填，补充分组说明',
+          label: context.tr('分组备注', 'Note'),
+          hintText: context.tr('选填，补充分组说明', 'Optional group note'),
           useInsetBackground: true,
         ),
         if (_errorMessage != null) ...<Widget>[
@@ -693,7 +722,9 @@ class _GroupModifyModalState extends State<GroupModifyModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('group_modify_submit_btn'),
-          label: _isSubmitting ? '正在保存...' : '保存设置',
+          label: _isSubmitting
+              ? context.tr('正在保存...', 'Saving…')
+              : context.tr('保存设置', 'Save Changes'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: _canSubmit ? _handleSubmit : null,
@@ -777,7 +808,10 @@ class _GroupDeleteConfirmModalState extends State<GroupDeleteConfirmModal> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '确认永久删除分组「${widget.payload.groupName}」？',
+                  context.tr(
+                    '确认永久删除分组「${widget.payload.groupName}」？',
+                    'Permanently delete group "${widget.payload.groupName}"?',
+                  ),
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -787,8 +821,14 @@ class _GroupDeleteConfirmModalState extends State<GroupDeleteConfirmModal> {
                 const SizedBox(height: 6.0),
                 Text(
                   widget.payload.isPersonalDefaultGroup
-                      ? '当前分组是您的个人默认分组，请先将其他分组设为个人默认分组后再删除。'
-                      : '删除后该分组下的全部账本、资金账户与流水记录将不可恢复；若仍有协作成员将其设为默认分组，需先切换默认分组后才能删除。',
+                      ? context.tr(
+                          '当前分组是您的个人默认分组，请先将其他分组设为个人默认分组后再删除。',
+                          'This is your personal default group. Set another group as default before deleting.',
+                        )
+                      : context.tr(
+                          '删除后该分组下的全部账本、资金账户与流水记录将不可恢复；若仍有协作成员将其设为默认分组，需先切换默认分组后才能删除。',
+                          'All ledgers, accounts, and entries in this group will be permanently deleted. Collaborators using it as default must switch first.',
+                        ),
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.4,
@@ -810,7 +850,9 @@ class _GroupDeleteConfirmModalState extends State<GroupDeleteConfirmModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('group_delete_confirm_btn'),
-          label: _isDeleting ? '正在删除...' : '确认永久删除',
+          label: _isDeleting
+              ? context.tr('正在删除...', 'Deleting…')
+              : context.tr('确认永久删除', 'Delete Permanently'),
           variant: HigButtonVariant.danger,
           isBlindHighFrequency: true,
           expandFullWidth: true,
@@ -897,7 +939,10 @@ class _MemberRemoveFallbackModalState extends State<MemberRemoveFallbackModal> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '确认将成员「${p.memberDisplayName}」移出分组「${p.groupName}」？',
+                  context.tr(
+                    '确认将成员「${p.memberDisplayName}」移出分组「${p.groupName}」？',
+                    'Remove member "${p.memberDisplayName}" from "${p.groupName}"?',
+                  ),
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -906,7 +951,10 @@ class _MemberRemoveFallbackModalState extends State<MemberRemoveFallbackModal> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  '若本分组是该成员当前的个人默认分组，移除后系统将自动为其切换至其他可用分组。',
+                  context.tr(
+                    '若本分组是该成员当前的个人默认分组，移除后系统将自动为其切换至其他可用分组。',
+                    'If this is their default group, their default will automatically switch to another available group.',
+                  ),
                   key: const ValueKey<String>(
                     'member_remove_atomic_fallback_explanation',
                   ),
@@ -931,7 +979,9 @@ class _MemberRemoveFallbackModalState extends State<MemberRemoveFallbackModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('member_remove_confirm_btn'),
-          label: _isRemoving ? '正在移除...' : '确认移除成员',
+          label: _isRemoving
+              ? context.tr('正在移除...', 'Removing…')
+              : context.tr('确认移除成员', 'Remove Member'),
           variant: HigButtonVariant.danger,
           isBlindHighFrequency: true,
           expandFullWidth: true,
@@ -1159,7 +1209,9 @@ class _BookCreateModalState extends State<BookCreateModal> {
         return opt.label;
       }
     }
-    return _templates.isEmpty ? '默认分类模板' : _templates.first.label;
+    return _templates.isEmpty
+        ? context.tr('默认分类模板', 'Default Template')
+        : context.trMsg(_templates.first.label);
   }
 
   @override
@@ -1183,7 +1235,10 @@ class _BookCreateModalState extends State<BookCreateModal> {
           child: Padding(
             padding: const EdgeInsets.all(10.0),
             child: Text(
-              '新建账本默认启用；后续如需停用归档，可在账本管理中由分组管理员设置。',
+              context.tr(
+                '新建账本默认启用；后续如需停用归档，可在账本管理中由分组管理员设置。',
+                'New ledgers are active by default and can be archived later in Group & Ledger management.',
+              ),
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -1197,17 +1252,18 @@ class _BookCreateModalState extends State<BookCreateModal> {
           textFieldKey: const ValueKey<String>('book_create_name_field'),
           controller: _nameCtrl,
           enabled: !_isSubmitting && _isActorAllowed,
-          label: '账本名称',
-          hintText: '例如：家庭日常、旅行专项',
+          label: context.tr('账本名称', 'Ledger Name'),
+          hintText: context.tr('例如：家庭日常、旅行专项', 'e.g. Daily Expenses, Travel'),
           useInsetBackground: true,
         ),
         const SizedBox(height: 12.0),
         FbPickerSummaryRow(
           key: const ValueKey<String>('book_create_currency_picker_row'),
-          label: '账本本位币',
+          label: context.tr('账本本位币', 'Base Currency'),
           leadingIcon: Icons.currency_exchange,
           summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
             rawCode: _selectedCurrencyCode,
+            languageCode: context.languageCode,
           ),
           onTap: (_isSubmitting || !_isActorAllowed)
               ? null
@@ -1215,7 +1271,7 @@ class _BookCreateModalState extends State<BookCreateModal> {
                   final SelectOptionDto? picked =
                       await _showSearchableCurrencyTemplatePicker(
                     context: context,
-                    title: '选择账本本位币',
+                    title: context.tr('选择账本本位币', 'Select Base Currency'),
                     allCurrencies: _currencies,
                     selectedWireCode: _selectedCurrencyCode,
                   );
@@ -1232,7 +1288,7 @@ class _BookCreateModalState extends State<BookCreateModal> {
           const SizedBox(height: 12.0),
           FbPickerSummaryRow(
             key: const ValueKey<String>('book_create_template_picker_row'),
-            label: '分类模板',
+            label: context.tr('分类模板', 'Template'),
             leadingIcon: Icons.auto_stories_outlined,
             summaryText: _resolveSelectedTemplateLabel(),
             onTap: (_isSubmitting || !_isActorAllowed)
@@ -1263,10 +1319,10 @@ class _BookCreateModalState extends State<BookCreateModal> {
                         await FbSearchablePickerSheet.showSingle<
                             SelectOptionDto>(
                       context: context,
-                      title: '选择账本分类模板',
+                      title: context.tr('选择账本分类模板', 'Select Category Template'),
                       options: tmplOpts,
                       initialSelectedValue: currentTmpl,
-                      searchHintText: '搜索模板名称...',
+                      searchHintText: context.tr('搜索模板名称...', 'Search template…'),
                     );
                     if (picked != null &&
                         picked.value.intValue != null &&
@@ -1285,7 +1341,7 @@ class _BookCreateModalState extends State<BookCreateModal> {
         if (_templateRemark != null && _templateRemark!.isNotEmpty) ...<Widget>[
           const SizedBox(height: 6.0),
           Text(
-            '模板说明：$_templateRemark',
+            context.tr('模板说明：$_templateRemark', 'Template: ${context.trMsg(_templateRemark!)}'),
             style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
           ),
         ],
@@ -1338,8 +1394,8 @@ class _BookCreateModalState extends State<BookCreateModal> {
                 controller: _sortCtrl,
                 enabled: !_isSubmitting && _isActorAllowed,
                 keyboardType: TextInputType.number,
-                label: '排序序号',
-                hintText: '选填，数字越小越靠前',
+                label: context.tr('排序序号', 'Sort Order'),
+                hintText: context.tr('选填，数字越小越靠前', 'Optional, smaller comes first'),
               ),
               const HigInsetHairline(
                 indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1350,8 +1406,8 @@ class _BookCreateModalState extends State<BookCreateModal> {
                 controller: _remarkCtrl,
                 enabled: !_isSubmitting && _isActorAllowed,
                 maxLines: 2,
-                label: '账本备注',
-                hintText: '选填，补充账本用途说明',
+                label: context.tr('账本备注', 'Note'),
+                hintText: context.tr('选填，补充账本用途说明', 'Optional ledger note'),
               ),
             ],
           ),
@@ -1367,7 +1423,9 @@ class _BookCreateModalState extends State<BookCreateModal> {
         const SizedBox(height: 14.0),
         HigButton(
           key: const ValueKey<String>('book_create_submit_btn'),
-          label: _isSubmitting ? '正在创建...' : '创建账本',
+          label: _isSubmitting
+              ? context.tr('正在创建...', 'Creating…')
+              : context.tr('创建账本', 'Create Ledger'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: _canSubmit ? _handleSubmit : null,
@@ -1398,7 +1456,7 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
         .where((EnabledAccountOptionDto a) => a.enable && a.supportsSlot(slot))
         .toList(growable: false);
 
-    String summary = '未指定';
+    String summary = context.tr('未指定', 'None');
     EnabledAccountOptionDto? selectedAcc;
     if (selectedAccountId != null) {
       for (final EnabledAccountOptionDto acc in eligible) {
@@ -1413,7 +1471,7 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
 
     return FbPickerSummaryRow(
       key: ValueKey<String>('book_create_${slot.name}_picker_row'),
-      label: slot.labelZh,
+      label: slot.labelForLocale(context.languageCode),
       leadingWidget: selectedAcc == null
           ? null
           : FbAccountBrandAvatar(
@@ -1430,17 +1488,18 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
               final FbPickerOption<int>? picked =
                   await FbSearchablePickerSheet.showSingle<int>(
                 context: context,
-                title: '选择${slot.labelZh}',
+                title: context.tr('选择${slot.labelZh}', 'Select ${slot.labelEn}'),
                 initialSelectedValue: selectedAccountId,
                 allowClear: true,
-                clearLabel: '未指定',
+                clearLabel: context.tr('未指定', 'None'),
                 onCleared: () => onChanged(null),
                 options: eligible
                     .map(
                       (EnabledAccountOptionDto acc) => FbPickerOption<int>(
                         value: acc.accountId,
                         label: acc.accountName,
-                        groupLabel: acc.accountType.labelZh,
+                        groupLabel:
+                            acc.accountType.labelForLocale(context.languageCode),
                         leadingWidget: FbAccountBrandAvatar(
                           icon: acc.icon,
                           accountName: acc.accountName,
@@ -1459,7 +1518,8 @@ class _OptionalDefaultAccountSelector extends StatelessWidget {
                       ),
                     )
                     .toList(growable: false),
-                searchHintText: '搜索账户名称或币种...',
+                searchHintText:
+                    context.tr('搜索账户名称或币种...', 'Search account or currency…'),
               );
               if (picked != null) {
                 onChanged(picked.value);
@@ -1492,7 +1552,7 @@ class _ModalErrorBanner extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(8.0),
         child: Text(
-          message,
+          context.trMsg(message),
           style: TextStyle(
             fontSize: 12.0,
             fontWeight: FontWeight.w600,

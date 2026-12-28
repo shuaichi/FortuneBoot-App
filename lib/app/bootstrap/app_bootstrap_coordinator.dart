@@ -229,7 +229,7 @@ class AppBootstrapCoordinator {
 
   Future<AppBootstrapResult> bootstrap() {
     return _bootMutex.synchronized<AppBootstrapResult>(() async {
-      _logger.info('bootstrap', '开始执行好记 v3.0 五步确定性冷启动流水线');
+      _logger.info('bootstrap', '开始执行好记 v2.0.0 五步确定性冷启动流水线');
 
       // ── Step 1: 执行 53 键五阶段崩溃安全迁移（或 COMPLETED 封账后快速核验） ──
       final LegacyStorageMigrator migrator =
@@ -852,6 +852,7 @@ class AppBootstrapCoordinator {
         nodeBaselineProvider: resolveNodeBaseline,
       );
 
+      AppPreferencesCubit? latePrefsCubit;
       final SysProfileApiService sysProfileApiService = SysProfileApiService(
         apiClientProvider: resolveCurrentActiveClient,
         activeSessionVault: activeSessionVault,
@@ -871,12 +872,16 @@ class AppBootstrapCoordinator {
         onReloginRequiredWithUsername: (String username) {
           authOnboardingCubit.routeToLoginAfterCredentialLifecycle(
             prefillUsername: username,
-            notice: '登录密码已更新，请使用新密码重新登录',
+            notice: latePrefsCubit?.state.localePreference == AppLocalePreference.en
+                ? 'Password updated. Please sign in again.'
+                : '登录密码已更新，请使用新密码重新登录',
           );
         },
         onAccountDeletedRoutedToLogin: () {
           authOnboardingCubit.routeToLoginAfterCredentialLifecycle(
-            notice: '当前账号已完成自助注销与本机作用域级数据粉碎',
+            notice: latePrefsCubit?.state.localePreference == AppLocalePreference.en
+                ? 'Account deleted and local scoped data securely wiped.'
+                : '当前账号已完成自助注销与本机作用域级数据粉碎',
           );
         },
         logger: _logger,
@@ -899,7 +904,7 @@ class AppBootstrapCoordinator {
       );
       final AppPreferencesState initialPrefsState =
           await appPreferencesStore.loadInitialState();
-      final AppPreferencesCubit appPreferencesCubit = AppPreferencesCubit(
+      final AppPreferencesCubit appPreferencesCubit = latePrefsCubit = AppPreferencesCubit(
         store: appPreferencesStore,
         initialState: initialPrefsState,
         amountMaskCubit: amountMaskCubit,

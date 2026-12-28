@@ -6,6 +6,7 @@ import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// Apple Pay / iCost 悬浮立体键帽 4 列极速记账数字键盘（`UI-P5` 光学材质与 `90ms` 物理按压回弹升级）。
 ///
@@ -90,8 +91,15 @@ class HigNumericKeypad extends StatelessWidget {
         ? scaler.isExpandedAccessibilityLayout
         : (scaler.scale(10.0) / 10.0) >= 1.35;
 
+    final bool isEn = context.isEn;
     final bool pendingEval = hasPendingOperator(expressionPreview);
-    final String primaryBtnLabel = pendingEval ? keyEquals : commitLabel;
+    final String resolvedCommitLabel = isEn
+        ? switch (commitLabel) {
+            '完成入账' || '保存修改' || '保存' => 'Save',
+            _ => commitLabel,
+          }
+        : commitLabel;
+    final String primaryBtnLabel = pendingEval ? keyEquals : resolvedCommitLabel;
     final VoidCallback? primaryBtnAction = pendingEval
         ? onEvaluateTap
         : (commitEnabled ? onCommitTap : null);
@@ -121,7 +129,7 @@ class HigNumericKeypad extends StatelessWidget {
                 key: const ValueKey<String>('quick_add_collapse_keypad_btn'),
                 minWidth: HigTouchTargets.minBlindControlDimension,
                 minHeight: HigTouchTargets.minBlindControlDimension,
-                semanticsLabel: '收起数字键盘',
+                semanticsLabel: context.tr('收起数字键盘', 'Hide keypad'),
                 onTap: onCollapseTap == null
                     ? null
                     : () {
@@ -134,7 +142,7 @@ class HigNumericKeypad extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       BalancedCjkLabel(
-                        '收起键盘',
+                        context.tr('收起键盘', 'Hide'),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w500,
@@ -165,8 +173,8 @@ class HigNumericKeypad extends StatelessWidget {
                             _isSecondaryOperatorOrFunctionKey(rowKeys[i]),
                         expandedScale: expandedScale,
                         semanticsLabel: rowKeys[i] == keyBackspace
-                            ? '退格删除'
-                            : '按键 ${rowKeys[i]}',
+                            ? context.tr('退格删除', 'Backspace')
+                            : context.tr('按键 ${rowKeys[i]}', 'Key ${rowKeys[i]}'),
                         onTap: () => onKeyTap(rowKeys[i]),
                       ),
                     ),
@@ -184,7 +192,7 @@ class HigNumericKeypad extends StatelessWidget {
                       label: keyDot,
                       isSecondaryKey: false,
                       expandedScale: false,
-                      semanticsLabel: '小数点',
+                      semanticsLabel: context.tr('小数点', 'Decimal point'),
                       onTap: () => onKeyTap(keyDot),
                     ),
                   ),
@@ -196,7 +204,7 @@ class HigNumericKeypad extends StatelessWidget {
                       label: '0',
                       isSecondaryKey: false,
                       expandedScale: false,
-                      semanticsLabel: '按键 0',
+                      semanticsLabel: context.tr('按键 0', 'Key 0'),
                       onTap: () => onKeyTap('0'),
                     ),
                   ),
@@ -220,7 +228,7 @@ class HigNumericKeypad extends StatelessWidget {
                       label: keyDot,
                       isSecondaryKey: false,
                       expandedScale: true,
-                      semanticsLabel: '小数点',
+                      semanticsLabel: context.tr('小数点', 'Decimal point'),
                       onTap: () => onKeyTap(keyDot),
                     ),
                   ),
@@ -232,7 +240,7 @@ class HigNumericKeypad extends StatelessWidget {
                       label: '0',
                       isSecondaryKey: false,
                       expandedScale: true,
-                      semanticsLabel: '按键 0',
+                      semanticsLabel: context.tr('按键 0', 'Key 0'),
                       onTap: () => onKeyTap('0'),
                     ),
                   ),
@@ -434,7 +442,7 @@ class _SpringCommitKeycapButtonState extends State<_SpringCommitKeycapButton> {
         onTap: widget.onTap,
         minWidth: HigTouchTargets.minBlindControlDimension,
         minHeight: HigTouchTargets.minBlindControlDimension,
-        semanticsLabel: widget.isEqualsMode ? '求值等于' : widget.label,
+        semanticsLabel: widget.isEqualsMode ? context.tr('求值等于', 'Equals') : widget.label,
         child: AnimatedScale(
           scale: (_pressed && enabled) ? 0.95 : 1.0,
           duration: const Duration(milliseconds: 90),

@@ -928,6 +928,7 @@ Widget _wrapInsightsHarness({
       BlocProvider<BillStreamCoordinationCubit>.value(value: coordinationCubit),
     ],
     child: MaterialApp(
+      locale: const Locale('zh', 'CN'),
       debugShowCheckedModeBanner: false,
       theme: buildFortuneThemeData(
         brightness: brightness,
@@ -1890,6 +1891,7 @@ void main() {
                 BlocProvider<BillStreamCoordinationCubit>.value(value: coord),
               ],
               child: MaterialApp(
+                locale: const Locale('zh', 'CN'),
                 debugShowCheckedModeBanner: false,
                 theme: buildFortuneThemeData(
                   brightness: Brightness.dark,

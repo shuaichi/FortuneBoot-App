@@ -6,6 +6,7 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/quick_add/application/quick_add_cubit.dart';
 import 'package:fortuneboot/features/quick_add/data/quick_add_draft_and_recovery_models.dart';
 import 'package:fortuneboot/features/quick_add/data/quick_add_models_and_service.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 极速记账台双槽加密草稿箱、不透明高对比覆盖仲裁卡、访客只读冻结保护、四项归航预检绯红卡、`30011` 单据乐观锁差异复核三路安全出口卡与 `28016 / 30016` 弱网未决恢复面板。
 ///
@@ -63,13 +64,14 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           children: <Widget>[
             // 1. X-Fortune-Bill-Lifecycle 删后回放三态提示（RECYCLED / DELETED）
             if (showReplayLifecycle) ...<Widget>[
-              _buildReplayLifecycleCard(semantic: semantic),
+              _buildReplayLifecycleCard(context: context, semantic: semantic),
               const SizedBox(height: 8.0),
             ],
 
             // 1B. 单据 V2 并发版本冲突 30011 动态 v{N} -> v{N+1} 差异复核与全五姿态三路安全出口卡
             if (showOrderCasConflict) ...<Widget>[
               _buildOrderCasDiffReviewCard(
+                context: context,
                 cas: state.activeOrderCasConflict!,
                 semantic: semantic,
                 surfaces: surfaces,
@@ -81,6 +83,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
             // 2. 弱网超时未决提交持久化锁提示（支持普通流水 28016 与单据分录 30016 人工冲突阻断裁决）
             if (showPendingLock) ...<Widget>[
               _buildPendingSubmissionLockCard(
+                context: context,
                 semantic: semantic,
                 surfaces: surfaces,
                 masker: masker,
@@ -91,6 +94,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
             // 3. 同槽覆盖不透明高对比仲裁卡（亮 #FEF2F2 底 + #991B1B 标题 + #9A5200 ↔ 变更明细；暗 #281114 底 + #FCA5A5 标题 + #FFB340 ↔ 变更明细）
             if (showOverwriteArbitration) ...<Widget>[
               _buildOpaqueOverwriteArbitrationCard(
+                context: context,
                 semantic: semantic,
                 masker: masker,
                 arbitration: state.overwriteArbitration!,
@@ -100,13 +104,17 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
 
             // 4. 跨账本四项归航预检失效绯红汇总卡（原位标注全部失效原因并硬锁禁用提交）
             if (showHomingWarnings) ...<Widget>[
-              _buildHomingPrecheckCrimsonCard(semantic: semantic),
+              _buildHomingPrecheckCrimsonCard(
+                context: context,
+                semantic: semantic,
+              ),
               const SizedBox(height: 8.0),
             ],
 
             // 5. 五元组 AES-256-GCM 双槽草稿箱与访客只读冻结保护锚点
             if (showDraftAnchorBox)
               _buildDualSlotDraftBoxAnchor(
+                context: context,
                 semantic: semantic,
                 surfaces: surfaces,
                 masker: masker,
@@ -119,15 +127,22 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
   }
 
   Widget _buildOrderCasDiffReviewCard({
+    required BuildContext context,
     required FinanceOrderCasConflictCompareDto cas,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
     required AmountPrivacyMasker masker,
   }) {
-    final List<String> diffLines = cas.buildMaskedComparisonLines(masker);
+    final List<String> diffLines = cas.buildMaskedComparisonLines(
+      masker,
+      languageCode: context.languageCode,
+    );
     final bool canResubmit =
         cas.canResubmitWithLatestVersion && !state.isSubmitting;
-    final String resubmitLabel = '刷新至 v${cas.remoteVersion} 并确认重提';
+    final String resubmitLabel = context.tr(
+      '刷新至 v${cas.remoteVersion} 并确认重提',
+      'Refresh to v${cas.remoteVersion} & Resubmit',
+    );
 
     return DecoratedBox(
       key: const ValueKey<String>('order_cas_diff_review_card'),
@@ -145,7 +160,10 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '关联单据已在其他设备更新 · ${cas.versionTransitionBadge} 内容核对',
+              context.tr(
+                '关联单据已在其他设备更新 · ${cas.versionTransitionBadge} 内容核对',
+                'Linked order updated elsewhere · ${cas.versionTransitionBadge} Review',
+              ),
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -157,7 +175,10 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 4.0),
                 child: Semantics(
-                  label: masker.formatSemanticsLabel(visibleLabel: line),
+                  label: masker.formatSemanticsLabel(
+                    visibleLabel: line,
+                    english: context.isEn,
+                  ),
                   excludeSemantics: true,
                   child: Text(
                     '• $line',
@@ -169,10 +190,12 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                 ),
               ),
             if (!cas.canResubmitWithLatestVersion &&
-                cas.resubmitBlockedReasonZh.isNotEmpty) ...<Widget>[
+                cas
+                    .resubmitBlockedReasonForLocale(context.languageCode)
+                    .isNotEmpty) ...<Widget>[
               const SizedBox(height: 4.0),
               Text(
-                '! ${cas.resubmitBlockedReasonZh}',
+                '! ${cas.resubmitBlockedReasonForLocale(context.languageCode)}',
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w700,
@@ -192,7 +215,10 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                   ),
                   semanticsLabel: canResubmit
                       ? resubmitLabel
-                      : '$resubmitLabel（已锁定禁用）',
+                      : context.tr(
+                          '$resubmitLabel（已锁定禁用）',
+                          '$resubmitLabel (Disabled)',
+                        ),
                   onTap: canResubmit
                       ? () => cubit.confirmOrderCasRefreshAndResubmit()
                       : null,
@@ -236,7 +262,10 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                   key: const ValueKey<String>(
                     'order_cas_escape_view_latest_detail_btn',
                   ),
-                  label: '查看最新单据详情 (v${cas.remoteVersion})',
+                  label: context.tr(
+                    '查看最新单据详情 (v${cas.remoteVersion})',
+                    'View Latest Order (v${cas.remoteVersion})',
+                  ),
                   variant: HigButtonVariant.secondary,
                   onPressed: () => cubit.escapeOrderCasToViewLatestDetail(),
                 ),
@@ -246,7 +275,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                   key: const ValueKey<String>(
                     'order_cas_escape_switch_other_order_btn',
                   ),
-                  label: '改选其他进行中单据',
+                  label: context.tr('改选其他进行中单据', 'Switch to Another Order'),
                   variant: HigButtonVariant.secondary,
                   onPressed: () => cubit.escapeOrderCasToSelectOtherOrder(),
                 ),
@@ -257,7 +286,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                     key: const ValueKey<String>(
                       'order_cas_escape_convert_ordinary_draft_btn',
                     ),
-                    label: '转为普通流水草稿',
+                    label: context.tr('转为普通流水草稿', 'Convert to Regular Bill Draft'),
                     variant: HigButtonVariant.secondary,
                     onPressed: () => cubit.escapeOrderCasToOrdinaryBillDraft(),
                   ),
@@ -270,6 +299,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
   }
 
   Widget _buildReplayLifecycleCard({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
   }) {
     final SemanticColorCard card =
@@ -292,7 +322,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              state.replayLifecycleBannerMessage!,
+              context.trMsg(state.replayLifecycleBannerMessage!),
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w700,
@@ -303,7 +333,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
               key: const ValueKey<String>(
                 'quick_add_dismiss_replay_lifecycle_btn',
               ),
-              label: '知道了',
+              label: context.tr('知道了', 'Got It'),
               semanticCard: card,
               onTap: cubit.dismissReplayLifecycleBanner,
             ),
@@ -314,6 +344,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
   }
 
   Widget _buildPendingSubmissionLockCard({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
     required AmountPrivacyMasker masker,
@@ -340,10 +371,19 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
     );
 
     final String headingText = isOrder30016Conflict
-        ? '重复提交保护：提交内容有变动，请先核对单据最新明细'
+        ? context.tr(
+            '重复提交保护：提交内容有变动，请先核对单据最新明细',
+            'Idempotency Guard: Payload changed, please verify latest order entries',
+          )
         : (isConflict
-            ? '重复提交保护：请先在流水页核对是否已入账'
-            : '网络波动防重保护：正在确认上一笔账单状态');
+            ? context.tr(
+                '重复提交保护：请先在流水页核对是否已入账',
+                'Duplicate Guard: Please check Ledger to verify if already recorded',
+              )
+            : context.tr(
+                '网络波动防重保护：正在确认上一笔账单状态',
+                'Network Retry Guard: Verifying previous submission status',
+              ));
 
     return DecoratedBox(
       key: ValueKey<String>(
@@ -372,12 +412,18 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
             const SizedBox(height: 4.0),
             Semantics(
               label: masker.formatSemanticsLabel(
-                visibleLabel:
-                    '未决流水：${rec.baseline.title} · $maskedAmt ${rec.bookCurrency}',
+                visibleLabel: context.tr(
+                  '未决流水：${rec.baseline.title} · $maskedAmt ${rec.bookCurrency}',
+                  'Pending entry: ${rec.baseline.title} · $maskedAmt ${rec.bookCurrency}',
+                ),
+                english: context.isEn,
               ),
               excludeSemantics: true,
               child: Text(
-                '未决流水：${rec.baseline.title} · $maskedAmt ${rec.bookCurrency} · ${state.pendingStatusMessage ?? "等待重连校验或两步人工核对"}',
+                context.tr(
+                  '未决流水：${rec.baseline.title} · $maskedAmt ${rec.bookCurrency} · ${state.pendingStatusMessage ?? "等待重连校验或两步人工核对"}',
+                  'Pending: ${rec.baseline.title} · $maskedAmt ${rec.bookCurrency} · ${context.trMsg(state.pendingStatusMessage ?? "等待重连校验或两步人工核对")}',
+                ),
                 style: TextStyle(
                   fontSize: 12.0,
                   color: surfaces.primaryInk,
@@ -392,7 +438,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                 if (!isConflict)
                   HigButton(
                     key: const ValueKey<String>('quick_add_pending_retry_btn'),
-                    label: '重新连接并确认状态',
+                    label: context.tr('重新连接并确认状态', 'Reconnect & Verify Status'),
                     onPressed: () => cubit.attemptPendingSubmissionRecovery(),
                   ),
                 if (isOrder30016Conflict) ...<Widget>[
@@ -400,14 +446,14 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                     key: const ValueKey<String>(
                       'order_conflict_30016_inspect_order_btn',
                     ),
-                    label: '刷新查看单据分录核实',
+                    label: context.tr('刷新查看单据分录核实', 'Inspect Order Entries'),
                     onPressed: cubit.inspectOrderEntriesFor30016Conflict,
                   ),
                   HigButton(
                     key: const ValueKey<String>(
                       'order_conflict_30016_reset_new_req_btn',
                     ),
-                    label: '返回重新编辑提交',
+                    label: context.tr('返回重新编辑提交', 'Edit & Submit as New'),
                     variant: HigButtonVariant.secondary,
                     onPressed: () =>
                         cubit.unlock30016ConflictAndRotateNewRequestId(),
@@ -417,7 +463,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                   key: const ValueKey<String>(
                     'quick_add_pending_confirm_recorded_clear_btn',
                   ),
-                  label: '已确认远端入账·清理未决',
+                  label: context.tr('已确认远端入账·清理未决', 'Already Recorded · Clear Lock'),
                   variant: HigButtonVariant.secondary,
                   onPressed: () => cubit.confirmPendingRecordedAndClearOnly(),
                 ),
@@ -430,11 +476,15 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
   }
 
   Widget _buildOpaqueOverwriteArbitrationCard({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
     required AmountPrivacyMasker masker,
     required QuickAddOverwriteArbitrationRequest arbitration,
   }) {
-    final String diffText = arbitration.buildBidirectionalDiffLine(masker);
+    final String diffText = arbitration.buildBidirectionalDiffLine(
+      masker,
+      languageCode: context.languageCode,
+    );
 
     return DecoratedBox(
       key: const ValueKey<String>('quick_add_overwrite_arbitration_card'),
@@ -454,7 +504,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           children: <Widget>[
             // 标题：#991B1B / #FEF2F2 = 7.60:1（亮），#FCA5A5 / #281114 = 9.37:1（暗）
             BalancedCjkLabel(
-              '发现已有未完成的草稿（是否替换？）',
+              context.tr('发现已有未完成的草稿（是否替换？）', 'Replace Existing Unfinished Draft?'),
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -483,7 +533,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                   key: const ValueKey<String>(
                     'quick_add_arbitration_overwrite_btn',
                   ),
-                  label: '覆盖为当前草稿',
+                  label: context.tr('覆盖为当前草稿', 'Replace with Current'),
                   variant: HigButtonVariant.danger,
                   onPressed: () => cubit.confirmOverwriteStoredDraft(),
                 ),
@@ -491,7 +541,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                   key: const ValueKey<String>(
                     'quick_add_arbitration_keep_prev_btn',
                   ),
-                  label: '保留上一份草稿',
+                  label: context.tr('保留上一份草稿', 'Keep Previous Draft'),
                   variant: HigButtonVariant.secondary,
                   onPressed: () => cubit.keepPreviousStoredDraft(),
                 ),
@@ -504,6 +554,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
   }
 
   Widget _buildHomingPrecheckCrimsonCard({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
   }) {
     return DecoratedBox(
@@ -522,7 +573,10 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              '四项归航预检告警：已切回原账本并锁定入账，请重选下方标红失效项',
+              context.tr(
+                '四项归航预检告警：已切回原账本并锁定入账，请重选下方标红失效项',
+                'Draft Preflight Alert: Switched to source ledger. Reselect invalid items highlighted below.',
+              ),
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w700,
@@ -535,7 +589,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2.0),
                 child: Text(
-                  '! ${item.reasonZh}',
+                  '! ${context.trMsg(item.reasonZh)}',
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w600,
@@ -550,6 +604,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
   }
 
   Widget _buildDualSlotDraftBoxAnchor({
+    required BuildContext context,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
     required AmountPrivacyMasker masker,
@@ -581,8 +636,11 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
             children: <Widget>[
               BalancedCjkLabel(
                 state.isVisitorDraftFrozen
-                    ? '有未完成的记账草稿（当前访客只读可预览）'
-                    : '有未完成的记账草稿',
+                    ? context.tr(
+                        '有未完成的记账草稿（当前访客只读可预览）',
+                        'Unfinished Drafts (Read-Only Viewer Preview)',
+                      )
+                    : context.tr('有未完成的记账草稿', 'Unfinished Drafts'),
                 key: state.isVisitorDraftFrozen
                     ? const ValueKey<String>(
                         'quick_add_visitor_frozen_draft_banner',
@@ -602,6 +660,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                   Widget
                 >[
                   _buildStoredDraftRow(
+                    context: context,
                     record: rec,
                     semantic: semantic,
                     surfaces: surfaces,
@@ -618,6 +677,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
   }
 
   Widget _buildStoredDraftRow({
+    required BuildContext context,
     required EncryptedDraftRecord record,
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
@@ -627,13 +687,14 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
         QuickAddDraftFormSnapshot.fromJson(record.formStateJson);
     final bool isSameBook = record.slotKey.bookId == state.bookId &&
         record.slotKey.groupId == state.groupId;
-    final String slotBadge =
-        record.slotKey.slot == DraftSlotKind.edit ? '修改草稿' : '新建草稿';
+    final String slotBadge = record.slotKey.slot == DraftSlotKind.edit
+        ? context.tr('修改草稿', 'Edit Draft')
+        : context.tr('新建草稿', 'New Draft');
     final String otherBookLabel = record.bookName.trim().isNotEmpty
         ? record.bookName.trim()
-        : '其他账本';
+        : context.tr('其他账本', 'Other Ledger');
     final String scopeLabel = isSameBook
-        ? '当前账本 · $slotBadge'
+        ? '${context.tr("当前账本", "Current Ledger")} · $slotBadge'
         : '$otherBookLabel · $slotBadge';
     final String sym = QuickAddEquationSummary.currencySymbolForIso(
       snap.effectiveCurrencyCode,
@@ -661,7 +722,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              '$scopeLabel · ${snap.effectiveTitleDisplay} · $maskedMoney ${snap.effectiveCurrencyCode}',
+              '$scopeLabel · ${snap.effectiveTitleDisplayForLocale(context.languageCode)} · $maskedMoney ${snap.effectiveCurrencyCode}',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -679,7 +740,9 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                     key: ValueKey<String>(
                       'quick_add_frozen_preview_btn_$rowIdSuffix',
                     ),
-                    label: isPreviewExpanded ? '收起备忘' : '预览备忘',
+                    label: isPreviewExpanded
+                        ? context.tr('收起备忘', 'Hide Memo')
+                        : context.tr('预览备忘', 'Preview Memo'),
                     semanticCard: semantic.pendingAmber,
                     onTap: () =>
                         cubit.togglePreviewFrozenDraftMemo(record.slotKey),
@@ -688,7 +751,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                     key: ValueKey<String>(
                       'quick_add_frozen_copy_memo_btn_$rowIdSuffix',
                     ),
-                    label: '复制全部备忘',
+                    label: context.tr('复制全部备忘', 'Copy Memo'),
                     semanticCard: semantic.focusBlue,
                     onTap: () => cubit.copyFrozenDraftMemoText(
                       record.slotKey,
@@ -705,6 +768,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                     bookLabel: record.bookName.isNotEmpty
                         ? record.bookName
                         : '#${record.slotKey.bookId}',
+                    languageCode: context.languageCode,
                   ),
                   key: ValueKey<String>(
                     'quick_add_frozen_memo_preview_$rowIdSuffix',
@@ -724,7 +788,9 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                     key: ValueKey<String>(
                       'quick_add_restore_draft_btn_$rowIdSuffix',
                     ),
-                    label: isSameBook ? '恢复草稿' : '切回原账本并恢复草稿',
+                    label: isSameBook
+                        ? context.tr('恢复草稿', 'Restore Draft')
+                        : context.tr('切回原账本并恢复草稿', 'Switch Ledger & Restore'),
                     semanticCard: semantic.systemSuccessTeal,
                     onTap: () =>
                         cubit.restoreDraftWithHomingPrecheck(record.slotKey),
@@ -733,7 +799,7 @@ class QuickAddDraftAndRecoveryPanel extends StatelessWidget {
                     key: ValueKey<String>(
                       'quick_add_discard_draft_btn_$rowIdSuffix',
                     ),
-                    label: '放弃草稿',
+                    label: context.tr('放弃草稿', 'Discard'),
                     semanticCard: semantic.dangerCrimson,
                     onTap: () => cubit.discardStoredDraftSlot(record.slotKey),
                   ),

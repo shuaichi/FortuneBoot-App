@@ -98,8 +98,12 @@ class FortuneApp extends StatefulWidget {
       },
       onPasswordChangedReloginRequired: () {
         bootstrap.modalHostCubit.closeModal();
+        final bool isEn = bootstrap.appPreferencesCubit.state.localePreference ==
+            AppLocalePreference.en;
         bootstrap.toastController.show(
-          '登录密码修改成功，请使用新密码重新登录',
+          isEn
+              ? 'Password updated. Please sign in again with your new password.'
+              : '登录密码修改成功，请使用新密码重新登录',
           severity: MaskedToastSeverity.success,
         );
       },

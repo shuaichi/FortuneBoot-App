@@ -400,6 +400,25 @@ class QuickAddDraftFormSnapshot extends Equatable {
     return BillTypeCapability.registry[billType]?.labelZh ?? '草稿';
   }
 
+  String effectiveTitleDisplayForLocale(String languageCode) {
+    if (!languageCode.toLowerCase().startsWith('en')) {
+      return effectiveTitleDisplay;
+    }
+    if (customTitle.trim().isNotEmpty) {
+      return customTitle.trim();
+    }
+    if (billType == 3) {
+      return 'Transfer';
+    }
+    if (selectedPrimaryCategoryName.trim().isNotEmpty) {
+      return selectedPrimaryCategoryName.trim();
+    }
+    if (selectedPrimaryCategoryId != null) {
+      return 'Category #$selectedPrimaryCategoryId';
+    }
+    return BillTypeCapability.registry[billType]?.labelEn ?? 'Draft';
+  }
+
   String get effectiveCurrencyCode {
     if (fallbackAccountCurrency.trim().isNotEmpty) {
       return fallbackAccountCurrency.trim().toUpperCase();
@@ -411,7 +430,38 @@ class QuickAddDraftFormSnapshot extends Equatable {
   }
 
   /// 生成供访客只读冻结态「预览备忘 / 复制全部备忘」使用的脱敏感知摘要文本。
-  String buildReadOnlyMemoText(AmountPrivacyMasker masker, {String bookLabel = ''}) {
+  String buildReadOnlyMemoText(
+    AmountPrivacyMasker masker, {
+    String bookLabel = '',
+    String languageCode = 'zh',
+  }) {
+    if (languageCode.toLowerCase().startsWith('en')) {
+      final String typeLabelEn =
+          BillTypeCapability.registry[billType]?.labelEn ?? 'Entry';
+      final String sym =
+          QuickAddEquationSummary.currencySymbolForIso(effectiveCurrencyCode);
+      final String amtText = masker.formatMoney(
+        previewMoney,
+        currencyPrefix: sym,
+        spaceAfterPrefix: false,
+      );
+      final String accEn = fallbackAccountName.trim().isNotEmpty
+          ? fallbackAccountName.trim()
+          : (selectedAccountId != null
+              ? 'Account #$selectedAccountId'
+              : 'No Account');
+      final List<String> partsEn = <String>[
+        if (bookLabel.isNotEmpty) 'Ledger: $bookLabel',
+        'Type: $typeLabelEn${isEditSlot && editingBillId != null ? " (Edit #$editingBillId)" : " (New)"}',
+        'Title: ${effectiveTitleDisplayForLocale("en")}',
+        'Account: $accEn',
+        'Amount: $amtText $effectiveCurrencyCode',
+        if (remark.trim().isNotEmpty) 'Note: ${remark.trim()}',
+        if (omittedAttachmentCount > 0)
+          'Pending attachments: $omittedAttachmentCount',
+      ];
+      return partsEn.join(' · ');
+    }
     final String typeLabel =
         BillTypeCapability.registry[billType]?.labelZh ?? '记账';
     final String sym =
@@ -486,7 +536,53 @@ class QuickAddOverwriteArbitrationRequest extends Equatable {
   final QuickAddDraftFormSnapshot candidateSnapshot;
 
   /// 构建遵守 `AmountMaskCubit` 掩码的双向对比串（以 `↔ 变更明细：` 开头，0 明文数字泄漏）。
-  String buildBidirectionalDiffLine(AmountPrivacyMasker masker) {
+  String buildBidirectionalDiffLine(
+    AmountPrivacyMasker masker, {
+    String languageCode = 'zh',
+  }) {
+    if (languageCode.toLowerCase().startsWith('en')) {
+      final List<String> diffsEn = <String>[];
+      final String prevTypeEn =
+          BillTypeCapability.registry[previousSnapshot.billType]?.labelEn ?? '';
+      final String nextTypeEn =
+          BillTypeCapability.registry[candidateSnapshot.billType]?.labelEn ?? '';
+      if (prevTypeEn != nextTypeEn) {
+        diffsEn.add('Type "$prevTypeEn → $nextTypeEn"');
+      }
+      if (previousSnapshot.previewMoney != candidateSnapshot.previewMoney ||
+          previousSnapshot.mainExpression != candidateSnapshot.mainExpression) {
+        final String prevSym = QuickAddEquationSummary.currencySymbolForIso(
+          previousSnapshot.effectiveCurrencyCode,
+        );
+        final String nextSym = QuickAddEquationSummary.currencySymbolForIso(
+          candidateSnapshot.effectiveCurrencyCode,
+        );
+        final String prevAmt = masker.formatMoney(
+          previousSnapshot.previewMoney,
+          currencyPrefix: prevSym,
+          spaceAfterPrefix: false,
+        );
+        final String nextAmt = masker.formatMoney(
+          candidateSnapshot.previewMoney,
+          currencyPrefix: nextSym,
+          spaceAfterPrefix: false,
+        );
+        diffsEn.add('Amount "$prevAmt → $nextAmt"');
+      }
+      if (previousSnapshot.remark.trim() != candidateSnapshot.remark.trim()) {
+        final String pRem = previousSnapshot.remark.trim().isEmpty
+            ? 'Empty'
+            : previousSnapshot.remark.trim();
+        final String nRem = candidateSnapshot.remark.trim().isEmpty
+            ? 'Empty'
+            : candidateSnapshot.remark.trim();
+        diffsEn.add('Note "$pRem → $nRem"');
+      }
+      if (diffsEn.isEmpty) {
+        diffsEn.add('Draft options updated');
+      }
+      return '↔ Changes: ${diffsEn.join(" · ")}';
+    }
     final List<String> diffs = <String>[];
 
     final String prevType =

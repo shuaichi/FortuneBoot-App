@@ -5,14 +5,30 @@ import 'package:meta/meta.dart';
 
 /// 单据 V2 业务类型（服务端 Java Wire 类型为 `Integer type`: `1/2/3`）。
 enum FinanceOrderType {
-  reimbursement(1, '报销', '报销'),
-  loanOut(2, '借出（别人欠我）', '借出'),
-  loanIn(3, '借入（我欠别人）', '借入');
+  reimbursement(1, '报销', '报销', 'Expense Claim', 'Expense Claim'),
+  loanOut(2, '借出（别人欠我）', '借出', 'Lent (Owed to Me)', 'Lent'),
+  loanIn(3, '借入（我欠别人）', '借入', 'Borrowed (I Owe)', 'Borrowed');
 
-  const FinanceOrderType(this.code, this.labelZh, this.shortBadgeZh);
+  const FinanceOrderType(
+    this.code,
+    this.labelZh,
+    this.shortBadgeZh,
+    this.labelEn,
+    this.shortBadgeEn,
+  );
   final int code;
   final String labelZh;
   final String shortBadgeZh;
+  final String labelEn;
+  final String shortBadgeEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+
+  String shortBadgeForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en')
+          ? shortBadgeEn
+          : shortBadgeZh;
 
   static FinanceOrderType fromWireCode(int code) {
     for (final FinanceOrderType value in FinanceOrderType.values) {
@@ -38,14 +54,18 @@ enum FinanceOrderType {
 
 /// 单据 V2 分录账务组件分类（严格对齐服务端 `FinanceOrderComponentEnum`）。
 enum OrderComponentKind {
-  principal('PRINCIPAL', '本金'),
-  interest('INTEREST', '利息'),
-  fee('FEE', '手续费'),
-  writeOff('WRITE_OFF', '差额结清');
+  principal('PRINCIPAL', '本金', 'Principal'),
+  interest('INTEREST', '利息', 'Interest'),
+  fee('FEE', '手续费', 'Fee'),
+  writeOff('WRITE_OFF', '差额结清', 'Write-Off');
 
-  const OrderComponentKind(this.wireCode, this.labelZh);
+  const OrderComponentKind(this.wireCode, this.labelZh, this.labelEn);
   final String wireCode;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   static OrderComponentKind? tryFromWire(String? raw) {
     if (raw == null) {
@@ -113,6 +133,32 @@ class EnrichedOrderActionCapsuleDto extends Equatable {
   final bool isLockedByReadOnlyGuard;
   final String disabledReasonZh;
 
+  String disabledReasonForLocale(String languageCode) {
+    if (!languageCode.trim().toLowerCase().startsWith('en') ||
+        disabledReasonZh.isEmpty) {
+      return disabledReasonZh;
+    }
+    if (disabledReasonZh == '访客角色只读，无记账写权限') {
+      return 'Read-only visitor role cannot record entries';
+    }
+    if (disabledReasonZh == '单据处于待核对只读保护态，请先核对确认') {
+      return 'Order is locked pending review confirmation';
+    }
+    if (disabledReasonZh == '单据已归档关闭，不可新增单内分录') {
+      return 'Archived order cannot accept new entries';
+    }
+    if (disabledReasonZh.startsWith('当前待结清余额为 0')) {
+      return 'Pending balance is 0; principal settlement & write-off are locked';
+    }
+    if (disabledReasonZh == '草稿预立项阶段请先记首笔本金发生分录') {
+      return 'Record the initial principal entry first while in draft';
+    }
+    if (disabledReasonZh.startsWith('当前单据状态不允许执行')) {
+      return 'Action "${capability.labelEn}" is unavailable in current status';
+    }
+    return 'Read-only state';
+  }
+
   bool get isEnabled =>
       isAllowedByServerWhitelist &&
       !isLockedByZeroPending &&
@@ -152,6 +198,25 @@ class OrderActionCapability extends Equatable {
   final OrderComponentKind orderComponent;
   final int mappedBillType;
   final String labelZh;
+
+  String get labelEn => switch (actionCode) {
+        'ADVANCE' => 'Record Advance',
+        'REIMBURSE' => 'Receive Payout',
+        'LOAN_OUT' => 'Lend Principal',
+        'LOAN_RECOVER' => 'Collect Repayment',
+        'LOAN_IN' => 'Borrow Principal',
+        'LOAN_REPAY' => 'Repay Principal',
+        'INTEREST_IN' => 'Interest Income',
+        'INTEREST_OUT' => 'Interest Expense',
+        'FEE' => 'Service Fee',
+        'WRITE_OFF' => applicableOrderTypes.contains(3)
+            ? 'Debt Forgiveness'
+            : 'Write-Off Balance',
+        _ => actionCode,
+      };
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
   final OrderAccountSelectionPolicy accountPolicy;
   final CategoryTreeDomain categoryTreeDomain;
   final bool defaultInclude;

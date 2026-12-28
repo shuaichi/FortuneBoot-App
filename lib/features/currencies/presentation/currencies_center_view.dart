@@ -6,6 +6,7 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/currencies/application/currencies_cubit.dart';
 import 'package:fortuneboot/features/currencies/data/currencies_models_and_service.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// View 5.3 全球汇率查询与超管刷新中心（`UI-P6B` Apple HIG 重塑 + 严守门禁 `G-M1-05`、`G-M2-01`、`G-M2-04`）：
 /// 1. 智能本位币锚定：基准货币默认跟随当前活跃账本本位币（如 `CNY · 人民币`），点击基准行可切换任意基准币；
@@ -83,12 +84,18 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
     final List<String> rest = candidateSet.toList()..sort();
     orderedCodes.addAll(rest);
 
+    final String lang = context.languageCode;
     final List<FbPickerOption<String>> options = <FbPickerOption<String>>[
       for (final String iso in orderedCodes)
         FbPickerOption<String>(
           value: iso,
-          label: FbCurrencyDisplayHelper.formatDisplayLabel(rawCode: iso),
-          subtitle: iso == activeBookBase ? '当前账本本位币' : null,
+          label: FbCurrencyDisplayHelper.formatDisplayLabel(
+            rawCode: iso,
+            languageCode: lang,
+          ),
+          subtitle: iso == activeBookBase
+              ? context.tr('当前账本本位币', 'Active Book Base Currency')
+              : null,
           searchKeywords: FbCurrencyDisplayHelper.buildSearchKeywords(
             rawCode: iso,
           ),
@@ -99,11 +106,14 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
     final FbPickerOption<String>? picked =
         await FbSearchablePickerSheet.showSingle<String>(
       context: context,
-      title: '选择基准货币',
+      title: context.tr('选择基准货币', 'Select Base Currency'),
       options: options,
       initialSelectedValue:
           FbCurrencyDisplayHelper.extractCleanIsoCode(fxState.baseCurrency),
-      searchHintText: '搜索货币代码或中文名称（如 CNY、美元）',
+      searchHintText: context.tr(
+        '搜索货币代码或中文名称（如 CNY、美元）',
+        'Search currency code or name (e.g. USD, Euro)',
+      ),
     );
     if (picked != null && mounted) {
       await widget.cubit.switchBaseCurrency(picked.value);
@@ -192,8 +202,11 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
           builder: (BuildContext context, CurrenciesCenterState fxState) {
             final String activeBaseIso = FbCurrencyDisplayHelper
                 .extractCleanIsoCode(fxState.baseCurrency);
-            final String baseDisplayLabel = FbCurrencyDisplayHelper
-                .formatDisplayLabel(rawCode: activeBaseIso);
+            final String baseDisplayLabel =
+                FbCurrencyDisplayHelper.formatDisplayLabel(
+              rawCode: activeBaseIso,
+              languageCode: context.languageCode,
+            );
             final ({
               List<FortuneCurrencyVo> pinnedCommon,
               List<FortuneCurrencyVo> otherGlobal,
@@ -227,7 +240,10 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                           rowKey: const ValueKey<String>(
                             'fx_base_currency_anchor_row',
                           ),
-                          semanticsLabel: '基准货币：$baseDisplayLabel，点击切换',
+                          semanticsLabel: context.tr(
+                            '基准货币：$baseDisplayLabel，点击切换',
+                            'Base Currency: $baseDisplayLabel, tap to switch',
+                          ),
                           onTap: () => _openBaseCurrencyPicker(
                             context: context,
                             fxState: fxState,
@@ -252,7 +268,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                                           const SizedBox(width: 12.0),
                                           Expanded(
                                             child: BalancedCjkLabel(
-                                              '基准货币',
+                                              context.tr('基准货币', 'Base Currency'),
                                               style: TextStyle(
                                                 fontSize: 14.5,
                                                 fontWeight: FontWeight.w600,
@@ -282,7 +298,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                                           padding:
                                               const EdgeInsets.only(top: 2.0),
                                           child: Text(
-                                            '已自动跟随当前账本本位币',
+                                            context.tr('已自动跟随当前账本本位币', 'Synced with active ledger base currency'),
                                             style: TextStyle(
                                               fontSize: 11.5,
                                               color: surfaces.mutedInk,
@@ -303,7 +319,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                                               CrossAxisAlignment.start,
                                           children: <Widget>[
                                             BalancedCjkLabel(
-                                              '基准货币',
+                                              context.tr('基准货币', 'Base Currency'),
                                               style: TextStyle(
                                                 fontSize: 14.5,
                                                 fontWeight: FontWeight.w600,
@@ -313,7 +329,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                                             if (activeBookBase.isNotEmpty &&
                                                 activeBaseIso == activeBookBase)
                                               Text(
-                                                '已自动跟随当前账本本位币',
+                                                context.tr('已自动跟随当前账本本位币', 'Synced with active ledger base currency'),
                                                 style: TextStyle(
                                                   fontSize: 11.5,
                                                   color: surfaces.mutedInk,
@@ -361,8 +377,8 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                                   'fx_refresh_global_rates_btn',
                                 ),
                                 label: fxState.isRefreshing
-                                    ? '正在同步最新汇率…'
-                                    : '手动同步最新汇率',
+                                    ? context.tr('正在同步最新汇率…', 'Syncing Exchange Rates…')
+                                    : context.tr('手动同步最新汇率', 'Sync Latest Rates'),
                                 variant: canRefresh
                                     ? HigButtonVariant.primary
                                     : HigButtonVariant.secondary,
@@ -387,7 +403,10 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                                       vertical: 7.0,
                                     ),
                                     child: Text(
-                                      '参考汇率每日自动更新；手动实时同步仅限服务器管理员',
+                                      context.tr(
+                                        '参考汇率每日自动更新；手动实时同步仅限服务器管理员',
+                                        'Reference rates update daily; real-time sync requires Server Admin',
+                                      ),
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w500,
@@ -410,7 +429,10 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                     textFieldKey:
                         const ValueKey<String>('fx_target_search_field'),
                     controller: _searchCtrl,
-                    hintText: '搜索币种代码或中文名（如 美元、HKD、日元）',
+                    hintText: context.tr(
+                      '搜索币种代码或中文名（如 美元、HKD、日元）',
+                      'Search currency code or name (e.g. USD, HKD, Yen)',
+                    ),
                     onChanged: widget.cubit.updateSearchKeyword,
                     onClear: () => widget.cubit.updateSearchKeyword(''),
                   ),
@@ -431,8 +453,10 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                       child: Padding(
                         padding: const EdgeInsets.all(12.0),
                         child: Text(
-                          fxState.statusMessage ??
-                              '手动刷新触发 60 秒 3 次限流冷却，请稍候重试',
+                          context.trMsg(
+                            fxState.statusMessage ??
+                                '手动刷新触发 60 秒 3 次限流冷却，请稍候重试',
+                          ),
                           style: TextStyle(
                             fontSize: 12.0,
                             fontWeight: FontWeight.w600,
@@ -461,7 +485,9 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             Text(
-                              fxState.statusMessage ?? '在线汇率服务暂时不可用',
+                              context.trMsg(
+                                fxState.statusMessage ?? '在线汇率服务暂时不可用',
+                              ),
                               style: TextStyle(
                                 fontSize: 12.0,
                                 fontWeight: FontWeight.w600,
@@ -471,7 +497,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                             const SizedBox(height: 8.0),
                             HigButton(
                               key: const ValueKey<String>('fx_retry_load_btn'),
-                              label: '重新加载汇率表',
+                              label: context.tr('重新加载汇率表', 'Reload Exchange Rates'),
                               variant: HigButtonVariant.secondary,
                               onPressed: widget.cubit.loadRates,
                             ),
@@ -490,7 +516,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                       child: Padding(
                         padding: const EdgeInsets.all(10.0),
                         child: Text(
-                          fxState.statusMessage!,
+                          context.trMsg(fxState.statusMessage!),
                           style: TextStyle(
                             fontSize: 12.0,
                             fontWeight: FontWeight.w600,
@@ -506,7 +532,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24.0),
                       child: Text(
-                        '正在拉取全球参考汇率…',
+                        context.tr('正在拉取全球参考汇率…', 'Loading global exchange rates…'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13.0,
@@ -521,7 +547,7 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                       child: Padding(
                         padding: const EdgeInsets.all(18.0),
                         child: Text(
-                          '暂无匹配的货币记录',
+                          context.tr('暂无匹配的货币记录', 'No matching currencies'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13.0,
@@ -532,7 +558,9 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                     ),
                   ] else ...<Widget>[
                     if (groups.pinnedCommon.isNotEmpty) ...<Widget>[
-                      const HigGroupedSectionHeader('常用与账本关联币种'),
+                      HigGroupedSectionHeader(
+                        context.tr('常用与账本关联币种', 'Pinned & Book Currencies'),
+                      ),
                       HigGroupedSectionCard(
                         key: const ValueKey<String>(
                           'fx_pinned_common_currencies_card',
@@ -565,7 +593,9 @@ class _CurrenciesCenterViewState extends State<CurrenciesCenterView> {
                       ),
                     ],
                     if (groups.otherGlobal.isNotEmpty) ...<Widget>[
-                      const HigGroupedSectionHeader('其他全球货币'),
+                      HigGroupedSectionHeader(
+                        context.tr('其他全球货币', 'Other Currencies'),
+                      ),
                       HigGroupedSectionCard(
                         key: const ValueKey<String>(
                           'fx_other_global_currencies_card',
@@ -630,8 +660,10 @@ class _CurrencyRateGroupedRow extends StatelessWidget {
         FbCurrencyDisplayHelper.extractCleanIsoCode(item.currencyName);
     final String itemBaseIso =
         FbCurrencyDisplayHelper.extractCleanIsoCode(item.baseCurrency);
-    final String displayLabel =
-        FbCurrencyDisplayHelper.formatDisplayLabel(rawCode: targetIso);
+    final String displayLabel = FbCurrencyDisplayHelper.formatDisplayLabel(
+      rawCode: targetIso,
+      languageCode: context.languageCode,
+    );
 
     return BlocBuilder<AmountMaskCubit, AmountMaskState>(
       builder: (BuildContext context, AmountMaskState maskState) {
@@ -647,16 +679,20 @@ class _CurrencyRateGroupedRow extends StatelessWidget {
             : (hidden
                 ? '1 $itemBaseIso = ${AmountPrivacyMasker.maskedToken} $targetIso'
                 : '1 $itemBaseIso = ${item.formattedForwardRate4} $targetIso');
+        final String invPrefix = context.tr('反向', 'Inverse');
         final String reverseSubtitleText = standardBaseMatch
             ? (hidden
-                ? '反向 1 $itemBaseIso = ${AmountPrivacyMasker.maskedToken} $targetIso'
-                : '反向 1 $itemBaseIso = ${item.formattedForwardRate4} $targetIso')
+                ? '$invPrefix 1 $itemBaseIso = ${AmountPrivacyMasker.maskedToken} $targetIso'
+                : '$invPrefix 1 $itemBaseIso = ${item.formattedForwardRate4} $targetIso')
             : (hidden
-                ? '反向 1 $targetIso = ${AmountPrivacyMasker.maskedToken} $itemBaseIso'
-                : '反向 1 $targetIso = ${item.formattedReverseRate4} $itemBaseIso');
+                ? '$invPrefix 1 $targetIso = ${AmountPrivacyMasker.maskedToken} $itemBaseIso'
+                : '$invPrefix 1 $targetIso = ${item.formattedReverseRate4} $itemBaseIso');
 
+        final String sep = context.tr('，', ', ');
         final String rowSemantics = maskState.masker.formatSemanticsLabel(
-          visibleLabel: '$displayLabel，$primaryEquationText，$reverseSubtitleText',
+          visibleLabel:
+              '$displayLabel$sep$primaryEquationText$sep$reverseSubtitleText',
+          english: context.isEn,
         );
 
         final Widget titleBlock = Wrap(
@@ -684,7 +720,7 @@ class _CurrencyRateGroupedRow extends StatelessWidget {
                     vertical: 2.0,
                   ),
                   child: Text(
-                    '账本关联',
+                    context.tr('账本关联', 'In Book'),
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,

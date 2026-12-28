@@ -139,6 +139,25 @@ class BillTypeCapability extends Equatable {
   final int billType;
   final String enumCode;
   final String labelZh;
+
+  String get labelEn => switch (billType) {
+        1 => 'Expense',
+        2 => 'Income',
+        3 => 'Transfer',
+        4 => 'Balance Adjust',
+        5 => 'Investment Gain',
+        6 => 'Investment Loss',
+        7 => 'Claim Advance',
+        8 => 'Reimbursement',
+        9 => 'Loan Out',
+        10 => 'Loan Repayment In',
+        11 => 'Loan In',
+        12 => 'Loan Repayment Out',
+        _ => 'Transaction',
+      };
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
   final BillPipelineKind pipeline;
   final bool allowPublicCreate;
   final bool allowRegularEdit;

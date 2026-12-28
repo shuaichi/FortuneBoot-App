@@ -9,6 +9,7 @@ import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/bills/application/bills_stream_cubit.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L2` 主流水高密度果味工作台（1 行检索排序筛选栏 + 36×36pt 分类彩底语义图标 + 双同向键集分页 + `#billId` 青绿聚焦）。
 ///
@@ -48,7 +49,7 @@ class BillsStreamScreen extends StatefulWidget {
         return HigIconButton(
           key: const ValueKey<String>('bills_top_more_menu_btn'),
           icon: Icons.more_horiz_rounded,
-          semanticsLabel: '更多账单工具',
+          semanticsLabel: context.tr('更多账单工具', 'More Bill Actions'),
           onPressed: () => _showBillsTopMoreMenuSheet(
             context: context,
             cubit: cubit,
@@ -87,7 +88,7 @@ class BillsStreamScreen extends StatefulWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             BalancedCjkLabel(
-                              '账单更多操作',
+                              sheetCtx.tr('账单更多操作', 'Bill Actions'),
                               style: TextStyle(
                                 fontSize: 16.0,
                                 fontWeight: FontWeight.w700,
@@ -96,7 +97,7 @@ class BillsStreamScreen extends StatefulWidget {
                             ),
                             const SizedBox(height: 2.0),
                             Text(
-                              '共 ${state.totalCount} 笔${state.recycleBinMode ? "（回收站）" : ""}',
+                              sheetCtx.tr('共 ${state.totalCount} 笔${state.recycleBinMode ? "（回收站）" : ""}', '${state.totalCount} entries${state.recycleBinMode ? " (Recycle Bin)" : ""}'),
                               key: const ValueKey<String>(
                                 'bills_total_count_badge',
                               ),
@@ -125,7 +126,7 @@ class BillsStreamScreen extends StatefulWidget {
                           button: true,
                           enabled: !state.isExportingDualCurrencyCsv,
                           excludeSemantics: true,
-                          label: '导出当前筛选流水双币种对账 CSV',
+                          label: sheetCtx.tr('导出当前筛选流水双币种对账 CSV', 'Export Filtered Dual-Currency CSV'),
                           child: HigCupertinoPressableRow(
                             rowKey: const ValueKey<String>(
                               'bills_export_dual_currency_csv_btn',
@@ -152,8 +153,8 @@ class BillsStreamScreen extends StatefulWidget {
                                 Expanded(
                                   child: BalancedCjkLabel(
                                     state.isExportingDualCurrencyCsv
-                                        ? '正在导出账单明细...'
-                                        : '导出账单明细 (CSV)',
+                                        ? sheetCtx.tr('正在导出账单明细...', 'Exporting CSV...')
+                                        : sheetCtx.tr('导出账单明细 (CSV)', 'Export CSV'),
                                     style: TextStyle(
                                       fontSize: 15.0,
                                       fontWeight: FontWeight.w500,
@@ -173,8 +174,8 @@ class BillsStreamScreen extends StatefulWidget {
                             'bills_toggle_recycle_bin_view_chip',
                           ),
                           semanticsLabel: state.recycleBinMode
-                              ? '退出账单回收站'
-                              : '账单回收站',
+                              ? sheetCtx.tr('退出账单回收站', 'Exit Recycle Bin')
+                              : sheetCtx.tr('账单回收站', 'Recycle Bin'),
                           onTap: () {
                             Navigator.of(sheetCtx).pop();
                             cubit.setRecycleBinViewMode(!state.recycleBinMode);
@@ -198,8 +199,8 @@ class BillsStreamScreen extends StatefulWidget {
                                 Expanded(
                                   child: BalancedCjkLabel(
                                     state.recycleBinMode
-                                        ? '退出账单回收站'
-                                        : '账单回收站',
+                                        ? sheetCtx.tr('退出账单回收站', 'Exit Recycle Bin')
+                                        : sheetCtx.tr('账单回收站', 'Recycle Bin'),
                                     style: TextStyle(
                                       fontSize: 15.0,
                                       fontWeight: FontWeight.w500,
@@ -218,7 +219,7 @@ class BillsStreamScreen extends StatefulWidget {
                             rowKey: const ValueKey<String>(
                               'bills_more_open_import_export_btn',
                             ),
-                            semanticsLabel: '账单导入与对账中心',
+                            semanticsLabel: sheetCtx.tr('账单导入与对账中心', 'Import & Export Center'),
                             onTap: () {
                               Navigator.of(sheetCtx).pop();
                               onOpenImportExportCenter();
@@ -236,7 +237,7 @@ class BillsStreamScreen extends StatefulWidget {
                                   const SizedBox(width: 12.0),
                                   Expanded(
                                     child: BalancedCjkLabel(
-                                      '批量导入账单 (Excel / CSV)',
+                                      sheetCtx.tr('批量导入账单 (Excel / CSV)', 'Import & Export Bills (Excel / CSV)'),
                                       style: TextStyle(
                                         fontSize: 15.0,
                                         fontWeight: FontWeight.w500,
@@ -667,8 +668,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       'bills_csv_export_blocked_banner',
                     ),
                     card: semantic.dangerCrimson,
-                    text: state.csvExportBlockedOrErrorMessage!,
-                    actionLabel: '知道了',
+                    text: context.trMsg(state.csvExportBlockedOrErrorMessage!),
+                    actionLabel: context.tr('知道了', 'Got It'),
                     onAction: () => widget.cubit.dismissCsvExportFeedback(),
                   ),
                   const SizedBox(height: 10.0),
@@ -680,8 +681,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       'bills_csv_export_success_banner',
                     ),
                     card: semantic.systemSuccessTeal,
-                    text: state.csvExportSuccessMessage!,
-                    actionLabel: '收起',
+                    text: context.trMsg(state.csvExportSuccessMessage!),
+                    actionLabel: context.tr('收起', 'Dismiss'),
                     onAction: () => widget.cubit.dismissCsvExportFeedback(),
                   ),
                   const SizedBox(height: 10.0),
@@ -691,8 +692,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   _buildBannerCard(
                     key: const ValueKey<String>('bills_validation_error_banner'),
                     card: semantic.dangerCrimson,
-                    text: state.validationOrActionError!,
-                    actionLabel: '知道了',
+                    text: context.trMsg(state.validationOrActionError!),
+                    actionLabel: context.tr('知道了', 'Got It'),
                     onAction: () =>
                         widget.cubit.clearValidationOrActionError(),
                   ),
@@ -706,8 +707,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     ),
                     card: semantic.pendingAmber,
                     text: state.fxQuarantinedCount > 0
-                        ? '汇率提示：当前账本有 ${state.fxQuarantinedCount} 笔未配置汇率的外币历史流水暂未计入本位币汇总，在汇率中心补齐后将自动更新。'
-                        : '汇率提示：当前账本有未配置汇率的外币历史流水暂未计入本位币汇总，在汇率中心补齐后将自动更新。',
+                        ? context.tr('汇率提示：当前账本有 ${state.fxQuarantinedCount} 笔未配置汇率的外币历史流水暂未计入本位币汇总，在汇率中心补齐后将自动更新。', 'FX Notice: ${state.fxQuarantinedCount} foreign-currency entries lack exchange rates and are excluded from base totals until configured in Currencies.')
+                        : context.tr('汇率提示：当前账本有未配置汇率的外币历史流水暂未计入本位币汇总，在汇率中心补齐后将自动更新。', 'FX Notice: Some foreign-currency entries lack exchange rates and are excluded from base totals until configured in Currencies.'),
                   ),
                   const SizedBox(height: 10.0),
                 ],
@@ -718,9 +719,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       'bills_watermark_reanchored_banner',
                     ),
                     card: semantic.systemSuccessTeal,
-                    text: state.watermarkReanchorMessage ??
-                        '账本数据已更新，已同步最新列表',
-                    actionLabel: '收起',
+                    text: context.trMsg(state.watermarkReanchorMessage ?? '账本数据已更新，已同步最新列表'),
+                    actionLabel: context.tr('收起', 'Dismiss'),
                     onAction: () =>
                         widget.cubit.dismissWatermarkReanchorBanner(),
                   ),
@@ -731,8 +731,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   _buildBannerCard(
                     key: const ValueKey<String>('bills_receipt_locate_banner'),
                     card: semantic.systemSuccessTeal,
-                    text: '入账回执定位：已定位到目标流水',
-                    actionLabel: '滚动至此笔',
+                    text: context.tr('入账回执定位：已定位到目标流水', 'Receipt Located: Highlighted target entry'),
+                    actionLabel: context.tr('滚动至此笔', 'Scroll to Entry'),
                     onAction: () =>
                         _scrollToHighlightedBill(state.highlightedBillId!),
                     closeButtonKey: const ValueKey<String>(
@@ -744,31 +744,31 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                 ],
 
                 if (state.isLoadingFirstPage)
-                  const HigDecoupledPulseSkeleton(
-                    key: ValueKey<String>('bills_loading_skeleton'),
-                    statusLabel: '正在加载账单流水...',
+                  HigDecoupledPulseSkeleton(
+                    key: const ValueKey<String>('bills_loading_skeleton'),
+                    statusLabel: context.tr('正在加载账单流水...', 'Loading ledger entries...'),
                     placeholderBarCount: 4,
                   )
                 else if (state.pageErrorMessage != null)
                   HigModuleInlineRetryCard(
                     key: const ValueKey<String>('bills_page_error_retry_card'),
-                    title: '加载账单流水失败',
-                    message: state.pageErrorMessage!,
+                    title: context.tr('加载账单流水失败', 'Failed to Load Entries'),
+                    message: context.trMsg(state.pageErrorMessage!),
                     onRetry: () => widget.cubit.loadFirstPage(),
                   )
                 else if (state.items.isEmpty)
                   HigModuleEmptyStateCard(
                     key: const ValueKey<String>('bills_empty_state_card'),
                     title: state.recycleBinMode
-                        ? '流水回收站为空'
+                        ? context.tr('流水回收站为空', 'Recycle Bin is Empty')
                         : (state.filter.hasAnyActiveFilter
-                            ? '当前筛选条件下暂无匹配流水'
-                            : '当前账本暂无流水记录'),
+                            ? context.tr('当前筛选条件下暂无匹配流水', 'No Matching Entries')
+                            : context.tr('当前账本暂无流水记录', 'No Ledger Entries Yet')),
                     subtitle: state.filter.hasAnyActiveFilter
-                        ? '可清空筛选条件查看全账本记录'
-                        : '点击新建记账即可录入第一笔账单',
+                        ? context.tr('可清空筛选条件查看全账本记录', 'Clear filters to view all ledger entries')
+                        : context.tr('点击新建记账即可录入第一笔账单', 'Tap Quick Record to add your first entry'),
                     actionLabel:
-                        state.filter.hasAnyActiveFilter ? '清空全部筛选' : null,
+                        state.filter.hasAnyActiveFilter ? context.tr('清空全部筛选', 'Clear All Filters') : null,
                     onAction: state.filter.hasAnyActiveFilter
                         ? () => widget.cubit.clearAll13Filters()
                         : null,
@@ -802,7 +802,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   const SizedBox(height: 12.0),
                   HigButton(
                     key: const ValueKey<String>('bills_load_next_page_btn'),
-                    label: state.isLoadingMore ? '正在加载下一页...' : '加载更多流水',
+                    label: state.isLoadingMore ? context.tr('正在加载下一页...', 'Loading more...') : context.tr('加载更多流水', 'Load More'),
                     variant: HigButtonVariant.secondary,
                     expandFullWidth: true,
                     onPressed: state.isLoadingMore
@@ -814,7 +814,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   const SizedBox(height: 8.0),
                   Center(
                     child: Text(
-                      '已加载全部 · 共 ${state.totalCount} 笔',
+                      context.tr('已加载全部 · 共 ${state.totalCount} 笔', 'All loaded · ${state.totalCount} entries'),
                       key: const ValueKey<String>(
                         'bills_footer_total_count_text',
                       ),
@@ -887,8 +887,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             final bool isAsc =
                 state.filter.orderDirection == BillSortDirection.ascending;
             final String dirText = byAmount
-                ? (isAsc ? '金额从低到高（升序）' : '金额从高到低（降序）')
-                : (isAsc ? '时间从早到晚（升序）' : '时间从新到旧（降序）');
+                ? (isAsc ? sheetCtx.tr('金额从低到高（升序）', 'Amount: Low to High') : sheetCtx.tr('金额从高到低（降序）', 'Amount: High to Low'))
+                : (isAsc ? sheetCtx.tr('时间从早到晚（升序）', 'Time: Oldest First') : sheetCtx.tr('时间从新到旧（降序）', 'Time: Newest First'));
 
             return Padding(
               padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
@@ -900,7 +900,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     children: <Widget>[
                       Expanded(
                         child: BalancedCjkLabel(
-                          '账单排序方式',
+                          sheetCtx.tr('账单排序方式', 'Sort Bills'),
                           style: TextStyle(
                             fontSize: 16.0,
                             fontWeight: FontWeight.w700,
@@ -922,18 +922,18 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     onChanged: (BillSortColumn col) {
                       widget.cubit.switchSortColumn(col);
                     },
-                    items: const <HigSegmentItem<BillSortColumn>>[
+                    items: <HigSegmentItem<BillSortColumn>>[
                       HigSegmentItem<BillSortColumn>(
                         value: BillSortColumn.tradeTime,
-                        label: '按时间',
-                        itemKey: ValueKey<String>(
+                        label: sheetCtx.tr('按时间', 'By Time'),
+                        itemKey: const ValueKey<String>(
                           'bills_sort_trade_time_chip',
                         ),
                       ),
                       HigSegmentItem<BillSortColumn>(
                         value: BillSortColumn.convertedAmount,
-                        label: '按金额',
-                        itemKey: ValueKey<String>(
+                        label: sheetCtx.tr('按金额', 'By Amount'),
+                        itemKey: const ValueKey<String>(
                           'bills_sort_converted_amount_chip',
                         ),
                       ),
@@ -945,7 +945,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       rowKey: const ValueKey<String>(
                         'bills_sort_direction_chip',
                       ),
-                      semanticsLabel: '切换升降序：$dirText',
+                      semanticsLabel: sheetCtx.tr('切换升降序：$dirText', 'Toggle direction: $dirText'),
                       onTap: () => widget.cubit.toggleSortDirection(),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -971,7 +971,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                               ),
                             ),
                             BalancedCjkLabel(
-                              '点击切换',
+                              sheetCtx.tr('点击切换', 'Switch'),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: surfaces.mutedInk,
@@ -1006,7 +1006,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     final bool byAmount =
         state.filter.orderColumn == BillSortColumn.convertedAmount;
     final bool isAsc = state.filter.orderDirection == BillSortDirection.ascending;
-    final String sortShortLabel = byAmount ? '按金额' : '按时间';
+    final String sortShortLabel = byAmount ? context.tr('按金额', 'By Amount') : context.tr('按时间', 'By Time');
 
     final Widget searchField = Listener(
       behavior: HitTestBehavior.translucent,
@@ -1018,7 +1018,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       child: HigCupertinoSearchField(
         textFieldKey: const ValueKey<String>('bills_quick_title_search_field'),
         controller: _quickTitleController,
-        hintText: '搜索账单标题',
+        hintText: context.tr('搜索账单标题', 'Search bills...'),
         onChanged: (String raw) {
           if (state.highlightedBillId != null) {
             _dismissReceiptLocateBannerImmediately();
@@ -1035,14 +1035,14 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             key: const ValueKey<String>(
               'bills_sort_locked_flat_verify_pill',
             ),
-            label: '排序：最新交易时间（核对中）',
+            label: context.tr('排序：最新交易时间（核对中）', 'Sort: Latest Time (Verifying)'),
             selected: true,
             semanticCard: semantic.pendingAmber,
           )
         : HigTouchTarget(
             key: const ValueKey<String>('bills_sort_menu_btn'),
             semanticsLabel:
-                '排序：$sortShortLabel ${state.filter.orderDirection.labelZh}',
+                context.tr('排序：$sortShortLabel ${state.filter.orderDirection.labelZh}', 'Sort: $sortShortLabel ${isAsc ? "Asc" : "Desc"}'),
             onTap: () => _showBillsSortSheet(context),
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -1094,7 +1094,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     final Widget filterFunnelBtn = HigTouchTarget(
       key: const ValueKey<String>('bills_toggle_13_filters_chip'),
       semanticsLabel:
-          activeFilters > 0 ? '筛选流水（已激活 $activeFilters 项）' : '筛选流水',
+          activeFilters > 0 ? context.tr('筛选流水（已激活 $activeFilters 项）', 'Filter ($activeFilters active)') : context.tr('筛选流水', 'Filter'),
       onTap: () => widget.cubit.toggleFilterPanelExpanded(),
       child: Stack(
         clipBehavior: Clip.none,
@@ -1213,7 +1213,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                 runSpacing: 4.0,
                 children: <Widget>[
                   Text(
-                    '当前正在查看账单回收站（共 ${state.totalCount} 笔）',
+                    context.tr('当前正在查看账单回收站（共 ${state.totalCount} 笔）', 'Viewing Recycle Bin (${state.totalCount} entries)'),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -1221,7 +1221,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     ),
                   ),
                   HigActionChip(
-                    label: '退出回收站',
+                    label: context.tr('退出回收站', 'Exit Recycle Bin'),
                     semanticCard: semantic.pendingAmber,
                     onTap: () => widget.cubit.setRecycleBinViewMode(false),
                   ),
@@ -1238,7 +1238,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               Text(
-                '已筛 $activeFilters 项',
+                context.tr('已筛 $activeFilters 项', '$activeFilters Filters'),
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -1249,7 +1249,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                 key: const ValueKey<String>(
                   'bills_clear_all_13_filters_chip',
                 ),
-                label: '清除筛选',
+                label: context.tr('清除筛选', 'Clear'),
                 semanticCard: semantic.pendingAmber,
                 onTap: () => widget.cubit.clearAll13Filters(),
               ),
@@ -1308,8 +1308,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                             Expanded(
                               child: BalancedCjkLabel(
                                 draftCount > 0
-                                    ? '筛选流水（已选 $draftCount 项）'
-                                    : '筛选流水',
+                                    ? context.tr('筛选流水（已选 $draftCount 项）', 'Filter Bills ($draftCount)')
+                                    : context.tr('筛选流水', 'Filter Bills'),
                                 style: TextStyle(
                                   fontSize: 16.0,
                                   fontWeight: FontWeight.w700,
@@ -1322,7 +1322,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                               key: const ValueKey<String>(
                                 'bills_close_13_filters_btn',
                               ),
-                              semanticsLabel: '关闭筛选面板',
+                              semanticsLabel: context.tr('关闭筛选面板', 'Close Filters'),
                               onTap: widget.cubit.toggleFilterPanelExpanded,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
@@ -1359,7 +1359,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
 
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '起止交易日期'),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: context.tr('起止交易日期', 'Date Range')),
             const SizedBox(height: 6.0),
             HigSegmentedControl<String>(
               key: const ValueKey<String>(
@@ -1367,26 +1367,26 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               ),
               selectedValue: _resolveFilterDraftQuickPeriod(),
               onChanged: _applyFilterDraftQuickPeriod,
-              items: const <HigSegmentItem<String>>[
+              items: <HigSegmentItem<String>>[
                 HigSegmentItem<String>(
                   value: 'this_month',
-                  label: '本月',
-                  itemKey: ValueKey<String>('bills_filter_period_this_month'),
+                  label: context.tr('本月', 'This Month'),
+                  itemKey: const ValueKey<String>('bills_filter_period_this_month'),
                 ),
                 HigSegmentItem<String>(
                   value: 'last_month',
-                  label: '上月',
-                  itemKey: ValueKey<String>('bills_filter_period_last_month'),
+                  label: context.tr('上月', 'Last Month'),
+                  itemKey: const ValueKey<String>('bills_filter_period_last_month'),
                 ),
                 HigSegmentItem<String>(
                   value: 'this_year',
-                  label: '本年',
-                  itemKey: ValueKey<String>('bills_filter_period_this_year'),
+                  label: context.tr('本年', 'This Year'),
+                  itemKey: const ValueKey<String>('bills_filter_period_this_year'),
                 ),
                 HigSegmentItem<String>(
                   value: 'all',
-                  label: '全部',
-                  itemKey: ValueKey<String>('bills_filter_period_all'),
+                  label: context.tr('全部', 'All'),
+                  itemKey: const ValueKey<String>('bills_filter_period_all'),
                 ),
               ],
             ),
@@ -1405,8 +1405,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       'bills_filter_1_start_date_picker_btn',
                     ),
                     controller: _startDateController,
-                    label: '开始日期',
-                    hint: '不限起始日（点击选择）',
+                    label: context.tr('开始日期', 'Start Date'),
+                    hint: context.tr('不限起始日（点击选择）', 'Any start date'),
                     semantic: semantic,
                   ),
                   const HigInsetHairline(
@@ -1419,8 +1419,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       'bills_filter_1_end_date_picker_btn',
                     ),
                     controller: _endDateController,
-                    label: '结束日期',
-                    hint: '不限结束日（点击选择）',
+                    label: context.tr('结束日期', 'End Date'),
+                    hint: context.tr('不限结束日（点击选择）', 'Any end date'),
                     semantic: semantic,
                   ),
                 ],
@@ -1430,7 +1430,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
 
             _buildFilterSectionLabel(
               surfaces: surfaces,
-              normal: '金额区间（支持负数筛退款）',
+              normal: context.tr('金额区间（支持负数筛退款）', 'Amount Range (negatives match refunds)'),
             ),
             const SizedBox(height: 6.0),
             HigGroupedSectionCard(
@@ -1442,8 +1442,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     key: const ValueKey<String>('bills_filter_2_amount_min'),
                     controller: _amountMinController,
                     currencyPrefix: prefix,
-                    labelText: '最低金额',
-                    hintText: '支持负数如 -500.00',
+                    labelText: context.tr('最低金额', 'Min Amount'),
+                    hintText: context.tr('支持负数如 -500.00', 'e.g. -500.00'),
                     embeddedInGroupedCard: true,
                   ),
                   const HigInsetHairline(indent: 16.0),
@@ -1451,8 +1451,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     key: const ValueKey<String>('bills_filter_2_amount_max'),
                     controller: _amountMaxController,
                     currencyPrefix: prefix,
-                    labelText: '最高金额',
-                    hintText: '输入上限金额',
+                    labelText: context.tr('最高金额', 'Max Amount'),
+                    hintText: context.tr('输入上限金额', 'Upper limit'),
                     embeddedInGroupedCard: true,
                   ),
                 ],
@@ -1483,7 +1483,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                           cardNo: draftAcc.cardNo,
                           accountTypeCode: draftAcc.accountType.code,
                         ),
-                  label: '资金账户',
+                  label: context.tr('资金账户', 'Account'),
                   summaryText:
                       _resolveDraftAccountSummary(state.enabledAccounts),
                   isPlaceholder: _draftAccountId == null,
@@ -1495,7 +1495,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             FbPickerSummaryRow(
               key: const ValueKey<String>('bills_filter_4_bill_types_picker'),
               leadingIcon: Icons.swap_vert_rounded,
-              label: '流水类型',
+              label: context.tr('流水类型', 'Bill Type'),
               summaryText: _resolveDraftBillTypesSummary(),
               isPlaceholder: _draftBillTypes.isEmpty,
               onTap: () => _openFilterBillTypesSheet(context),
@@ -1504,17 +1504,17 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             FbPickerSummaryRow(
               key: const ValueKey<String>('bills_filter_5_category_picker'),
               leadingIcon: Icons.category_outlined,
-              label: '收支分类',
+              label: context.tr('收支分类', 'Category'),
               summaryText: _resolveMultiDictSummary(
                 options: state.dictionaries.categories,
                 selectedIds: _draftCategoryIds,
-                allLabel: '全部分类',
+                allLabel: context.tr('全部分类', 'All Categories'),
               ),
               isPlaceholder: _draftCategoryIds.isEmpty,
               onTap: () => _openFilterHierarchySheet(
                 context: context,
-                title: '筛选收支分类',
-                searchHint: '搜索分类名称或上级路径',
+                title: context.tr('筛选收支分类', 'Filter Categories'),
+                searchHint: context.tr('搜索分类名称或上级路径', 'Search category or path'),
                 options: state.dictionaries.categories,
                 selectedIds: _draftCategoryIds,
                 keyPrefix: 'bills_filter_5_category',
@@ -1529,18 +1529,18 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             FbPickerSummaryRow(
               key: const ValueKey<String>('bills_filter_6_tag_picker'),
               leadingIcon: Icons.sell_outlined,
-              label: '交易标签',
+              label: context.tr('交易标签', 'Tags'),
               summaryText: _resolveMultiDictSummary(
                 options: state.dictionaries.tags,
                 selectedIds: _draftTagIds,
-                allLabel: '全部标签',
+                allLabel: context.tr('全部标签', 'All Tags'),
                 prefixHash: true,
               ),
               isPlaceholder: _draftTagIds.isEmpty,
               onTap: () => _openFilterHierarchySheet(
                 context: context,
-                title: '筛选交易标签',
-                searchHint: '搜索标签名称',
+                title: context.tr('筛选交易标签', 'Filter Tags'),
+                searchHint: context.tr('搜索标签名称', 'Search tags'),
                 options: state.dictionaries.tags,
                 selectedIds: _draftTagIds,
                 keyPrefix: 'bills_filter_6_tag',
@@ -1555,11 +1555,11 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             FbPickerSummaryRow(
               key: const ValueKey<String>('bills_filter_7_member_picker'),
               leadingIcon: Icons.people_outline_rounded,
-              label: '记账成员',
+              label: context.tr('记账成员', 'Members'),
               summaryText: _resolveMultiDictSummary(
                 options: state.dictionaries.members,
                 selectedIds: _draftMemberIds,
-                allLabel: '全部成员',
+                allLabel: context.tr('全部成员', 'All Members'),
               ),
               isPlaceholder: _draftMemberIds.isEmpty,
               onTap: () => _openFilterMembersSheet(context, state),
@@ -1568,7 +1568,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             FbPickerSummaryRow(
               key: const ValueKey<String>('bills_filter_8_payee_picker'),
               leadingIcon: Icons.storefront_outlined,
-              label: '交易对象',
+              label: context.tr('交易对象', 'Payee'),
               summaryText: _resolveDraftPayeeSummary(state.dictionaries.payees),
               isPlaceholder: _draftPayeeId == null,
               onTap: () => _openFilterPayeeSheet(context, state),
@@ -1577,7 +1577,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
 
             _buildFilterSectionLabel(
               surfaces: surfaces,
-              normal: '标题与备注关键字',
+              normal: context.tr('标题与备注关键字', 'Title & Note Keywords'),
             ),
             const SizedBox(height: 6.0),
             HigGroupedSectionCard(
@@ -1588,16 +1588,16 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_9_title'),
                     controller: _drawerTitleController,
-                    label: '标题关键字',
-                    hint: '仅匹配账单标题',
+                    label: context.tr('标题关键字', 'Title Keyword'),
+                    hint: context.tr('仅匹配账单标题', 'Matches bill title'),
                     surfaces: surfaces,
                   ),
                   const HigInsetHairline(indent: 16.0),
                   _buildPlainTextField(
                     key: const ValueKey<String>('bills_filter_10_remark'),
                     controller: _drawerRemarkController,
-                    label: '备注关键字',
-                    hint: '仅匹配账单备注',
+                    label: context.tr('备注关键字', 'Note Keyword'),
+                    hint: context.tr('仅匹配账单备注', 'Matches bill note'),
                     surfaces: surfaces,
                   ),
                 ],
@@ -1605,51 +1605,51 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             ),
             const SizedBox(height: 12.0),
 
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '确认状态'),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: context.tr('确认状态', 'Confirmation')),
             const SizedBox(height: 6.0),
             HigSegmentedControl<bool?>(
               selectedValue: _draftConfirm,
               onChanged: (bool? v) => setState(() => _draftConfirm = v),
-              items: const <HigSegmentItem<bool?>>[
+              items: <HigSegmentItem<bool?>>[
                 HigSegmentItem<bool?>(
                   value: null,
-                  label: '全部状态',
-                  itemKey: ValueKey<String>('bills_filter_11_confirm_all'),
+                  label: context.tr('全部状态', 'All'),
+                  itemKey: const ValueKey<String>('bills_filter_11_confirm_all'),
                 ),
                 HigSegmentItem<bool?>(
                   value: true,
-                  label: '已确认',
-                  itemKey: ValueKey<String>('bills_filter_11_confirm_true'),
+                  label: context.tr('已确认', 'Confirmed'),
+                  itemKey: const ValueKey<String>('bills_filter_11_confirm_true'),
                 ),
                 HigSegmentItem<bool?>(
                   value: false,
-                  label: '待确认',
-                  itemKey: ValueKey<String>('bills_filter_11_confirm_false'),
+                  label: context.tr('待确认', 'Pending'),
+                  itemKey: const ValueKey<String>('bills_filter_11_confirm_false'),
                 ),
               ],
             ),
             const SizedBox(height: 12.0),
 
-            _buildFilterSectionLabel(surfaces: surfaces, normal: '统计状态'),
+            _buildFilterSectionLabel(surfaces: surfaces, normal: context.tr('统计状态', 'Statistics')),
             const SizedBox(height: 6.0),
             HigSegmentedControl<bool?>(
               selectedValue: _draftInclude,
               onChanged: (bool? v) => setState(() => _draftInclude = v),
-              items: const <HigSegmentItem<bool?>>[
+              items: <HigSegmentItem<bool?>>[
                 HigSegmentItem<bool?>(
                   value: null,
-                  label: '全部口径',
-                  itemKey: ValueKey<String>('bills_filter_12_include_all'),
+                  label: context.tr('全部口径', 'All'),
+                  itemKey: const ValueKey<String>('bills_filter_12_include_all'),
                 ),
                 HigSegmentItem<bool?>(
                   value: true,
-                  label: '计入统计',
-                  itemKey: ValueKey<String>('bills_filter_12_include_true'),
+                  label: context.tr('计入统计', 'Included'),
+                  itemKey: const ValueKey<String>('bills_filter_12_include_true'),
                 ),
                 HigSegmentItem<bool?>(
                   value: false,
-                  label: '不计入统计',
-                  itemKey: ValueKey<String>('bills_filter_12_include_false'),
+                  label: context.tr('不计入统计', 'Excluded'),
+                  itemKey: const ValueKey<String>('bills_filter_12_include_false'),
                 ),
               ],
             ),
@@ -1657,15 +1657,15 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
 
             _buildFilterSectionLabel(
               surfaces: surfaces,
-              normal: '关联报销/借贷单据与附件',
+              normal: context.tr('关联报销/借贷单据与附件', 'Linked Claim / Loan & Attachments'),
             ),
             const SizedBox(height: 6.0),
             HigGroupedSectionCard(
               child: _buildPlainTextField(
                 key: const ValueKey<String>('bills_filter_13_order_id'),
                 controller: _orderIdController,
-                label: '关联单据编号',
-                hint: '输入单据数字编号',
+                label: context.tr('关联单据编号', 'Linked Order ID'),
+                hint: context.tr('输入单据数字编号', 'Numeric order ID'),
                 keyboardType: TextInputType.number,
                 surfaces: surfaces,
               ),
@@ -1675,7 +1675,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               alignment: Alignment.centerLeft,
               child: HigActionChip(
                 key: const ValueKey<String>('bills_filter_13_has_file_chip'),
-                label: '仅看含票据附件',
+                label: context.tr('仅看含票据附件', 'With Attachments Only'),
                 selected: _draftFileInclude == true,
                 onTap: () => setState(() {
                   _draftFileInclude = _draftFileInclude == true ? null : true;
@@ -1695,7 +1695,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                               key: const ValueKey<String>(
                                 'bills_drawer_reset_13_filters_btn',
                               ),
-                              label: '重置',
+                              label: context.tr('重置', 'Reset'),
                               variant: HigButtonVariant.secondary,
                               onPressed: () async {
                                 await widget.cubit.clearAll13Filters();
@@ -1707,7 +1707,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                 key: const ValueKey<String>(
                                   'bills_apply_13_filters_btn',
                                 ),
-                                label: '查看结果',
+                                label: context.tr('查看结果', 'Show Results'),
                                 expandFullWidth: true,
                                 onPressed: _submitDraft13Filters,
                               ),
@@ -1774,7 +1774,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           Text(
-                            '日收 ',
+                            context.tr('日收 ', 'In '),
                             style: TextStyle(
                               fontSize: 12.0,
                               color: surfaces.mutedInk,
@@ -1795,7 +1795,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           Text(
-                            '日支 ',
+                            context.tr('日支 ', 'Out '),
                             style: TextStyle(
                               fontSize: 12.0,
                               color: surfaces.mutedInk,
@@ -1872,7 +1872,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   BalancedCjkLabel(
-                    '第一步待执行：检测到弱网超时未决提交（当前流水筛选尚未清空）',
+                    context.tr('第一步待执行：检测到弱网超时未决提交（当前流水筛选尚未清空）', 'Step 1 Pending: Timed-out submission detected (filters still active)'),
                     style: TextStyle(
                       fontSize: 13.0,
                       fontWeight: FontWeight.w700,
@@ -1881,7 +1881,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   ),
                   const SizedBox(height: 6.0),
                   Text(
-                    '待核对记录：${pending.title} · $maskedAmt ${pending.currencyCode}',
+                    context.tr('待核对记录：${pending.title} · $maskedAmt ${pending.currencyCode}', 'Pending check: ${pending.title} · $maskedAmt ${pending.currencyCode}'),
                     style: TextStyle(
                       fontSize: 12.0,
                       color: surfaces.primaryInk,
@@ -1892,7 +1892,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     key: const ValueKey<String>(
                       'weaknet_step1_execute_clear_13_filters_btn',
                     ),
-                    label: '执行第一步：切回原账本并清空全部 13 项筛选',
+                    label: context.tr('执行第一步：切回原账本并清空全部 13 项筛选', 'Step 1: Switch Back & Clear All 13 Filters'),
                     expandFullWidth: true,
                     onPressed: () => widget.cubit
                         .executeWeakNetStep1ClearAll13FiltersAndFlatSort(),
@@ -1922,7 +1922,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '第二步人工核对：已清空全部 13 项筛选（含金额区间）并按最新交易时间纯平铺',
+                  context.tr('第二步人工核对：已清空全部 13 项筛选（含金额区间）并按最新交易时间纯平铺', 'Step 2 Manual Check: All 13 filters cleared & sorted by latest time'),
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,
@@ -1931,7 +1931,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  '请在下方时间纯平铺列表中核对「${pending.title} · $maskedAmt ${pending.currencyCode}」是否已实际入账。',
+                  context.tr('请在下方时间纯平铺列表中核对「${pending.title} · $maskedAmt ${pending.currencyCode}」是否已实际入账。', 'Check the list below to see whether "${pending.title} · $maskedAmt ${pending.currencyCode}" was already recorded.'),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.primaryInk,
@@ -1970,7 +1970,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                             const SizedBox(width: 8.0),
                             Expanded(
                               child: Text(
-                                '我已核对最新流水列表确认该笔未入账，继续重新提交',
+                                context.tr('我已核对最新流水列表确认该笔未入账，继续重新提交', 'I checked the latest entries and confirmed it was not recorded'),
                                 style: TextStyle(
                                   fontSize: 12.0,
                                   fontWeight: FontWeight.w600,
@@ -1993,7 +1993,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       key: const ValueKey<String>(
                         'weaknet_step2_confirm_recorded_clear_btn',
                       ),
-                      label: '已看到入账·清理未决',
+                      label: context.tr('已看到入账·清理未决', 'Already Recorded · Clear'),
                       onPressed: () =>
                           widget.cubit.confirmWeakNetSeenRecordedAndClear(),
                     ),
@@ -2001,7 +2001,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       key: const ValueKey<String>(
                         'weaknet_step2_confirm_unrecorded_unlock_btn',
                       ),
-                      label: '确认未入账·解锁提交',
+                      label: context.tr('确认未入账·解锁提交', 'Not Recorded · Unlock'),
                       variant: HigButtonVariant.danger,
                       onPressed: unlockEnabled
                           ? () => widget.cubit
@@ -2038,7 +2038,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              '人工核对已完成，可一键还原核对前的筛选与排序条件',
+              context.tr('人工核对已完成，可一键还原核对前的筛选与排序条件', 'Verification complete. Restore your previous filters and sort order?'),
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w700,
@@ -2053,7 +2053,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   key: const ValueKey<String>(
                     'weaknet_restore_pre_verify_filters_btn',
                   ),
-                  label: '恢复原筛选条件',
+                  label: context.tr('恢复原筛选条件', 'Restore Filters'),
                   onPressed: () =>
                       widget.cubit.restorePreVerifyFilterSnapshot(),
                 ),
@@ -2061,7 +2061,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   key: const ValueKey<String>(
                     'weaknet_dismiss_restore_filters_btn',
                   ),
-                  label: '保持当前无筛选',
+                  label: context.tr('保持当前无筛选', 'Keep Unfiltered'),
                   variant: HigButtonVariant.secondary,
                   onPressed: () =>
                       widget.cubit.dismissPreVerifyFilterSnapshotBar(),
@@ -2276,8 +2276,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                     children: <Widget>[
                       Text(
                         state.detailSheetBillId == bill.billId
-                            ? '✓ 入账回执直达详情'
-                            : '✓ 已定位此笔流水',
+                            ? context.tr('✓ 入账回执直达详情', '✓ Opened from Receipt')
+                            : context.tr('✓ 已定位此笔流水', '✓ Entry Located'),
                         key: ValueKey<String>(
                           'bill_row_highlighted_${bill.billId}',
                         ),
@@ -2292,7 +2292,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                           key: ValueKey<String>(
                             'bill_detail_sheet_close_${bill.billId}',
                           ),
-                          label: '收起详情',
+                          label: context.tr('收起详情', 'Close'),
                           semanticCard: semantic.systemSuccessTeal,
                           onTap: widget.cubit.closeFocusedBillDetailSheet,
                         ),
@@ -2326,7 +2326,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       bill.displayCategorySummary,
                       if (accountShort.isNotEmpty) accountShort,
                       if (bill.payeeName.isNotEmpty) bill.payeeName,
-                      if (showExplicitMember) '成员：$rawMember',
+                      if (showExplicitMember) context.tr('成员：$rawMember', 'Member: $rawMember'),
                     ].join(' · ');
 
                     final Widget? pendingMicroBadge =
@@ -2345,7 +2345,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                     vertical: 1.5,
                                   ),
                                   child: Text(
-                                    '待确认',
+                                    context.tr('待确认', 'Pending'),
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
@@ -2386,7 +2386,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                     vertical: 1.5,
                                   ),
                                   child: Text(
-                                    '不计统计',
+                                    context.tr('不计统计', 'Excluded'),
                                     style: TextStyle(
                                       fontSize: 10.0,
                                       fontWeight: FontWeight.w600,
@@ -2582,7 +2582,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                             key: ValueKey<String>(
                               'bill_action_attachments_${bill.billId}',
                             ),
-                            semanticsLabel: '查看票据附件',
+                            semanticsLabel: context.tr('查看票据附件', 'View Attachments'),
                             onTap: () =>
                                 widget.cubit.openBillAttachmentsLightbox(bill),
                             child: SizedBox(
@@ -2601,7 +2601,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       key: ValueKey<String>(
                         'bill_action_more_${bill.billId}',
                       ),
-                      semanticsLabel: '更多流水操作 ${bill.title}',
+                      semanticsLabel: context.tr('更多流水操作 ${bill.title}', 'More actions for ${bill.title}'),
                       onTap: openSheet,
                       child: SizedBox(
                         width: 32.0,
@@ -2671,7 +2671,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         key: ValueKey<String>(
                           'bill_action_delete_cancel_${bill.billId}',
                         ),
-                        label: '取消',
+                        label: context.tr('取消', 'Cancel'),
                         variant: HigButtonVariant.secondary,
                         onPressed: widget.cubit.cancelDeleteConfirmation,
                       ),
@@ -2679,7 +2679,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         key: ValueKey<String>(
                           'bill_action_delete_confirm_${bill.billId}',
                         ),
-                        label: '确认删除',
+                        label: context.tr('确认删除', 'Delete'),
                         variant: HigButtonVariant.danger,
                         onPressed: (!canMutate || isMutating)
                             ? null
@@ -2723,7 +2723,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         ),
                         const SizedBox(width: 6.0),
                         Text(
-                          '确认入账',
+                          context.tr('确认入账', 'Confirm'),
                           style: TextStyle(
                             fontSize: 13.0,
                             fontWeight: FontWeight.w700,
@@ -2830,7 +2830,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                 child: Row(
                   children: <Widget>[
                     HigTouchTarget(
-                      semanticsLabel: '清空日期',
+                      semanticsLabel: sheetCtx.tr('清空日期', 'Clear Date'),
                       onTap: () {
                         setState(() => controller.clear());
                         Navigator.of(sheetCtx).pop();
@@ -2840,7 +2840,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         child: Center(
                           widthFactor: 1.0,
                           child: Text(
-                            '清空',
+                            sheetCtx.tr('清空', 'Clear'),
                             style: TextStyle(
                               fontSize: 14.5,
                               color: surfaces.secondaryInk,
@@ -2862,7 +2862,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                       ),
                     ),
                     HigTouchTarget(
-                      semanticsLabel: '确认日期',
+                      semanticsLabel: sheetCtx.tr('确认日期', 'Confirm Date'),
                       onTap: () {
                         setState(
                           () => controller.text = _formatFilterYmd(tempPicked),
@@ -2874,7 +2874,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                         child: Center(
                           widthFactor: 1.0,
                           child: Text(
-                            '确定',
+                            sheetCtx.tr('确定', 'Done'),
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
@@ -2923,11 +2923,11 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       onChanged: (_) => setState(() {}),
       trailing: HigTouchTarget(
         key: pickerBtnKey,
-        semanticsLabel: '选择$label',
+        semanticsLabel: context.tr('选择$label', 'Select $label'),
         onTap: () => _openFilterDatePickerSheet(
           context: context,
           controller: controller,
-          title: '选择$label',
+          title: context.tr('选择$label', 'Select $label'),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4.0),
@@ -2994,7 +2994,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
 
   String _resolveDraftAccountSummary(List<EnabledAccountOptionDto> accounts) {
     if (_draftAccountId == null) {
-      return '全部账户';
+      return context.tr('全部账户', 'All Accounts');
     }
     for (final EnabledAccountOptionDto acc in accounts) {
       if (acc.accountId == _draftAccountId) {
@@ -3003,24 +3003,24 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         return '${acc.accountName} ($iso)';
       }
     }
-    return '已选账户';
+    return context.tr('已选账户', 'Selected Account');
   }
 
   String _resolveDraftBillTypesSummary() {
     if (_draftBillTypes.isEmpty) {
-      return '全部类型';
+      return context.tr('全部类型', 'All Types');
     }
     final List<String> names = <String>[];
     for (final int bt in _draftBillTypes) {
       final BillTypeCapability? cap = BillTypeCapability.registry[bt];
       if (cap != null) {
-        names.add(cap.labelZh);
+        names.add(cap.labelForLocale(context.languageCode));
       }
     }
     if (names.length <= 2) {
-      return names.join('、');
+      return names.join(context.isEn ? ', ' : '、');
     }
-    return '${names.first} 等 ${names.length} 类';
+    return context.tr('${names.first} 等 ${names.length} 类', '${names.first} +${names.length - 1}');
   }
 
   String _resolveMultiDictSummary({
@@ -3039,24 +3039,24 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       }
     }
     if (names.isEmpty) {
-      return '已选 ${selectedIds.length} 项';
+      return context.tr('已选 ${selectedIds.length} 项', '${selectedIds.length} selected');
     }
     if (names.length <= 2) {
-      return names.join('、');
+      return names.join(context.isEn ? ', ' : '、');
     }
-    return '${names.first} 等 ${names.length} 项';
+    return context.tr('${names.first} 等 ${names.length} 项', '${names.first} +${names.length - 1}');
   }
 
   String _resolveDraftPayeeSummary(List<FilterDictionaryOptionDto> payees) {
     if (_draftPayeeId == null) {
-      return '全部交易对象';
+      return context.tr('全部交易对象', 'All Payees');
     }
     for (final FilterDictionaryOptionDto p in payees) {
       if (p.id == _draftPayeeId) {
         return p.name;
       }
     }
-    return '已选交易对象';
+    return context.tr('已选交易对象', 'Selected Payee');
   }
 
   List<FbTreePickerNode<int>> _buildDictTreeNodes({
@@ -3105,11 +3105,11 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     BillsStreamState state,
   ) async {
     final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
-      const FbPickerOption<int>(
+      FbPickerOption<int>(
         value: 0,
-        label: '全部账户',
-        subtitle: '不限资金账户',
-        optionKey: ValueKey<String>('bills_filter_3_account_all'),
+        label: context.tr('全部账户', 'All Accounts'),
+        subtitle: context.tr('不限资金账户', 'Any account'),
+        optionKey: const ValueKey<String>('bills_filter_3_account_all'),
       ),
       for (final EnabledAccountOptionDto acc in state.enabledAccounts)
         FbPickerOption<int>(
@@ -3125,6 +3125,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
           ),
           subtitle: FbCurrencyDisplayHelper.formatDisplayLabel(
             rawCode: acc.currencyCode,
+            languageCode: context.languageCode,
           ),
           searchKeywords: <String>[
             acc.accountName,
@@ -3139,8 +3140,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     ];
     final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
       context: context,
-      title: '选择筛选账户',
-      searchHint: '搜索账户名称或币种',
+      title: context.tr('选择筛选账户', 'Select Account'),
+      searchHint: context.tr('搜索账户名称或币种', 'Search account or currency'),
       options: options,
       initialSelected: <int>{_draftAccountId ?? 0},
     );
@@ -3158,8 +3159,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       for (final BillTypeCapability cap in BillTypeCapability.registry.values)
         FbPickerOption<int>(
           value: cap.billType,
-          label: cap.labelZh,
-          searchKeywords: <String>[cap.labelZh],
+          label: cap.labelForLocale(context.languageCode),
+          searchKeywords: <String>[cap.labelZh, cap.labelEn],
           optionKey: ValueKey<String>(
             'bills_filter_4_bill_type_${cap.billType}',
           ),
@@ -3167,8 +3168,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     ];
     final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
       context: context,
-      title: '选择流水类型',
-      searchHint: '搜索流水类型名称',
+      title: context.tr('选择流水类型', 'Select Bill Types'),
+      searchHint: context.tr('搜索流水类型名称', 'Search bill types'),
       options: options,
       initialSelected: Set<int>.of(_draftBillTypes),
       multiSelect: true,
@@ -3221,8 +3222,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     ];
     final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
       context: context,
-      title: '选择记账成员',
-      searchHint: '搜索成员名称',
+      title: context.tr('选择记账成员', 'Select Members'),
+      searchHint: context.tr('搜索成员名称', 'Search members'),
       options: options,
       initialSelected: Set<int>.of(_draftMemberIds),
       multiSelect: true,
@@ -3242,10 +3243,10 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     BillsStreamState state,
   ) async {
     final List<FbPickerOption<int>> options = <FbPickerOption<int>>[
-      const FbPickerOption<int>(
+      FbPickerOption<int>(
         value: 0,
-        label: '全部交易对象',
-        optionKey: ValueKey<String>('bills_filter_8_payee_all'),
+        label: context.tr('全部交易对象', 'All Payees'),
+        optionKey: const ValueKey<String>('bills_filter_8_payee_all'),
       ),
       for (final FilterDictionaryOptionDto p in state.dictionaries.payees)
         FbPickerOption<int>(
@@ -3257,8 +3258,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     ];
     final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
       context: context,
-      title: '选择交易对象',
-      searchHint: '搜索商户或往来方名称',
+      title: context.tr('选择交易对象', 'Select Payee'),
+      searchHint: context.tr('搜索商户或往来方名称', 'Search payees'),
       options: options,
       initialSelected: <int>{_draftPayeeId ?? 0},
     );
@@ -3325,7 +3326,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
               const SizedBox(width: 4.0),
               HigTouchTarget(
                 key: closeButtonKey,
-                semanticsLabel: '关闭提示横幅',
+                semanticsLabel: context.tr('关闭提示横幅', 'Dismiss banner'),
                 onTap: onClose,
                 child: Center(
                   child: Icon(
@@ -3576,7 +3577,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                       Expanded(
                         child: Center(
                           child: BalancedCjkLabel(
-                            '账单详情',
+                            context.tr('账单详情', 'Bill Details'),
                             maxLines: 1,
                             style: TextStyle(
                               fontSize: 16.5,
@@ -3725,19 +3726,19 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                 children: <Widget>[
                   if (!isAdjustImmutable && !bill.confirm)
                     _buildStatusMicroCapsule(
-                      label: '待确认入账',
+                      label: context.tr('待确认入账', 'Unconfirmed'),
                       backgroundColor: semantic.pendingAmber.tintSurface,
                       foregroundColor: semantic.pendingAmber.foreground,
                     ),
                   if (!bill.include)
                     _buildStatusMicroCapsule(
-                      label: '不计收支统计',
+                      label: context.tr('不计收支统计', 'Excluded from Stats'),
                       backgroundColor: surfaces.insetSurface,
                       foregroundColor: surfaces.mutedInk,
                     ),
                   if (state.recycleBinMode)
                     _buildStatusMicroCapsule(
-                      label: '回收站',
+                      label: context.tr('回收站', 'Recycle Bin'),
                       backgroundColor: semantic.dangerCrimson.tintSurface,
                       foregroundColor: semantic.dangerCrimson.foreground,
                     ),
@@ -3815,7 +3816,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                     ),
                   ] else if (effectiveBookConverted != null) ...<Widget>[
                     Text(
-                      '≈ 本位币',
+                      context.tr('≈ 本位币', '≈ Base'),
                       style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                     ),
                     SensitiveAmountText(
@@ -3853,7 +3854,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
                             Text(
-                              '${ex.extraTypeLabelZh} ',
+                              '${context.trMsg(ex.extraTypeLabelZh)} ',
                               style: TextStyle(
                                 fontSize: 12.0,
                                 color: surfaces.mutedInk,
@@ -3879,7 +3880,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
               const SizedBox(height: 14.0),
               HigButton(
                 key: ValueKey<String>('bill_action_confirm_${bill.billId}'),
-                label: '✓ 确认此笔入账',
+                label: context.tr('✓ 确认此笔入账', '✓ Confirm Entry'),
                 expandFullWidth: true,
                 onPressed: (!widget.canMutate || isMutating)
                     ? null
@@ -3942,7 +3943,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             surfaces: surfaces,
             expandedScale: expandedScale,
             leading: HigSquircleIconBadge(icon: catIcon, tone: catTone),
-            label: '分类（多笔拆分）',
+            label: context.tr('分类（多笔拆分）', 'Categories (Split)'),
             trailingWidget: Column(
               crossAxisAlignment: expandedScale
                   ? CrossAxisAlignment.start
@@ -3986,8 +3987,8 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             surfaces: surfaces,
             expandedScale: expandedScale,
             leading: HigSquircleIconBadge(icon: catIcon, tone: catTone),
-            label: '分类',
-            valueText: bill.displayCategorySummary,
+            label: context.tr('分类', 'Category'),
+            valueText: context.trMsg(bill.displayCategorySummary),
           ),
         );
       }
@@ -4018,9 +4019,9 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             cardNo: fromAcc?.cardNo,
             accountTypeCode: fromAcc?.accountType.code,
           ),
-          label: '转出账户',
+          label: context.tr('转出账户', 'From Account'),
           valueText:
-              bill.accountName.isNotEmpty ? bill.accountName : '未指定账户',
+              bill.accountName.isNotEmpty ? bill.accountName : context.tr('未指定账户', 'Unspecified Account'),
         ),
       );
       addRow(
@@ -4037,9 +4038,9 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             accountTypeCode: toAcc?.accountType.code,
             fallbackTone: HigBadgeTone.transferPurple,
           ),
-          label: '转入账户',
+          label: context.tr('转入账户', 'To Account'),
           valueText:
-              bill.toAccountName.isNotEmpty ? bill.toAccountName : '未指定账户',
+              bill.toAccountName.isNotEmpty ? bill.toAccountName : context.tr('未指定账户', 'Unspecified Account'),
         ),
       );
     } else if (bill.accountName.isNotEmpty || bill.accountId != null) {
@@ -4061,10 +4062,10 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             cardNo: acc?.cardNo,
             accountTypeCode: acc?.accountType.code,
           ),
-          label: '资金账户',
+          label: context.tr('资金账户', 'Account'),
           valueText: bill.accountName.isNotEmpty
               ? bill.accountName
-              : (acc?.accountName ?? '已关联账户'),
+              : (acc?.accountName ?? context.tr('已关联账户', 'Linked Account')),
         ),
       );
     }
@@ -4078,7 +4079,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
           icon: Icons.schedule_rounded,
           tone: HigBadgeTone.orderIndigo,
         ),
-        label: '交易时间',
+        label: context.tr('交易时间', 'Time'),
         valueText: bill.tradeTime,
         tabularValue: true,
       ),
@@ -4093,8 +4094,8 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
           icon: Icons.layers_outlined,
           tone: HigBadgeTone.successTeal,
         ),
-        label: '账单类型',
-        valueText: bill.capability.labelZh,
+        label: context.tr('账单类型', 'Type'),
+        valueText: bill.capability.labelForLocale(context.languageCode),
       ),
     );
 
@@ -4143,7 +4144,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             icon: Icons.sell_outlined,
             tone: HigBadgeTone.pendingAmber,
           ),
-          label: '关联标签',
+          label: context.tr('关联标签', 'Tags'),
           trailingWidget: Wrap(
             spacing: 6.0,
             runSpacing: 6.0,
@@ -4185,7 +4186,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
           leading: const HigSquircleIconBadge(
             icon: Icons.storefront_outlined,
           ),
-          label: '交易对象',
+          label: context.tr('交易对象', 'Payee'),
           valueText: bill.payeeName.trim(),
         ),
       );
@@ -4201,21 +4202,21 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             icon: Icons.people_outline_rounded,
             tone: HigBadgeTone.neutralSlate,
           ),
-          label: '受益成员',
+          label: context.tr('受益成员', 'Members'),
           valueText: rawMember,
         ),
       );
     }
 
     if (bill.orderId != null) {
-      final String orderLabel = '单据 #${bill.orderId}';
+      final String orderLabel = context.tr('单据 #${bill.orderId}', 'Order #${bill.orderId}');
       addRow(
         HigCupertinoPressableRow(
           rowKey: ValueKey<String>(
             'bill_detail_related_order_row_${bill.billId}',
           ),
           minHeight: 48.0,
-          semanticsLabel: '关联报销/借贷单：$orderLabel，点击查看单据详情',
+          semanticsLabel: context.tr('关联报销/借贷单：$orderLabel，点击查看单据详情', 'Linked Claim / Loan: $orderLabel, tap to view details'),
           onTap: () {
             Navigator.of(sheetContext).pop();
             widget.cubit.navigateToRelatedFinanceOrder(bill);
@@ -4238,7 +4239,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                           const SizedBox(width: 12.0),
                           Expanded(
                             child: BalancedCjkLabel(
-                              '关联报销/借贷单',
+                              context.tr('关联报销/借贷单', 'Linked Claim / Loan'),
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w500,
@@ -4272,7 +4273,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                       const SizedBox(width: 12.0),
                       Expanded(
                         child: BalancedCjkLabel(
-                          '关联报销/借贷单',
+                          context.tr('关联报销/借贷单', 'Linked Claim / Loan'),
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w500,
@@ -4380,7 +4381,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          '备注说明',
+                          context.tr('备注说明', 'Notes'),
                           style: TextStyle(
                             fontSize: 12.0,
                             fontWeight: FontWeight.w600,
@@ -4418,8 +4419,8 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                       Expanded(
                         child: Text(
                           _loadedFiles.isNotEmpty
-                              ? '票据与附件（${_loadedFiles.length}）'
-                              : '票据与附件',
+                              ? context.tr('票据与附件（${_loadedFiles.length}）', 'Attachments (${_loadedFiles.length})')
+                              : context.tr('票据与附件', 'Attachments'),
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
@@ -4450,7 +4451,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                             const SizedBox(width: 10.0),
                             Expanded(
                               child: Text(
-                                '正在加载票据缩略图与文档附件…',
+                                context.tr('正在加载票据缩略图与文档附件…', 'Loading receipt thumbnails & attachments…'),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: surfaces.secondaryInk,
@@ -4482,7 +4483,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                           runSpacing: 6.0,
                           children: <Widget>[
                             Text(
-                              _fileLoadError!,
+                              context.trMsg(_fileLoadError!),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -4493,7 +4494,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                               key: ValueKey<String>(
                                 'bill_detail_attachments_retry_btn_${bill.billId}',
                               ),
-                              label: '重试加载',
+                              label: context.tr('重试加载', 'Retry'),
                               semanticCard: semantic.pendingAmber,
                               onTap: () => _fetchAttachments(forceRefresh: true),
                             ),
@@ -4503,7 +4504,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                     )
                   else if (_loadedFiles.isEmpty)
                     Text(
-                      '暂无可预览的附件内容',
+                      context.tr('暂无可预览的附件内容', 'No previewable attachments'),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: surfaces.mutedInk,
@@ -4569,7 +4570,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
       },
       child: Semantics(
         button: true,
-        label: '预览票据图片 ${file.originalName}',
+        label: context.tr('预览票据图片 ${file.originalName}', 'Preview receipt image ${file.originalName}'),
         child: Container(
           width: 88.0,
           height: 88.0,
@@ -4659,7 +4660,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
       child: HigCupertinoPressableRow(
         minHeight: 54.0,
         borderRadius: BorderRadius.circular(13.0),
-        semanticsLabel: '附件 ${file.originalName}，大小 ${file.formattedSizeText}，点击查看或导出',
+        semanticsLabel: context.tr('附件 ${file.originalName}，大小 ${file.formattedSizeText}，点击查看或导出', 'Attachment ${file.originalName}, size ${file.formattedSizeText}, tap to view or export'),
         onTap: () {
           Navigator.of(sheetContext).pop();
           widget.cubit.openBillAttachmentsLightbox(
@@ -4741,7 +4742,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
     final Widget editTile = _buildSemanticActionTile(
       tileKey: ValueKey<String>('bill_action_edit_${bill.billId}'),
       icon: Icons.edit_outlined,
-      label: '编辑',
+      label: context.tr('编辑', 'Edit'),
       card: semantic.focusBlue,
       surfaces: surfaces,
       enabled: enabled,
@@ -4755,7 +4756,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
     final Widget copyTile = _buildSemanticActionTile(
       tileKey: ValueKey<String>('bill_action_copy_${bill.billId}'),
       icon: Icons.copy_rounded,
-      label: '复制同款',
+      label: context.tr('复制同款', 'Duplicate'),
       card: semantic.systemSuccessTeal,
       surfaces: surfaces,
       enabled: enabled,
@@ -4873,7 +4874,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
       return HigCupertinoPressableRow(
         rowKey: rowKey,
         minHeight: 50.0,
-        semanticsLabel: '$title：${value ? "已开启" : "已关闭"}',
+        semanticsLabel: context.tr('$title：${value ? "已开启" : "已关闭"}', '$title: ${value ? "On" : "Off"}'),
         onTap: enabled ? onToggle : null,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16.0, 6.0, 12.0, 6.0),
@@ -4943,7 +4944,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             ),
             icon: Icons.verified_outlined,
             tone: HigBadgeTone.successTeal,
-            title: '已确认入账',
+            title: context.tr('已确认入账', 'Confirmed'),
             value: bill.confirm,
             onToggle: () => widget.cubit.toggleBillConfirm(bill),
           ),
@@ -4955,7 +4956,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             ),
             icon: Icons.pie_chart_outline_rounded,
             tone: HigBadgeTone.focusBlue,
-            title: '计入收支统计',
+            title: context.tr('计入收支统计', 'Include in Stats'),
             value: bill.include,
             onToggle: () => widget.cubit.toggleBillInclude(bill),
           ),
@@ -4987,7 +4988,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
         rowKey: ValueKey<String>('bill_action_delete_request_${bill.billId}'),
         minHeight: 48.0,
         borderRadius: BorderRadius.circular(16.0),
-        semanticsLabel: '删除此笔账单',
+        semanticsLabel: context.tr('删除此笔账单', 'Delete Bill'),
         onTap: enabled
             ? () => setState(() => _confirmingDelete = true)
             : null,
@@ -5010,7 +5011,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
                 Icon(Icons.delete_outline_rounded, size: 18.5, color: fg),
                 const SizedBox(width: 7.0),
                 BalancedCjkLabel(
-                  '删除此笔账单',
+                  context.tr('删除此笔账单', 'Delete Bill'),
                   maxLines: 1,
                   style: TextStyle(
                     fontSize: 14.5,
@@ -5027,7 +5028,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
 
     final Widget cancelBtn = HigButton(
       key: ValueKey<String>('bill_action_delete_cancel_${bill.billId}'),
-      label: '取消',
+      label: context.tr('取消', 'Cancel'),
       variant: HigButtonVariant.secondary,
       expandFullWidth: true,
       onPressed: () => setState(() => _confirmingDelete = false),
@@ -5035,7 +5036,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
 
     final Widget confirmBtn = HigButton(
       key: ValueKey<String>('bill_action_delete_confirm_${bill.billId}'),
-      label: '确认删除',
+      label: context.tr('确认删除', 'Delete'),
       variant: HigButtonVariant.danger,
       expandFullWidth: true,
       onPressed: !enabled
@@ -5056,8 +5057,8 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
           children: <Widget>[
             BalancedCjkLabel(
               state.recycleBinMode
-                  ? '确定彻底删除此笔账单？删除后不可恢复。'
-                  : '确定将此笔账单移入流水回收站？',
+                  ? context.tr('确定彻底删除此笔账单？删除后不可恢复。', 'Permanently delete this bill? This cannot be undone.')
+                  : context.tr('确定将此笔账单移入流水回收站？', 'Move this bill to the Recycle Bin?'),
               maxLines: 2,
               textAlign: TextAlign.center,
               style: TextStyle(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
+import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// 统计洞察模块弹窗共享后端查询服务（供 `#15 calendar_day_drawer` 与 `#16 include_policy` 使用）。
 class StatsInsightsModalsApiService {
@@ -261,7 +262,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  '${widget.payload.dateText} 收支明细',
+                  context.tr('${widget.payload.dateText} 收支明细', '${widget.payload.dateText} Entries'),
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -280,7 +281,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       vertical: 3.0,
                     ),
                     child: Text(
-                      '账本 #${widget.payload.bookId} · 共 ${_dayBills.length} 笔',
+                      context.tr('账本 #${widget.payload.bookId} · 共 ${_dayBills.length} 笔', 'Ledger #${widget.payload.bookId} · ${_dayBills.length} entries'),
                       style: TextStyle(
                         fontSize: 11.0,
                         fontWeight: FontWeight.w600,
@@ -308,7 +309,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                   runSpacing: 8.0,
                   children: <Widget>[
                     _buildSummaryMetricItem(
-                      label: '当日流入',
+                      label: context.tr('当日流入', 'Inflow'),
                       amountKey: const ValueKey<String>('calendar_day_inflow'),
                       money: dayInflow,
                       prefix: widget.payload.currencyPrefix,
@@ -317,7 +318,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       surfaces: surfaces,
                     ),
                     _buildSummaryMetricItem(
-                      label: '当日流出',
+                      label: context.tr('当日流出', 'Outflow'),
                       amountKey: const ValueKey<String>('calendar_day_outflow'),
                       money: -dayOutflow,
                       prefix: widget.payload.currencyPrefix,
@@ -326,7 +327,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       surfaces: surfaces,
                     ),
                     _buildSummaryMetricItem(
-                      label: '当日净额',
+                      label: context.tr('当日净额', 'Net'),
                       amountKey: const ValueKey<String>('calendar_day_net'),
                       money: dayNet,
                       prefix: widget.payload.currencyPrefix,
@@ -350,7 +351,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(10.0),
                   child: Text(
-                    _errorMessage!,
+                    context.trMsg(_errorMessage!),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -370,7 +371,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(14.0),
                   child: Text(
-                    '正在拉取 ${widget.payload.dateText} 当日流水...',
+                    context.tr('正在拉取 ${widget.payload.dateText} 当日流水...', 'Loading entries for ${widget.payload.dateText}...'),
                     style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
                   ),
                 ),
@@ -389,7 +390,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       BalancedCjkLabel(
-                        '${widget.payload.dateText} 暂无收支流水',
+                        context.tr('${widget.payload.dateText} 暂无收支流水', 'No Entries on ${widget.payload.dateText}'),
                         style: TextStyle(
                           fontSize: 14.0,
                           fontWeight: FontWeight.w700,
@@ -398,7 +399,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       ),
                       const SizedBox(height: 6.0),
                       Text(
-                        '该自然日尚未记录任何支出、收入或转账单据。',
+                        context.tr('该自然日尚未记录任何支出、收入或转账单据。', 'No expenses, income, or transfers recorded on this day.'),
                         style: TextStyle(
                           fontSize: 12.0,
                           color: surfaces.mutedInk,
@@ -410,7 +411,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                           key: const ValueKey<String>(
                             'calendar_day_quick_add_btn',
                           ),
-                          label: '补记当日一笔',
+                          label: context.tr('补记当日一笔', 'Add Entry for This Day'),
                           onPressed: () => widget.payload.onQuickAddForDate!(
                             widget.payload.dateText,
                           ),
@@ -522,7 +523,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       'calendar_day_bill_converted_${bill.billId}',
                     ),
                     money: bill.convertedAmount!,
-                    currencyPrefix: '折合 ${bill.bookBaseCurrencyCode}',
+                    currencyPrefix: context.tr('折合 ${bill.bookBaseCurrencyCode}', '≈ ${bill.bookBaseCurrencyCode}'),
                     style: TextStyle(
                       fontSize: 12.0,
                       color: surfaces.mutedInk,
@@ -532,10 +533,10 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
             ),
             const SizedBox(height: 4.0),
             Text(
-              '${bill.billTypeLabelZh}'
+              '${context.trMsg(bill.billTypeLabelZh)}'
               '${bill.accountName.isEmpty ? '' : ' · ${bill.accountName}'}'
               '${bill.categoryBreadcrumb.isEmpty ? '' : ' · ${bill.categoryBreadcrumb}'}'
-              ' · 成员：${bill.memberName}',
+              '${context.tr(' · 成员：${bill.memberName}', ' · Member: ${bill.memberName}')}',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
           ],

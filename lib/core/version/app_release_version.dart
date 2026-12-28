@@ -13,12 +13,12 @@ final class AppReleaseVersion {
   });
 
   /// 默认版本号常量（versionName），对齐 `pubspec.yaml`。
-  static const String defaultName = '1.6.1';
+  static const String defaultName = '2.0.0';
 
   /// 默认构建号常量（versionCode），对齐 `pubspec.yaml`。
   static const String defaultBuild = '2026101816';
 
-  /// 版本号（versionName），例如 `1.6.1`。
+  /// 版本号（versionName），例如 `2.0.0`。
   static const String name = String.fromEnvironment(
     'FORTUNE_VERSION_NAME',
     defaultValue: defaultName,
@@ -30,20 +30,29 @@ final class AppReleaseVersion {
     defaultValue: defaultBuild,
   );
 
-  /// 关于面板标准展示文本：例如 `1.6.1（2026101816）`。
+  /// 关于面板标准展示文本：例如 `2.0.0（2026101816）`。
   static String get display =>
       const AppReleaseVersion().formattedDisplay;
+
+  /// 按语言格式化的展示文本：`en` 使用半角括号 `2.0.0 (2026101816)`，`zh` 保持 `2.0.0（2026101816）`。
+  static String displayForLocale(String languageCode) =>
+      const AppReleaseVersion().formattedDisplayForLocale(languageCode);
 
   final String versionName;
   final String buildNumber;
 
-  String get formattedDisplay {
+  String get formattedDisplay => formattedDisplayForLocale('zh');
+
+  String formattedDisplayForLocale(String languageCode) {
     if (versionName.isEmpty) {
       return '';
     }
     if (buildNumber.isEmpty) {
       return versionName;
     }
-    return '$versionName（$buildNumber）';
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
+    return isEn
+        ? '$versionName ($buildNumber)'
+        : '$versionName（$buildNumber）';
   }
 }

@@ -7,15 +7,19 @@ import 'package:fortuneboot/core/storage/legacy_storage_keys.dart';
 /// - `modeC`：红绿色觉无障碍（承接 `deuteranopia / protanopia`：深琥珀 `#9A5200/#FFB340` 流入 · 焦点蓝 `#0059D6/#60A5FA` 流出）；
 /// - `modeD`：蓝黄色觉无障碍（承接 `tritanopia`：焦点蓝 `#0059D6/#60A5FA` 流入 · 深绯红 `#991B1B/#FCA5A5` 流出）。
 enum FinanceColorMode {
-  modeA('mode_a', '红收绿支（国内默认）'),
-  modeB('mode_b', '绿收红支（国际惯例）'),
-  modeC('mode_c', '琥珀收蓝支（红绿色觉友好）'),
-  modeD('mode_d', '蓝收绯红支（蓝黄色觉友好）');
+  modeA('mode_a', '红收绿支（国内默认）', 'Red In / Green Out (CN Default)'),
+  modeB('mode_b', '绿收红支（国际惯例）', 'Green In / Red Out (Global)'),
+  modeC('mode_c', '琥珀收蓝支（红绿色觉友好）', 'Amber In / Blue Out (Red-Green Safe)'),
+  modeD('mode_d', '蓝收绯红支（蓝黄色觉友好）', 'Blue In / Crimson Out (Blue-Yellow Safe)');
 
-  const FinanceColorMode(this.storageKey, this.labelZh);
+  const FinanceColorMode(this.storageKey, this.labelZh, this.labelEn);
 
   final String storageKey;
   final String labelZh;
+  final String labelEn;
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
 
   static FinanceColorMode fromConverged(ConvergedFinanceColorMode converged) {
     return switch (converged) {

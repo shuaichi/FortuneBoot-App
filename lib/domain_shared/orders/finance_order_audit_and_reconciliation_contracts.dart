@@ -265,7 +265,9 @@ class ServerTimezoneDateResolver {
     String reconciliationStatus = 'READY',
     int orderStatus = 200,
     DateTime? utcOverride,
+    String languageCode = 'zh',
   }) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
     if (dueDate == null || dueDate.trim().isEmpty) {
       return null;
     }
@@ -274,16 +276,16 @@ class ServerTimezoneDateResolver {
       return null;
     }
     if (orderStatus == 1000) {
-      return '已归档';
+      return isEn ? 'Archived' : '已归档';
     }
     if (const OrderReconciliationGuard().isClientForceReadOnly(
       reconciliationStatus: reconciliationStatus,
       pendingAmount: pendingAmount,
     )) {
-      return '待核对';
+      return isEn ? 'Needs Review' : '待核对';
     }
     if (pendingAmount == null || !pendingAmount.isPositive) {
-      return '本金已结清';
+      return isEn ? 'Principal Settled' : '本金已结清';
     }
     final DateTime? dueUtc = _tryParseUtcMidnight(cleanDue);
     final DateTime? todayUtc =
@@ -293,12 +295,12 @@ class ServerTimezoneDateResolver {
     }
     final int deltaDays = dueUtc.difference(todayUtc).inDays;
     if (deltaDays < 0) {
-      return '已逾期 ${-deltaDays} 天';
+      return isEn ? 'Overdue by ${-deltaDays}d' : '已逾期 ${-deltaDays} 天';
     }
     if (deltaDays == 0) {
-      return '今日到期';
+      return isEn ? 'Due Today' : '今日到期';
     }
-    return '剩余 $deltaDays 天到期';
+    return isEn ? 'Due in ${deltaDays}d' : '剩余 $deltaDays 天到期';
   }
 
   static DateTime? _tryParseUtcMidnight(String ymd) {
@@ -395,6 +397,35 @@ class FinanceOrderAuditActionDescriptor extends Equatable {
   final String labelZh;
   final String categoryLabelZh;
   final bool isEntryAction;
+
+  String get labelEn => switch (wireAction) {
+        'CREATE' => 'Order Created',
+        'MODIFY' => isEntryAction ? 'Entry Updated' : 'Order Updated',
+        'USING' => 'Moved to In Progress',
+        'INCLUDE' => 'Included in Stats',
+        'EXCLUDE' => 'Excluded from Stats',
+        'CLOSE' => 'Order Archived',
+        'REOPEN' => 'Order Reopened',
+        'REMOVE' => 'Empty Order Deleted',
+        'RECONCILE' => 'System Reconciliation Scan',
+        'RECONCILE_CONFIRM' => 'Reviewed & Confirmed',
+        'ADD' => 'Entry Added',
+        'CONFIRM' => 'Entry Confirmed',
+        'UNCONFIRM' => 'Entry Unconfirmed',
+        'VOID' => 'Entry Voided',
+        'RESTORE' => 'Entry Restored',
+        _ => wireAction,
+      };
+
+  String get categoryLabelEn => isEntryAction ? 'Entry Audit' : 'Status Audit';
+
+  String labelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+
+  String categoryLabelForLocale(String languageCode) =>
+      languageCode.trim().toLowerCase().startsWith('en')
+          ? categoryLabelEn
+          : categoryLabelZh;
 
   @override
   List<Object?> get props =>
@@ -699,12 +730,48 @@ final class FinanceOrderAuditJsonRedactor {
   }
 
   /// 生成「折叠可读差异摘要」行列表（对比 `orderAuditSnapshot` 13 键、`reconciliationAuditSnapshot` 10 键、`billAuditSnapshot` 8 键变化）。
+  static const Map<String, String> _fieldLabelsEn = <String, String>{
+    'orderId': 'Order ID',
+    'bookId': 'Book ID',
+    'title': 'Title',
+    'type': 'Order Type',
+    'status': 'Status',
+    'counterpartyId': 'Counterparty ID',
+    'counterpartyName': 'Counterparty',
+    'currencyCode': 'Currency',
+    'dueDate': 'Due Date',
+    'remark': 'Note',
+    'version': 'Revision',
+    'reconciliationStatus': 'Review Status',
+    'reconciliationNote': 'Review Note',
+    'closeTime': 'Archived At',
+    'outAmount': 'Total Outflow',
+    'inAmount': 'Total Inflow',
+    'issuedAmount': 'Principal Issued',
+    'settledAmount': 'Principal Settled',
+    'adjustedAmount': 'Write-Off Amount',
+    'pendingAmount': 'Pending Balance',
+    'interestIncome': 'Interest Income',
+    'interestExpense': 'Interest Expense',
+    'feeAmount': 'Fees',
+    'netCostOrIncome': 'Net Cost / Gain',
+    'billId': 'Entry ID',
+    'accountId': 'Account ID',
+    'amount': 'Entry Amount',
+    'confirm': 'Confirmed',
+    'recycleBin': 'Voided',
+    'orderComponent': 'Component',
+    'settlementState': 'Settlement',
+  };
+
   static List<String> buildReadableSnapshotDiffLines({
     required String? beforeJson,
     required String? afterJson,
     required bool hideAmounts,
     String currencySymbol = '¥',
+    String languageCode = 'zh',
   }) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
     final Map<String, Object?> beforeMap = _tryDecodeToMap(beforeJson);
     final Map<String, Object?> afterMap = _tryDecodeToMap(afterJson);
     final String maskToken = '$currencySymbol ${AmountPrivacyMasker.maskedToken}';
@@ -712,7 +779,9 @@ final class FinanceOrderAuditJsonRedactor {
     if (beforeMap.isEmpty && afterMap.isEmpty) {
       if ((beforeJson == null || beforeJson.trim().isEmpty) &&
           (afterJson == null || afterJson.trim().isEmpty)) {
-        return const <String>['无结构化字段快照变更'];
+        return isEn
+            ? const <String>['No structured field changes']
+            : const <String>['无结构化字段快照变更'];
       }
       final String safeBefore = redactIfHidden(
         beforeJson,
@@ -726,7 +795,10 @@ final class FinanceOrderAuditJsonRedactor {
         currencySymbol: currencySymbol,
         prettyPrint: false,
       );
-      return <String>['快照变更：$safeBefore → $safeAfter'];
+      final String summaryLine = isEn
+          ? 'Snapshot: $safeBefore → $safeAfter'
+          : '快照变更：$safeBefore → $safeAfter';
+      return <String>[summaryLine];
     }
 
     final List<String> orderedKeys = <String>[];
@@ -763,7 +835,10 @@ final class FinanceOrderAuditJsonRedactor {
         continue;
       }
 
-      final String label = _fieldLabelsZh[key] ?? key;
+      final String label = isEn
+          ? (_fieldLabelsEn[key] ?? key)
+          : (_fieldLabelsZh[key] ?? key);
+      final String sep = isEn ? ': ' : '：';
       final bool sensitive = isSensitiveFinancialKey(key);
       final String beforeText = _formatSnapshotValueForSummary(
         key: key,
@@ -772,6 +847,7 @@ final class FinanceOrderAuditJsonRedactor {
         isSensitive: sensitive,
         hideAmounts: hideAmounts,
         maskToken: maskToken,
+        isEn: isEn,
       );
       final String afterText = _formatSnapshotValueForSummary(
         key: key,
@@ -780,27 +856,36 @@ final class FinanceOrderAuditJsonRedactor {
         isSensitive: sensitive,
         hideAmounts: hideAmounts,
         maskToken: maskToken,
+        isEn: isEn,
       );
 
       if (isInitialCreate) {
-        diffLines.add('$label：$afterText');
+        diffLines.add('$label$sep$afterText');
       } else if (isFullRemoval) {
-        diffLines.add('$label：$beforeText → 已移除');
+        diffLines.add('$label$sep$beforeText → ${isEn ? "Removed" : "已移除"}');
       } else {
-        diffLines.add('$label：$beforeText → $afterText');
+        diffLines.add('$label$sep$beforeText → $afterText');
       }
     }
 
     if (diffLines.isEmpty) {
       // 若前后键值相同（如幂等快照记录），安全输出核心版本/金额脱敏摘要
       if (afterMap.containsKey('version')) {
-        diffLines.add('单据修订号：第 ${afterMap['version']} 版');
+        diffLines.add(
+          isEn
+              ? 'Revision: v${afterMap['version']}'
+              : '单据修订号：第 ${afterMap['version']} 版',
+        );
       }
       if (afterMap.containsKey('reconciliationStatus')) {
-        diffLines.add('核对状态：${afterMap['reconciliationStatus']}');
+        diffLines.add(
+          isEn
+              ? 'Review Status: ${afterMap['reconciliationStatus']}'
+              : '核对状态：${afterMap['reconciliationStatus']}',
+        );
       }
       if (diffLines.isEmpty) {
-        diffLines.add('快照字段无差异变动');
+        diffLines.add(isEn ? 'No snapshot field changes' : '快照字段无差异变动');
       }
     }
     return List<String>.unmodifiable(diffLines);
@@ -917,9 +1002,10 @@ final class FinanceOrderAuditJsonRedactor {
     required bool isSensitive,
     required bool hideAmounts,
     required String maskToken,
+    bool isEn = false,
   }) {
     if (!exists || value == null) {
-      return '空';
+      return isEn ? 'Empty' : '空';
     }
     if (isSensitive && hideAmounts) {
       return maskToken;
@@ -937,23 +1023,23 @@ final class FinanceOrderAuditJsonRedactor {
     if (key == 'status') {
       final int? code = int.tryParse(value.toString());
       return switch (code) {
-        100 => '草稿',
-        200 => '进行中',
-        1000 => '已归档',
+        100 => isEn ? 'Draft' : '草稿',
+        200 => isEn ? 'In Progress' : '进行中',
+        1000 => isEn ? 'Archived' : '已归档',
         _ => value.toString(),
       };
     }
     if (key == 'type') {
       final int? code = int.tryParse(value.toString());
       return switch (code) {
-        1 => '报销(1)',
-        2 => '借出（别人欠我）(2)',
-        3 => '借入（我欠别人）(3)',
+        1 => isEn ? 'Expense Claim (1)' : '报销(1)',
+        2 => isEn ? 'Lent (2)' : '借出（别人欠我）(2)',
+        3 => isEn ? 'Borrowed (3)' : '借入（我欠别人）(3)',
         _ => value.toString(),
       };
     }
     if (value is bool) {
-      return value ? '是' : '否';
+      return value ? (isEn ? 'Yes' : '是') : (isEn ? 'No' : '否');
     }
     return value.toString();
   }
@@ -1075,12 +1161,71 @@ enum FinanceOrderReconciliationIssue {
     return null;
   }
 
-  static String displayTitleForCode(String rawCode) {
-    return tryFromWireCode(rawCode)?.titleZh ?? rawCode.trim();
+  String get titleEn => switch (this) {
+        FinanceOrderReconciliationIssue.backfillFailed =>
+          'Historical Backfill Check Needed',
+        FinanceOrderReconciliationIssue.unknownOrderType =>
+          'Unknown Order Type',
+        FinanceOrderReconciliationIssue.unknownStatus =>
+          'Unknown Order Status',
+        FinanceOrderReconciliationIssue.crossBook =>
+          'Cross-Book Entry Reference',
+        FinanceOrderReconciliationIssue.unknownLedgerVersion =>
+          'Legacy Entry Format Detected',
+        FinanceOrderReconciliationIssue.unknownComponent =>
+          'Missing Accounting Component',
+        FinanceOrderReconciliationIssue.unknownBillType =>
+          'Unsupported Legacy Entry Type',
+        FinanceOrderReconciliationIssue.amountInvalid =>
+          'Invalid Order or Entry Amount',
+        FinanceOrderReconciliationIssue.tradeTimeMissing =>
+          'Missing Entry Timestamp',
+        FinanceOrderReconciliationIssue.transferAccountInvalid =>
+          'Invalid Legacy Transfer Account',
+        FinanceOrderReconciliationIssue.accountMissing =>
+          'Missing Funding Account',
+        FinanceOrderReconciliationIssue.currencyMismatch =>
+          'Currency Mismatch Detected',
+        FinanceOrderReconciliationIssue.claimLegacyTypeUnknown =>
+          'Ambiguous Legacy Claim Direction',
+        FinanceOrderReconciliationIssue.legacyLoanIsolated =>
+          'Unlinked Legacy Loan / Claim Entry',
+        FinanceOrderReconciliationIssue.calculationInvalid =>
+          'Principal Settlement Imbalance',
+        FinanceOrderReconciliationIssue.closedNotSettled =>
+          'Archived Order Has Unsettled Balance',
+        FinanceOrderReconciliationIssue.entryAfterClose =>
+          'Entries Found After Archive Date',
+        FinanceOrderReconciliationIssue.orphanOrder =>
+          'Missing Parent Order Record',
+      };
+
+  String get repairGuidanceEn =>
+      'Verify original entry amounts against the exported reconciliation CSV, then confirm review or adjust entries.';
+
+  static String displayTitleForCode(
+    String rawCode, {
+    String languageCode = 'zh',
+  }) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
+    final FinanceOrderReconciliationIssue? item = tryFromWireCode(rawCode);
+    if (item == null) {
+      return rawCode.trim();
+    }
+    return isEn ? item.titleEn : item.titleZh;
   }
 
-  static String displayGuidanceForCode(String rawCode) {
-    return tryFromWireCode(rawCode)?.repairGuidanceZh ??
+  static String displayGuidanceForCode(
+    String rawCode, {
+    String languageCode = 'zh',
+  }) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
+    final FinanceOrderReconciliationIssue? item = tryFromWireCode(rawCode);
+    if (isEn) {
+      return item?.repairGuidanceEn ??
+          'Verify original ledger records against the exported 15-column CSV before confirming.';
+    }
+    return item?.repairGuidanceZh ??
         '请结合导出的 15 列核对 CSV 核实原始账务流水后执行人工确认。';
   }
 }
@@ -1316,8 +1461,84 @@ class FinanceOrderCasConflictCompareDto extends Equatable {
   String get versionTransitionBadge =>
       'v$localExpectedVersion → v$remoteVersion';
 
+  String resubmitBlockedReasonForLocale(String languageCode) {
+    if (!languageCode.trim().toLowerCase().startsWith('en') ||
+        resubmitBlockedReasonZh.isEmpty) {
+      return resubmitBlockedReasonZh;
+    }
+    if (resubmitBlockedReasonZh.contains('归档') || resubmitBlockedReasonZh.contains('CLOSE')) {
+      return 'Order is archived (CLOSE) on remote server; resubmit locked.';
+    }
+    if (remoteLatestContext.isClientForcedReadOnlyHardLock) {
+      return 'Order requires reconciliation review on remote server; resubmit locked.';
+    }
+    return 'Action is no longer allowed in remote v$remoteVersion; resubmit locked.';
+  }
+
   /// 生成严格经过 [AmountPrivacyMasker] 遮蔽的本地草稿与远端 `v{N+1}` 快照并排差异行。
-  List<String> buildMaskedComparisonLines(AmountPrivacyMasker masker) {
+  List<String> buildMaskedComparisonLines(
+    AmountPrivacyMasker masker, {
+    String languageCode = 'zh',
+  }) {
+    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
+    if (isEn) {
+      final String curr = remoteLatestContext.currencyCode;
+      final String sym = _currencySymbolForIso(curr);
+      final List<String> linesEn = <String>[];
+      final String localStatusEn =
+          localOrderContext?.displayStatusLabelForLocale('en') ??
+              'v$localExpectedVersion';
+      final String remoteStatusEn =
+          remoteLatestContext.displayStatusLabelForLocale('en');
+      linesEn.add(
+        'Status: $localStatusEn → $remoteStatusEn (Review: ${remoteLatestContext.reconciliationStatus})',
+      );
+      final String localPendingFmt = _formatNullableMoney(
+        masker,
+        localOrderContext?.pendingAmount,
+        symbol: sym,
+        english: true,
+      );
+      final String remotePendingFmt = _formatNullableMoney(
+        masker,
+        remoteLatestContext.pendingAmount,
+        symbol: sym,
+        english: true,
+      );
+      linesEn.add('Pending: $localPendingFmt → $remotePendingFmt ($curr)');
+      if (localOrderContext?.settledAmount != null ||
+          remoteLatestContext.settledAmount != null) {
+        final String localSettledFmt = _formatNullableMoney(
+          masker,
+          localOrderContext?.settledAmount,
+          symbol: sym,
+          english: true,
+        );
+        final String remoteSettledFmt = _formatNullableMoney(
+          masker,
+          remoteLatestContext.settledAmount,
+          symbol: sym,
+          english: true,
+        );
+        linesEn.add('Settled: $localSettledFmt → $remoteSettledFmt ($curr)');
+      }
+      final List<String> remoteActions =
+          remoteLatestContext.effectiveAllowedEntryActions;
+      linesEn.add(
+        'Remote v$remoteVersion allowed actions: ${remoteActions.isEmpty ? "[] (none)" : remoteActions.join(" / ")}',
+      );
+      if (draftAmount != null) {
+        final String draftAmtFmt = masker.formatMoney(
+          draftAmount!,
+          currencyPrefix: sym,
+          spaceAfterPrefix: false,
+        );
+        linesEn.add(
+          'Local draft: $draftAmtFmt ($curr)${(draftTitle != null && draftTitle!.trim().isNotEmpty) ? " · ${draftTitle!.trim()}" : ""}',
+        );
+      }
+      return List<String>.unmodifiable(linesEn);
+    }
     final String curr = remoteLatestContext.currencyCode;
     final String sym = _currencySymbolForIso(curr);
     final List<String> lines = <String>[];
@@ -1396,11 +1617,12 @@ class FinanceOrderCasConflictCompareDto extends Equatable {
     AmountPrivacyMasker masker,
     DecimalMoney? money, {
     required String symbol,
+    bool english = false,
   }) {
     if (money == null) {
       return masker.hideAmounts
           ? '$symbol${AmountPrivacyMasker.maskedToken}'
-          : '— 待核对';
+          : (english ? '— Pending Review' : '— 待核对');
     }
     return masker.formatMoney(
       money,
