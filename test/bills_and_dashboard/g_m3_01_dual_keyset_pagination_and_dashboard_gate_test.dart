@@ -1824,7 +1824,7 @@ void main() {
           await tester.pumpAndSettle();
 
           await tester.tap(
-            find.byKey(const ValueKey<String>('bill_action_more_708')),
+            find.byKey(const ValueKey<String>('bill_row_card_708')),
           );
           await tester.pumpAndSettle();
           await _tapAndWaitSocket(
@@ -1904,7 +1904,7 @@ void main() {
           harness.recordedCalls.clear();
           await tester.tap(
             find.byKey(
-              const ValueKey<String>('bill_action_more_710'),
+              const ValueKey<String>('bill_row_card_710'),
             ),
           );
           await tester.pumpAndSettle();

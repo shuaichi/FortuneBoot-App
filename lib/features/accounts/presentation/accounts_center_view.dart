@@ -210,8 +210,6 @@ class AccountsCenterView extends StatefulWidget {
 }
 
 class _AccountsCenterViewState extends State<AccountsCenterView> {
-  final Set<int> _expandedSwitchAccountIds = <int>{};
-
   AccountsCubit _resolveCubit(BuildContext context) =>
       widget.cubit ?? context.read<AccountsCubit>();
 
@@ -231,16 +229,6 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         }
       });
     }
-  }
-
-  void _toggleAccountSwitchDrawer(int accountId) {
-    setState(() {
-      if (_expandedSwitchAccountIds.contains(accountId)) {
-        _expandedSwitchAccountIds.remove(accountId);
-      } else {
-        _expandedSwitchAccountIds.add(accountId);
-      }
-    });
   }
 
   @override
@@ -432,6 +420,13 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
     required HigTextStyles textStyles,
   }) {
     final FortuneAssetsLiabilitiesVo summary = state.assetsLiabilitiesSummary;
+    final String localizedBaseName =
+        FbCurrencyDisplayHelper.formatLocalizedNameOnly(
+      baseCurrency,
+      languageCode: context.languageCode,
+    );
+    final String baseSymbol =
+        FbCurrencyDisplayHelper.resolveCurrencySymbol(baseCurrency);
 
     return DecoratedBox(
           key: const ValueKey<String>('accounts_net_worth_hero_card'),
@@ -445,18 +440,25 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('分组净资产总览 ($baseCurrency)', 'Group Net Worth ($baseCurrency)'),
+                  context.tr(
+                    '分组净资产总览 · $localizedBaseName',
+                    'Group Net Worth · $localizedBaseName',
+                  ),
                   style: textStyles.bodyPrimary(
                     color: HigColorTokens.cardPrimaryLight,
                   ),
                 ),
                 const SizedBox(height: 6.0),
-                SensitiveAmountText(
-                  key: const ValueKey<String>('accounts_hero_net_assets_text'),
-                  money: summary.netAssets,
-                  currencyPrefix: baseCurrency,
-                  style: textStyles.heroNetWorthInteger(
-                    color: HigColorTokens.cardPrimaryLight,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: SensitiveAmountText(
+                    key: const ValueKey<String>('accounts_hero_net_assets_text'),
+                    money: summary.netAssets,
+                    currencyPrefix: baseSymbol,
+                    style: textStyles.heroNetWorthInteger(
+                      color: HigColorTokens.cardPrimaryLight,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10.0),
@@ -476,16 +478,20 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                             color: HigColorTokens.cardPrimaryLight,
                           ),
                         ),
-                        SensitiveAmountText(
-                          key: const ValueKey<String>(
-                            'accounts_hero_total_assets_text',
-                          ),
-                          money: summary.totalAssets,
-                          currencyPrefix: baseCurrency,
-                          style: const TextStyle(
-                            fontSize: 13.0,
-                            fontWeight: FontWeight.w700,
-                            color: HigColorTokens.cardPrimaryLight,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: SensitiveAmountText(
+                            key: const ValueKey<String>(
+                              'accounts_hero_total_assets_text',
+                            ),
+                            money: summary.totalAssets,
+                            currencyPrefix: baseSymbol,
+                            style: const TextStyle(
+                              fontSize: 13.0,
+                              fontWeight: FontWeight.w700,
+                              color: HigColorTokens.cardPrimaryLight,
+                            ),
                           ),
                         ),
                       ],
@@ -500,16 +506,20 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                             color: HigColorTokens.cardPrimaryLight,
                           ),
                         ),
-                        SensitiveAmountText(
-                          key: const ValueKey<String>(
-                            'accounts_hero_total_liabilities_text',
-                          ),
-                          money: summary.totalLiabilities,
-                          currencyPrefix: baseCurrency,
-                          style: const TextStyle(
-                            fontSize: 13.0,
-                            fontWeight: FontWeight.w700,
-                            color: HigColorTokens.cardPrimaryLight,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: SensitiveAmountText(
+                            key: const ValueKey<String>(
+                              'accounts_hero_total_liabilities_text',
+                            ),
+                            money: summary.totalLiabilities,
+                            currencyPrefix: baseSymbol,
+                            style: const TextStyle(
+                              fontSize: 13.0,
+                              fontWeight: FontWeight.w700,
+                              color: HigColorTokens.cardPrimaryLight,
+                            ),
                           ),
                         ),
                       ],
@@ -616,159 +626,32 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
     required AccountsCubit cubit,
     required bool canMutateAccount,
     required bool canAdjustBalance,
-    required bool showSwitches,
-    required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) async {
-    final String cleanIso =
-        FbCurrencyDisplayHelper.extractCleanIsoCode(account.currencyCode);
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: surfaces.sheetNeutral,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: surfaces.groupedCanvas,
+      clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22.0)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
       builder: (BuildContext sheetContext) {
-        return Material(
-          color: surfaces.sheetNeutral,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22.0)),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 18.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          '${account.accountName} ($cleanIso)',
-                          style: TextStyle(
-                            fontSize: 16.0,
-                            fontWeight: FontWeight.w700,
-                            color: surfaces.primaryInk,
-                          ),
-                        ),
-                      ),
-                      SensitiveAmountText(
-                        money: account.balance,
-                        currencyPrefix: cleanIso,
-                        tone: account.balance.isNegative
-                            ? AmountSemanticTone.negativeOutflow
-                            : AmountSemanticTone.neutral,
-                      ),
-                    ],
-                  ),
-                  if (account.initialBalance != null ||
-                      account.apr != null) ...<Widget>[
-                    const SizedBox(height: 6.0),
-                    Wrap(
-                      spacing: 12.0,
-                      runSpacing: 4.0,
-                      children: <Widget>[
-                        if (account.initialBalance != null)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                sheetContext.tr('期初 ', 'Initial '),
-                                style: TextStyle(
-                                  fontSize: 12.0,
-                                  color: surfaces.mutedInk,
-                                ),
-                              ),
-                              SensitiveAmountText(
-                                money: account.initialBalance!,
-                                currencyPrefix: cleanIso,
-                                style: TextStyle(
-                                  fontSize: 12.0,
-                                  color: surfaces.secondaryInk,
-                                ),
-                              ),
-                            ],
-                          ),
-                        if (account.apr != null)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                sheetContext.tr('年化利率 ', 'APR '),
-                                style: TextStyle(
-                                  fontSize: 12.0,
-                                  color: surfaces.mutedInk,
-                                ),
-                              ),
-                              SensitivePercentageText(percent: account.apr!),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 14.0),
-                  Wrap(
-                    spacing: 8.0,
-                    runSpacing: 8.0,
-                    children: <Widget>[
-                      HigButton(
-                        key: ValueKey<String>(
-                          'account_adjust_btn_${account.accountId}',
-                        ),
-                        label: sheetContext.tr('余额校准', 'Adjust Balance'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: canAdjustBalance
-                            ? () {
-                                Navigator.of(sheetContext).pop();
-                                cubit.openBalanceAdjustModal(
-                                  initialAccount: account,
-                                );
-                              }
-                            : null,
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'account_edit_btn_${account.accountId}',
-                        ),
-                        label: sheetContext.tr('编辑账户', 'Edit Account'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: canMutateAccount
-                            ? () {
-                                Navigator.of(sheetContext).pop();
-                                cubit.openEditAccountForm(account);
-                              }
-                            : null,
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'account_toggle_switches_btn_${account.accountId}',
-                        ),
-                        label: showSwitches
-                            ? sheetContext.tr('收起记账权限', 'Hide Entry Permissions')
-                            : sheetContext.tr('记账权限设置', 'Entry Permissions'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          _toggleAccountSwitchDrawer(account.accountId);
-                        },
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'account_recycle_btn_${account.accountId}',
-                        ),
-                        label: sheetContext.tr('移入回收站', 'Move to Trash'),
-                        variant: HigButtonVariant.danger,
-                        onPressed: canMutateAccount
-                            ? () {
-                                Navigator.of(sheetContext).pop();
-                                cubit.moveAccountToRecycleBin(account);
-                              }
-                            : null,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+        final MediaQueryData sheetMq = MediaQuery.of(sheetContext);
+        final double desiredFactor =
+            sheetMq.size.height <= 640.0 ? 0.82 : 0.78;
+        final double targetFactor = HigSafeAreaMetrics.cappedSheetHeightFactor(
+          mq: sheetMq,
+          desiredFactor: desiredFactor,
+        );
+        return FractionallySizedBox(
+          heightFactor: targetFactor,
+          child: _AccountDetailGroupedSheet(
+            initialAccount: account,
+            cubit: cubit,
+            canMutateAccount: canMutateAccount,
+            canAdjustBalance: canAdjustBalance,
           ),
         );
       },
@@ -788,13 +671,17 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
   }) {
     final bool isHighlightedRestored =
         state.highlightedRestoredAccountId == account.accountId;
-    final bool showSwitches = isHighlightedRestored ||
-        _expandedSwitchAccountIds.contains(account.accountId);
+    final bool showSwitches = isHighlightedRestored;
     final BankIconDescriptor? bankIcon = account.resolvedBankIcon;
     final Decimal? creditPct = account.creditUsagePercent;
     final DecimalMoney? availCredit = account.availableCreditAmount;
-    final String cleanIso =
-        FbCurrencyDisplayHelper.extractCleanIsoCode(account.currencyCode);
+    final String localizedCurrencyName =
+        FbCurrencyDisplayHelper.formatLocalizedNameOnly(
+      account.currencyCode,
+      languageCode: context.languageCode,
+    );
+    final String currencySymbol =
+        FbCurrencyDisplayHelper.resolveCurrencySymbol(account.currencyCode);
 
     void openSheet() {
       _showAccountActionsSheet(
@@ -803,8 +690,6 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         cubit: cubit,
         canMutateAccount: canMutateAccount,
         canAdjustBalance: canAdjustBalance,
-        showSwitches: showSwitches,
-        semantic: semantic,
         surfaces: surfaces,
       );
     }
@@ -858,7 +743,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         const SizedBox(height: 2.0),
                         Text(
                           <String>[
-                            cleanIso,
+                            localizedCurrencyName,
                             account.accountType
                                 .labelForLocale(context.languageCode),
                             if (!account.include)
@@ -891,32 +776,14 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                           'account_balance_text_${account.accountId}',
                         ),
                         money: account.balance,
-                        currencyPrefix: cleanIso,
+                        currencyPrefix: currencySymbol,
                         tone: account.balance.isNegative
                             ? AmountSemanticTone.negativeOutflow
                             : AmountSemanticTone.neutral,
                       ),
                     );
-                    final Widget moreBtn = HigTouchTarget(
-                      key: ValueKey<String>(
-                        'account_more_actions_btn_${account.accountId}',
-                      ),
-                      semanticsLabel: context.tr(
-                        '更多账户操作 ${account.accountName}',
-                        'More actions for ${account.accountName}',
-                      ),
-                      onTap: openSheet,
-                      child: SizedBox(
-                        width: 34.0,
-                        height: 34.0,
-                        child: Icon(
-                          Icons.more_horiz_rounded,
-                          size: 19.0,
-                          color: surfaces.mutedInk,
-                        ),
-                      ),
-                    );
 
+                    // 【UI-P9A 修复 / 防误报】移除卡片最右侧多余的 `⋯` 按钮，将右侧横向空间完整归还给账户名称与余额，点击整张卡片直接弹出分层详情 Sheet。
                     if (!isExpandedScale) {
                       return Row(
                         children: <Widget>[
@@ -925,8 +792,6 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                           Expanded(child: infoCol),
                           const SizedBox(width: 8.0),
                           balText,
-                          const SizedBox(width: 2.0),
-                          moreBtn,
                         ],
                       );
                     }
@@ -940,7 +805,6 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                             avatar,
                             const SizedBox(width: 10.0),
                             Expanded(child: infoCol),
-                            moreBtn,
                           ],
                         ),
                         const SizedBox(height: 6.0),
@@ -990,7 +854,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                       'account_credit_limit_text_${account.accountId}',
                                     ),
                                     money: account.creditLimit!,
-                                    currencyPrefix: cleanIso,
+                                    currencyPrefix: currencySymbol,
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       color: surfaces.secondaryInk,
@@ -1009,7 +873,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                         'account_available_credit_text_${account.accountId}',
                                       ),
                                       money: availCredit,
-                                      currencyPrefix: cleanIso,
+                                      currencyPrefix: currencySymbol,
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         color: surfaces.secondaryInk,
@@ -1205,7 +1069,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       Text(
-                        '${acc.accountName} (${acc.currencyCode})',
+                        '${acc.accountName} · ${FbCurrencyDisplayHelper.formatLocalizedNameOnly(acc.currencyCode, languageCode: context.languageCode)}',
                         style: TextStyle(
                           fontSize: 13.0,
                           color: surfaces.secondaryInk,
@@ -1292,7 +1156,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                '${acc.accountName} (${acc.currencyCode})',
+                                '${acc.accountName} · ${FbCurrencyDisplayHelper.formatLocalizedNameOnly(acc.currencyCode, languageCode: context.languageCode)}',
                                 style: TextStyle(
                                   fontSize: 13.0,
                                   fontWeight: FontWeight.w700,
@@ -1301,7 +1165,8 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                               ),
                               SensitiveAmountText(
                                 money: acc.balance,
-                                currencyPrefix: acc.currencyCode,
+                                currencyPrefix: FbCurrencyDisplayHelper
+                                    .resolveCurrencySymbol(acc.currencyCode),
                                 style: TextStyle(
                                   fontSize: 12.0,
                                   color: surfaces.secondaryInk,
@@ -1602,9 +1467,11 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final String currencyPrefix = _currencyCtrl.text.trim().isEmpty
+    final String rawCurr = _currencyCtrl.text.trim().isEmpty
         ? widget.defaultCurrency
-        : _currencyCtrl.text.trim().toUpperCase();
+        : _currencyCtrl.text.trim();
+    final String currencyPrefix =
+        FbCurrencyDisplayHelper.resolveCurrencySymbol(rawCurr);
 
     final bool canSaveNow = !widget.isMutating &&
         widget.canMutate &&
@@ -2185,6 +2052,932 @@ class _AccountsBanner extends StatelessWidget {
             fontSize: 12.0,
             fontWeight: FontWeight.w600,
             color: card.foreground,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 四层殿堂级 Apple HIG 资金账户详情 Sheet（对齐 `_BillDetailGroupedSheet` 分层分组画布秩序）。
+class _AccountDetailGroupedSheet extends StatelessWidget {
+  const _AccountDetailGroupedSheet({
+    required this.initialAccount,
+    required this.cubit,
+    required this.canMutateAccount,
+    required this.canAdjustBalance,
+  });
+
+  final FortuneAccountVo initialAccount;
+  final AccountsCubit cubit;
+  final bool canMutateAccount;
+  final bool canAdjustBalance;
+
+  FortuneAccountVo _resolveLatestAccount(AccountsCenterState state) {
+    for (final FortuneAccountVo item in state.activeAccounts) {
+      if (item.accountId == initialAccount.accountId) {
+        return item;
+      }
+    }
+    for (final FortuneAccountVo item in state.archivedDisabledAccounts) {
+      if (item.accountId == initialAccount.accountId) {
+        return item;
+      }
+    }
+    return initialAccount;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final double scale = scaler.scale(10.0) / 10.0;
+    final bool expandedScale = scaler is HigTypographyScale
+        ? scaler.isExpandedAccessibilityLayout
+        : scale >= 1.35;
+
+    return BlocBuilder<AccountsCubit, AccountsCenterState>(
+      bloc: cubit,
+      builder: (BuildContext sheetContext, AccountsCenterState state) {
+        final FortuneAccountVo account = _resolveLatestAccount(state);
+        final bool mutating = state.isMutating;
+        final bool switchEnabled = canMutateAccount && !mutating;
+        final String localizedCurrName =
+            FbCurrencyDisplayHelper.formatLocalizedNameOnly(
+          account.currencyCode,
+          languageCode: sheetContext.languageCode,
+        );
+        final String localizedCurrWithIso =
+            FbCurrencyDisplayHelper.formatLocalizedNameWithIso(
+          account.currencyCode,
+          languageCode: sheetContext.languageCode,
+        );
+        final String currSymbol =
+            FbCurrencyDisplayHelper.resolveCurrencySymbol(account.currencyCode);
+        final String typeLabel =
+            account.accountType.labelForLocale(sheetContext.languageCode);
+
+        return Material(
+          key: ValueKey<String>(
+            'account_detail_grouped_sheet_${account.accountId}',
+          ),
+          color: surfaces.groupedCanvas,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              HigVibrancySheetHeader(
+                child: Row(
+                  children: <Widget>[
+                    const SizedBox(width: 44.0, height: 44.0),
+                    Expanded(
+                      child: Center(
+                        child: BalancedCjkLabel(
+                          sheetContext.tr('账户详情', 'Account Details'),
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 16.0,
+                            fontWeight: FontWeight.w700,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                    HigSheetCloseButton(
+                      buttonKey: ValueKey<String>(
+                        'account_detail_close_btn_${account.accountId}',
+                      ),
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (BuildContext ctx, BoxConstraints viewport) {
+                    final bool stackActionButtons =
+                        scale >= 1.85 || viewport.maxWidth < 310.0;
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 24.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          _buildHeroBalanceCard(
+                            context: sheetContext,
+                            account: account,
+                            localizedCurrName: localizedCurrName,
+                            typeLabel: typeLabel,
+                            currSymbol: currSymbol,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                          ),
+                          const SizedBox(height: 12.0),
+                          _buildAttributesWhiteCard(
+                            context: sheetContext,
+                            account: account,
+                            typeLabel: typeLabel,
+                            localizedCurrWithIso: localizedCurrWithIso,
+                            currSymbol: currSymbol,
+                            surfaces: surfaces,
+                            expandedScale: expandedScale,
+                          ),
+                          const SizedBox(height: 12.0),
+                          _buildPermissionsSwitchWhiteCard(
+                            context: sheetContext,
+                            account: account,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                            enabled: switchEnabled,
+                            expandedScale: expandedScale,
+                          ),
+                          const SizedBox(height: 16.0),
+                          _buildFullWidthSymmetricalActions(
+                            sheetContext: sheetContext,
+                            account: account,
+                            semantic: semantic,
+                            surfaces: surfaces,
+                            mutating: mutating,
+                            stackVertically: stackActionButtons,
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildHeroBalanceCard({
+    required BuildContext context,
+    required FortuneAccountVo account,
+    required String localizedCurrName,
+    required String typeLabel,
+    required String currSymbol,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    return HigGroupedSectionCard(
+      key: ValueKey<String>('account_detail_hero_card_${account.accountId}'),
+      squircleRadius: 20.0,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18.0, 18.0, 18.0, 18.0),
+        child: Column(
+          children: <Widget>[
+            FbAccountBrandAvatar(
+              icon: account.icon,
+              accountName: account.accountName,
+              cardNo: account.cardNo,
+              accountTypeCode: account.accountType.code,
+              dimension: 48.0,
+              squircleRadius: 14.0,
+            ),
+            const SizedBox(height: 10.0),
+            BalancedCjkLabel(
+              account.accountName,
+              maxLines: 3,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17.0,
+                fontWeight: FontWeight.w700,
+                color: surfaces.primaryInk,
+              ),
+            ),
+            const SizedBox(height: 4.0),
+            Text(
+              '$localizedCurrName · $typeLabel',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: surfaces.secondaryInk,
+              ),
+            ),
+            if (!account.include || !account.enable) ...<Widget>[
+              const SizedBox(height: 6.0),
+              Wrap(
+                spacing: 6.0,
+                runSpacing: 4.0,
+                alignment: WrapAlignment.center,
+                children: <Widget>[
+                  if (!account.include)
+                    _buildMicroStatusPill(
+                      label: context.tr('不计入净资产', 'Excluded from Net Worth'),
+                      bg: surfaces.insetSurface,
+                      fg: surfaces.mutedInk,
+                    ),
+                  if (!account.enable)
+                    _buildMicroStatusPill(
+                      label: context.tr('已停用归档', 'Archived'),
+                      bg: semantic.pendingAmber.tintSurface,
+                      fg: semantic.pendingAmber.foreground,
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12.0),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SensitiveAmountText(
+                key: ValueKey<String>(
+                  'account_detail_hero_balance_${account.accountId}',
+                ),
+                money: account.balance,
+                currencyPrefix: currSymbol,
+                tone: account.balance.isNegative
+                    ? AmountSemanticTone.negativeOutflow
+                    : AmountSemanticTone.neutral,
+                style: const TextStyle(
+                  fontSize: 32.0,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                  letterSpacing: -0.5,
+                  fontFeatures: HigTextStyles.tabularFigureFeatures,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMicroStatusPill({
+    required String label,
+    required Color bg,
+    required Color fg,
+  }) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999.0),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 2.5),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: fg,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAttributesWhiteCard({
+    required BuildContext context,
+    required FortuneAccountVo account,
+    required String typeLabel,
+    required String localizedCurrWithIso,
+    required String currSymbol,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+  }) {
+    final List<Widget> rows = <Widget>[];
+    void addRow(Widget row) {
+      if (rows.isNotEmpty) {
+        rows.add(const HigInsetHairline());
+      }
+      rows.add(row);
+    }
+
+    addRow(
+      _buildAttributeInfoRow(
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        leading: const HigSquircleIconBadge(
+          icon: Icons.account_balance_wallet_outlined,
+        ),
+        label: context.tr('账户类型', 'Account Type'),
+        valueText: typeLabel,
+      ),
+    );
+
+    addRow(
+      _buildAttributeInfoRow(
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        leading: const HigSquircleIconBadge(
+          icon: Icons.currency_exchange_rounded,
+          tone: HigBadgeTone.successTeal,
+        ),
+        label: context.tr('结算币种', 'Currency'),
+        valueText: localizedCurrWithIso,
+      ),
+    );
+
+    addRow(
+      _buildAttributeInfoRow(
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        leading: const HigSquircleIconBadge(
+          icon: Icons.savings_outlined,
+          tone: HigBadgeTone.orderIndigo,
+        ),
+        label: context.tr('期初余额', 'Initial Balance'),
+        trailingWidget: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment:
+              expandedScale ? Alignment.centerLeft : Alignment.centerRight,
+          child: SensitiveAmountText(
+            money: account.initialBalance ?? DecimalMoney.zero,
+            currencyPrefix: currSymbol,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: surfaces.primaryInk,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final String cleanCardNo = (account.cardNo ?? '').trim();
+    if (cleanCardNo.isNotEmpty) {
+      addRow(
+        _buildAttributeInfoRow(
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          leading: const HigSquircleIconBadge(
+            icon: Icons.credit_card_rounded,
+            tone: HigBadgeTone.neutralSlate,
+          ),
+          label: context.tr('卡号 / 账号', 'Card / Account No.'),
+          valueText: cleanCardNo,
+          tabularValue: true,
+        ),
+      );
+    }
+
+    if (account.creditLimit != null) {
+      addRow(
+        _buildAttributeInfoRow(
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          leading: const HigSquircleIconBadge(
+            icon: Icons.speed_rounded,
+          ),
+          label: context.tr('信用额度', 'Credit Limit'),
+          trailingWidget: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment:
+                expandedScale ? Alignment.centerLeft : Alignment.centerRight,
+            child: SensitiveAmountText(
+              money: account.creditLimit!,
+              currencyPrefix: currSymbol,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: surfaces.primaryInk,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final DecimalMoney? availCredit = account.availableCreditAmount;
+    if (availCredit != null) {
+      addRow(
+        _buildAttributeInfoRow(
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          leading: const HigSquircleIconBadge(
+            icon: Icons.check_circle_outline_rounded,
+            tone: HigBadgeTone.successTeal,
+          ),
+          label: context.tr('可用额度', 'Available Credit'),
+          trailingWidget: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment:
+                expandedScale ? Alignment.centerLeft : Alignment.centerRight,
+            child: SensitiveAmountText(
+              money: availCredit,
+              currencyPrefix: currSymbol,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: surfaces.primaryInk,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (account.billDay != null || account.repayDay != null) {
+      final List<String> cycleParts = <String>[
+        if (account.billDay != null)
+          context.tr(
+            '账单日 每月 ${account.billDay} 日',
+            'Stmt Day ${account.billDay}',
+          ),
+        if (account.repayDay != null)
+          context.tr(
+            '还款日 每月 ${account.repayDay} 日',
+            'Due Day ${account.repayDay}',
+          ),
+      ];
+      addRow(
+        _buildAttributeInfoRow(
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          leading: const HigSquircleIconBadge(
+            icon: Icons.event_repeat_rounded,
+            tone: HigBadgeTone.pendingAmber,
+          ),
+          label: context.tr('账单日 / 还款日', 'Billing Cycle'),
+          valueText: cycleParts.join(' · '),
+        ),
+      );
+    }
+
+    if (account.apr != null) {
+      addRow(
+        _buildAttributeInfoRow(
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          leading: const HigSquircleIconBadge(
+            icon: Icons.percent_rounded,
+            tone: HigBadgeTone.pendingAmber,
+          ),
+          label: context.tr('年化利率', 'APR'),
+          trailingWidget: SensitivePercentageText(
+            percent: account.apr!,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: surfaces.primaryInk,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (account.remark.trim().isNotEmpty) {
+      addRow(
+        _buildAttributeInfoRow(
+          surfaces: surfaces,
+          expandedScale: expandedScale,
+          leading: const HigSquircleIconBadge(
+            icon: Icons.notes_rounded,
+            tone: HigBadgeTone.neutralSlate,
+          ),
+          label: context.tr('备注说明', 'Notes'),
+          valueText: account.remark.trim(),
+        ),
+      );
+    }
+
+    return HigGroupedSectionCard(
+      key: ValueKey<String>(
+        'account_detail_attributes_card_${account.accountId}',
+      ),
+      squircleRadius: 18.0,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: rows,
+      ),
+    );
+  }
+
+  Widget _buildAttributeInfoRow({
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+    required Widget leading,
+    required String label,
+    String? valueText,
+    Widget? trailingWidget,
+    bool tabularValue = false,
+  }) {
+    final Widget resolvedTrailing = trailingWidget ??
+        BalancedCjkLabel(
+          valueText ?? '',
+          maxLines: 3,
+          textAlign: expandedScale ? TextAlign.start : TextAlign.end,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: surfaces.primaryInk,
+            fontFeatures:
+                tabularValue ? HigTextStyles.tabularFigureFeatures : null,
+          ),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 11.0),
+      child: expandedScale
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    leading,
+                    const SizedBox(width: 12.0),
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: surfaces.secondaryInk,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4.0),
+                Padding(
+                  padding: const EdgeInsets.only(left: 40.0),
+                  child: resolvedTrailing,
+                ),
+              ],
+            )
+          : Row(
+              children: <Widget>[
+                leading,
+                const SizedBox(width: 12.0),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 124.0),
+                  child: BalancedCjkLabel(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: surfaces.secondaryInk,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12.0),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: resolvedTrailing,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildPermissionsSwitchWhiteCard({
+    required BuildContext context,
+    required FortuneAccountVo account,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool enabled,
+    required bool expandedScale,
+  }) {
+    Widget buildSwitchRow({
+      required String keyToken,
+      required IconData icon,
+      required HigBadgeTone tone,
+      required String title,
+      required bool value,
+      required VoidCallback onToggle,
+    }) {
+      final Widget cupertinoSwitch = HigCupertinoSwitch(
+        switchKey: ValueKey<String>(
+          'account_switch_${keyToken}_${account.accountId}',
+        ),
+        value: value,
+        semanticsLabel: title,
+        activeTrackColor: semantic.focusBlue.solidFill,
+        onChanged: enabled ? (_) => onToggle() : null,
+      );
+
+      return HigCupertinoPressableRow(
+        rowKey: ValueKey<String>(
+          'account_detail_switch_row_${keyToken}_${account.accountId}',
+        ),
+        minHeight: 50.0,
+        semanticsLabel: context.tr(
+          '$title：${value ? "已开启" : "已关闭"}',
+          '$title: ${value ? "On" : "Off"}',
+        ),
+        onTap: enabled ? onToggle : null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16.0, 6.0, 12.0, 6.0),
+          child: expandedScale
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        HigSquircleIconBadge(icon: icon, tone: tone),
+                        const SizedBox(width: 12.0),
+                        Expanded(
+                          child: BalancedCjkLabel(
+                            title,
+                            style: TextStyle(
+                              fontSize: 14.0,
+                              fontWeight: FontWeight.w500,
+                              color: enabled
+                                  ? surfaces.primaryInk
+                                  : surfaces.mutedInk,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: cupertinoSwitch,
+                    ),
+                  ],
+                )
+              : Row(
+                  children: <Widget>[
+                    HigSquircleIconBadge(icon: icon, tone: tone),
+                    const SizedBox(width: 12.0),
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        title,
+                        style: TextStyle(
+                          fontSize: 14.0,
+                          fontWeight: FontWeight.w500,
+                          color:
+                              enabled ? surfaces.primaryInk : surfaces.mutedInk,
+                        ),
+                      ),
+                    ),
+                    cupertinoSwitch,
+                  ],
+                ),
+        ),
+      );
+    }
+
+    return HigGroupedSectionCard(
+      key: ValueKey<String>(
+        'account_detail_switches_card_${account.accountId}',
+      ),
+      squircleRadius: 18.0,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          buildSwitchRow(
+            keyToken: 'include',
+            icon: Icons.pie_chart_outline_rounded,
+            tone: HigBadgeTone.orderIndigo,
+            title: context.tr('计入净资产', 'Include in Net Worth'),
+            value: account.include,
+            onToggle: () => cubit.toggleAtomicSwitch(
+              account,
+              account.include
+                  ? AccountAtomicSwitchKind.excludeAccount
+                  : AccountAtomicSwitchKind.includeAccount,
+            ),
+          ),
+          const HigInsetHairline(),
+          buildSwitchRow(
+            keyToken: 'expense',
+            icon: Icons.shopping_bag_outlined,
+            tone: HigBadgeTone.dangerCrimson,
+            title: context.tr('允许支出记账', 'Allow Expense'),
+            value: account.canExpense,
+            onToggle: () => cubit.toggleAtomicSwitch(
+              account,
+              account.canExpense
+                  ? AccountAtomicSwitchKind.cannotExpense
+                  : AccountAtomicSwitchKind.canExpense,
+            ),
+          ),
+          const HigInsetHairline(),
+          buildSwitchRow(
+            keyToken: 'income',
+            icon: Icons.trending_up_rounded,
+            tone: HigBadgeTone.successTeal,
+            title: context.tr('允许收入记账', 'Allow Income'),
+            value: account.canIncome,
+            onToggle: () => cubit.toggleAtomicSwitch(
+              account,
+              account.canIncome
+                  ? AccountAtomicSwitchKind.cannotIncome
+                  : AccountAtomicSwitchKind.canIncome,
+            ),
+          ),
+          const HigInsetHairline(),
+          buildSwitchRow(
+            keyToken: 'transfer_out',
+            icon: Icons.call_made_rounded,
+            tone: HigBadgeTone.transferPurple,
+            title: context.tr('允许转出', 'Allow Transfer Out'),
+            value: account.canTransferOut,
+            onToggle: () => cubit.toggleAtomicSwitch(
+              account,
+              account.canTransferOut
+                  ? AccountAtomicSwitchKind.cannotTransferOut
+                  : AccountAtomicSwitchKind.canTransferOut,
+            ),
+          ),
+          const HigInsetHairline(),
+          buildSwitchRow(
+            keyToken: 'transfer_in',
+            icon: Icons.call_received_rounded,
+            tone: HigBadgeTone.orderIndigo,
+            title: context.tr('允许转入', 'Allow Transfer In'),
+            value: account.canTransferIn,
+            onToggle: () => cubit.toggleAtomicSwitch(
+              account,
+              account.canTransferIn
+                  ? AccountAtomicSwitchKind.cannotTransferIn
+                  : AccountAtomicSwitchKind.canTransferIn,
+            ),
+          ),
+          const HigInsetHairline(),
+          buildSwitchRow(
+            keyToken: 'enable',
+            icon: Icons.archive_outlined,
+            tone: HigBadgeTone.neutralSlate,
+            title: context.tr('启用该账户', 'Account Enabled'),
+            value: account.enable,
+            onToggle: () {
+              final bool willDisable = account.enable;
+              cubit.toggleAtomicSwitch(
+                account,
+                willDisable
+                    ? AccountAtomicSwitchKind.disable
+                    : AccountAtomicSwitchKind.enable,
+              );
+              if (willDisable && context.mounted) {
+                Navigator.of(context).pop();
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFullWidthSymmetricalActions({
+    required BuildContext sheetContext,
+    required FortuneAccountVo account,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool mutating,
+    required bool stackVertically,
+  }) {
+    final bool adjustEnabled = canAdjustBalance && !mutating;
+    final bool mutateEnabled = canMutateAccount && !mutating;
+
+    final Widget adjustTile = _buildSymmetricalActionTile(
+      tileKey: ValueKey<String>('account_adjust_btn_${account.accountId}'),
+      icon: Icons.tune_rounded,
+      label: sheetContext.tr('余额校准', 'Adjust Balance'),
+      card: semantic.focusBlue,
+      surfaces: surfaces,
+      enabled: adjustEnabled,
+      onTap: () {
+        Navigator.of(sheetContext).pop();
+        cubit.openBalanceAdjustModal(initialAccount: account);
+      },
+    );
+
+    final Widget editTile = _buildSymmetricalActionTile(
+      tileKey: ValueKey<String>('account_edit_btn_${account.accountId}'),
+      icon: Icons.edit_outlined,
+      label: sheetContext.tr('编辑账户', 'Edit Account'),
+      card: semantic.systemSuccessTeal,
+      surfaces: surfaces,
+      enabled: mutateEnabled,
+      onTap: () {
+        Navigator.of(sheetContext).pop();
+        cubit.openEditAccountForm(account);
+      },
+    );
+
+    final Color deleteBg = mutateEnabled
+        ? semantic.dangerCrimson.tintSurface
+        : surfaces.disabledContainer;
+    final Color deleteFg = mutateEnabled
+        ? semantic.dangerCrimson.foreground
+        : surfaces.disabledForeground;
+
+    final Widget recycleCard = HigCupertinoPressableRow(
+      rowKey: ValueKey<String>('account_recycle_btn_${account.accountId}'),
+      minHeight: 48.0,
+      borderRadius: BorderRadius.circular(16.0),
+      semanticsLabel: sheetContext.tr('移入回收站', 'Move to Trash'),
+      onTap: mutateEnabled
+          ? () {
+              Navigator.of(sheetContext).pop();
+              cubit.moveAccountToRecycleBin(account);
+            }
+          : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: deleteBg,
+          borderRadius: BorderRadius.circular(16.0),
+          border: Border.all(
+            color: mutateEnabled
+                ? deleteFg.withValues(alpha: 0.24)
+                : surfaces.cardDivider,
+            width: HigCupertinoMetrics.hairlineThickness,
+          ),
+        ),
+        child: SizedBox(
+          height: 48.0,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(Icons.delete_outline_rounded, size: 18.5, color: deleteFg),
+              const SizedBox(width: 7.0),
+              BalancedCjkLabel(
+                sheetContext.tr('移入回收站', 'Move to Trash'),
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: deleteFg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (stackVertically) ...<Widget>[
+          adjustTile,
+          const SizedBox(height: 10.0),
+          editTile,
+        ] else
+          Row(
+            children: <Widget>[
+              Expanded(child: adjustTile),
+              const SizedBox(width: 10.0),
+              Expanded(child: editTile),
+            ],
+          ),
+        const SizedBox(height: 10.0),
+        recycleCard,
+      ],
+    );
+  }
+
+  Widget _buildSymmetricalActionTile({
+    required Key tileKey,
+    required IconData icon,
+    required String label,
+    required SemanticColorCard card,
+    required FortuneSurfacePalette surfaces,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    final Color bg = enabled ? card.tintSurface : surfaces.disabledContainer;
+    final Color fg = enabled ? card.foreground : surfaces.disabledForeground;
+
+    return HigCupertinoPressableRow(
+      rowKey: tileKey,
+      minHeight: 50.0,
+      borderRadius: BorderRadius.circular(16.0),
+      semanticsLabel: label,
+      onTap: enabled ? onTap : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(16.0),
+          border: Border.all(
+            color: enabled
+                ? fg.withValues(alpha: 0.22)
+                : surfaces.cardDivider,
+            width: HigCupertinoMetrics.hairlineThickness,
+          ),
+        ),
+        child: SizedBox(
+          height: 50.0,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(icon, size: 18.0, color: fg),
+                const SizedBox(width: 7.0),
+                Flexible(
+                  child: BalancedCjkLabel(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: fg,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

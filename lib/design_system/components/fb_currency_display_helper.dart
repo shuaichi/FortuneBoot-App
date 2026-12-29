@@ -551,6 +551,73 @@ class FbCurrencyDisplayHelper {
         : chineseNameForIso(rawOrIsoCode);
   }
 
+  /// 返回人性化纯币种名称（告别生硬裸 `CNY`）：
+  /// - `zh`：`人民币`、`美元`、`港币`、`欧元`
+  /// - `en`：`Chinese Yuan`、`US Dollar`、`Hong Kong Dollar`、`Euro`
+  static String formatLocalizedNameOnly(
+    String? rawOrIsoCode, {
+    String languageCode = 'zh',
+    String fallbackIso = 'CNY',
+  }) {
+    final String iso = extractCleanIsoCode(rawOrIsoCode ?? '');
+    final String effectiveIso = iso.isEmpty ? fallbackIso : iso;
+    return localizedNameForIso(
+          effectiveIso,
+          languageCode: languageCode,
+        ) ??
+        effectiveIso;
+  }
+
+  /// 返回「本地化币种名 (ISO)」属性详情文本（如 `人民币 (CNY)` / `Chinese Yuan (CNY)`）。
+  static String formatLocalizedNameWithIso(
+    String? rawOrIsoCode, {
+    String languageCode = 'zh',
+    String fallbackIso = 'CNY',
+  }) {
+    final String iso = extractCleanIsoCode(rawOrIsoCode ?? '');
+    final String effectiveIso = iso.isEmpty ? fallbackIso : iso;
+    final String? name = localizedNameForIso(
+      effectiveIso,
+      languageCode: languageCode,
+    );
+    if (name != null && name.isNotEmpty && name.toUpperCase() != effectiveIso) {
+      return '$name ($effectiveIso)';
+    }
+    return effectiveIso;
+  }
+
+  /// 将 ISO-4217 货币代码解析为符合 Apple HIG 金融习惯的标准货币符号（告别生硬 `CNY 3,935,250.00`）。
+  ///
+  /// 当处于跨币种混排场景时可开启 [disambiguateUsd] 将 `USD` 显式渲染为 `US$`。
+  static String resolveCurrencySymbol(
+    String? rawOrIsoCode, {
+    bool disambiguateUsd = false,
+  }) {
+    final String iso = extractCleanIsoCode(rawOrIsoCode ?? '');
+    return switch (iso) {
+      '' || 'CNY' || 'CNH' || 'RMB' => '¥',
+      'USD' => disambiguateUsd ? r'US$' : r'$',
+      'EUR' => '€',
+      'GBP' => '£',
+      'HKD' => r'HK$',
+      'JPY' => 'JP¥',
+      'SGD' => r'S$',
+      'TWD' => r'NT$',
+      'AUD' => r'A$',
+      'CAD' => r'CA$',
+      'NZD' => r'NZ$',
+      'MOP' => r'MOP$',
+      'KRW' => '₩',
+      'THB' => '฿',
+      'INR' => '₹',
+      'RUB' => '₽',
+      'VND' => '₫',
+      'PHP' => '₱',
+      'MYR' => 'RM',
+      final String other => other,
+    };
+  }
+
   /// 生成面向用户的标准双语自适应展示标签：
   /// - `zh`（默认）：`AFN · 阿富汗尼`、`IDR · 印尼盾`
   /// - `en`：`AFN · Afghan Afghani`、`IDR · Indonesian Rupiah`

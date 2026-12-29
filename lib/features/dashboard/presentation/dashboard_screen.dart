@@ -1141,12 +1141,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
             const SizedBox(height: 6.0),
-            SensitiveAmountText(
-              key: const ValueKey<String>('hero_net_worth_amount'),
-              money: state.overview.netAssets,
-              currencyPrefix: currencyPrefix,
-              style: textStyles.heroNetWorthInteger(
-                color: HigColorTokens.cardPrimaryLight,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: SensitiveAmountText(
+                key: const ValueKey<String>('hero_net_worth_amount'),
+                money: state.overview.netAssets,
+                currencyPrefix: currencyPrefix,
+                style: textStyles.heroNetWorthInteger(
+                  color: HigColorTokens.cardPrimaryLight,
+                ),
               ),
             ),
             const SizedBox(height: 12.0),
@@ -1260,14 +1264,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
             color: HigColorTokens.cardPrimaryLight,
           ),
         ),
-        SensitiveAmountText(
-          key: amountKey,
-          money: money,
-          currencyPrefix: currencyPrefix,
-          style: const TextStyle(
-            fontSize: 13.0,
-            fontWeight: FontWeight.w600,
-            color: HigColorTokens.cardPrimaryLight,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: SensitiveAmountText(
+            key: amountKey,
+            money: money,
+            currencyPrefix: currencyPrefix,
+            style: const TextStyle(
+              fontSize: 13.0,
+              fontWeight: FontWeight.w600,
+              color: HigColorTokens.cardPrimaryLight,
+            ),
           ),
         ),
       ],

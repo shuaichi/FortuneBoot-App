@@ -1467,86 +1467,209 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
   }) async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: surfaces.sheetNeutral,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: surfaces.groupedCanvas,
+      clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22.0)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
       builder: (BuildContext sheetContext) {
+        final double scale =
+            MediaQuery.textScalerOf(sheetContext).scale(10.0) / 10.0;
+        final bool stackButtons = scale >= 1.85;
+
+        Widget buildActionTile({
+          required Key tileKey,
+          required IconData icon,
+          required String label,
+          required SemanticColorCard card,
+          required bool enabled,
+          required VoidCallback onTap,
+        }) {
+          final Color bg =
+              enabled ? card.tintSurface : surfaces.disabledContainer;
+          final Color fg =
+              enabled ? card.foreground : surfaces.disabledForeground;
+          return HigCupertinoPressableRow(
+            rowKey: tileKey,
+            minHeight: 50.0,
+            borderRadius: BorderRadius.circular(16.0),
+            semanticsLabel: label,
+            onTap: enabled ? onTap : null,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(16.0),
+                border: Border.all(
+                  color: enabled
+                      ? fg.withValues(alpha: 0.22)
+                      : surfaces.cardDivider,
+                  width: HigCupertinoMetrics.hairlineThickness,
+                ),
+              ),
+              child: SizedBox(
+                height: 50.0,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(icon, size: 18.0, color: fg),
+                      const SizedBox(width: 7.0),
+                      Flexible(
+                        child: BalancedCjkLabel(
+                          label,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: fg,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        final Widget toggleTile = buildActionTile(
+          tileKey: ValueKey<String>(
+            'recurring_card_toggle_enable_btn_${rule.ruleId}',
+          ),
+          icon: rule.enable
+              ? Icons.pause_circle_outline_rounded
+              : Icons.play_circle_outline_rounded,
+          label: rule.enable
+              ? sheetContext.tr('停用规则', 'Pause Rule')
+              : sheetContext.tr('启用规则', 'Enable Rule'),
+          card: semantic.focusBlue,
+          enabled: !isVisitor,
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            widget.cubit.toggleRuleEnabled(rule);
+          },
+        );
+
+        final Widget editTile = buildActionTile(
+          tileKey: ValueKey<String>(
+            'recurring_card_edit_btn_${rule.ruleId}',
+          ),
+          icon: Icons.edit_outlined,
+          label: rule.isComplexReadOnlyCron
+              ? sheetContext.tr('查看只读详情', 'View Read-Only')
+              : sheetContext.tr('编辑规则', 'Edit Rule'),
+          card: semantic.systemSuccessTeal,
+          enabled: !(isVisitor && !rule.isComplexReadOnlyCron),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            widget.cubit.openEditRuleWizard(rule);
+          },
+        );
+
+        final Widget logsTile = buildActionTile(
+          tileKey: ValueKey<String>(
+            'recurring_card_logs_btn_${rule.ruleId}',
+          ),
+          icon: Icons.history_rounded,
+          label: sheetContext.tr('执行记录', 'Execution Logs'),
+          card: semantic.orderIndigo,
+          enabled: true,
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            widget.cubit.openLogsForRule(rule);
+          },
+        );
+
+        final Widget deleteTile = buildActionTile(
+          tileKey: ValueKey<String>(
+            'recurring_card_delete_btn_${rule.ruleId}',
+          ),
+          icon: Icons.delete_outline_rounded,
+          label: sheetContext.tr('删除规则', 'Delete Rule'),
+          card: semantic.dangerCrimson,
+          enabled: !isVisitor,
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            widget.cubit.requestDeleteRuleConfirm(rule.ruleId);
+          },
+        );
+
         return Material(
-          color: surfaces.sheetNeutral,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22.0)),
+          color: surfaces.groupedCanvas,
           child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 18.0),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 18.0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text(
-                    rule.ruleName,
-                    style: TextStyle(
-                      fontSize: 16.0,
-                      fontWeight: FontWeight.w700,
-                      color: surfaces.primaryInk,
+                  HigVibrancySheetHeader(
+                    child: Row(
+                      children: <Widget>[
+                        const SizedBox(width: 44.0, height: 44.0),
+                        Expanded(
+                          child: Center(
+                            child: BalancedCjkLabel(
+                              sheetContext.tr('周期规则详情', 'Rule Details'),
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 16.0,
+                                fontWeight: FontWeight.w700,
+                                color: surfaces.primaryInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                        HigSheetCloseButton(
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 12.0),
-                  Wrap(
-                    spacing: 8.0,
-                    runSpacing: 8.0,
-                    children: <Widget>[
-                      HigButton(
-                        key: ValueKey<String>(
-                          'recurring_card_toggle_enable_btn_${rule.ruleId}',
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 0.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        HigGroupedSectionCard(
+                          squircleRadius: 18.0,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: BalancedCjkLabel(
+                              rule.ruleName,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 17.0,
+                                fontWeight: FontWeight.w700,
+                                color: surfaces.primaryInk,
+                              ),
+                            ),
+                          ),
                         ),
-                        label: rule.enable ? sheetContext.tr('停用规则', 'Pause Rule') : sheetContext.tr('启用规则', 'Enable Rule'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: isVisitor
-                            ? null
-                            : () {
-                                Navigator.of(sheetContext).pop();
-                                widget.cubit.toggleRuleEnabled(rule);
-                              },
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'recurring_card_edit_btn_${rule.ruleId}',
-                        ),
-                        label: rule.isComplexReadOnlyCron ? sheetContext.tr('查看只读详情', 'View Read-Only') : sheetContext.tr('编辑规则', 'Edit Rule'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: (isVisitor && !rule.isComplexReadOnlyCron)
-                            ? null
-                            : () {
-                                Navigator.of(sheetContext).pop();
-                                widget.cubit.openEditRuleWizard(rule);
-                              },
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'recurring_card_logs_btn_${rule.ruleId}',
-                        ),
-                        label: sheetContext.tr('执行记录', 'Execution Logs'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          widget.cubit.openLogsForRule(rule);
-                        },
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'recurring_card_delete_btn_${rule.ruleId}',
-                        ),
-                        label: sheetContext.tr('删除规则', 'Delete Rule'),
-                        variant: HigButtonVariant.danger,
-                        onPressed: isVisitor
-                            ? null
-                            : () {
-                                Navigator.of(sheetContext).pop();
-                                widget.cubit
-                                    .requestDeleteRuleConfirm(rule.ruleId);
-                              },
-                      ),
-                    ],
+                        const SizedBox(height: 14.0),
+                        if (stackButtons) ...<Widget>[
+                          toggleTile,
+                          const SizedBox(height: 10.0),
+                          editTile,
+                        ] else
+                          Row(
+                            children: <Widget>[
+                              Expanded(child: toggleTile),
+                              const SizedBox(width: 10.0),
+                              Expanded(child: editTile),
+                            ],
+                          ),
+                        const SizedBox(height: 10.0),
+                        logsTile,
+                        const SizedBox(height: 10.0),
+                        deleteTile,
+                      ],
+                    ),
                   ),
                 ],
               ),

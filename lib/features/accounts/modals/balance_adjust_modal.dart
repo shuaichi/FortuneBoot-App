@@ -431,12 +431,21 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
         return BlocBuilder<AmountMaskCubit, AmountMaskState>(
           builder: (BuildContext context, AmountMaskState maskState) {
             final EnabledAccountOptionDto? currentAcc = _selectedAccount;
-            final String cleanedCurrentPrefix =
+            final String cleanedCurrentIso =
                 FbCurrencyDisplayHelper.extractCleanIsoCode(
               currentAcc?.currencyCode ?? 'CNY',
             );
+            final String effectiveCurrentIso =
+                cleanedCurrentIso.isEmpty ? 'CNY' : cleanedCurrentIso;
+            final String currencyName =
+                FbCurrencyDisplayHelper.formatLocalizedNameOnly(
+              effectiveCurrentIso,
+              languageCode: context.languageCode,
+            );
             final String currencyPrefix =
-                cleanedCurrentPrefix.isEmpty ? 'CNY' : cleanedCurrentPrefix;
+                FbCurrencyDisplayHelper.resolveCurrencySymbol(
+              effectiveCurrentIso,
+            );
             final DecimalMoney? delta = _adjustGuard.computedDelta;
             final int? bookId = widget.payload.bookId;
             final AmountPrivacyMasker masker =
@@ -523,7 +532,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                           ),
                     summaryText: currentAcc == null
                         ? context.tr('请选择账户', 'Select account')
-                        : '${currentAcc.accountName} · $currencyPrefix',
+                        : '${currentAcc.accountName} · $currencyName',
                     onTap: _isSubmitting
                         ? null
                         : () async {
@@ -542,17 +551,26 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                                   );
                                   final String effIso =
                                       cleanIso.isEmpty ? 'CNY' : cleanIso;
+                                  final String effSym =
+                                      FbCurrencyDisplayHelper
+                                          .resolveCurrencySymbol(effIso);
+                                  final String effCurrLabel =
+                                      FbCurrencyDisplayHelper
+                                          .formatLocalizedNameOnly(
+                                    effIso,
+                                    languageCode: context.languageCode,
+                                  );
                                   final String balanceShown =
                                       maskState.hideAmounts
                                           ? AmountPrivacyMasker.maskedToken
-                                          : '$effIso ${acc.balance.toWireFixed2()}';
+                                          : '$effSym ${acc.balance.toWireFixed2()}';
                                   return FbPickerOption<
                                       EnabledAccountOptionDto>(
                                     value: acc,
                                     label: acc.accountName,
                                     groupLabel: acc.accountType
                                         .labelForLocale(context.languageCode),
-                                    trailingBadgeText: effIso,
+                                    trailingBadgeText: effCurrLabel,
                                     leadingWidget: FbAccountBrandAvatar(
                                       icon: acc.icon,
                                       accountName: acc.accountName,
@@ -563,7 +581,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                                     ),
                                     subtitleWidget: SensitiveAmountText(
                                       money: acc.balance,
-                                      currencyPrefix: effIso,
+                                      currencyPrefix: effSym,
                                       style: const TextStyle(fontSize: 11.5),
                                     ),
                                     optionKey: ValueKey<String>(

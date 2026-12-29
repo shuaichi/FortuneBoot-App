@@ -231,11 +231,21 @@ class AppBootstrapCoordinator {
     return _bootMutex.synchronized<AppBootstrapResult>(() async {
       _logger.info('bootstrap', '开始执行好记 v2.0.0 五步确定性冷启动流水线');
 
+      // ── Step 0: iOS 卸载重装钥匙串（Keychain）孤儿数据自动净化（严守 G-M1-03 53 键升级兼容边界） ──
+      // 根因：iOS 卸载 App 会清空 SharedPreferences (NSUserDefaults)，但保留系统 Keychain (flutter_secure_storage)。
+      // 精确判定：仅当 SharedPreferences 中既不存在 `fortune.v2.install_marker`，同时也不存在任何旧版 v1 历史迁移源键
+      // 或存量 v2/v3 偏好键（即 SharedPreferences 完全空白 -> 100% 属于全新安装或卸载后重装）时，主动清空残留 Keychain！
+      await _purgeOrphanedKeychainOnFreshInstallIfNeeded();
+
       // ── Step 1: 执行 53 键五阶段崩溃安全迁移（或 COMPLETED 封账后快速核验） ──
       final LegacyStorageMigrator migrator =
       ports.createLegacyStorageMigrator();
       final MigrationRunReport migrationReport =
       await migrator.migrateIfNeeded();
+      await ports.legacyPreferencesDriver.writeBool(
+        LegacyStorageKeys.v2InstallMarker,
+        true,
+      );
       _logger.info(
         'migration',
         'Step 1 迁移状态收敛完成: stage=${migrationReport.journal.stage.wireCode}, '
@@ -413,6 +423,13 @@ class AppBootstrapCoordinator {
           'Step 4 已零字节硬阻断历史明文 HTTP 节点 ($legacyUrl)，等待升级至 $suggestedHttpsUrl',
         );
       } else if (endpointCfg.host.isNotEmpty) {
+        if (pendingHttpSessionRaw != null &&
+            pendingHttpSessionRaw.trim().isNotEmpty) {
+          await ports.secureVault.delete(
+            namespace: VaultNamespace.activeSession,
+            key: LegacyStorageKeys.v3PendingHttpsUpgradeSession,
+          );
+        }
         try {
           final int effectivePort = int.tryParse(endpointCfg.port) ??
               (endpointCfg.scheme == 'http' ? 80 : 443);
@@ -983,6 +1000,41 @@ class AppBootstrapCoordinator {
     });
   }
 
+  Future<void> _purgeOrphanedKeychainOnFreshInstallIfNeeded() async {
+    final LegacyPreferencesDriver prefs = ports.legacyPreferencesDriver;
+    final bool? hasInstallMarker =
+        await prefs.readBool(LegacyStorageKeys.v2InstallMarker);
+    if (hasInstallMarker == true) {
+      return;
+    }
+
+    for (final String legacyKey
+        in LegacyStorageKeys.stage5SharedPrefsPurgeAll29Keys) {
+      if (await prefs.containsKey(legacyKey)) {
+        return;
+      }
+    }
+    if (await prefs.containsKey(LegacyStorageKeys.calendarMonthStartDayAlias)) {
+      return;
+    }
+    for (final String v3Key in LegacyStorageKeys.knownV3SharedPrefsProbeKeys) {
+      if (await prefs.containsKey(v3Key)) {
+        return;
+      }
+    }
+
+    // SharedPreferences 完全空白：确证为全新安装或 iOS 卸载后重装，净化全部残留 Keychain 命名空间与旧锁校验串
+    for (final VaultNamespace ns in VaultNamespace.values) {
+      await ports.secureVault.clearNamespace(ns);
+    }
+    await ports.legacyVerifierDriver.purgeLegacyVerifier();
+    await prefs.writeBool(LegacyStorageKeys.v2InstallMarker, true);
+    _logger.security(
+      'keychain_hygiene',
+      'Step 0 检测到空白 SharedPreferences（全新安装或 iOS 卸载重装），已净化残留 Keychain 孤儿数据并写入 install_marker',
+    );
+  }
+
   Future<bool> _readMigratedBool(String key, {required bool fallback}) async {
     final bool? directBool = await ports.legacyPreferencesDriver.readBool(key);
     if (directBool != null) {
@@ -1074,20 +1126,7 @@ class _ParsedEndpointConfig {
     required ActiveSessionRecord activeRecord,
     HttpsOnlyEndpointGuard endpointGuard = const HttpsOnlyEndpointGuard(),
   }) {
-    if (pendingHttpSessionRaw != null &&
-        pendingHttpSessionRaw.trim().isNotEmpty) {
-      final Map<String, Object?>? map = _tryMap(pendingHttpSessionRaw);
-      final String host = map?['host']?.toString().trim() ?? '';
-      final String port = map?['port']?.toString().trim() ?? '';
-      if (host.isNotEmpty) {
-        return _ParsedEndpointConfig(
-          isLegacyPlainHttp: true,
-          host: host,
-          port: port,
-        );
-      }
-    }
-
+    // 优先检查当前已建立的活跃 HTTPS 会话与暂存 HTTPS 会话；一旦用户已切入合法 HTTPS，绝不让历史 pendingHttpSession 反客为主！
     if (activeRecord.serverBaseUrl.trim().isNotEmpty) {
       final Uri? uri = Uri.tryParse(activeRecord.serverBaseUrl.trim());
       if (uri != null && uri.host.isNotEmpty) {
@@ -1123,6 +1162,41 @@ class _ParsedEndpointConfig {
           host: host,
           port: port.isEmpty ? '443' : port,
           stagedJwt: jwt.isEmpty ? null : jwt,
+        );
+      }
+    }
+
+    if (currentEndpointJson != null && currentEndpointJson.trim().isNotEmpty) {
+      final Map<String, Object?>? curMap = _tryMap(currentEndpointJson);
+      final String curHost = curMap?['host']?.toString().trim() ?? '';
+      final String curPort = curMap?['port']?.toString().trim() ?? '';
+      final String curProto =
+          (curMap?['protocol']?.toString() ?? 'https').trim().toLowerCase();
+      final bool curNeedsUpgrade =
+          curMap?['requiresHttpsUpgrade'] == true || curProto != 'https';
+      if (curHost.isNotEmpty && !curNeedsUpgrade && curProto == 'https') {
+        final String curPrefix = ServerOriginKey.normalizeApiPrefix(
+          curMap?['apiPrefix']?.toString() ?? '',
+        );
+        return _ParsedEndpointConfig(
+          isLegacyPlainHttp: false,
+          host: curHost,
+          port: curPort.isEmpty ? '443' : curPort,
+          apiPrefix: curPrefix,
+        );
+      }
+    }
+
+    if (pendingHttpSessionRaw != null &&
+        pendingHttpSessionRaw.trim().isNotEmpty) {
+      final Map<String, Object?>? map = _tryMap(pendingHttpSessionRaw);
+      final String host = map?['host']?.toString().trim() ?? '';
+      final String port = map?['port']?.toString().trim() ?? '';
+      if (host.isNotEmpty) {
+        return _ParsedEndpointConfig(
+          isLegacyPlainHttp: true,
+          host: host,
+          port: port,
         );
       }
     }

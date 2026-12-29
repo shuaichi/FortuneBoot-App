@@ -556,20 +556,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
     }
   }
 
-  String _currencyPrefixFor(String code) {
-    final String clean = FbCurrencyDisplayHelper.extractCleanIsoCode(code);
-    return switch (clean) {
-      'CNY' || 'RMB' => '¥',
-      'USD' => r'$',
-      'EUR' => '€',
-      'GBP' => '£',
-      'HKD' => r'HK$',
-      'TWD' => r'NT$',
-      'SGD' => r'S$',
-      'JPY' => 'JPY',
-      final String other => other.isEmpty ? '¥' : other,
-    };
-  }
+  String _currencyPrefixFor(String code) =>
+      FbCurrencyDisplayHelper.resolveCurrencySymbol(code);
 
   GlobalKey _keyForBillRow(int billId) =>
       _rowGlobalKeys.putIfAbsent(billId, GlobalKey.new);
@@ -2614,23 +2602,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                           )
                         : null;
 
-                    final Widget moreAction = HigTouchTarget(
-                      key: ValueKey<String>(
-                        'bill_action_more_${bill.billId}',
-                      ),
-                      semanticsLabel: context.tr('更多流水操作 ${bill.title}', 'More actions for ${bill.title}'),
-                      onTap: openSheet,
-                      child: SizedBox(
-                        width: 32.0,
-                        height: 32.0,
-                        child: Icon(
-                          Icons.more_horiz_rounded,
-                          size: 18.0,
-                          color: surfaces.mutedInk,
-                        ),
-                      ),
-                    );
-
+                    // 【UI-P9A 修复 / 防误报】彻底移除每条流水卡片最右侧多余的 `⋯` 按钮，点击整张卡片直接弹出账单详情 Sheet（保留票据附件快捷图标与左滑确认）。
                     if (!isExpandedScale) {
                       return Row(
                         children: <Widget>[
@@ -2643,8 +2615,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                             const SizedBox(width: 2.0),
                             attachmentAction,
                           ],
-                          const SizedBox(width: 2.0),
-                          moreAction,
                         ],
                       );
                     }
@@ -2659,7 +2629,6 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                             leadingBadge,
                             const SizedBox(width: 10.0),
                             Expanded(child: titleAndMeta),
-                            moreAction,
                           ],
                         ),
                         const SizedBox(height: 6.0),

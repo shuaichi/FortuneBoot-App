@@ -2108,7 +2108,10 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            context.tr('单据资金明细汇总 (${FbCurrencyDisplayHelper.cleanCurrencyCode(curr)})', 'Financial Summary (${FbCurrencyDisplayHelper.cleanCurrencyCode(curr)})'),
+            context.tr(
+              '单据资金明细汇总 · ${FbCurrencyDisplayHelper.formatLocalizedNameOnly(curr, languageCode: context.languageCode)}',
+              'Financial Summary · ${FbCurrencyDisplayHelper.formatLocalizedNameOnly(curr, languageCode: context.languageCode)}',
+            ),
             style: TextStyle(
               fontSize: 14.0,
               fontWeight: FontWeight.w700,
@@ -2184,16 +2187,20 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
     required AmountSemanticTone tone,
     required FortuneSemanticTheme semantic,
   }) {
+    final String sym =
+        FbCurrencyDisplayHelper.resolveCurrencySymbol(currencyCode);
     if (money == null) {
       return BlocBuilder<AmountMaskCubit, AmountMaskState>(
         builder: (BuildContext context, AmountMaskState maskState) {
           final String text =
-              maskState.hideAmounts ? '$currencyCode ••••' : context.tr('— 待核对', '— Needs Review');
+              maskState.hideAmounts ? '$sym ••••' : context.tr('— 待核对', '— Needs Review');
           return Semantics(
             label: maskState.masker.formatSemanticsLabel(visibleLabel: text),
             excludeSemantics: true,
             child: Text(
               text,
+              maxLines: 1,
+              softWrap: false,
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
@@ -2204,11 +2211,15 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         },
       );
     }
-    return SensitiveAmountText(
-      money: money,
-      currencyPrefix: currencyCode,
-      tone: tone,
-      style: const TextStyle(fontSize: 14.0, fontWeight: FontWeight.w700),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: SensitiveAmountText(
+        money: money,
+        currencyPrefix: sym,
+        tone: tone,
+        style: const TextStyle(fontSize: 14.0, fontWeight: FontWeight.w700),
+      ),
     );
   }
 

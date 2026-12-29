@@ -222,6 +222,7 @@ class _FortuneAppState extends State<FortuneApp> {
   EditorControllerRegistry? _ownedEditorRegistry;
   MaskedToastController? _ownedToastController;
   StreamSubscription<ActiveScopeState>? _scopeAnchorSyncSubscription;
+  bool _upgradeBannerDismissed = false;
 
   ActiveScopeCubit get _effectiveScopeCubit =>
       widget.activeScopeCubit ?? (_ownedScopeCubit ??= ActiveScopeCubit());
@@ -339,6 +340,9 @@ class _FortuneAppState extends State<FortuneApp> {
   @override
   void didUpdateWidget(covariant FortuneApp oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.legacyHttpUpgradeState != widget.legacyHttpUpgradeState) {
+      _upgradeBannerDismissed = false;
+    }
     if (!identical(oldWidget.activeScopeCubit, widget.activeScopeCubit) ||
         !identical(oldWidget.appLockController, widget.appLockController)) {
       _bindScopeToAppLockAnchorSubscription(initialMount: true);
@@ -429,9 +433,6 @@ class _FortuneAppState extends State<FortuneApp> {
               buildWhen: (AppLockViewState prev, AppLockViewState curr) =>
                   prev.isLocked != curr.isLocked,
               builder: (BuildContext context, AppLockViewState lockState) {
-                final LegacyHttpUpgradeRequiredState? upgradeState =
-                    widget.legacyHttpUpgradeState;
-
                 return Stack(
                   key: const ValueKey<String>('fortune_root_security_stack'),
                   fit: StackFit.expand,
@@ -447,33 +448,7 @@ class _FortuneAppState extends State<FortuneApp> {
                             fit: StackFit.expand,
                             children: <Widget>[
                               child ?? const SizedBox.shrink(),
-                              if (upgradeState != null)
-                                Positioned(
-                                  left: 16.0,
-                                  right: 16.0,
-                                  top: HigSafeAreaMetrics.topInsetFrom(mq) > 0.0
-                                      ? HigSafeAreaMetrics.topInsetFrom(mq) + 8.0
-                                      : 16.0,
-                                  child: MediaQuery.removePadding(
-                                    context: context,
-                                    removeTop: true,
-                                    removeBottom: true,
-                                    child: Align(
-                                      alignment: Alignment.topCenter,
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 520.0,
-                                        ),
-                                        child: LegacyHttpUpgradeBanner(
-                                          upgradeState: upgradeState,
-                                          onStartHttpsPinningTap: widget
-                                              .authOnboardingCubit
-                                              ?.applyHttps8443QuickCorrection,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                              _buildReactiveLegacyHttpUpgradeOverlay(mq),
                             ],
                           ),
                         ),
@@ -487,6 +462,86 @@ class _FortuneAppState extends State<FortuneApp> {
               },
             ),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildReactiveLegacyHttpUpgradeOverlay(MediaQueryData mq) {
+    Widget resolveBanner({
+      required ActiveScopeState scopeState,
+      AuthOnboardingState? authState,
+    }) {
+      if (_upgradeBannerDismissed ||
+          scopeState.snapshot.hasAuthenticatedSession) {
+        return const SizedBox.shrink();
+      }
+      if (authState != null &&
+          (authState.legacyHttpUpgradeBannerCleared ||
+              authState.stage1Report != null)) {
+        return const SizedBox.shrink();
+      }
+      final LegacyHttpUpgradeRequiredState? upgradeState =
+          authState?.legacyHttpUpgradeBannerState ??
+              widget.legacyHttpUpgradeState;
+      if (upgradeState == null) {
+        return const SizedBox.shrink();
+      }
+      return Positioned(
+        left: 16.0,
+        right: 16.0,
+        top: HigSafeAreaMetrics.topInsetFrom(mq) > 0.0
+            ? HigSafeAreaMetrics.topInsetFrom(mq) + 8.0
+            : 16.0,
+        child: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          removeBottom: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 520.0,
+                ),
+                child: LegacyHttpUpgradeBanner(
+                  upgradeState: upgradeState,
+                  onStartHttpsPinningTap: () {
+                    setState(() => _upgradeBannerDismissed = true);
+                    widget.authOnboardingCubit?.applyHttps8443QuickCorrection();
+                  },
+                  onDismissTap: () {
+                    setState(() => _upgradeBannerDismissed = true);
+                    final AuthOnboardingCubit? authCubit =
+                        widget.authOnboardingCubit;
+                    if (authCubit != null) {
+                      unawaited(authCubit.dismissLegacyHttpUpgradeBanner());
+                    }
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
+      bloc: _effectiveScopeCubit,
+      builder: (BuildContext ctx, ActiveScopeState scopeState) {
+        final AuthOnboardingCubit? authCubit = widget.authOnboardingCubit;
+        if (authCubit == null) {
+          return resolveBanner(scopeState: scopeState);
+        }
+        return BlocBuilder<AuthOnboardingCubit, AuthOnboardingState>(
+          bloc: authCubit,
+          builder: (BuildContext ctx2, AuthOnboardingState authState) {
+            return resolveBanner(
+              scopeState: scopeState,
+              authState: authState,
+            );
+          },
         );
       },
     );

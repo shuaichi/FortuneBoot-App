@@ -480,7 +480,7 @@ class GoodsKeeperCubit extends Cubit<GoodsKeeperState> {
         bookId: bookId,
         authorizer: authorizer,
         targetGroupRole: role,
-      );
+      )..ignore();
 
       List<FortuneGoodsKeeperVo> resolvedItems;
       int resolvedTotal;

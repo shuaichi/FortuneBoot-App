@@ -303,14 +303,28 @@ class StatsInsightsState extends Equatable {
       (orderV2Summary?.orphanLegacyBillCount ?? 0) > 0;
 
   static String resolveCurrencySymbol(String isoCode) {
-    return switch (isoCode.trim().toUpperCase()) {
+    String clean = isoCode.trim().toUpperCase();
+    if ((clean.startsWith('CURRENCY_') || clean.startsWith('CURRENCY-')) &&
+        clean.length > 9) {
+      clean = clean.substring(9).trim();
+    } else if (clean.startsWith('CURRENCY') && clean.length >= 11) {
+      clean = clean.substring(8).trim();
+    }
+    return switch (clean) {
+      '' || 'CNY' || 'CNH' || 'RMB' => '¥',
       'USD' => r'$',
       'EUR' => '€',
       'GBP' => '£',
       'HKD' => r'HK$',
+      'JPY' => 'JP¥',
       'TWD' => r'NT$',
       'SGD' => r'S$',
-      _ => '¥',
+      'AUD' => r'A$',
+      'CAD' => r'CA$',
+      'NZD' => r'NZ$',
+      'KRW' => '₩',
+      'THB' => '฿',
+      final String other => other,
     };
   }
 

@@ -722,7 +722,11 @@ void main() {
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
-            InMemoryLegacyPreferencesDriver();
+            InMemoryLegacyPreferencesDriver(
+          initialValues: <String, Object?>{
+            LegacyStorageKeys.v2InstallMarker: true,
+          },
+        );
         await tester.runAsync(() async {
           await vault.write(
             namespace: VaultNamespace.migrationJournal,
@@ -863,7 +867,11 @@ void main() {
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
-            InMemoryLegacyPreferencesDriver();
+            InMemoryLegacyPreferencesDriver(
+          initialValues: <String, Object?>{
+            LegacyStorageKeys.v2InstallMarker: true,
+          },
+        );
         await tester.runAsync(() async {
           await vault.write(
             namespace: VaultNamespace.migrationJournal,
@@ -1048,6 +1056,7 @@ void main() {
         final InMemoryLegacyPreferencesDriver prefs =
             InMemoryLegacyPreferencesDriver(
           initialValues: <String, Object?>{
+            LegacyStorageKeys.v2InstallMarker: true,
             LegacyStorageKeys.activeBookScopeKey(
               serverId: tlsServer.origin.originId,
               userId: 202,
@@ -1225,7 +1234,11 @@ void main() {
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
-            InMemoryLegacyPreferencesDriver();
+            InMemoryLegacyPreferencesDriver(
+          initialValues: <String, Object?>{
+            LegacyStorageKeys.v2InstallMarker: true,
+          },
+        );
         await tester.runAsync(() async {
           await vault.write(
             namespace: VaultNamespace.migrationJournal,
@@ -1398,7 +1411,11 @@ void main() {
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
-            InMemoryLegacyPreferencesDriver();
+            InMemoryLegacyPreferencesDriver(
+          initialValues: <String, Object?>{
+            LegacyStorageKeys.v2InstallMarker: true,
+          },
+        );
         await tester.runAsync(() async {
           await vault.write(
             namespace: VaultNamespace.migrationJournal,

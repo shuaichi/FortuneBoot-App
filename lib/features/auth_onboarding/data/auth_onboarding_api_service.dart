@@ -238,7 +238,18 @@ class AuthOnboardingApiService {
     );
   }
 
-  /// Stage 1 四步匿名探针（自动探测并规范化根路径 `''` 与反代 `'/prod-api'` 前缀，强校版本 `>= 1.8.1`）。
+  /// 清理 Keychain 中残留的旧版 `http://` 待升级会话提示记录。
+  Future<void> clearLegacyPendingHttpUpgradeNotice() async {
+    await secureVault?.delete(
+      namespace: VaultNamespace.activeSession,
+      key: LegacyStorageKeys.v3PendingHttpsUpgradeSession,
+    );
+  }
+
+  /// Stage 1 四步匿名探针（留空路径前缀且 TLS 已受信任后，遇到 Nginx SPA HTML 或 404/405 自动依次探测 `'' -> '/prod-api' -> '/api'`，强校版本 `>= 1.8.1`）。
+  ///
+  /// 【G-M1-04 安全红线 / 防误报】若首个连接抛出 `UntrustedSelfSignedCertException`、`TlsPinMismatchException` 或
+  /// `EndpointSecurityException`，必须零重试立即向上抛出进入 Stage 0 纯 TLS 指纹提取，绝不在未钉扎自签通道发送业务 HTTP 字节。
   Future<Stage1FourStepProbeReport> runStage1FourStepProbes(
     ServerOriginKey initialOrigin, {
     bool allowAutoProdApiFallback = true,
@@ -249,53 +260,91 @@ class AuthOnboardingApiService {
       required HandshakeProbeStepStatus rsaKey,
     })? onStepProgress,
   }) async {
-    try {
-      return await _runProbesOnSingleOrigin(
-        initialOrigin,
-        onStepProgress: onStepProgress,
-      );
-    } on FortuneBusinessException catch (e) {
-      final bool looksLikeMissingRootRoute = allowAutoProdApiFallback &&
-          initialOrigin.apiPrefix.isEmpty &&
-          (e.bizCode == 404 ||
-              e.bizCode == 405 ||
-              e.bizCode == -404 ||
-              e.bizCode == -405 ||
-              e.bizCode == FortuneBizCodes.notFound);
-      if (!looksLikeMissingRootRoute) {
+    final bool canTryAutoPrefixes =
+        allowAutoProdApiFallback && initialOrigin.apiPrefix.isEmpty;
+    final List<String> candidatePrefixes = canTryAutoPrefixes
+        ? const <String>['', '/prod-api', '/api']
+        : <String>[initialOrigin.apiPrefix];
+
+    bool sawHtmlFrontendResponse = false;
+    Object? lastFallbackableError;
+
+    for (int i = 0; i < candidatePrefixes.length; i++) {
+      final String prefix = candidatePrefixes[i];
+      final ServerOriginKey candidateOrigin = i == 0
+          ? initialOrigin
+          : ServerOriginKey.fromHostPort(
+              host: initialOrigin.normalizedHost,
+              port: initialOrigin.effectivePort,
+              apiPrefix: prefix,
+              scheme: initialOrigin.scheme,
+              endpointGuard: endpointGuard,
+            );
+      try {
+        final Stage1FourStepProbeReport report = await _runProbesOnSingleOrigin(
+          candidateOrigin,
+          onStepProgress: onStepProgress,
+        );
+        if (report.resolvedOrigin.scheme.toLowerCase() == 'https') {
+          await clearLegacyPendingHttpUpgradeNotice();
+        }
+        return report;
+      } on UntrustedSelfSignedCertException {
         rethrow;
-      }
-      final ServerOriginKey prodApiOrigin = ServerOriginKey.fromHostPort(
-        host: initialOrigin.normalizedHost,
-        port: initialOrigin.effectivePort,
-        apiPrefix: '/prod-api',
-        scheme: initialOrigin.scheme,
-        endpointGuard: endpointGuard,
-      );
-      return await _runProbesOnSingleOrigin(
-        prodApiOrigin,
-        onStepProgress: onStepProgress,
-      );
-    } on DioException catch (e) {
-      final int? status = e.response?.statusCode;
-      final bool looksLikeNginxRoot404 = allowAutoProdApiFallback &&
-          initialOrigin.apiPrefix.isEmpty &&
-          (status == 404 || status == 405);
-      if (!looksLikeNginxRoot404) {
+      } on TlsPinMismatchException {
         rethrow;
+      } on EndpointSecurityException {
+        rethrow;
+      } on IncompatibleServerVersionException {
+        rethrow;
+      } on UnexpectedHtmlResponseException catch (e) {
+        sawHtmlFrontendResponse = true;
+        lastFallbackableError = e;
+        if (!canTryAutoPrefixes) {
+          rethrow;
+        }
+      } on FortuneBusinessException catch (e) {
+        final bool eligibleForPrefixFallback = canTryAutoPrefixes &&
+            (e.bizCode == 404 ||
+                e.bizCode == 405 ||
+                e.bizCode == -404 ||
+                e.bizCode == -405 ||
+                e.bizCode == FortuneBizCodes.notFound);
+        if (!eligibleForPrefixFallback) {
+          rethrow;
+        }
+        lastFallbackableError = e;
+      } on DioException catch (e) {
+        final int? status = e.response?.statusCode;
+        final String? respCt =
+            e.response?.headers.value(Headers.contentTypeHeader);
+        final bool isHtmlResp =
+            FortuneNetworkErrorSanitizer.looksLikeHtmlPayload(
+          contentType: respCt,
+          rawBody: e.response?.data,
+        );
+        if (isHtmlResp) {
+          sawHtmlFrontendResponse = true;
+        }
+        final bool eligibleForPrefixFallback = canTryAutoPrefixes &&
+            (status == 404 || status == 405 || (isHtmlResp && (status ?? 0) < 500));
+        if (!eligibleForPrefixFallback) {
+          if (isHtmlResp && (status == null || status < 500)) {
+            throw UnexpectedHtmlResponseException(httpStatus: status ?? 200);
+          }
+          rethrow;
+        }
+        lastFallbackableError = e;
       }
-      final ServerOriginKey prodApiOrigin = ServerOriginKey.fromHostPort(
-        host: initialOrigin.normalizedHost,
-        port: initialOrigin.effectivePort,
-        apiPrefix: '/prod-api',
-        scheme: initialOrigin.scheme,
-        endpointGuard: endpointGuard,
-      );
-      return await _runProbesOnSingleOrigin(
-        prodApiOrigin,
-        onStepProgress: onStepProgress,
-      );
     }
+
+    if (sawHtmlFrontendResponse) {
+      throw const UnexpectedHtmlResponseException();
+    }
+    if (lastFallbackableError != null) {
+      Error.throwWithStackTrace(lastFallbackableError, StackTrace.current);
+    }
+    throw const UnexpectedHtmlResponseException();
   }
 
   Future<Stage1FourStepProbeReport> _runProbesOnSingleOrigin(
@@ -317,7 +366,27 @@ class AuthOnboardingApiService {
     );
     final FortuneApiResponse<Object?> verResp =
         await client.getJson('/getApiVersion');
+    if (FortuneNetworkErrorSanitizer.looksLikeHtmlPayload(
+      rawBody: verResp.data,
+    )) {
+      onStepProgress?.call(
+        apiVersion: HandshakeProbeStepStatus.failed,
+        config: HandshakeProbeStepStatus.idle,
+        icp: HandshakeProbeStepStatus.idle,
+        rsaKey: HandshakeProbeStepStatus.idle,
+      );
+      throw const UnexpectedHtmlResponseException();
+    }
     final String apiVersion = _extractScalarString(verResp.data);
+    if (!ServerApiVersionChecker.isValidSemverFormat(apiVersion)) {
+      onStepProgress?.call(
+        apiVersion: HandshakeProbeStepStatus.failed,
+        config: HandshakeProbeStepStatus.idle,
+        icp: HandshakeProbeStepStatus.idle,
+        rsaKey: HandshakeProbeStepStatus.idle,
+      );
+      throw const UnexpectedHtmlResponseException();
+    }
     if (!ServerApiVersionChecker.isAtLeast181(apiVersion)) {
       onStepProgress?.call(
         apiVersion: HandshakeProbeStepStatus.failed,
@@ -339,6 +408,18 @@ class AuthOnboardingApiService {
     );
     final FortuneApiResponse<Object?> cfgResp =
         await client.getJson('/getConfig');
+    if (FortuneNetworkErrorSanitizer.looksLikeHtmlPayload(
+          rawBody: cfgResp.data,
+        ) ||
+        cfgResp.data is! Map) {
+      onStepProgress?.call(
+        apiVersion: HandshakeProbeStepStatus.succeeded,
+        config: HandshakeProbeStepStatus.failed,
+        icp: HandshakeProbeStepStatus.idle,
+        rsaKey: HandshakeProbeStepStatus.idle,
+      );
+      throw const UnexpectedHtmlResponseException();
+    }
     final Map<String, Object?> cfgMap = _asJsonMap(cfgResp.data);
     final ServerBootstrapConfigDto configDto =
         ServerBootstrapConfigDto.fromJson(cfgMap);
@@ -350,6 +431,17 @@ class AuthOnboardingApiService {
       rsaKey: HandshakeProbeStepStatus.idle,
     );
     final FortuneApiResponse<Object?> icpResp = await client.getJson('/getIcp');
+    if (FortuneNetworkErrorSanitizer.looksLikeHtmlPayload(
+      rawBody: icpResp.data,
+    )) {
+      onStepProgress?.call(
+        apiVersion: HandshakeProbeStepStatus.succeeded,
+        config: HandshakeProbeStepStatus.succeeded,
+        icp: HandshakeProbeStepStatus.failed,
+        rsaKey: HandshakeProbeStepStatus.idle,
+      );
+      throw const UnexpectedHtmlResponseException();
+    }
     final String icpText = _extractScalarString(icpResp.data);
 
     onStepProgress?.call(
@@ -360,6 +452,17 @@ class AuthOnboardingApiService {
     );
     final FortuneApiResponse<Object?> rsaResp =
         await client.getJson('/getRsaPublicKey');
+    if (FortuneNetworkErrorSanitizer.looksLikeHtmlPayload(
+      rawBody: rsaResp.data,
+    )) {
+      onStepProgress?.call(
+        apiVersion: HandshakeProbeStepStatus.succeeded,
+        config: HandshakeProbeStepStatus.succeeded,
+        icp: HandshakeProbeStepStatus.succeeded,
+        rsaKey: HandshakeProbeStepStatus.failed,
+      );
+      throw const UnexpectedHtmlResponseException();
+    }
     final String rsaPub = _extractScalarString(rsaResp.data);
     if (rsaPub.isEmpty) {
       onStepProgress?.call(
@@ -479,6 +582,9 @@ class AuthOnboardingApiService {
       key: LegacyStorageKeys.v3CachedUserInfo,
       value: tokenDto.currentUser.toJsonString(),
     );
+    if (origin.scheme.toLowerCase() == 'https') {
+      await clearLegacyPendingHttpUpgradeNotice();
+    }
 
     activeScopeCubit.establishAuthenticatedSession(
       serverId: origin.originId,

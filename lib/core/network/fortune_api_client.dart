@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -193,6 +194,207 @@ class FortuneBusinessException implements Exception {
 
   @override
   String toString() => 'FortuneBusinessException(code=$bizCode): $message';
+}
+
+/// 服务端或反向代理返回网页前端 HTML（如 Nginx SPA `index.html` 或网关 HTML 页）而非后端 JSON 接口时的阻断异常。
+///
+/// 【UI-P9A 铁律 / 防误报】绝对禁止将原始 HTML 源码拼入 `message` 或 `toString()`，根绝整页 `<!DOCTYPE html>...` 倾泻至 UI。
+class UnexpectedHtmlResponseException implements Exception {
+  const UnexpectedHtmlResponseException({
+    this.httpStatus = 200,
+    this.message = FortuneNetworkErrorSanitizer.htmlFrontendFallbackMessageZh,
+  });
+
+  final int httpStatus;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// 全局网络与四步探针异常人话净化器（最多 2 行，0 堆栈、0 HTML 标签、0 `DioException` 类名泄漏）。
+abstract final class FortuneNetworkErrorSanitizer {
+  const FortuneNetworkErrorSanitizer._();
+
+  static const String htmlFrontendFallbackMessageZh =
+      '该地址返回的是网页前端而非后端接口，请检查地址或填写接口路径前缀（如 /prod-api）';
+
+  static const String htmlFrontendFallbackMessageEn =
+      'This URL returned a web page instead of the API service. Check the URL or enter an API path prefix (e.g. /prod-api).';
+
+  static const String unreachableServerMessageZh =
+      '无法连接到服务器，请检查网络连接或确认服务器地址是否正确';
+
+  static const String unreachableServerMessageEn =
+      'Unable to reach the server. Please check your network or verify the server URL.';
+
+  static const String missingApiRouteMessageZh =
+      '未找到对应的服务器接口，请检查服务器地址或填写接口路径前缀（如 /prod-api）';
+
+  static const String serverTemporarilyUnavailableMessageZh =
+      '服务器暂时不可用，请稍后重试';
+
+  static final RegExp _htmlTagSignature = RegExp(
+    r'<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>]|<title[\s>]|<div[\s>]|<script[\s>]',
+    caseSensitive: false,
+  );
+
+  static final RegExp _rawTechNoiseSignature = RegExp(
+    r'DioException|SocketException|HandshakeException|TlsException|ClientException|HttpException|#0\s+',
+    caseSensitive: false,
+  );
+
+  /// 判定响应 `Content-Type` 或响应体文本是否为 HTML 网页负载。
+  static bool looksLikeHtmlPayload({
+    String? contentType,
+    Object? rawBody,
+  }) {
+    final String lowerCt = (contentType ?? '').trim().toLowerCase();
+    if (lowerCt.contains('text/html') ||
+        lowerCt.contains('application/xhtml')) {
+      return true;
+    }
+    if (rawBody == null) {
+      return false;
+    }
+    final String text = rawBody.toString().trimLeft();
+    if (text.isEmpty) {
+      return false;
+    }
+    final String lowerPrefix = text.length > 256
+        ? text.substring(0, 256).toLowerCase()
+        : text.toLowerCase();
+    if (lowerPrefix.startsWith('<!doctype') || lowerPrefix.startsWith('<')) {
+      return true;
+    }
+    return _htmlTagSignature.hasMatch(lowerPrefix);
+  }
+
+  /// 判断任意字符串是否夹带原始 HTML 标签或底层网络异常类名/堆栈。
+  static bool containsRawHtmlOrTechLeak(String text) {
+    final String trimmed = text.trimLeft();
+    if (trimmed.isEmpty) {
+      return false;
+    }
+    if (looksLikeHtmlPayload(rawBody: trimmed)) {
+      return true;
+    }
+    return _rawTechNoiseSignature.hasMatch(trimmed);
+  }
+
+  /// 将任意网络、探针或序列化异常转换为简洁温和的用户提示（0 HTML、0 DioException、0 堆栈）。
+  static String toUserFriendlyMessage(Object error) {
+    if (error is UnexpectedHtmlResponseException) {
+      return htmlFrontendFallbackMessageZh;
+    }
+    if (error is EndpointSecurityException) {
+      return sanitizeRawMessage(error.message);
+    }
+    if (error is TlsPinMismatchException) {
+      return '服务器 TLS 证书指纹与已信任记录不一致，已中断连接以保护账号安全（${error.originId}）';
+    }
+    if (error is RedirectBlockedException) {
+      return '服务器返回了不安全的跳转响应，已阻断连接，请确认接口地址是否正确';
+    }
+    if (error is FortuneSessionExpiredException) {
+      return '登录状态已过期，请重新登录';
+    }
+    if (error is UnauthenticatedSessionException) {
+      return sanitizeRawMessage(error.message);
+    }
+    if (error is IdempotencyPayloadConflictException) {
+      return sanitizeRawMessage(error.message);
+    }
+    if (error is FortuneBusinessException) {
+      if (looksLikeHtmlPayload(rawBody: error.message)) {
+        return htmlFrontendFallbackMessageZh;
+      }
+      if (error.bizCode == -404 ||
+          error.bizCode == 404 ||
+          error.bizCode == -405 ||
+          error.bizCode == 405) {
+        return missingApiRouteMessageZh;
+      }
+      if (error.bizCode <= -500) {
+        return serverTemporarilyUnavailableMessageZh;
+      }
+      return sanitizeRawMessage(error.message);
+    }
+    if (error is DioException) {
+      final Object? inner = error.error;
+      if (inner != null && inner is! DioException) {
+        if (inner is UnexpectedHtmlResponseException ||
+            inner is EndpointSecurityException ||
+            inner is TlsPinMismatchException ||
+            inner is RedirectBlockedException ||
+            inner is FortuneSessionExpiredException ||
+            inner is FortuneBusinessException) {
+          return toUserFriendlyMessage(inner);
+        }
+      }
+      final int? status = error.response?.statusCode;
+      final String? respCt =
+          error.response?.headers.value(Headers.contentTypeHeader);
+      final bool isHtmlResp = looksLikeHtmlPayload(
+        contentType: respCt,
+        rawBody: error.response?.data,
+      );
+      if (error.type == DioExceptionType.badResponse) {
+        if (status != null && status >= 500) {
+          return serverTemporarilyUnavailableMessageZh;
+        }
+        if (isHtmlResp) {
+          return htmlFrontendFallbackMessageZh;
+        }
+        if (status == 404 || status == 405) {
+          return missingApiRouteMessageZh;
+        }
+      }
+      if (isHtmlResp) {
+        return htmlFrontendFallbackMessageZh;
+      }
+      if (error.type == DioExceptionType.badCertificate) {
+        return '服务器安全证书校验未通过，请核对证书配置';
+      }
+      return unreachableServerMessageZh;
+    }
+    if (error is TimeoutException) {
+      return unreachableServerMessageZh;
+    }
+    final String typeName = error.runtimeType.toString();
+    if (typeName.contains('SocketException') ||
+        typeName.contains('HandshakeException') ||
+        typeName.contains('TlsException') ||
+        typeName.contains('ClientException')) {
+      return unreachableServerMessageZh;
+    }
+    return sanitizeRawMessage(error.toString());
+  }
+
+  /// 对任何文本做最终防倾泻兜底清洗（拦截 HTML 源码、底层异常类名与超长原始报文）。
+  static String sanitizeRawMessage(String raw) {
+    final String trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return unreachableServerMessageZh;
+    }
+    if (looksLikeHtmlPayload(rawBody: trimmed)) {
+      return htmlFrontendFallbackMessageZh;
+    }
+    if (_rawTechNoiseSignature.hasMatch(trimmed)) {
+      return unreachableServerMessageZh;
+    }
+    String cleaned = trimmed
+        .replaceFirst(
+          RegExp(r'^(StateError|ArgumentError|FormatException|Exception):\s*'),
+          '',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.length > 160) {
+      cleaned = '${cleaned.substring(0, 157)}…';
+    }
+    return cleaned.isEmpty ? unreachableServerMessageZh : cleaned;
+  }
 }
 
 /// `M0-S7` 响应头 `X-Fortune-Bill-Lifecycle` 账单生命周期枚举。
@@ -982,7 +1184,22 @@ class FortuneApiClient {
         resp.extra[IdempotencyHeaderInterceptor.extraIdempotentReplayedKey] ==
             true;
 
+    final String contentType =
+        resp.headers.value(Headers.contentTypeHeader) ?? '';
     if (dto == null) {
+      if (FortuneNetworkErrorSanitizer.looksLikeHtmlPayload(
+        contentType: contentType,
+        rawBody: resp.data,
+      )) {
+        if (httpStatus >= 500) {
+          throw FortuneBusinessException(
+            bizCode: -httpStatus,
+            message: FortuneNetworkErrorSanitizer
+                .serverTemporarilyUnavailableMessageZh,
+          );
+        }
+        throw UnexpectedHtmlResponseException(httpStatus: httpStatus);
+      }
       if (httpStatus < 200 || httpStatus >= 300) {
         throw FortuneBusinessException(
           bizCode: -httpStatus,
@@ -1033,6 +1250,9 @@ class FortuneApiClient {
       throw inner;
     }
     if (inner is FortuneSessionExpiredException) {
+      throw inner;
+    }
+    if (inner is UnexpectedHtmlResponseException) {
       throw inner;
     }
     if (inner is FortuneBusinessException) {

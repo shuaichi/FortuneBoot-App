@@ -206,7 +206,9 @@ class TofuTlsHttpClientFactory {
         pendingRawSocket = rawSocket;
         if (cancelled) {
           rawSocket.destroy();
-          throw const SocketException('ConnectionTask cancelled');
+          // 【UI-P9A 防误报】dart:_http _ConnectionTarget.close 在调用 task.cancel() 后执行
+          // task.socket.then((s) => s.destroy()) 且未挂载 onError，若此处抛异常将导致关闭后未捕获 Zone 崩溃。
+          return await Completer<Socket>().future;
         }
 
         // 4. 建连后二次复核实际对端 remoteAddress
@@ -217,6 +219,9 @@ class TofuTlsHttpClientFactory {
           );
         } on Object {
           rawSocket.destroy();
+          if (cancelled) {
+            return await Completer<Socket>().future;
+          }
           rethrow;
         }
 
@@ -261,7 +266,7 @@ class TofuTlsHttpClientFactory {
 
           if (cancelled) {
             secureSocket.destroy();
-            throw const SocketException('ConnectionTask cancelled');
+            return await Completer<Socket>().future;
           }
 
           // 6. 双向钉扎后置强校验：即便对端伪造或替换为系统 CA 信任的另一张证书（未触发 onBadCertificate），

@@ -52,14 +52,48 @@ class AppLocalizations {
     if (msg.isEmpty) {
       return msg;
     }
+    // 全局防 HTML 源码 / DioException 异常类名倾泻兜底防线（双语同时生效）
+    String sanitizedMsg = msg;
+    final String lowerTrimmed = sanitizedMsg.trimLeft().toLowerCase();
+    if (lowerTrimmed.startsWith('<!doctype') ||
+        lowerTrimmed.startsWith('<html') ||
+        lowerTrimmed.contains('<head>') ||
+        lowerTrimmed.contains('<body>')) {
+      sanitizedMsg =
+          '该地址返回的是网页前端而非后端接口，请检查地址或填写接口路径前缀（如 /prod-api）';
+    } else if (RegExp(
+      r'DioException|SocketException|HandshakeException|TlsException|ClientException|#0\s+',
+      caseSensitive: false,
+    ).hasMatch(sanitizedMsg)) {
+      sanitizedMsg = '无法连接到服务器，请检查网络连接或确认服务器地址是否正确';
+    }
     final String cleanLang = (languageCode ?? 'zh').trim().toLowerCase();
     if (!cleanLang.startsWith('en')) {
-      return msg;
+      return sanitizedMsg;
     }
-    if (!RegExp(r'[\u4e00-\u9fff]').hasMatch(msg)) {
-      return msg;
+    final String msgForEn = sanitizedMsg;
+    if (!RegExp(r'[\u4e00-\u9fff]').hasMatch(msgForEn)) {
+      return msgForEn;
     }
     const Map<String, String> exactMap = <String, String>{
+      '该地址返回的是网页前端而非后端接口，请检查地址或填写接口路径前缀（如 /prod-api）':
+          'This URL returned a web page instead of the API service. Check the URL or enter an API path prefix (e.g. /prod-api).',
+      '无法连接到服务器，请检查网络连接或确认服务器地址是否正确':
+          'Unable to reach the server. Please check your network or verify the server URL.',
+      '请输入服务器地址，或连接官方演示站 https://demo.fortuneboot.com':
+          'Enter your server URL, or connect to the official demo https://demo.fortuneboot.com',
+      '未找到对应的服务器接口，请检查服务器地址或填写接口路径前缀（如 /prod-api）':
+          'API endpoint not found. Check the server URL or enter an API path prefix (e.g. /prod-api).',
+      '服务器暂时不可用，请稍后重试':
+          'Server is temporarily unavailable. Please try again shortly.',
+      '服务器返回了不安全的跳转响应，已阻断连接，请确认接口地址是否正确':
+          'Unsafe redirect blocked. Please verify the API endpoint URL.',
+      '服务器安全证书校验未通过，请核对证书配置':
+          'Server TLS certificate verification failed. Check the certificate configuration.',
+      '登录状态已过期，请重新登录':
+          'Session expired. Please sign in again.',
+      '服务器未返回有效的登录加密公钥，请检查服务器配置':
+          'Server did not return a valid login public key. Please check server configuration.',
       '全局汇率刷新成功': 'Exchange rates updated',
       '汇率查询请求较频繁，请稍后重试': 'Too many rate requests. Please try again shortly.',
       '60 秒内最多刷新 3 次，请稍候再试': 'Up to 3 manual refreshes per 60s. Please wait.',
@@ -172,12 +206,13 @@ class AppLocalizations {
       '可回导 Excel 仅导出服务端允许重新导入的流水子集（负收入、负转账、非支/转附加费、关联已停用或重名主数据的流水无法直接回导；如需 100% 全量精准对账，请使用主流水双币种对账 CSV 导出）。':
           'Re-importable Excel exports only entries supported for re-import (negative income/transfers, non-standard fees, or disabled/duplicate dictionary references are excluded; use Dual-Currency CSV for 100% full reconciliation).',
     };
-    final String? exact = exactMap[msg.trim()];
+    final String? exact = exactMap[msgForEn.trim()];
     if (exact != null) {
       return exact;
     }
-    String out = msg;
+    String out = msgForEn;
     final List<(RegExp, String Function(Match))> rules = <(RegExp, String Function(Match))>[
+      (RegExp(r'^服务器版本 \(([^)]+)\) 低于最低要求 1\.8\.1，请联系管理员升级服务器$'), (Match m) => 'Server version (${m[1]}) is older than required 1.8.1. Please upgrade the server.'),
       (RegExp(r'^服务器连接成功（版本 v([^ ]+) · 时区 ([^）]+)）$'), (Match m) => 'Connected to server (v${m[1]} · Timezone ${m[2]})'),
       (RegExp(r'^检测到首次连接的自签 TLS 证书（尾码 ([^）]+)），请核对并粘贴完整 64 位 SHA-256 指纹完成信任绑定$'), (Match m) => 'First-time self-signed TLS certificate detected (code ${m[1]}). Paste the full 64-char SHA-256 fingerprint to trust.'),
       (RegExp(r'^读取服务器 TLS 证书信息失败：(.+)$'), (Match m) => 'Failed to read server TLS certificate: ${m[1]}'),

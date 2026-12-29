@@ -578,7 +578,11 @@ void main() {
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
-            InMemoryLegacyPreferencesDriver();
+            InMemoryLegacyPreferencesDriver(
+          initialValues: <String, Object?>{
+            LegacyStorageKeys.v2InstallMarker: true,
+          },
+        );
         final InMemoryLegacyVerifierDriver verifierDriver =
             InMemoryLegacyVerifierDriver();
 
@@ -859,7 +863,11 @@ void main() {
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
-            InMemoryLegacyPreferencesDriver();
+            InMemoryLegacyPreferencesDriver(
+          initialValues: <String, Object?>{
+            LegacyStorageKeys.v2InstallMarker: true,
+          },
+        );
         final InMemoryLegacyVerifierDriver verifierDriver =
             InMemoryLegacyVerifierDriver();
 
@@ -1098,7 +1106,11 @@ void main() {
 
         final InMemorySecureVault vault = InMemorySecureVault();
         final InMemoryLegacyPreferencesDriver prefs =
-            InMemoryLegacyPreferencesDriver();
+            InMemoryLegacyPreferencesDriver(
+          initialValues: <String, Object?>{
+            LegacyStorageKeys.v2InstallMarker: true,
+          },
+        );
         final InMemoryLegacyVerifierDriver verifierDriver =
             InMemoryLegacyVerifierDriver();
 

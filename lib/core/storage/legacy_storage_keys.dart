@@ -178,7 +178,10 @@ abstract final class LegacyStorageKeys {
     ...domain4FinanceColors10Keys,
   ];
 
-  // ── v3.0 目标键名（持久化于 SecureVaultPort 与规范化偏好空间） ──
+  // ── v2/v3 安装周期锚点与目标键名（持久化于 SecureVaultPort 与规范化偏好空间） ──
+  /// iOS 卸载重装钥匙串孤儿数据判定标记（持久化于 `SharedPreferences`；卸载后随沙盒清空，用于识别孤儿 Keychain）。
+  static const String v2InstallMarker = 'fortune.v2.install_marker';
+
   static const String v3MigrationJournalKey =
       'fortune.v3.migration.journal_v1';
   static const String v3MigrationStageMirrorPrefsKey =
@@ -224,6 +227,21 @@ abstract final class LegacyStorageKeys {
   static const String v3CurrentServerEndpoint =
       'fortune.v3.server.current_endpoint';
   static const String v3ServerUrlHistory = 'fortune.v3.server.url_history';
+
+  /// 冷启动判定 `SharedPreferences` 是否存在任何 v2/v3 原地升级存量键的探针集合（防止无 `v2InstallMarker` 的存量 v2 升级误清 Keychain）。
+  static const List<String> knownV3SharedPrefsProbeKeys = <String>[
+    v3MigrationStageMirrorPrefsKey,
+    v3CurrentServerEndpoint,
+    v3ServerUrlHistory,
+    v3AppLockEnabled,
+    v3AppLockMethod,
+    v3BillingMonthStartDay,
+    v3ThemeMode,
+    v3LocaleCode,
+    v3DashboardHideAmounts,
+    v3ColorMode,
+    v3BooksLastTab,
+  ];
 
   /// 按 `(serverId, userId)` 隔离的当前活跃分组与账本上下文持久化键。
   static String activeBookScopeKey({

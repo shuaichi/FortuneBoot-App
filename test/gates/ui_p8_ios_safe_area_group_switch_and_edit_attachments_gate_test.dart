@@ -812,9 +812,10 @@ class _UiP8FullAppHarness {
     await receiptOwnerCubit.close();
     await amountMaskCubit.close();
     await activeScopeCubit.close();
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    apiClient.close(force: false);
-    await server.close(force: false);
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await server.close();
+    apiClient.close(force: true);
+    await server.close(force: true);
   }
 }
 
@@ -919,10 +920,11 @@ void main() {
           if (subView == ShellSecondarySubView.none) {
             continue;
           }
-          await tester.runAsync<void>(() async {
-            shellKey.currentState!.showSecondarySubView(subView);
-            await Future<void>.delayed(const Duration(milliseconds: 25));
-          });
+          shellKey.currentState!.showSecondarySubView(subView);
+          await tester.pump();
+          await tester.runAsync<void>(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 120));
 

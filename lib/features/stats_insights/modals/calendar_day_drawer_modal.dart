@@ -460,13 +460,17 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
           style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
         ),
         const SizedBox(height: 2.0),
-        SensitiveAmountText(
-          key: amountKey,
-          money: money,
-          currencyPrefix: prefix,
-          forcePlusSign: forcePlus,
-          tone: tone,
-          style: const TextStyle(fontSize: 14.0),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: SensitiveAmountText(
+            key: amountKey,
+            money: money,
+            currencyPrefix: prefix,
+            forcePlusSign: forcePlus,
+            tone: tone,
+            style: const TextStyle(fontSize: 14.0),
+          ),
         ),
       ],
     );

@@ -776,84 +776,221 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
   }) async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: surfaces.sheetNeutral,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: surfaces.groupedCanvas,
+      clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22.0)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
       builder: (BuildContext sheetContext) {
+        final double scale =
+            MediaQuery.textScalerOf(sheetContext).scale(10.0) / 10.0;
+        final bool stackButtons = scale >= 1.85;
+
+        Widget buildActionTile({
+          required Key tileKey,
+          required IconData icon,
+          required String label,
+          required SemanticColorCard card,
+          required bool enabled,
+          required VoidCallback onTap,
+        }) {
+          final Color bg =
+              enabled ? card.tintSurface : surfaces.disabledContainer;
+          final Color fg =
+              enabled ? card.foreground : surfaces.disabledForeground;
+          return HigCupertinoPressableRow(
+            rowKey: tileKey,
+            minHeight: 50.0,
+            borderRadius: BorderRadius.circular(16.0),
+            semanticsLabel: label,
+            onTap: enabled ? onTap : null,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(16.0),
+                border: Border.all(
+                  color: enabled
+                      ? fg.withValues(alpha: 0.22)
+                      : surfaces.cardDivider,
+                  width: HigCupertinoMetrics.hairlineThickness,
+                ),
+              ),
+              child: SizedBox(
+                height: 50.0,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(icon, size: 18.0, color: fg),
+                      const SizedBox(width: 7.0),
+                      Flexible(
+                        child: BalancedCjkLabel(
+                          label,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: fg,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        final Widget? lightboxTile = item.hasFile
+            ? buildActionTile(
+                tileKey: ValueKey<String>(
+                  'goods_card_lightbox_btn_${item.goodsKeeperId}',
+                ),
+                icon: Icons.photo_library_outlined,
+                label: sheetContext.tr('查看照片票据', 'View Photos & Receipts'),
+                card: semantic.focusBlue,
+                enabled: true,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  widget.cubit.openGoodsLightboxForCard(item);
+                },
+              )
+            : null;
+
+        final Widget editTile = buildActionTile(
+          tileKey: ValueKey<String>(
+            'goods_card_edit_btn_${item.goodsKeeperId}',
+          ),
+          icon: Icons.edit_outlined,
+          label: isVisitor
+              ? sheetContext.tr('查看详情', 'View Details')
+              : sheetContext.tr('编辑物品', 'Edit Item'),
+          card: semantic.systemSuccessTeal,
+          enabled: !isVisitor,
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            widget.cubit.openEditForm(item);
+          },
+        );
+
+        final Widget deleteTile = buildActionTile(
+          tileKey: ValueKey<String>(
+            'goods_card_delete_btn_${item.goodsKeeperId}',
+          ),
+          icon: Icons.delete_outline_rounded,
+          label: sheetContext.tr('删除物品', 'Delete Item'),
+          card: semantic.dangerCrimson,
+          enabled: !isVisitor,
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            widget.cubit.requestDeleteConfirm(item.goodsKeeperId);
+          },
+        );
+
         return Material(
-          color: surfaces.sheetNeutral,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22.0)),
+          color: surfaces.groupedCanvas,
           child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 18.0),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 18.0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text(
-                    item.goodsName,
-                    style: TextStyle(
-                      fontSize: 16.0,
-                      fontWeight: FontWeight.w700,
-                      color: surfaces.primaryInk,
+                  HigVibrancySheetHeader(
+                    child: Row(
+                      children: <Widget>[
+                        const SizedBox(width: 44.0, height: 44.0),
+                        Expanded(
+                          child: Center(
+                            child: BalancedCjkLabel(
+                              sheetContext.tr('物品详情', 'Item Details'),
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 16.0,
+                                fontWeight: FontWeight.w700,
+                                color: surfaces.primaryInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                        HigSheetCloseButton(
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                        ),
+                      ],
                     ),
                   ),
-                  if (item.remark.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 4.0),
-                    Text(
-                      item.remark,
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        color: surfaces.secondaryInk,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14.0),
-                  Wrap(
-                    spacing: 8.0,
-                    runSpacing: 8.0,
-                    children: <Widget>[
-                      if (item.hasFile)
-                        HigButton(
-                          key: ValueKey<String>(
-                            'goods_card_lightbox_btn_${item.goodsKeeperId}',
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 0.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        HigGroupedSectionCard(
+                          squircleRadius: 18.0,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Column(
+                                                  children: <Widget>[
+                                BalancedCjkLabel(
+                                  item.goodsName,
+                                  maxLines: 2,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 17.0,
+                                    fontWeight: FontWeight.w700,
+                                    color: surfaces.primaryInk,
+                                  ),
+                                ),
+                                const SizedBox(height: 8.0),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: SensitiveAmountText(
+                                    money: item.price,
+                                    currencyPrefix: currencyPrefix,
+                                    style: const TextStyle(
+                                      fontSize: 26.0,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                if (item.remark.trim().isNotEmpty) ...<Widget>[
+                                  const SizedBox(height: 6.0),
+                                  Text(
+                                    item.remark.trim(),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: surfaces.secondaryInk,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                          label: context.tr('查看照片票据', 'View Photos & Receipts'),
-                          variant: HigButtonVariant.secondary,
-                          onPressed: () {
-                            Navigator.of(sheetContext).pop();
-                            widget.cubit.openGoodsLightboxForCard(item);
-                          },
                         ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'goods_card_edit_btn_${item.goodsKeeperId}',
-                        ),
-                        label: isVisitor ? context.tr('查看详情', 'View Details') : context.tr('编辑物品', 'Edit Item'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: isVisitor
-                            ? null
-                            : () {
-                                Navigator.of(sheetContext).pop();
-                                widget.cubit.openEditForm(item);
-                              },
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'goods_card_delete_btn_${item.goodsKeeperId}',
-                        ),
-                        label: context.tr('删除物品', 'Delete Item'),
-                        variant: HigButtonVariant.danger,
-                        onPressed: isVisitor
-                            ? null
-                            : () {
-                                Navigator.of(sheetContext).pop();
-                                widget.cubit
-                                    .requestDeleteConfirm(item.goodsKeeperId);
-                              },
-                      ),
-                    ],
+                        const SizedBox(height: 14.0),
+                        if (lightboxTile != null) ...<Widget>[
+                          if (stackButtons) ...<Widget>[
+                            lightboxTile,
+                            const SizedBox(height: 10.0),
+                            editTile,
+                          ] else
+                            Row(
+                              children: <Widget>[
+                                Expanded(child: lightboxTile),
+                                const SizedBox(width: 10.0),
+                                Expanded(child: editTile),
+                              ],
+                            ),
+                        ] else
+                          editTile,
+                        const SizedBox(height: 10.0),
+                        deleteTile,
+                      ],
+                    ),
                   ),
                 ],
               ),

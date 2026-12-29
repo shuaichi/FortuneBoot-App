@@ -7,7 +7,7 @@ import 'package:fortuneboot/core/storage/legacy_storage_keys.dart';
 import 'package:fortuneboot/core/storage/legacy_storage_migrator.dart';
 import 'package:meta/meta.dart';
 
-/// 服务端 API 最低兼容版本校验器（强制要求 `/getApiVersion >= 1.8.1`）。
+/// 服务端 API 最低兼容版本校验器（强制要求合法语义化版本号且 `/getApiVersion >= 1.8.1`）。
 @immutable
 class ServerApiVersionChecker {
   const ServerApiVersionChecker({
@@ -16,17 +16,26 @@ class ServerApiVersionChecker {
     this.minPatch = 1,
   });
 
+  /// 严格全串锚定的合法语义化版本号正则（拦截 HTML 源码、网关错误文本或空串伪装为版本号）。
+  static final RegExp strictSemverPattern = RegExp(
+    r'^[vV]?(\d+)\.(\d+)(?:\.(\d+))?(?:[+-][\w.]+)?$',
+  );
+
   final int minMajor;
   final int minMinor;
   final int minPatch;
 
-  bool isCompatible(String rawVersion) {
+  static bool isValidSemverFormat(String rawVersion) {
     final String cleaned = rawVersion.trim();
-    if (cleaned.isEmpty) {
+    if (cleaned.isEmpty || cleaned.length > 64) {
       return false;
     }
-    final RegExp semverPrefix = RegExp(r'^[vV]?(\d+)\.(\d+)(?:\.(\d+))?');
-    final RegExpMatch? match = semverPrefix.firstMatch(cleaned);
+    return strictSemverPattern.hasMatch(cleaned);
+  }
+
+  bool isCompatible(String rawVersion) {
+    final String cleaned = rawVersion.trim();
+    final RegExpMatch? match = strictSemverPattern.firstMatch(cleaned);
     if (match == null) {
       return false;
     }
@@ -159,7 +168,7 @@ class PlainHttpCorrectionSuggestion extends Equatable {
       ];
 }
 
-/// View 1.1 受认证 `https://` 自托管节点历史仓库（默认严禁任何 `http://` 明文节点落盘）。
+/// View 1.1 受认证 `https://` 自托管节点历史仓库（严禁任何 `http://` 明文节点展示或落盘）。
 class ServerHistoryStore {
   ServerHistoryStore({
     required LegacyPreferencesDriver preferencesDriver,
@@ -209,7 +218,7 @@ class ServerHistoryStore {
     );
   }
 
-  /// 读取全部通过当前安全守卫核验的历史节点列表（自动过滤任何损坏或越权明文脏条目）。
+  /// 读取全部通过当前安全守卫核验的 `https://` 历史节点列表（强制剔除一切残余 `http://` 非加密记录并自动回写净化）。
   Future<List<SavedHttpsServerNode>> loadVerifiedHttpsNodes() async {
     final String? raw =
         await _prefs.readString(LegacyStorageKeys.v3ServerUrlHistory);
@@ -222,19 +231,27 @@ class ServerHistoryStore {
         return const <SavedHttpsServerNode>[];
       }
       final List<SavedHttpsServerNode> valid = <SavedHttpsServerNode>[];
+      bool prunedDirtyOrHttpEntry = false;
       for (final Object? entry in decoded) {
         if (entry is! Map) {
+          prunedDirtyOrHttpEntry = true;
           continue;
         }
         final Map<String, Object?> map = entry.map(
           (Object? k, Object? v) => MapEntry<String, Object?>(k.toString(), v),
         );
         final String candidateUrl = _extractCandidateUrlFromMap(map);
-        if (candidateUrl.isEmpty) {
+        if (candidateUrl.isEmpty ||
+            !candidateUrl.toLowerCase().startsWith('https://')) {
+          prunedDirtyOrHttpEntry = true;
           continue;
         }
         try {
           final Uri validated = _guard.parseAndValidateUrl(candidateUrl);
+          if (validated.scheme.toLowerCase() != 'https') {
+            prunedDirtyOrHttpEntry = true;
+            continue;
+          }
           final String prefix = ServerOriginKey.normalizeApiPrefix(
             map['apiPrefix']?.toString() ?? validated.path,
           );
@@ -265,12 +282,47 @@ class ServerHistoryStore {
             ),
           );
         } on EndpointSecurityException {
+          prunedDirtyOrHttpEntry = true;
           continue;
         }
+      }
+      if (prunedDirtyOrHttpEntry) {
+        await _prefs.writeString(
+          LegacyStorageKeys.v3ServerUrlHistory,
+          jsonEncode(
+            valid
+                .map((SavedHttpsServerNode e) => e.toJson())
+                .toList(growable: false),
+          ),
+        );
       }
       return List<SavedHttpsServerNode>.unmodifiable(valid);
     } on FormatException {
       return const <SavedHttpsServerNode>[];
+    }
+  }
+
+  /// 用户主动忽略或成功切入 HTTPS 后，清理 `v3CurrentServerEndpoint` 中残留的 `http` 升级告警标记。
+  Future<void> clearLegacyHttpUpgradeFlagIfPresent() async {
+    final String? raw =
+        await _prefs.readString(LegacyStorageKeys.v3CurrentServerEndpoint);
+    if (raw == null || raw.trim().isEmpty) {
+      return;
+    }
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) {
+        return;
+      }
+      final String proto =
+          (decoded['protocol']?.toString() ?? '').trim().toLowerCase();
+      final bool needsUpgrade =
+          decoded['requiresHttpsUpgrade'] == true || proto == 'http';
+      if (needsUpgrade) {
+        await _prefs.remove(LegacyStorageKeys.v3CurrentServerEndpoint);
+      }
+    } on FormatException {
+      await _prefs.remove(LegacyStorageKeys.v3CurrentServerEndpoint);
     }
   }
 
@@ -306,7 +358,9 @@ class ServerHistoryStore {
           item.originId == normalizedNode.originId &&
           item.apiPrefix == normalizedNode.apiPrefix,
     );
-    current.insert(0, normalizedNode);
+    if (key.scheme.toLowerCase() == 'https') {
+      current.insert(0, normalizedNode);
+    }
     if (current.length > maxHistoryEntries) {
       current.removeRange(maxHistoryEntries, current.length);
     }
@@ -357,6 +411,9 @@ class ServerHistoryStore {
   String _extractCandidateUrlFromMap(Map<String, Object?> map) {
     final String baseUrl = map['baseUrl']?.toString().trim() ?? '';
     if (baseUrl.isNotEmpty) {
+      if (!baseUrl.toLowerCase().startsWith('https://')) {
+        return '';
+      }
       return baseUrl;
     }
     final String proto =
@@ -372,10 +429,6 @@ class ServerHistoryStore {
     if (proto == 'https') {
       final String effectivePort = port.isEmpty ? '443' : port;
       return 'https://$uriHost:$effectivePort';
-    }
-    if (proto == 'http' && _guard.isDebugLoopbackHttpActive) {
-      final String effectivePort = port.isEmpty ? '80' : port;
-      return 'http://$uriHost:$effectivePort';
     }
     return '';
   }

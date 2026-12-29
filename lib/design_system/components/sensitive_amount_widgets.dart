@@ -65,11 +65,15 @@ class SensitiveAmountText extends StatelessWidget {
           fontFeatures: HigTextStyles.tabularFigureFeatures,
         ).merge(style);
 
+        // 【UI-P9A 修复 / 防误报】金额组件强制单行不折行（maxLines: 1, softWrap: false），
+        // 严防窄列多指标卡在正负号/货币符号（¥ / −¥）与后续数字之间的空格处硬生生劈裂折成两行。
         return Semantics(
           label: semanticsLabel,
           excludeSemantics: true,
           child: Text(
             formatted,
+            maxLines: 1,
+            softWrap: false,
             style: effectiveStyle,
             textAlign: textAlign,
           ),

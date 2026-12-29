@@ -74,6 +74,8 @@ class AuthOnboardingState extends Equatable {
     this.currentPollBeat = 0,
     this.lastRegisteredUsername = '',
     this.hydratedBootstrap,
+    this.legacyHttpUpgradeBannerState,
+    this.legacyHttpUpgradeBannerCleared = false,
     this.statusNotice,
     this.errorMessage,
   });
@@ -109,6 +111,8 @@ class AuthOnboardingState extends Equatable {
   final int currentPollBeat;
   final String lastRegisteredUsername;
   final DefaultGroupBootstrapSnapshot? hydratedBootstrap;
+  final LegacyHttpUpgradeRequiredState? legacyHttpUpgradeBannerState;
+  final bool legacyHttpUpgradeBannerCleared;
 
   final String? statusNotice;
   final String? errorMessage;
@@ -160,6 +164,9 @@ class AuthOnboardingState extends Equatable {
     String? lastRegisteredUsername,
     DefaultGroupBootstrapSnapshot? hydratedBootstrap,
     bool clearHydratedBootstrap = false,
+    LegacyHttpUpgradeRequiredState? legacyHttpUpgradeBannerState,
+    bool clearLegacyHttpUpgradeBanner = false,
+    bool? legacyHttpUpgradeBannerCleared,
     String? statusNotice,
     bool clearStatusNotice = false,
     String? errorMessage,
@@ -216,6 +223,12 @@ class AuthOnboardingState extends Equatable {
       hydratedBootstrap: clearHydratedBootstrap
           ? null
           : (hydratedBootstrap ?? this.hydratedBootstrap),
+      legacyHttpUpgradeBannerState: clearLegacyHttpUpgradeBanner
+          ? null
+          : (legacyHttpUpgradeBannerState ?? this.legacyHttpUpgradeBannerState),
+      legacyHttpUpgradeBannerCleared: clearLegacyHttpUpgradeBanner ||
+          (legacyHttpUpgradeBannerCleared ??
+              this.legacyHttpUpgradeBannerCleared),
       statusNotice:
       clearStatusNotice ? null : (statusNotice ?? this.statusNotice),
       errorMessage:
@@ -254,6 +267,8 @@ class AuthOnboardingState extends Equatable {
     currentPollBeat,
     lastRegisteredUsername,
     hydratedBootstrap,
+    legacyHttpUpgradeBannerState,
+    legacyHttpUpgradeBannerCleared,
     statusNotice,
     errorMessage,
   ];
@@ -292,8 +307,16 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           ),
           prefilledLoginUsername:
           initialHttpUpgradeState?.cachedUsername ?? '',
+          legacyHttpUpgradeBannerState: initialHttpUpgradeState,
         ),
       );
+
+  /// 官方公共演示站 HTTPS 地址（支持前缀留空自动发现 `/prod-api`）。
+  static const String officialDemoServerUrl = 'https://demo.fortuneboot.com';
+
+  /// 服务器地址为空直接点击连接时的温和引导提示（中文主文案，`AppLocalizations` 映射英文）。
+  static const String emptyEndpointGuidanceMessageZh =
+      '请输入服务器地址，或连接官方演示站 https://demo.fortuneboot.com';
 
   /// 冻结 6 拍默认组退避间隔（累计 `0 + 250 + 500 + 1000 + 1500 + 2000 = 5,250ms = 5.25s`）。
   static const List<Duration> frozenSixBeatPollSchedule = <Duration>[
@@ -389,9 +412,36 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
             ? suggestion.extractedApiPrefix
             : state.apiPrefixInput,
         clearPlainHttpSuggestion: true,
+        clearLegacyHttpUpgradeBanner: true,
         clearErrorMessage: true,
         statusNotice: '已切换为 HTTPS 安全地址（8443 端口），请点击连接测试并核验证书指纹',
       ),
+    );
+    unawaited(dismissLegacyHttpUpgradeBanner());
+  }
+
+  /// 用户点击右上角 `✕` 手动关闭/永久忽略旧版非加密 HTTP 升级横幅。
+  Future<void> dismissLegacyHttpUpgradeBanner() async {
+    if (!isClosed) {
+      emit(state.copyWith(clearLegacyHttpUpgradeBanner: true));
+    }
+    await _apiService.clearLegacyPendingHttpUpgradeNotice();
+    await _historyStore.clearLegacyHttpUpgradeFlagIfPresent();
+  }
+
+  /// 一键填入官方演示站 `https://demo.fortuneboot.com`（留空路径前缀自动识别 `/prod-api`）并立即发起连接。
+  Future<void> connectOfficialDemoServer() async {
+    emit(
+      state.copyWith(
+        endpointUrlInput: officialDemoServerUrl,
+        apiPrefixInput: '',
+        clearPlainHttpSuggestion: true,
+        clearErrorMessage: true,
+      ),
+    );
+    await connectAndProbeServer(
+      overrideUrl: officialDemoServerUrl,
+      overrideApiPrefix: '',
     );
   }
 
@@ -406,6 +456,18 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     final String rawUrl = (overrideUrl ?? state.endpointUrlInput).trim();
     final String rawPrefix =
     (overrideApiPrefix ?? state.apiPrefixInput).trim();
+    if (rawUrl.isEmpty) {
+      emit(
+        state.copyWith(
+          endpointUrlInput: '',
+          apiPrefixInput: rawPrefix,
+          clearPlainHttpSuggestion: true,
+          errorMessage: emptyEndpointGuidanceMessageZh,
+          clearStatusNotice: true,
+        ),
+      );
+      return;
+    }
     final PlainHttpCorrectionSuggestion? httpSuggestion =
     ServerHistoryStore.detectPlainHttpUpgradeSuggestion(rawUrl, endpointGuard: _apiService.endpointGuard);
 
@@ -510,6 +572,8 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           viewStep: AuthOnboardingViewStep.login,
           registrationPhase: initialRegPhase,
           clearStage0Probe: true,
+          clearLegacyHttpUpgradeBanner:
+              report.resolvedOrigin.scheme.toLowerCase() == 'https',
           clearErrorMessage: true,
           statusNotice:
           '服务器连接成功（版本 v${report.apiVersion} · 时区 ${report.config.serverTimezone}）',
@@ -545,7 +609,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           emit(
             state.copyWith(
               isProbingServer: false,
-              errorMessage: '读取服务器 TLS 证书信息失败：$probeErr',
+              errorMessage: FortuneNetworkErrorSanitizer.toUserFriendlyMessage(
+                probeErr,
+              ),
             ),
           );
         }
@@ -562,6 +628,19 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         openHandshakeDetailModal();
       }
     } on IncompatibleServerVersionException catch (e) {
+      if (!isClosed) {
+        final String safeVerMsg =
+            ServerApiVersionChecker.isValidSemverFormat(e.detectedVersion)
+                ? e.message
+                : FortuneNetworkErrorSanitizer.htmlFrontendFallbackMessageZh;
+        emit(
+          state.copyWith(
+            isProbingServer: false,
+            errorMessage: safeVerMsg,
+          ),
+        );
+      }
+    } on UnexpectedHtmlResponseException catch (e) {
       if (!isClosed) {
         emit(
           state.copyWith(
@@ -584,7 +663,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         emit(
           state.copyWith(
             isProbingServer: false,
-            errorMessage: '无法连接服务器，请检查地址或网络后重试：$e',
+            errorMessage: FortuneNetworkErrorSanitizer.toUserFriendlyMessage(e),
           ),
         );
       }
@@ -762,7 +841,11 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       }
     } on Object catch (e) {
       if (!isClosed) {
-        emit(state.copyWith(errorMessage: '加载可注册角色列表失败: $e'));
+        emit(
+          state.copyWith(
+            errorMessage: FortuneNetworkErrorSanitizer.toUserFriendlyMessage(e),
+          ),
+        );
       }
     }
 
@@ -812,7 +895,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         emit(
           state.copyWith(
             isLoadingCaptcha: false,
-            errorMessage: '获取图形验证码失败: $e',
+            errorMessage: FortuneNetworkErrorSanitizer.toUserFriendlyMessage(e),
           ),
         );
       }
@@ -915,6 +998,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
               state.copyWith(
                 isLoggingIn: false,
                 hydratedBootstrap: bootstrap,
+                clearLegacyHttpUpgradeBanner: true,
               ),
             );
           }
@@ -925,7 +1009,12 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       }
 
       if (!isClosed) {
-        emit(state.copyWith(isLoggingIn: false));
+        emit(
+          state.copyWith(
+            isLoggingIn: false,
+            clearLegacyHttpUpgradeBanner: true,
+          ),
+        );
       }
       return true;
     } on FortuneBusinessException catch (e) {
@@ -946,7 +1035,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         emit(
           state.copyWith(
             isLoggingIn: false,
-            errorMessage: '登录未成功：$e',
+            errorMessage: FortuneNetworkErrorSanitizer.toUserFriendlyMessage(e),
           ),
         );
       }
@@ -1144,7 +1233,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         emit(
           state.copyWith(
             registrationPhase: RegistrationFsmPhase.formEditing,
-            errorMessage: '注册请求失败: $e',
+            errorMessage: FortuneNetworkErrorSanitizer.toUserFriendlyMessage(e),
           ),
         );
       }
@@ -1188,11 +1277,13 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       );
     } on Object catch (loginErr) {
       if (!isClosed) {
+        final String cleanReason =
+            FortuneNetworkErrorSanitizer.toUserFriendlyMessage(loginErr);
         emit(
           state.copyWith(
             registrationPhase: RegistrationFsmPhase.autologinFail,
             prefilledLoginUsername: cleanUsername,
-            errorMessage: '账号已注册成功，但自动登录未完成，请携带账号返回登录页 ($loginErr)',
+            errorMessage: '账号已注册成功，但自动登录未完成，请携带账号返回登录页 ($cleanReason)',
           ),
         );
       }

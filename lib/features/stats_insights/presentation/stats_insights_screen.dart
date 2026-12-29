@@ -2037,7 +2037,7 @@ class StatsInsightsScreen extends StatelessWidget {
                           ),
                     label: context.tr('资金账户', 'Account'),
                     summaryText: selectedTrendAccount != null
-                        ? '${selectedTrendAccount.accountName} (${FbCurrencyDisplayHelper.cleanCurrencyCode(selectedTrendAccount.currencyCode)})'
+                        ? '${selectedTrendAccount.accountName} · ${FbCurrencyDisplayHelper.formatLocalizedNameOnly(selectedTrendAccount.currencyCode, languageCode: context.languageCode)}'
                         : context.tr('请选择账户', 'Select account'),
                     isPlaceholder: selectedTrendAccount == null,
                     isHighlighted: selectedTrendAccount != null,
@@ -2939,25 +2939,33 @@ class StatsInsightsScreen extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         final double scale =
             MediaQuery.textScalerOf(context).scale(10.0) / 10.0;
-        if (scale >= 1.9 || constraints.maxWidth < 250.0 || tiles.length == 1) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (int i = 0; i < tiles.length; i++) ...<Widget>[
-                if (i > 0) const SizedBox(height: 8.0),
-                tiles[i],
+        final bool stackAsHorizontalPairRows =
+            scale >= 1.75 || constraints.maxWidth < 250.0;
+        if (stackAsHorizontalPairRows || tiles.length == 1) {
+          return _MetricGridRowModeScope(
+            useFullWidthLabelRightAmountRow: stackAsHorizontalPairRows,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int i = 0; i < tiles.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(height: 8.0),
+                  tiles[i],
+                ],
               ],
-            ],
+            ),
           );
         }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            for (int i = 0; i < tiles.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(width: 10.0),
-              Expanded(child: tiles[i]),
+        return _MetricGridRowModeScope(
+          useFullWidthLabelRightAmountRow: false,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (int i = 0; i < tiles.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: 10.0),
+                Expanded(child: tiles[i]),
+              ],
             ],
-          ],
+          ),
         );
       },
     );
@@ -2970,25 +2978,64 @@ class StatsInsightsScreen extends StatelessWidget {
     required Color accentColor,
     required FortuneSurfacePalette surfaces,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(
-          label,
-          style: TextStyle(fontSize: 11.5, color: surfaces.mutedInk),
-        ),
-        const SizedBox(height: 2.0),
-        SensitiveAmountText(
-          money: money,
-          currencyPrefix: prefix,
-          style: TextStyle(
-            fontSize: 15.0,
-            fontWeight: FontWeight.w700,
-            color: accentColor,
+    return Builder(
+      builder: (BuildContext context) {
+        final bool useLabelRightRow =
+            _MetricGridRowModeScope.of(context);
+        final Widget scaledSingleLineAmount = FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment:
+              useLabelRightRow ? Alignment.centerRight : Alignment.centerLeft,
+          child: SensitiveAmountText(
+            money: money,
+            currencyPrefix: prefix,
+            style: TextStyle(
+              fontSize: 15.0,
+              fontWeight: FontWeight.w700,
+              color: accentColor,
+            ),
           ),
-        ),
-      ],
+        );
+
+        if (useLabelRightRow) {
+          return Row(
+            children: <Widget>[
+              Flexible(
+                flex: 4,
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
+                ),
+              ),
+              const SizedBox(width: 10.0),
+              Expanded(
+                flex: 6,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: scaledSingleLineAmount,
+                ),
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: surfaces.mutedInk),
+            ),
+            const SizedBox(height: 2.0),
+            scaledSingleLineAmount,
+          ],
+        );
+      },
     );
   }
 }
@@ -3186,4 +3233,24 @@ class _InsightsSingleDimensionPreviewCardState
         );
     }
   }
+}
+
+class _MetricGridRowModeScope extends InheritedWidget {
+  const _MetricGridRowModeScope({
+    required this.useFullWidthLabelRightAmountRow,
+    required super.child,
+  });
+
+  final bool useFullWidthLabelRightAmountRow;
+
+  static bool of(BuildContext context) {
+    final _MetricGridRowModeScope? scope =
+        context.dependOnInheritedWidgetOfExactType<_MetricGridRowModeScope>();
+    return scope?.useFullWidthLabelRightAmountRow ?? false;
+  }
+
+  @override
+  bool updateShouldNotify(_MetricGridRowModeScope oldWidget) =>
+      oldWidget.useFullWidthLabelRightAmountRow !=
+      useFullWidthLabelRightAmountRow;
 }

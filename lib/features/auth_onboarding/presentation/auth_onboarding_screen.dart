@@ -405,7 +405,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                     const ValueKey<String>('auth_endpoint_url_field'),
                 controller: _urlCtrl,
                 label: context.tr('服务器地址', 'Server URL'),
-                hintText: 'https://192.168.1.10:8443',
+                hintText: AuthOnboardingCubit.officialDemoServerUrl,
                 keyboardType: TextInputType.url,
                 autocorrect: false,
                 enableSuggestions: false,
@@ -426,6 +426,53 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                     cubit.updateEndpointInput(_urlCtrl.text, apiPrefix: val),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 10.0),
+        HigGroupedSectionCard(
+          squircleRadius: 14.0,
+          child: HigCupertinoPressableRow(
+            rowKey: const ValueKey<String>('auth_connect_official_demo_btn'),
+            semanticsLabel: context.tr(
+              '暂无私有服务器？一键体验官方演示站 (demo.fortuneboot.com)',
+              'No private server yet? Try the official demo (demo.fortuneboot.com)',
+            ),
+            onTap: state.isProbingServer
+                ? null
+                : () {
+                    _urlCtrl.text = AuthOnboardingCubit.officialDemoServerUrl;
+                    _prefixCtrl.text = '';
+                    unawaited(cubit.connectOfficialDemoServer());
+                  },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14.0,
+                vertical: 11.0,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.explore_outlined,
+                    size: 18.0,
+                    color: semantic.focusBlue.foreground,
+                  ),
+                  const SizedBox(width: 8.0),
+                  Expanded(
+                    child: Text(
+                      context.tr(
+                        '暂无私有服务器？一键体验官方演示站 (demo.fortuneboot.com) ›',
+                        'No private server yet? Try the official demo (demo.fortuneboot.com) ›',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: semantic.focusBlue.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
         if (suggestion != null) ...<Widget>[

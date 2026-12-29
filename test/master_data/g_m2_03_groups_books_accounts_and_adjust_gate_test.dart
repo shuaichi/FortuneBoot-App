@@ -1875,8 +1875,8 @@ void main() {
           final EditableText hiddenAprEdit = tester.widget<EditableText>(
             editableInside('account_form_apr_field'),
           );
-          expect(hiddenInitEdit.controller.value.text, equals('CNY ••••'));
-          expect(hiddenLimitEdit.controller.value.text, equals('CNY ••••'));
+          expect(hiddenInitEdit.controller.value.text, equals('¥ ••••'));
+          expect(hiddenLimitEdit.controller.value.text, equals('¥ ••••'));
           expect(hiddenAprEdit.controller.value.text, equals('••%'));
           expect(hiddenInitEdit.readOnly, isTrue);
           expect(hiddenLimitEdit.readOnly, isTrue);
