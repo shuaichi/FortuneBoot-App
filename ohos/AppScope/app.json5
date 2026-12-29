@@ -3,7 +3,7 @@
     "bundleName": "com.fortuneboot.haoji",
     "vendor": "example",
     "versionCode": 2026122821,
-    "versionName": "2.0.0",
+    "versionName": "2.0.1",
     "icon": "$media:layered_image",
     "label": "$string:app_name"
   }
