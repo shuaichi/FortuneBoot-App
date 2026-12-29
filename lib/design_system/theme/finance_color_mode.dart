@@ -1,3 +1,4 @@
+import 'package:fortuneboot/core/l10n/compiled_locale_catalog.g.dart';
 import 'package:fortuneboot/core/storage/legacy_storage_keys.dart';
 
 /// 四档财务收支色觉语义模式（对齐《卷 A-02 §3.2》与《卷 C-01 §1.4.1 / §4.2》）。
@@ -19,7 +20,7 @@ enum FinanceColorMode {
   final String labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.color_mode.$storageKey');
 
   static FinanceColorMode fromConverged(ConvergedFinanceColorMode converged) {
     return switch (converged) {

@@ -2,10 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
-import 'package:fortuneboot/core/calendar/trusted_clock.dart';
-import 'package:fortuneboot/core/contracts/request_scope_snapshot.dart';
-import 'package:fortuneboot/core/money/decimal_money.dart';
-import 'package:fortuneboot/core/security/amount_mask_cubit.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/domain_shared/bills/bill_stream_contracts.dart';
 import 'package:fortuneboot/domain_shared/capabilities/order_action_capability.dart';
 import 'package:fortuneboot/domain_shared/orders/finance_order_v2_contracts.dart';
@@ -419,13 +416,22 @@ class FinanceOrderAuditActionDescriptor extends Equatable {
 
   String get categoryLabelEn => isEntryAction ? 'Entry Audit' : 'Status Audit';
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  String labelForLocale(String languageCode) {
+    final String key = wireAction == 'MODIFY'
+        ? (isEntryAction
+            ? 'domain.order_audit.MODIFY_ENTRY'
+            : 'domain.order_audit.MODIFY_ORDER')
+        : 'domain.order_audit.$wireAction';
+    final String resolved = CompiledLocaleCatalog.t(languageCode, key);
+    return resolved == key ? wireAction : resolved;
+  }
 
-  String categoryLabelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en')
-          ? categoryLabelEn
-          : categoryLabelZh;
+  String categoryLabelForLocale(String languageCode) => CompiledLocaleCatalog.t(
+        languageCode,
+        isEntryAction
+            ? 'domain.order_audit_cat.entry'
+            : 'domain.order_audit_cat.status',
+      );
 
   @override
   List<Object?> get props =>

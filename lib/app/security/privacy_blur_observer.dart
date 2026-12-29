@@ -136,7 +136,7 @@ class PrivacyBlurObserverState extends State<PrivacyBlurObserver>
                           ),
                           const SizedBox(height: 10.0),
                           BalancedCjkLabel(
-                            context.tr('好记隐私防窥保护中', 'FortuneBoot Privacy Shield Active'),
+                            context.t('app.s_70e57e2a'),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 15.0,

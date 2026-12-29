@@ -36,7 +36,7 @@ class GoodsKeeperScreen extends StatefulWidget {
               children: <Widget>[
                 HigTouchTarget(
                   key: const ValueKey<String>('goods_top_refresh_btn'),
-                  semanticsLabel: ctx.tr('刷新物品列表', 'Refresh Items'),
+                  semanticsLabel: ctx.t('goods_keeper.s_049c0932'),
                   onTap: state.isLoading ? null : () => cubit.loadWorkspace(),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -57,7 +57,7 @@ class GoodsKeeperScreen extends StatefulWidget {
                 const SizedBox(width: 4.0),
                 HigTouchTarget(
                   key: const ValueKey<String>('goods_top_create_icon_btn'),
-                  semanticsLabel: isVisitor ? ctx.tr('添加物品（访客只读已禁用）', 'Add Item (Read-Only)') : ctx.tr('添加物品', 'Add Item'),
+                  semanticsLabel: isVisitor ? ctx.t('goods_keeper.s_601a81ad') : ctx.t('goods_keeper.s_e6f1a3b2'),
                   onTap: isVisitor ? null : cubit.openCreateForm,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -312,7 +312,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
           if (state.hasMoreServerPages)
             HigButton(
               key: const ValueKey<String>('goods_load_more_btn'),
-              label: state.isLoading ? context.tr('正在加载更多物品...', 'Loading more...') : context.tr('加载更多物品', 'Load More'),
+              label: state.isLoading ? context.t('goods_keeper.s_6091fb8f') : context.t('goods_keeper.s_88a41463'),
               variant: HigButtonVariant.secondary,
               expandFullWidth: true,
               onPressed: state.isLoading ? null : widget.cubit.loadNextPage,
@@ -350,7 +350,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('物品与日均成本', 'Items & Daily Cost'),
+                  context.t('goods_keeper.s_04739274'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 Wrap(
@@ -359,7 +359,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   children: <Widget>[
                     HigButton(
                       key: const ValueKey<String>('goods_refresh_btn'),
-                      label: context.tr('刷新汇总', 'Refresh'),
+                      label: context.t('goods_keeper.s_0eb623a1'),
                       variant: HigButtonVariant.secondary,
                       onPressed: state.isLoading
                           ? null
@@ -367,7 +367,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     ),
                     HigButton(
                       key: const ValueKey<String>('goods_open_create_btn'),
-                      label: isVisitor ? context.tr('访客只读不可添加', 'Read-Only') : context.tr('添加物品', 'Add Item'),
+                      label: isVisitor ? context.t('goods_keeper.s_a9d288d1') : context.t('goods_keeper.s_e6f1a3b2'),
                       onPressed: isVisitor ? null : widget.cubit.openCreateForm,
                     ),
                   ],
@@ -383,7 +383,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   _buildStatMetricTile(
                     tileKey: 'goods_stat_tile_all_price',
                     amountKey: 'goods_stat_all_price',
-                    label: context.tr('全部物品总成本', 'Total Cost'),
+                    label: context.t('goods_keeper.s_645a22ee'),
                     money: stats.allPrice,
                     currencyPrefix: currencyPrefix,
                     surfaces: surfaces,
@@ -391,7 +391,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   _buildStatMetricTile(
                     tileKey: 'goods_stat_tile_all_daily',
                     amountKey: 'goods_stat_all_daily_price',
-                    label: context.tr('全部日均成本', 'Total Daily Avg'),
+                    label: context.t('goods_keeper.s_746df8a0'),
                     money: stats.allDailyPrice,
                     currencyPrefix: currencyPrefix,
                     surfaces: surfaces,
@@ -400,7 +400,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   _buildStatMetricTile(
                     tileKey: 'goods_stat_tile_active_price',
                     amountKey: 'goods_stat_active_price',
-                    label: context.tr('使用中总成本', 'In-Use Cost'),
+                    label: context.t('goods_keeper.s_0617fd0e'),
                     money: stats.activePrice,
                     currencyPrefix: currencyPrefix,
                     surfaces: surfaces,
@@ -408,7 +408,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   _buildStatMetricTile(
                     tileKey: 'goods_stat_tile_active_daily',
                     amountKey: 'goods_stat_active_daily_price',
-                    label: context.tr('使用中日均成本', 'In-Use Daily Avg'),
+                    label: context.t('goods_keeper.s_dddcf8de'),
                     money: stats.activeDailyPrice,
                     currencyPrefix: currencyPrefix,
                     surfaces: surfaces,
@@ -533,7 +533,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               textFieldKey:
                   const ValueKey<String>('goods_search_keyword_field'),
               controller: _searchCtrl,
-              hintText: context.tr('搜索物品名称', 'Search items...'),
+              hintText: context.t('goods_keeper.s_6bffa0fd'),
               onChanged: widget.cubit.updateSearchKeywordDebounced,
               onSubmitted: widget.cubit.applySearchKeyword,
               onClear: () => widget.cubit.applySearchKeyword(''),
@@ -551,7 +551,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               items: <HigSegmentItem<GoodsKeeperStatusEnum?>>[
                 HigSegmentItem<GoodsKeeperStatusEnum?>(
                   value: null,
-                  label: context.tr('全部状态', 'All'),
+                  label: context.t('bills.s_2d884d6a'),
                   itemKey: const ValueKey<String>('goods_filter_status_all'),
                 ),
                 for (final GoodsKeeperStatusEnum st
@@ -570,7 +570,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                 alignment: Alignment.centerLeft,
                 child: HigActionChip(
                   key: const ValueKey<String>('goods_filter_clear_all_chip'),
-                  label: context.tr('重置筛选', 'Reset Filters'),
+                  label: context.t('finance_orders.s_34294eff'),
                   semanticCard: semantic.pendingAmber,
                   onTap: () {
                     _searchCtrl.clear();
@@ -584,18 +584,18 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               FbPickerSummaryRow(
                 key: const ValueKey<String>('goods_filter_category_picker'),
                 leadingIcon: Icons.category_outlined,
-                label: context.tr('筛选分类', 'Category'),
+                label: context.t('goods_keeper.s_b8319186'),
                 summaryText: _resolveGoodsDictName(
                   state.expenseCategories,
                   state.categoryIdFilter,
-                  fallback: context.tr('全部分类', 'All Categories'),
+                  fallback: context.t('bills.s_8712db55'),
                 ),
                 isPlaceholder: state.categoryIdFilter == null,
                 onTap: () => _openGoodsSingleDictPicker(
                   context: context,
-                  title: context.tr('按分类筛选物品', 'Filter by Category'),
-                  searchHint: context.tr('搜索分类名称', 'Search categories'),
-                  allLabel: context.tr('全部分类', 'All Categories'),
+                  title: context.t('goods_keeper.s_6ad1e707'),
+                  searchHint: context.t('goods_keeper.s_71b48765'),
+                  allLabel: context.t('bills.s_8712db55'),
                   options: state.expenseCategories,
                   currentId: state.categoryIdFilter,
                   keyPrefix: 'goods_filter_cat',
@@ -616,19 +616,19 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               FbPickerSummaryRow(
                 key: const ValueKey<String>('goods_filter_tag_picker'),
                 leadingIcon: Icons.sell_outlined,
-                label: context.tr('筛选标签', 'Tag'),
+                label: context.t('goods_keeper.s_9fd10ffb'),
                 summaryText: _resolveGoodsDictName(
                   state.enabledTags,
                   state.tagIdFilter,
-                  fallback: context.tr('全部标签', 'All Tags'),
+                  fallback: context.t('bills.s_dd049cfb'),
                   prefixHash: true,
                 ),
                 isPlaceholder: state.tagIdFilter == null,
                 onTap: () => _openGoodsSingleDictPicker(
                   context: context,
-                  title: context.tr('按标签筛选物品', 'Filter by Tag'),
-                  searchHint: context.tr('搜索标签名称', 'Search tags'),
-                  allLabel: context.tr('全部标签', 'All Tags'),
+                  title: context.t('goods_keeper.s_b33b6a11'),
+                  searchHint: context.t('bills.s_4c33da52'),
+                  allLabel: context.t('bills.s_dd049cfb'),
                   options: state.enabledTags,
                   currentId: state.tagIdFilter,
                   keyPrefix: 'goods_filter_tag',
@@ -645,7 +645,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             if (state.hasActiveLocalFilter) ...<Widget>[
               const SizedBox(height: 8.0),
               Text(
-                context.tr('当前共筛选出 ${state.items.length} 件物品', '${state.items.length} matching items'),
+                context.t('goods_keeper.s_b60c5048', <String, Object?>{'p0': state.items.length}),
                 style: TextStyle(
                   fontSize: 12.0,
                   color: surfaces.mutedInk,
@@ -752,8 +752,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
 
     final Set<int>? picked = await FbHierarchicalPickerSheet.show<int>(
       context: context,
-      title: context.tr('选择所属分类', 'Select Category'),
-      searchHint: context.tr('搜索分类名称或层级路径', 'Search category or path'),
+      title: context.t('goods_keeper.s_3ff7d52b'),
+      searchHint: context.t('goods_keeper.s_8171b4a7'),
       roots: <FbTreePickerNode<int>>[
         for (final FilterDictionaryOptionDto root in roots) mapNode(root, 1),
       ],
@@ -851,7 +851,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   'goods_card_lightbox_btn_${item.goodsKeeperId}',
                 ),
                 icon: Icons.photo_library_outlined,
-                label: sheetContext.tr('查看照片票据', 'View Photos & Receipts'),
+                label: sheetContext.t('goods_keeper.s_9c29489c'),
                 card: semantic.focusBlue,
                 enabled: true,
                 onTap: () {
@@ -867,8 +867,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
           ),
           icon: Icons.edit_outlined,
           label: isVisitor
-              ? sheetContext.tr('查看详情', 'View Details')
-              : sheetContext.tr('编辑物品', 'Edit Item'),
+              ? sheetContext.t('goods_keeper.s_eee83620')
+              : sheetContext.t('goods_keeper.s_5bc418c5'),
           card: semantic.systemSuccessTeal,
           enabled: !isVisitor,
           onTap: () {
@@ -882,7 +882,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             'goods_card_delete_btn_${item.goodsKeeperId}',
           ),
           icon: Icons.delete_outline_rounded,
-          label: sheetContext.tr('删除物品', 'Delete Item'),
+          label: sheetContext.t('goods_keeper.s_db3bef45'),
           card: semantic.dangerCrimson,
           enabled: !isVisitor,
           onTap: () {
@@ -907,7 +907,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                         Expanded(
                           child: Center(
                             child: BalancedCjkLabel(
-                              sheetContext.tr('物品详情', 'Item Details'),
+                              sheetContext.t('goods_keeper.s_342dfaa0'),
                               maxLines: 1,
                               style: TextStyle(
                                 fontSize: 16.0,
@@ -1080,7 +1080,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                         ),
                       if (hasWarranty)
                         _buildBadgeChip(
-                          label: warrantyExpired ? context.tr('已过保', 'Out of Warranty') : context.tr('在保', 'In Warranty'),
+                          label: warrantyExpired ? context.t('goods_keeper.s_5c8a509b') : context.t('goods_keeper.s_ca44b5fd'),
                           card: warrantyExpired
                               ? semantic.pendingAmber
                               : semantic.systemSuccessTeal,
@@ -1092,7 +1092,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: _buildInlineMoneyRow(
-                      label: item.useByTimes ? context.tr('次均成本', 'Per Use') : context.tr('日均成本', 'Per Day'),
+                      label: item.useByTimes ? context.t('goods_keeper.s_9b19518c') : context.t('goods_keeper.s_acb983c9'),
                       money: item.dailyAverageCost,
                       currencyPrefix: currencyPrefix,
                       surfaces: surfaces,
@@ -1105,7 +1105,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_card_more_btn_${item.goodsKeeperId}',
                     ),
-                    semanticsLabel: context.tr('更多归物操作 ${item.goodsName}', 'More actions for ${item.goodsName}'),
+                    semanticsLabel: context.t('goods_keeper.s_8cf3b234', <String, Object?>{'p0': item.goodsName}),
                     onTap: openSheet,
                     child: SizedBox(
                       width: 34.0,
@@ -1131,7 +1131,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: _buildInlineMoneyRow(
-                              label: context.tr('购入', 'Price'),
+                              label: context.t('goods_keeper.s_953f061c'),
                               money: item.price,
                               currencyPrefix: currencyPrefix,
                               surfaces: surfaces,
@@ -1144,7 +1144,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: _buildInlineMoneyRow(
-                                label: context.tr('回血', 'Resale'),
+                                label: context.t('goods_keeper.s_db727449'),
                                 money: item.soldPrice!,
                                 currencyPrefix: currencyPrefix,
                                 surfaces: surfaces,
@@ -1157,7 +1157,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: _buildInlineMoneyRow(
-                                label: context.tr('净成本', 'Net'),
+                                label: context.t('goods_keeper.s_d346955f'),
                                 money: item.netCost,
                                 currencyPrefix: currencyPrefix,
                                 surfaces: surfaces,
@@ -1171,7 +1171,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                       const SizedBox(height: 2.0),
                       Text(
                         '${item.purchaseDate}'
-                        ' · ${item.useByTimes ? context.tr("累计 ${item.usageNum} 次", "${item.usageNum} uses") : context.tr("持有 ${item.holdingTime} 天", "Held ${item.holdingTime} d")}'
+                        ' · ${item.useByTimes ? context.t('goods_keeper.s_e3fc3f7b', <String, Object?>{'p0': item.usageNum}) : context.t('goods_keeper.s_9cf8e7e3', <String, Object?>{'p0': item.holdingTime})}'
                         '${item.retiredDate != null ? " · ${item.retiredDate}" : ""}',
                         key: ValueKey<String>(
                           'goods_card_meta_${item.goodsKeeperId}',
@@ -1191,7 +1191,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                           key: ValueKey<String>(
                             'goods_card_increment_btn_${item.goodsKeeperId}',
                           ),
-                          label: context.tr('+1 次', '+1 Use'),
+                          label: context.t('goods_keeper.s_e6b8279b'),
                           onPressed: canTriggerAtomicIncrement
                               ? () =>
                                   widget.cubit.incrementUsage(item.goodsKeeperId)
@@ -1294,7 +1294,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        context.tr('确认彻底删除归物「${item.goodsName}」及其关联凭证附件？此操作不可撤销。', 'Permanently delete "${item.goodsName}" and its attachments? This cannot be undone.'),
+                        context.t('goods_keeper.s_04748627', <String, Object?>{'p0': item.goodsName}),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w700,
@@ -1310,7 +1310,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                             key: ValueKey<String>(
                               'goods_card_confirm_delete_btn_${item.goodsKeeperId}',
                             ),
-                            label: context.tr('确认删除', 'Delete'),
+                            label: context.t('bills.s_0ad952f3'),
                             variant: HigButtonVariant.danger,
                             onPressed: state.isSubmitting
                                 ? null
@@ -1322,7 +1322,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                             key: ValueKey<String>(
                               'goods_card_cancel_delete_btn_${item.goodsKeeperId}',
                             ),
-                            label: context.tr('取消', 'Cancel'),
+                            label: context.t('app.s_d94a8eaf'),
                             variant: HigButtonVariant.secondary,
                             onPressed: widget.cubit.cancelDeleteConfirm,
                           ),
@@ -1421,7 +1421,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                           children: <Widget>[
                             Expanded(
                               child: BalancedCjkLabel(
-                                form.isModify ? context.tr('编辑物品', 'Edit Item') : context.tr('添加物品', 'Add Item'),
+                                form.isModify ? context.t('goods_keeper.s_5bc418c5') : context.t('goods_keeper.s_e6f1a3b2'),
                                 style: textStyles.cardTitle(
                                   color: surfaces.primaryInk,
                                 ),
@@ -1431,7 +1431,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                               buttonKey: const ValueKey<String>(
                                 'goods_form_close_btn',
                               ),
-                              semanticsLabel: context.tr('关闭物品表单', 'Close Item Form'),
+                              semanticsLabel: context.t('goods_keeper.s_0594137c'),
                               onPressed: widget.cubit.closeForm,
                             ),
                           ],
@@ -1480,7 +1480,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                               ],
 
                               HigGroupedSectionHeader(
-                                context.tr('物品状态', 'Item Status'),
+                                context.t('goods_keeper.s_4c66a998'),
                                 padding: const EdgeInsets.fromLTRB(
                                   4.0,
                                   2.0,
@@ -1509,7 +1509,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                 ],
                               ),
 
-                              HigGroupedSectionHeader(context.tr('基本信息', 'Basic Info')),
+                              HigGroupedSectionHeader(context.t('finance_orders.s_a35fb190')),
                               HigGroupedSectionCard(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -1519,8 +1519,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                         'goods_form_name_field',
                                       ),
                                       controller: _goodsNameCtrl,
-                                      label: context.tr('物品名称', 'Item Name'),
-                                      hintText: context.tr('如 MacBook Pro 14 / 露营帐篷', 'e.g. MacBook Pro 14 / Camping Tent'),
+                                      label: context.t('goods_keeper.s_71251515'),
+                                      hintText: context.t('goods_keeper.s_0fa9899f'),
                                       enabled: !isVisitor,
                                       onChanged: (String val) => widget.cubit
                                           .updateFormFields(goodsName: val),
@@ -1535,7 +1535,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                       ),
                                       controller: _priceCtrl,
                                       currencyPrefix: currencyPrefix,
-                                      labelText: context.tr('购入价格', 'Purchase Price'),
+                                      labelText: context.t('goods_keeper.s_9b21fb46'),
                                       hintText: '0.00',
                                       enabled: !isVisitor,
                                       embeddedInGroupedCard: true,
@@ -1551,8 +1551,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                         'goods_form_purchase_date_field',
                                       ),
                                       controller: _purchaseDateCtrl,
-                                      label: context.tr('购买日期', 'Purchase Date'),
-                                      hintText: context.tr('如 2026-06-15', 'YYYY-MM-DD'),
+                                      label: context.t('goods_keeper.s_81f963d4'),
+                                      hintText: context.t('goods_keeper.s_7b04c7d6'),
                                       enabled: !isVisitor,
                                       onChanged: (String val) => widget.cubit
                                           .updateFormFields(purchaseDate: val),
@@ -1566,8 +1566,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                         'goods_form_warranty_date_field',
                                       ),
                                       controller: _warrantyDateCtrl,
-                                      label: context.tr('保修到期日', 'Warranty Expiry'),
-                                      hintText: context.tr('选填，留空无保修期', 'Optional, YYYY-MM-DD'),
+                                      label: context.t('goods_keeper.s_1df06099'),
+                                      hintText: context.t('goods_keeper.s_6fe39c60'),
                                       enabled: !isVisitor,
                                       onChanged: (String val) => widget.cubit
                                           .updateFormFields(warrantyDate: val),
@@ -1584,8 +1584,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                   ),
                                   child: Text(
                                     form.categoryId != null
-                                        ? context.tr('已关联支出分类', 'Expense category linked')
-                                        : context.tr('当前账本暂无可用支出分类，请先在分类管理中创建', 'No expense categories available. Create one in Categories first.'),
+                                        ? context.t('goods_keeper.s_968938fc')
+                                        : context.t('goods_keeper.s_4c5b56ea'),
                                     style: TextStyle(
                                       fontSize: 12.0,
                                       color: surfaces.mutedInk,
@@ -1598,11 +1598,11 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                     'goods_form_category_picker',
                                   ),
                                   leadingIcon: Icons.category_outlined,
-                                  label: context.tr('所属分类', 'Category'),
+                                  label: context.t('goods_keeper.s_426ce217'),
                                   summaryText: _resolveGoodsDictName(
                                     state.expenseCategories,
                                     form.categoryId,
-                                    fallback: context.tr('请选择支出分类', 'Select category'),
+                                    fallback: context.t('goods_keeper.s_9233790f'),
                                   ),
                                   isPlaceholder: form.categoryId == null,
                                   enabled: !isVisitor,
@@ -1622,11 +1622,11 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                     'goods_form_tag_picker',
                                   ),
                                   leadingIcon: Icons.sell_outlined,
-                                  label: context.tr('关联标签', 'Tag'),
+                                  label: context.t('goods_keeper.s_eb005661'),
                                   summaryText: _resolveGoodsDictName(
                                     state.enabledTags,
                                     form.tagId,
-                                    fallback: context.tr('不关联标签（可选）', 'No tag (optional)'),
+                                    fallback: context.t('goods_keeper.s_a979993f'),
                                     prefixHash: true,
                                   ),
                                   isPlaceholder: form.tagId == null,
@@ -1635,9 +1635,9 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                       ? null
                                       : () => _openGoodsSingleDictPicker(
                                             context: context,
-                                            title: context.tr('选择关联标签', 'Select Tag'),
-                                            searchHint: context.tr('搜索标签名称', 'Search tags'),
-                                            allLabel: context.tr('不关联标签', 'None'),
+                                            title: context.t('goods_keeper.s_fbba51a9'),
+                                            searchHint: context.t('bills.s_4c33da52'),
+                                            allLabel: context.t('goods_keeper.s_27ee3445'),
                                             options: state.enabledTags,
                                             currentId: form.tagId,
                                             keyPrefix: 'goods_form_tag_chip',
@@ -1656,7 +1656,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                 ),
                               ],
 
-                              HigGroupedSectionHeader(context.tr('折算方式与备注', 'Cost Mode & Notes')),
+                              HigGroupedSectionHeader(context.t('goods_keeper.s_f2e8252e')),
                               HigGroupedSectionCard(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -1674,7 +1674,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                                   CrossAxisAlignment.start,
                                               children: <Widget>[
                                                 BalancedCjkLabel(
-                                                  context.tr('按次计算成本', 'Track Cost per Use'),
+                                                  context.t('goods_keeper.s_af1087d7'),
                                                   style: TextStyle(
                                                     fontSize: 14.0,
                                                     fontWeight: FontWeight.w500,
@@ -1683,7 +1683,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                                 ),
                                                 const SizedBox(height: 2.0),
                                                 Text(
-                                                  context.tr('开启后可在物品卡片上点「+1 次」快捷记录每次使用', 'Tap "+1 Use" on the item card to log each use'),
+                                                  context.t('goods_keeper.s_00fac76b'),
                                                   style: TextStyle(
                                                     fontSize: 11.5,
                                                     color: surfaces.mutedInk,
@@ -1698,7 +1698,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                               'goods_form_use_by_times_toggle',
                                             ),
                                             value: form.useByTimes,
-                                            semanticsLabel: context.tr('按次计算成本', 'Track Cost per Use'),
+                                            semanticsLabel: context.t('goods_keeper.s_af1087d7'),
                                             onChanged: isVisitor
                                                 ? null
                                                 : (bool next) => widget.cubit
@@ -1719,7 +1719,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                           'goods_form_usage_num_field',
                                         ),
                                         controller: _usageNumCtrl,
-                                        label: context.tr('累计使用次数', 'Total Uses'),
+                                        label: context.t('goods_keeper.s_23199726'),
                                         hintText: '0',
                                         enabled: !isVisitor,
                                         keyboardType: TextInputType.number,
@@ -1738,8 +1738,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                         'goods_form_remark_field',
                                       ),
                                       controller: _remarkCtrl,
-                                      label: context.tr('备注说明', 'Notes'),
-                                      hintText: context.tr('选填，记录渠道、序列号或保养信息', 'Optional store, serial number, or care notes'),
+                                      label: context.t('accounts.s_5ca9b662'),
+                                      hintText: context.t('goods_keeper.s_5a490ce3'),
                                       enabled: !isVisitor,
                                       onChanged: (String val) => widget.cubit
                                           .updateFormFields(remark: val),
@@ -1749,7 +1749,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                               ),
 
                               if (form.status.requiresRetiredDate) ...<Widget>[
-                                HigGroupedSectionHeader(context.tr('闲置 / 出售信息', 'Retirement / Resale')),
+                                HigGroupedSectionHeader(context.t('goods_keeper.s_2380b0c0')),
                                 HigGroupedSectionCard(
                                   key: ValueKey<String>(
                                     'goods_form_non_active_section_${form.status.code}',
@@ -1766,9 +1766,9 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                         controller: _retiredDateCtrl,
                                         label: form.status ==
                                                 GoodsKeeperStatusEnum.retired
-                                            ? context.tr('闲置日期', 'Retired Date')
-                                            : context.tr('出售日期', 'Sold Date'),
-                                        hintText: context.tr('必填，不早于购买日', 'Required, >= purchase date'),
+                                            ? context.t('goods_keeper.s_0506816a')
+                                            : context.t('goods_keeper.s_f58c7ba9'),
+                                        hintText: context.t('goods_keeper.s_8533dfb7'),
                                         enabled: !isVisitor,
                                         onChanged: (String val) => widget.cubit
                                             .updateFormFields(retiredDate: val),
@@ -1784,7 +1784,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                         Padding(
                                           padding: const EdgeInsets.all(12.0),
                                           child: Text(
-                                            context.tr('已闲置状态无需填写二手出售价格；若有二手回血金额，请切换为「已出售」状态填写。', 'No resale price is needed for Retired items; switch status to Sold to record resale proceeds.'),
+                                            context.t('goods_keeper.s_48225537'),
                                             key: const ValueKey<String>(
                                               'goods_form_retired_sold_price_hidden_note',
                                             ),
@@ -1810,7 +1810,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                           ),
                                           controller: _soldPriceCtrl,
                                           currencyPrefix: currencyPrefix,
-                                          labelText: context.tr('出售回血价', 'Resale Price'),
+                                          labelText: context.t('goods_keeper.s_31f1b4c9'),
                                           hintText: '0.00',
                                           enabled: !isVisitor,
                                           embeddedInGroupedCard: true,
@@ -1844,14 +1844,14 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                         WrapCrossAlignment.center,
                                     children: <Widget>[
                                       _buildInlineMoneyRow(
-                                        label: context.tr('净成本', 'Net Cost'),
+                                        label: context.t('goods_keeper.s_b3b3cd00'),
                                         money: previewNetCost,
                                         currencyPrefix: currencyPrefix,
                                         surfaces: surfaces,
                                         moneyKey: 'goods_preview_net_cost',
                                       ),
                                       _buildInlineMoneyRow(
-                                        label: context.tr('日均成本', 'Daily Avg'),
+                                        label: context.t('goods_keeper.s_5c102947'),
                                         money: previewDailyAvg,
                                         currencyPrefix: currencyPrefix,
                                         surfaces: surfaces,
@@ -1860,7 +1860,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                                       ),
                                       if (form.useByTimes)
                                         _buildInlineMoneyRow(
-                                          label: context.tr('次均成本', 'Per-Use Avg'),
+                                          label: context.t('goods_keeper.s_6cd7c741'),
                                           money: previewPerUseAvg,
                                           currencyPrefix: currencyPrefix,
                                           surfaces: surfaces,
@@ -1906,8 +1906,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                               'goods_form_submit_btn',
                             ),
                             label: isVisitor
-                                ? context.tr('访客只读不可保存', 'Read-Only')
-                                : (form.isModify ? context.tr('保存修改', 'Save Changes') : context.tr('保存物品', 'Save Item')),
+                                ? context.t('goods_keeper.s_476747c8')
+                                : (form.isModify ? context.t('finance_orders.s_ff97607d') : context.t('goods_keeper.s_92afa59a')),
                             isBlindHighFrequency: true,
                             expandFullWidth: true,
                             onPressed: (isVisitor || state.isSubmitting)
@@ -1952,7 +1952,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('照片与票据附件（${form.totalEffectiveAttachmentCount}/${AttachmentConstraints.maxAttachmentsPerOwner}）', 'Photos & Receipts (${form.totalEffectiveAttachmentCount}/${AttachmentConstraints.maxAttachmentsPerOwner})'),
+                  context.t('goods_keeper.s_670dd3ba', <String, Object?>{'p0': form.totalEffectiveAttachmentCount, 'p1': AttachmentConstraints.maxAttachmentsPerOwner}),
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,
@@ -1968,7 +1968,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                         key: const ValueKey<String>(
                           'goods_undo_all_removed_attachments_btn',
                         ),
-                        label: context.tr('撤销待移除项', 'Undo Removals'),
+                        label: context.t('goods_keeper.s_811b3181'),
                         variant: HigButtonVariant.secondary,
                         onPressed: isVisitor
                             ? null
@@ -1976,7 +1976,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                       ),
                     HigButton(
                       key: const ValueKey<String>('goods_pick_attachments_btn'),
-                      label: context.tr('添加照片票据', 'Add Photo / Receipt'),
+                      label: context.t('goods_keeper.s_f0c12fd3'),
                       variant: HigButtonVariant.secondary,
                       onPressed: isVisitor
                           ? null
@@ -1989,7 +1989,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             if (form.isLoadingAttachments) ...<Widget>[
               const SizedBox(height: 8.0),
               Text(
-                context.tr('正在加载已绑定的照片与票据...', 'Loading linked photos & receipts...'),
+                context.t('goods_keeper.s_c7c47788'),
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               ),
             ],
@@ -2058,7 +2058,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
           children: <Widget>[
             Text(
               '${vo.originalName} (${vo.formattedSizeText})'
-              '${attachment.markedForRemoval ? context.tr(" · 已标记待移除（保存前可撤销）", " · Marked for removal (undo before saving)") : ""}',
+              '${attachment.markedForRemoval ? context.t('goods_keeper.s_c38aef1d') : ""}',
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -2077,7 +2077,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_existing_file_preview_btn_${vo.fileId}',
                     ),
-                    label: context.tr('预览', 'Preview'),
+                    label: context.t('goods_keeper.s_6d82087b'),
                     variant: HigButtonVariant.secondary,
                     onPressed: widget.cubit.openGoodsLightboxFromForm,
                   ),
@@ -2086,7 +2086,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_existing_file_undo_btn_${vo.fileId}',
                     ),
-                    label: context.tr('撤销移除', 'Undo'),
+                    label: context.t('goods_keeper.s_930fe982'),
                     variant: HigButtonVariant.secondary,
                     onPressed: isVisitor
                         ? null
@@ -2098,7 +2098,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_existing_file_confirm_remove_btn_${vo.fileId}',
                     ),
-                    label: context.tr('确认移除', 'Confirm Remove'),
+                    label: context.t('goods_keeper.s_6c2bf501'),
                     variant: HigButtonVariant.danger,
                     onPressed: isVisitor
                         ? null
@@ -2109,7 +2109,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_existing_file_cancel_remove_btn_${vo.fileId}',
                     ),
-                    label: context.tr('取消', 'Cancel'),
+                    label: context.t('app.s_d94a8eaf'),
                     variant: HigButtonVariant.secondary,
                     onPressed: () => widget.cubit
                         .cancelRemoveExistingAttachmentPrompt(vo.fileId),
@@ -2119,7 +2119,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                     key: ValueKey<String>(
                       'goods_existing_file_remove_btn_${vo.fileId}',
                     ),
-                    label: context.tr('移除', 'Remove'),
+                    label: context.t('goods_keeper.s_1498adee'),
                     variant: HigButtonVariant.danger,
                     onPressed: isVisitor
                         ? null
@@ -2155,7 +2155,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              context.tr('新增待传：${picked.fileName} (${picked.sizeBytes} B)', 'Queued: ${picked.fileName} (${picked.sizeBytes} B)'),
+              context.t('goods_keeper.s_84f7a4cd', <String, Object?>{'p0': picked.fileName, 'p1': picked.sizeBytes}),
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -2169,7 +2169,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
               children: <Widget>[
                 HigButton(
                   key: ValueKey<String>('goods_new_file_preview_btn_$index'),
-                  label: context.tr('预览', 'Preview'),
+                  label: context.t('goods_keeper.s_6d82087b'),
                   variant: HigButtonVariant.secondary,
                   onPressed: () => widget.cubit.openGoodsLightboxFromForm(
                     initialIndex: retainedOffset + index,
@@ -2177,7 +2177,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                 ),
                 HigButton(
                   key: ValueKey<String>('goods_new_file_remove_btn_$index'),
-                  label: context.tr('移除', 'Remove'),
+                  label: context.t('goods_keeper.s_1498adee'),
                   variant: HigButtonVariant.danger,
                   onPressed: isVisitor
                       ? null
@@ -2288,7 +2288,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       child: Padding(
         padding: const EdgeInsets.all(20.0),
         child: Text(
-          context.tr('正在同步归物资产与折旧汇总...', 'Syncing items & daily costs...'),
+          context.t('goods_keeper.s_1fe38fbe'),
           style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
         ),
       ),
@@ -2312,7 +2312,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              context.tr('当前筛选条件下暂无物品记录。', 'No items match the current filters.'),
+              context.t('goods_keeper.s_771d1380'),
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w600,
@@ -2322,8 +2322,8 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
             const SizedBox(height: 8.0),
             Text(
               isVisitor
-                  ? context.tr('当前分组为访客只读角色，可浏览统计与筛选物品记录。', 'Read-only viewer: You can browse summaries and filter items.')
-                  : context.tr('点击右上角「添加物品」录入数码家电、运动器材或日常耐用品，轻松追踪日均成本与按次折算。', 'Tap "Add Item" to log electronics, appliances, or gear and track daily or per-use costs.'),
+                  ? context.t('goods_keeper.s_0ebe37e5')
+                  : context.t('goods_keeper.s_5cc5d6b9'),
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
           ],

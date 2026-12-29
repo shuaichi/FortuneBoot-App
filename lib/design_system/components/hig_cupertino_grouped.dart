@@ -961,7 +961,7 @@ class HigCupertinoSearchField extends StatelessWidget {
               }
               return HigTouchTarget(
                 key: clearButtonKey,
-                semanticsLabel: context.tr('清空搜索词', 'Clear search'),
+                semanticsLabel: context.t('design_system.s_5423e348'),
                 onTap: () {
                   HapticFeedback.selectionClick();
                   if (onClear != null) {

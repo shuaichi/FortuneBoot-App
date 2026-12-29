@@ -1,7 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:equatable/equatable.dart';
-import 'package:fortuneboot/core/errors/fortune_failure.dart';
-import 'package:fortuneboot/core/money/decimal_money.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/domain_shared/rbac/orthogonal_rbac_authorizer.dart';
 import 'package:fortuneboot/domain_shared/rbac/rbac_capabilities.dart';
 import 'package:meta/meta.dart';
@@ -90,12 +89,13 @@ class SelectOptionDto extends Equatable {
   List<Object?> get props => <Object?>[rawValue, label, intValue];
 }
 
-/// 四类权威资金账户类型枚举（严格对齐服务端 `AccountTypeEnum`：`1 活期 / 2 信用 / 3 资产 / 4 贷款`）。
+/// 权威资金账户类型枚举（对齐服务端 v1.9.1 `AccountTypeEnum`：`1 活期 / 2 信用 / 3 资产 / 4 贷款 / 5 定期存款受管总账`）。
 enum AccountTypeEnum {
   current(1, 'CURRENT', '活期账户', 'Checking & Cash', false),
   credit(2, 'CREDIT', '信用账户', 'Credit Cards', true),
   asset(3, 'ASSET', '资产账户', 'Investments & Assets', false),
-  loan(4, 'LOAN', '贷款账户', 'Loans & Liabilities', true);
+  loan(4, 'LOAN', '贷款账户', 'Loans & Liabilities', true),
+  fixedDeposit(5, 'FIXED_DEPOSIT', '定期存款', 'Fixed Deposit', false);
 
   const AccountTypeEnum(
     this.code,
@@ -111,10 +111,18 @@ enum AccountTypeEnum {
   final String labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.account_type.$code');
 
   /// 是否属于负债类账户（`2 信用` 与 `4 贷款`）。
   final bool isLiability;
+
+  /// 是否属于服务端自动托管的只读总账科目（`5 定期存款`，禁止手动记账/余额校准/删除以避免 `33019` 拦截）。
+  bool get isManagedReadOnly => this == AccountTypeEnum.fixedDeposit;
+
+  /// 允许用户在客户端手动创建的账户类型集合（自动排除 `accountType == 5` 受管定期存款科目）。
+  static List<AccountTypeEnum> get manualCreatableValues => values
+      .where((AccountTypeEnum t) => !t.isManagedReadOnly)
+      .toList(growable: false);
 
   static AccountTypeEnum fromCode(int? code) {
     return switch (code) {
@@ -122,6 +130,7 @@ enum AccountTypeEnum {
       2 => AccountTypeEnum.credit,
       3 => AccountTypeEnum.asset,
       4 => AccountTypeEnum.loan,
+      5 => AccountTypeEnum.fixedDeposit,
       _ => AccountTypeEnum.current,
     };
   }
@@ -140,8 +149,15 @@ enum DefaultBookAccountSlot {
   final String labelZh;
   final String labelEn;
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  String labelForLocale(String languageCode) {
+    final String slotKey = switch (this) {
+      DefaultBookAccountSlot.expense => 'domain.book_slot.expense',
+      DefaultBookAccountSlot.income => 'domain.book_slot.income',
+      DefaultBookAccountSlot.transferOut => 'domain.book_slot.transfer_out',
+      DefaultBookAccountSlot.transferIn => 'domain.book_slot.transfer_in',
+    };
+    return CompiledLocaleCatalog.t(languageCode, slotKey);
+  }
 }
 
 /// `L3` 跨特性轻量账户摘要（供 `groups_books` 绑定四向默认户、`bills` 筛选与 `quick_add` 选户及撤权诊断共享，严守 `L2` 零横向导入）。
@@ -227,7 +243,7 @@ class EnabledAccountOptionDto extends Equatable {
     int billType, {
     bool isTransferTarget = false,
   }) {
-    if (!enable || recycleBin) {
+    if (!enable || recycleBin || accountType.isManagedReadOnly) {
       return false;
     }
     if (isTransferTarget) {

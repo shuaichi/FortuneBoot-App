@@ -1,5 +1,5 @@
 import 'package:equatable/equatable.dart';
-import 'package:fortuneboot/core/money/decimal_money.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/domain_shared/capabilities/bill_type_capability.dart';
 import 'package:meta/meta.dart';
 
@@ -23,12 +23,10 @@ enum FinanceOrderType {
   final String shortBadgeEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.order_type.$code');
 
   String shortBadgeForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en')
-          ? shortBadgeEn
-          : shortBadgeZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.order_type_short.$code');
 
   static FinanceOrderType fromWireCode(int code) {
     for (final FinanceOrderType value in FinanceOrderType.values) {
@@ -65,7 +63,7 @@ enum OrderComponentKind {
   final String labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.order_component.$wireCode');
 
   static OrderComponentKind? tryFromWire(String? raw) {
     if (raw == null) {
@@ -215,8 +213,15 @@ class OrderActionCapability extends Equatable {
         _ => actionCode,
       };
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  String labelForLocale(String languageCode) {
+    final String key = actionCode == 'WRITE_OFF'
+        ? (applicableOrderTypes.contains(3)
+            ? 'domain.order_action.WRITE_OFF_DEBT'
+            : 'domain.order_action.WRITE_OFF_BALANCE')
+        : 'domain.order_action.$actionCode';
+    final String resolved = CompiledLocaleCatalog.t(languageCode, key);
+    return resolved == key ? actionCode : resolved;
+  }
   final OrderAccountSelectionPolicy accountPolicy;
   final CategoryTreeDomain categoryTreeDomain;
   final bool defaultInclude;

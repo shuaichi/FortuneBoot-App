@@ -99,6 +99,8 @@ web/icons/
 *.g.dart
 # Ohos federation / vendored packages may ship Pigeon .g.dart; keep them tracked.
 !packages/**/*.g.dart
+# Keep zero-dependency compiled L4B locale catalog tracked in Git.
+!lib/core/l10n/compiled_locale_catalog.g.dart
 *.freezed.dart
 *.mocks.dart
 

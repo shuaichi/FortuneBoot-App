@@ -187,7 +187,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     await _handleExportDocumentAttachment(
       file,
       bytes,
-      kindLabel: context.tr('PDF 文档', 'PDF Document'),
+      kindLabel: context.t('goods_keeper.s_64661f81'),
     );
   }
 
@@ -196,11 +196,11 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     Uint8List? bytes, {
     String? kindLabel,
   }) async {
-    final String label = kindLabel ?? context.tr('${file.badgeShortCode} 附件', '${file.badgeShortCode} Attachment');
+    final String label = kindLabel ?? context.t('goods_keeper.s_fa304571', <String, Object?>{'p0': file.badgeShortCode});
     if (bytes == null) {
       setState(() {
         _isStatusError = true;
-        _statusMessage = context.tr('$label内容损坏，无法打开预览', '$label is corrupted and cannot be previewed');
+        _statusMessage = context.t('goods_keeper.s_c713dcf5', <String, Object?>{'p0': label});
       });
       return;
     }
@@ -210,7 +210,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
       setState(() {
         _isStatusError = false;
         _statusMessage =
-            context.tr('已准备 $label「${file.originalName}」（${file.formattedSizeText}）', 'Prepared $label "${file.originalName}" (${file.formattedSizeText})');
+            context.t('goods_keeper.s_a012cc61', <String, Object?>{'p0': label, 'p1': file.originalName, 'p2': file.formattedSizeText});
       });
       return;
     }
@@ -219,14 +219,14 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
       if (mounted) {
         setState(() {
           _isStatusError = false;
-          _statusMessage = context.tr('已唤起系统文档导出/预览：${file.originalName}', 'Opened system preview/export: ${file.originalName}');
+          _statusMessage = context.t('goods_keeper.s_cb7fe56c', <String, Object?>{'p0': file.originalName});
         });
       }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
           _isStatusError = true;
-          _statusMessage = context.tr('导出 $label 失败：$e', 'Failed to export $label: $e');
+          _statusMessage = context.t('goods_keeper.s_9fe5ce28', <String, Object?>{'p0': label, 'p1': e});
         });
       }
     }
@@ -236,7 +236,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     if (bytes == null) {
       setState(() {
         _isStatusError = true;
-        _statusMessage = context.tr('图片附件内容损坏，无法保存至相册', 'Corrupted image cannot be saved');
+        _statusMessage = context.t('goods_keeper.s_c79ee749');
       });
       return;
     }
@@ -245,7 +245,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     if (fn == null) {
       setState(() {
         _isStatusError = false;
-        _statusMessage = context.tr('已校验图像字节（${bytes.length} B）', 'Verified image bytes (${bytes.length} B)');
+        _statusMessage = context.t('goods_keeper.s_2d1a67ea', <String, Object?>{'p0': bytes.length});
       });
       return;
     }
@@ -254,14 +254,14 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
       if (mounted) {
         setState(() {
           _isStatusError = false;
-          _statusMessage = context.tr('已保存票据图像：${file.originalName}', 'Saved receipt image: ${file.originalName}');
+          _statusMessage = context.t('goods_keeper.s_396a5f7b', <String, Object?>{'p0': file.originalName});
         });
       }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
           _isStatusError = true;
-          _statusMessage = context.tr('保存图像失败：$e', 'Failed to save image: $e');
+          _statusMessage = context.t('goods_keeper.s_9d34cdc4', <String, Object?>{'p0': e});
         });
       }
     }
@@ -325,7 +325,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
                   ),
                 if (_files.isNotEmpty)
                   Text(
-                    context.tr('第 ${_currentIndex + 1} / ${_files.length} 件附件', 'Attachment ${_currentIndex + 1} of ${_files.length}'),
+                    context.t('goods_keeper.s_6f50ebd0', <String, Object?>{'p0': _currentIndex + 1, 'p1': _files.length}),
                     key: const ValueKey<String>('goods_lightbox_page_indicator'),
                     style: TextStyle(
                       fontSize: 12.0,
@@ -389,13 +389,13 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
                 children: <Widget>[
                   HigButton(
                     key: const ValueKey<String>('goods_lightbox_prev_btn'),
-                    label: context.tr('上一张', 'Previous'),
+                    label: context.t('goods_keeper.s_ec98897b'),
                     variant: HigButtonVariant.secondary,
                     onPressed: _currentIndex > 0 ? () => _stepPage(-1) : null,
                   ),
                   HigButton(
                     key: const ValueKey<String>('goods_lightbox_next_btn'),
-                    label: context.tr('下一张', 'Next'),
+                    label: context.t('goods_keeper.s_74cf7c13'),
                     variant: HigButtonVariant.secondary,
                     onPressed: _currentIndex < _files.length - 1
                         ? () => _stepPage(1)
@@ -471,7 +471,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         BalancedCjkLabel(
-                          context.tr('PDF 票据文档：${file.originalName}', 'PDF Receipt: ${file.originalName}'),
+                          context.t('goods_keeper.s_3fcbe672', <String, Object?>{'p0': file.originalName}),
                           maxLines: 2,
                           style: TextStyle(
                             fontSize: 14.0,
@@ -481,10 +481,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
                         ),
                         const SizedBox(height: 3.0),
                         Text(
-                          context.tr(
-                            '类型：${file.contentType} · 大小：${file.formattedSizeText}${decodedBytes == null ? ' · 文件内容暂不可用' : ' · 已就绪'}',
-                            'Type: ${file.contentType} · Size: ${file.formattedSizeText}${decodedBytes == null ? ' · Unavailable' : ' · Ready'}',
-                          ),
+                          context.t('goods_keeper.s_c5a7957d', <String, Object?>{'p0': file.contentType, 'p1': file.formattedSizeText, 'p2': decodedBytes == null ? ' · 文件内容暂不可用' : ' · 已就绪', 'p3': decodedBytes == null ? ' · Unavailable' : ' · Ready'}),
                           style: TextStyle(
                             fontSize: 12.0,
                             color: surfaces.secondaryInk,
@@ -498,7 +495,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
               const SizedBox(height: 12.0),
               HigButton(
                 key: const ValueKey<String>('goods_lightbox_export_pdf_btn'),
-                label: context.tr('系统预览或导出 PDF', 'Preview or Export PDF'),
+                label: context.t('goods_keeper.s_1ffc5c5d'),
                 expandFullWidth: true,
                 onPressed: decodedBytes == null
                     ? null
@@ -564,10 +561,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
                         ),
                         const SizedBox(height: 3.0),
                         Text(
-                          context.tr(
-                            '${file.badgeShortCode} 附件 · ${file.formattedSizeText}${decodedBytes == null ? ' · 文件内容暂不可用' : ' · 已就绪'}',
-                            '${file.badgeShortCode} Attachment · ${file.formattedSizeText}${decodedBytes == null ? ' · Unavailable' : ' · Ready'}',
-                          ),
+                          context.t('goods_keeper.s_f9203fd2', <String, Object?>{'p0': file.badgeShortCode, 'p1': file.formattedSizeText, 'p2': decodedBytes == null ? ' · 文件内容暂不可用' : ' · 已就绪', 'p3': decodedBytes == null ? ' · Unavailable' : ' · Ready'}),
                           style: TextStyle(
                             fontSize: 12.0,
                             color: surfaces.secondaryInk,
@@ -583,7 +577,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
                 key: ValueKey<String>(
                   'goods_lightbox_export_file_btn_${file.fileId}',
                 ),
-                label: context.tr('系统预览或导出附件', 'Preview or Export Attachment'),
+                label: context.t('goods_keeper.s_fe339466'),
                 expandFullWidth: true,
                 onPressed: decodedBytes == null
                     ? null
@@ -598,7 +592,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
     if (decodedBytes == null) {
       return _buildCorruptedAttachmentFallbackCard(
         file: file,
-        reason: context.tr('附件文件内容无法解析，已显示安全占位提示', 'Attachment bytes could not be parsed; showing safe placeholder'),
+        reason: context.t('goods_keeper.s_fa67ffe3'),
         semantic: semantic,
         surfaces: surfaces,
       );
@@ -639,7 +633,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
                         padding: const EdgeInsets.all(12.0),
                         child: _buildCorruptedAttachmentFallbackCard(
                           file: file,
-                          reason: context.tr('图像帧解码失败，已安全降级展示文件元信息', 'Image frame decoding failed; showing file metadata'),
+                          reason: context.t('goods_keeper.s_37d5c19d'),
                           semantic: semantic,
                           surfaces: surfaces,
                         ),
@@ -663,7 +657,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
             ),
             HigActionChip(
               key: const ValueKey<String>('goods_lightbox_save_image_chip'),
-              label: context.tr('保存原图', 'Save Original'),
+              label: context.t('goods_keeper.s_353cc83e'),
               onTap: () => _handleSaveImage(file, decodedBytes),
             ),
           ],
@@ -692,7 +686,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('附件预览降级：${file.originalName}', 'Attachment Fallback: ${file.originalName}'),
+              context.t('goods_keeper.s_b7eca1e1', <String, Object?>{'p0': file.originalName}),
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -701,7 +695,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              context.tr('$reason（格式：${file.contentType} · 大小：${file.formattedSizeText}）', '$reason (Format: ${file.contentType} · Size: ${file.formattedSizeText})'),
+              context.t('goods_keeper.s_d6fffda5', <String, Object?>{'p0': reason, 'p1': file.contentType, 'p2': file.formattedSizeText}),
               style: TextStyle(fontSize: 12.0, color: surfaces.primaryInk),
             ),
           ],
@@ -721,7 +715,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
       child: Padding(
         padding: const EdgeInsets.all(18.0),
         child: Text(
-          context.tr('正在加载票据与照片附件...', 'Loading receipts & photo attachments...'),
+          context.t('goods_keeper.s_55937607'),
           style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
         ),
       ),
@@ -739,7 +733,7 @@ class _GoodsLightboxModalState extends State<GoodsLightboxModal> {
       child: Padding(
         padding: const EdgeInsets.all(18.0),
         child: Text(
-          context.tr('当前归物或账单尚未绑定票据或文档附件（支持图片、PDF、ZIP 与常见表格文档格式）。', 'No receipt or document attachments linked yet (supports images, PDF, ZIP, and spreadsheets).'),
+          context.t('goods_keeper.s_f6885df3'),
           style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
         ),
       ),

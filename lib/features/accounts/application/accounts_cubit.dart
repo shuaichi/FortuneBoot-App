@@ -511,6 +511,7 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
       return;
     }
     final List<EnabledAccountOptionDto> candidates = state.activeAccounts
+        .where((FortuneAccountVo a) => !a.accountType.isManagedReadOnly)
         .map((FortuneAccountVo a) => a.toEnabledOptionDto())
         .toList(growable: false);
 

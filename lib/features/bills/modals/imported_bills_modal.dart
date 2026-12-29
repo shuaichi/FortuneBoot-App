@@ -306,7 +306,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('${widget.payload.bookName} 导入回执', '${widget.payload.bookName} Import Receipt'),
+                  context.t('bills.s_11fcf66a', <String, Object?>{'p0': widget.payload.bookName}),
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -315,8 +315,8 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
                 ),
                 _buildBadge(
                   text: widget.payload.supportsBatchBillIdsFilter
-                      ? context.tr('本次导入明细', 'Imported Entries')
-                      : context.tr('最近入账记录', 'Recent Entries'),
+                      ? context.t('bills.s_19348369')
+                      : context.t('bills.s_69196ea9'),
                   card: widget.payload.supportsBatchBillIdsFilter
                       ? semantic.systemSuccessTeal
                       : semantic.pendingAmber,
@@ -381,7 +381,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              context.tr('正在加载本次导入的 ${widget.payload.importedBillIds.length} 笔入账流水明细...', 'Loading ${widget.payload.importedBillIds.length} imported entries...'),
+              context.t('bills.s_0b8bca4c', <String, Object?>{'p0': widget.payload.importedBillIds.length}),
               style: TextStyle(
                 fontSize: 13.0,
                 fontWeight: FontWeight.w600,
@@ -425,7 +425,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
           child: Padding(
             padding: const EdgeInsets.all(10.0),
             child: Text(
-              context.tr('本次共成功入账 ${report.matchedBills.length} / ${report.requestedBillIds.length} 笔流水。', 'Recorded ${report.matchedBills.length} / ${report.requestedBillIds.length} imported entries.'),
+              context.t('bills.s_adc23124', <String, Object?>{'p0': report.matchedBills.length, 'p1': report.requestedBillIds.length}),
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -466,7 +466,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  context.tr('已匹配近期 ${report.matchedBills.length} / ${report.requestedBillIds.length} 笔流水；其余 ${report.unmatchedBillIds.length} 笔较早日期流水已入账，可按流水号核对：', 'Matched ${report.matchedBills.length} / ${report.requestedBillIds.length} recent entries; ${report.unmatchedBillIds.length} earlier entries were recorded by ID:'),
+                  context.t('bills.s_3db2f3bb', <String, Object?>{'p0': report.matchedBills.length, 'p1': report.requestedBillIds.length, 'p2': report.unmatchedBillIds.length}),
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w600,
@@ -492,7 +492,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
                         key: const ValueKey<String>(
                           'imported_unmatched_more_badge',
                         ),
-                        text: context.tr('等共 ${report.unmatchedBillIds.length} 笔', '${report.unmatchedBillIds.length} total'),
+                        text: context.t('bills.s_bf2ccc7e', <String, Object?>{'p0': report.unmatchedBillIds.length}),
                         card: semantic.neutralGraphite,
                       ),
                   ],
@@ -569,7 +569,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('本次导入新增 0 笔入账流水', '0 New Entries Imported'),
+              context.t('bills.s_096a5e8e'),
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -578,7 +578,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              context.tr('表格中的记录均已存在（自动防重跳过）或内容为空，本次未新增流水。', 'All rows already existed (duplicates skipped) or were empty. No new entries were added.'),
+              context.t('bills.s_3250d87d'),
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
           ],
@@ -640,7 +640,7 @@ class _ImportedBillsModalState extends State<ImportedBillsModal> {
                       'imported_bill_converted_${bill.billId}',
                     ),
                     money: bill.convertedAmount!,
-                    currencyPrefix: context.tr('折合 ${bill.bookBaseCurrencyCode}', '≈ ${bill.bookBaseCurrencyCode}'),
+                    currencyPrefix: context.t('bills.s_2bd6a063', <String, Object?>{'p0': bill.bookBaseCurrencyCode}),
                     style: TextStyle(
                       fontSize: 12.0,
                       color: surfaces.mutedInk,

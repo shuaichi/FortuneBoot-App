@@ -239,7 +239,7 @@ class FbCaptchaImageBox extends StatelessWidget {
     return HigTouchTarget(
       minWidth: math.max(width, 44.0),
       minHeight: math.max(height, 44.0),
-      semanticsLabel: context.tr('图形验证码，点击刷新', 'Security code, tap to refresh'),
+      semanticsLabel: context.t('design_system.s_910e2329'),
       onTap: onTapRefresh,
       child: box,
     );

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:fortuneboot/app/fortune_app.dart';
 import 'package:fortuneboot/app/platform/platform_port_registry.dart';
 import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
 import 'package:fortuneboot/core/core.dart';
@@ -348,11 +349,9 @@ class AppBootstrapCoordinator {
 
       final String? rawLocale = await ports.legacyPreferencesDriver
           .readString(LegacyStorageKeys.v3LocaleCode);
-      // 仅当用户显式锁定英文时才使用英文 Locale；未配置或跟随系统时默认统一锚定中文 Locale('zh', 'CN')。
-      final Locale resolvedLocale = switch (rawLocale) {
-        'en' => const Locale('en'),
-        _ => const Locale('zh', 'CN'),
-      };
+      final Locale resolvedLocale = FortuneApp.resolveLocaleFromPreference(
+        AppLocalePreference.fromStorageCode(rawLocale),
+      );
 
       final bool allowScreenCapture = await _readMigratedBool(
         LegacyStorageKeys.v3AllowScreenCapture,

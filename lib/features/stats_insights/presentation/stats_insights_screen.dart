@@ -53,8 +53,8 @@ class StatsInsightsScreen extends StatelessWidget {
 
     final Set<int>? picked = await FbSearchablePickerSheet.show<int>(
       context: context,
-      title: context.tr('选择查看走势的账户', 'Select Account for Balance Trend'),
-      searchHint: context.tr('搜索账户名称或币种', 'Search account or currency'),
+      title: context.t('stats_insights.s_0a26594c'),
+      searchHint: context.t('bills.s_4bbdbd0b'),
       options: options,
       initialSelected: selectedId == null ? const <int>{} : <int>{selectedId},
       optionKeyBuilder: (int id) => ValueKey<String>('account_trend_select_$id'),
@@ -215,14 +215,14 @@ class StatsInsightsScreen extends StatelessWidget {
                         items: <HigSegmentItem<int>>[
                           HigSegmentItem<int>(
                             value: 1,
-                            label: context.tr('支出', 'Expense'),
+                            label: context.t('app.s_7f7836cc'),
                             itemKey: const ValueKey<String>(
                               'insights_dir_expense_btn',
                             ),
                           ),
                           HigSegmentItem<int>(
                             value: 2,
-                            label: context.tr('收入', 'Income'),
+                            label: context.t('app.s_a91f1db5'),
                             itemKey: const ValueKey<String>(
                               'insights_dir_income_btn',
                             ),
@@ -236,7 +236,7 @@ class StatsInsightsScreen extends StatelessWidget {
                         'insights_open_include_policy_btn',
                       ),
                       icon: Icons.info_outline_rounded,
-                      semanticsLabel: context.tr('统计口径说明', 'Statistics Rules'),
+                      semanticsLabel: context.t('stats_insights.s_4e380d1b'),
                       onPressed: cubit.openIncludePolicyModal,
                     ),
                   ],
@@ -248,7 +248,7 @@ class StatsInsightsScreen extends StatelessWidget {
                   children: <Widget>[
                     HigActionChip(
                       key: const ValueKey<String>('insights_export_report_btn'),
-                      label: state.isExportingReport ? context.tr('导出中...', 'Exporting...') : context.tr('导出', 'Export'),
+                      label: state.isExportingReport ? context.t('stats_insights.s_e5f65034') : context.t('stats_insights.s_9bb429ef'),
                       leadingIcon: Icons.download_outlined,
                       semanticCard: semantic.systemSuccessTeal,
                       onTap: state.isExportingReport
@@ -260,7 +260,7 @@ class StatsInsightsScreen extends StatelessWidget {
                         key: const ValueKey<String>(
                           'insights_toggle_layout_edit_btn',
                         ),
-                        label: state.isLayoutEditing ? context.tr('完成', 'Done') : context.tr('布局', 'Layout'),
+                        label: state.isLayoutEditing ? context.t('accounts.s_23c91b78') : context.t('stats_insights.s_627f6c64'),
                         leadingIcon: Icons.dashboard_customize_outlined,
                         selected: state.isLayoutEditing,
                         onTap: cubit.toggleLayoutEditing,
@@ -271,7 +271,7 @@ class StatsInsightsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6.0),
             Text(
-              context.tr('统计区间：${state.startDate} ~ ${state.endDate} · 本位币 ${FbCurrencyDisplayHelper.cleanCurrencyCode(state.baseCurrency)}', 'Period: ${state.startDate} ~ ${state.endDate} · Base ${FbCurrencyDisplayHelper.cleanCurrencyCode(state.baseCurrency)}'),
+              context.t('stats_insights.s_0f2a31ee', <String, Object?>{'p0': state.startDate, 'p1': state.endDate, 'p2': FbCurrencyDisplayHelper.cleanCurrencyCode(state.baseCurrency)}),
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
             if (state.lastExportStatusMessage != null) ...<Widget>[
@@ -325,7 +325,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   BalancedCjkLabel(
-                    context.tr('洞察卡片显示与顺序', 'Insights Card Layout'),
+                    context.t('stats_insights.s_3a73ba4a'),
                     style: TextStyle(
                       fontSize: 14.0,
                       fontWeight: FontWeight.w700,
@@ -341,7 +341,7 @@ class StatsInsightsScreen extends StatelessWidget {
                         key: const ValueKey<String>(
                           'insights_reset_layout_btn',
                         ),
-                        label: context.tr('恢复默认布局', 'Reset Default'),
+                        label: context.t('dashboard.s_3d500b9c'),
                         leadingIcon: Icons.restore_rounded,
                         onTap: cubit.resetLayoutToDefault,
                       ),
@@ -349,7 +349,7 @@ class StatsInsightsScreen extends StatelessWidget {
                         key: const ValueKey<String>(
                           'insights_finish_layout_edit_btn',
                         ),
-                        label: context.tr('完成布局编辑', 'Done'),
+                        label: context.t('stats_insights.s_76c64874'),
                         selected: true,
                         onTap: cubit.toggleLayoutEditing,
                       ),
@@ -358,7 +358,7 @@ class StatsInsightsScreen extends StatelessWidget {
                   if (hidden.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 10.0),
                     Text(
-                      context.tr('已隐藏卡片（开启开关恢复显示）：', 'Hidden Cards (toggle on to show):'),
+                      context.t('stats_insights.s_3f58c00b'),
                       style: TextStyle(
                         fontSize: 12.0,
                         fontWeight: FontWeight.w600,
@@ -386,7 +386,7 @@ class StatsInsightsScreen extends StatelessWidget {
                                     'stats_card_restore_${hId.wireId}',
                                   ),
                                   value: false,
-                                  semanticsLabel: context.tr('显示 ${hId.titleZh}', 'Show ${hId.titleEn}'),
+                                  semanticsLabel: context.t('stats_insights.s_ae67fc7c', <String, Object?>{'p0': hId.titleZh, 'p1': hId.titleEn}),
                                   onChanged: (_) => cubit.restoreHiddenCard(hId),
                                 ),
                                 const SizedBox(width: 8.0),
@@ -448,8 +448,8 @@ class StatsInsightsScreen extends StatelessWidget {
                                 ),
                           value: true,
                           semanticsLabel: pinned
-                              ? context.tr('${cardId.titleZh} 固定置底', '${cardId.titleEn} pinned to bottom')
-                              : context.tr('隐藏 ${cardId.titleZh}', 'Hide ${cardId.titleEn}'),
+                              ? context.t('stats_insights.s_8dd6f7e9', <String, Object?>{'p0': cardId.titleZh, 'p1': cardId.titleEn})
+                              : context.t('stats_insights.s_9612addc', <String, Object?>{'p0': cardId.titleZh, 'p1': cardId.titleEn}),
                           onChanged:
                               pinned ? null : (_) => cubit.hideCard(cardId),
                         ),
@@ -470,7 +470,7 @@ class StatsInsightsScreen extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 8.0),
                             child: Text(
-                              context.tr('固定置底', 'Pinned'),
+                              context.t('stats_insights.s_b4a3a4ba'),
                               key: const ValueKey<String>(
                                 'stats_more_reports_pinned_badge',
                               ),
@@ -487,7 +487,7 @@ class StatsInsightsScreen extends StatelessWidget {
                               'stats_card_up_${cardId.wireId}',
                             ),
                             icon: Icons.arrow_upward_rounded,
-                            semanticsLabel: context.tr('上移 ${cardId.titleZh}', 'Move up ${cardId.titleEn}'),
+                            semanticsLabel: context.t('stats_insights.s_7db83152', <String, Object?>{'p0': cardId.titleZh, 'p1': cardId.titleEn}),
                             onPressed: state.layoutConfig.canMoveCardUp(cardId)
                                 ? () => cubit.moveCardUp(cardId)
                                 : null,
@@ -497,7 +497,7 @@ class StatsInsightsScreen extends StatelessWidget {
                               'stats_card_down_${cardId.wireId}',
                             ),
                             icon: Icons.arrow_downward_rounded,
-                            semanticsLabel: context.tr('下移 ${cardId.titleZh}', 'Move down ${cardId.titleEn}'),
+                            semanticsLabel: context.t('stats_insights.s_5411db48', <String, Object?>{'p0': cardId.titleZh, 'p1': cardId.titleEn}),
                             onPressed:
                                 state.layoutConfig.canMoveCardDown(cardId)
                                     ? () => cubit.moveCardDown(cardId)
@@ -506,7 +506,7 @@ class StatsInsightsScreen extends StatelessWidget {
                           ReorderableDragStartListener(
                             index: index,
                             child: HigTouchTarget(
-                              semanticsLabel: context.tr('拖拽排序 ${cardId.titleZh}', 'Reorder ${cardId.titleEn}'),
+                              semanticsLabel: context.t('stats_insights.s_2e1b22f1', <String, Object?>{'p0': cardId.titleZh, 'p1': cardId.titleEn}),
                               child: Center(
                                 child: Icon(
                                   Icons.drag_handle_rounded,
@@ -571,7 +571,7 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.overview.titleForLocale(context.languageCode),
-          subtitle: context.tr('当前账期总收入、总支出、净结余与结余率', 'Total income, expense, net surplus, and savings rate'),
+          subtitle: context.t('stats_insights.s_399e8bfd'),
           phase: state.overviewPhase,
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
@@ -581,21 +581,21 @@ class StatsInsightsScreen extends StatelessWidget {
               _buildEqualMetricGrid(
                 tiles: <Widget>[
                   _buildMetricTile(
-                    label: context.tr('当期总收入', 'Total Income'),
+                    label: context.t('stats_insights.s_96ebfee4'),
                     money: state.billStatistics.income,
                     prefix: sym,
                     accentColor: semantic.positiveInflow.foreground,
                     surfaces: surfaces,
                   ),
                   _buildMetricTile(
-                    label: context.tr('当期总支出', 'Total Expense'),
+                    label: context.t('stats_insights.s_3c1a2a5d'),
                     money: state.billStatistics.expense,
                     prefix: sym,
                     accentColor: semantic.negativeOutflow.foreground,
                     surfaces: surfaces,
                   ),
                   _buildMetricTile(
-                    label: context.tr('当期净结余', 'Net Surplus'),
+                    label: context.t('stats_insights.s_7c0a7676'),
                     money: state.billStatistics.surplus,
                     prefix: sym,
                     accentColor: semantic.focusBlue.foreground,
@@ -610,7 +610,7 @@ class StatsInsightsScreen extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      context.tr('当期结余率：', 'Savings Rate: '),
+                      context.t('stats_insights.s_14694bc5'),
                       style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                     ),
                     SensitivePercentageText(
@@ -633,7 +633,7 @@ class StatsInsightsScreen extends StatelessWidget {
           surfaces: surfaces,
           title: StatsCardId.calendar.titleForLocale(context.languageCode),
           subtitle:
-              context.tr('${state.calendarYear} 年 ${state.calendarMonth} 月收支日历与年度消费热力图', '${state.calendarYear}-${state.calendarMonth.toString().padLeft(2, "0")} calendar & annual spending heatmap'),
+              context.t('stats_insights.s_f11f4dc6', <String, Object?>{'p0': state.calendarYear, 'p1': state.calendarMonth, 'p2': state.calendarMonth.toString().padLeft(2, "0")}),
           phase: state.calendarPhase,
           errorMessage: state.calendarError,
           onRetry: cubit.refreshAllInsights,
@@ -653,7 +653,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: HigActionChip(
                   key: const ValueKey<String>('stats_card_open_view61_btn'),
-                  label: context.tr('打开完整收支日历与年度热力图', 'Open Full Calendar & Heatmap'),
+                  label: context.t('stats_insights.s_3b8b2d1e'),
                   leadingIcon: Icons.calendar_month_outlined,
                   onTap: () => cubit.switchSubViewTab(
                     InsightsSubViewTab.calendarAndHeatmap,
@@ -668,7 +668,7 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.insight.titleForLocale(context.languageCode),
-          subtitle: context.tr('应收应付借贷与进行中报销单据汇总', 'Receivables, payables, and active expense claims'),
+          subtitle: context.t('stats_insights.s_81f30264'),
           phase: state.deepInsightsPhase,
           errorMessage: state.deepInsightsError,
           onRetry: cubit.refreshAllInsights,
@@ -683,8 +683,8 @@ class StatsInsightsScreen extends StatelessWidget {
       case StatsCardId.dimensionPreview:
         return _buildCardShell(
           surfaces: surfaces,
-          title: context.tr('收支构成排行', 'Breakdown Ranking'),
-          subtitle: context.tr('切换维度查看单一 100% 构成占比（点击条目查看对应流水）', 'Switch dimension to view 100% share breakdown (tap item to view entries)'),
+          title: context.t('stats_insights.s_d872e429'),
+          subtitle: context.t('stats_insights.s_e1a48764'),
           phase: state.deepInsightsPhase,
           errorMessage: state.deepInsightsError,
           onRetry: cubit.refreshAllInsights,
@@ -700,7 +700,7 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.trend.titleForLocale(context.languageCode),
-          subtitle: context.tr('按近 7 天、近 30 天、近 12 个月或历年查看收支走势', 'View cash flow trends over 7 days, 30 days, 12 months, or years'),
+          subtitle: context.t('stats_insights.s_afae9338'),
           phase: state.overviewPhase,
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
@@ -713,34 +713,34 @@ class StatsInsightsScreen extends StatelessWidget {
                 items: <HigSegmentItem<int>>[
                   HigSegmentItem<int>(
                     value: 1,
-                    label: context.tr('近7天', '7D'),
+                    label: context.t('stats_insights.s_fd399df0'),
                     itemKey: const ValueKey<String>('trend_granularity_chip_1'),
                   ),
                   HigSegmentItem<int>(
                     value: 2,
-                    label: context.tr('近30天', '30D'),
+                    label: context.t('stats_insights.s_279184ed'),
                     itemKey: const ValueKey<String>('trend_granularity_chip_2'),
                   ),
                   HigSegmentItem<int>(
                     value: 3,
-                    label: context.tr('近12月', '12M'),
+                    label: context.t('stats_insights.s_5520a8af'),
                     itemKey: const ValueKey<String>('trend_granularity_chip_3'),
                   ),
                   HigSegmentItem<int>(
                     value: 4,
-                    label: context.tr('按年', 'Yearly'),
+                    label: context.t('stats_insights.s_eb7003c0'),
                     itemKey: const ValueKey<String>('trend_granularity_chip_4'),
                   ),
                 ],
               ),
               const SizedBox(height: 10.0),
               InsightsLineTrendChart(
-                title: context.tr('收支双线走势', 'Income & Expense Trend'),
+                title: context.t('stats_insights.s_5660f08c'),
                 primarySeries: state.expenseTrends,
-                primaryLabel: context.tr('支出趋势', 'Expense'),
+                primaryLabel: context.t('stats_insights.s_eb29023e'),
                 primaryColor: semantic.negativeOutflow.foreground,
                 secondarySeries: state.incomeTrends,
-                secondaryLabel: context.tr('收入趋势', 'Income'),
+                secondaryLabel: context.t('stats_insights.s_b0f36e96'),
                 secondaryColor: semantic.positiveInflow.foreground,
                 currencyPrefix: sym,
               ),
@@ -753,21 +753,21 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.categoryShare.titleForLocale(context.languageCode),
-          subtitle: state.isIncomeDirection ? context.tr('收入分类占比与排行', 'Income share & ranking by category') : context.tr('支出分类占比与排行', 'Expense share & ranking by category'),
+          subtitle: state.isIncomeDirection ? context.t('stats_insights.s_865fd2e4') : context.t('stats_insights.s_4dceec41'),
           phase: state.overviewPhase,
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
           child: cats.isEmpty
               ? HigModuleEmptyStateCard(
-                  title: context.tr('当前账期暂无分类统计数据', 'No Category Data in Period'),
-                  subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+                  title: context.t('stats_insights.s_e8accc24'),
+                  subtitle: context.t('stats_insights.s_557b3dfc'),
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     Center(
                       child: InsightsDonutChart(
-                        title: context.tr('分类占比饼图', 'Category Share'),
+                        title: context.t('stats_insights.s_8c8a5283'),
                         slices: <DonutSliceSpec>[
                           for (int i = 0; i < cats.length; i++)
                             DonutSliceSpec(
@@ -812,14 +812,14 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.tags.titleForLocale(context.languageCode),
-          subtitle: state.isIncomeDirection ? context.tr('收入标签排行', 'Income ranking by tag') : context.tr('支出标签排行', 'Expense ranking by tag'),
+          subtitle: state.isIncomeDirection ? context.t('stats_insights.s_a36264aa') : context.t('stats_insights.s_93cb24cf'),
           phase: state.overviewPhase,
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
           child: tags.isEmpty
               ? HigModuleEmptyStateCard(
-                  title: context.tr('当前账期暂无交易标签统计', 'No Tag Data in Period'),
-                  subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+                  title: context.t('stats_insights.s_001bf39b'),
+                  subtitle: context.t('stats_insights.s_557b3dfc'),
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -849,14 +849,14 @@ class StatsInsightsScreen extends StatelessWidget {
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.payees.titleForLocale(context.languageCode),
-          subtitle: state.isIncomeDirection ? context.tr('收入交易对象占比排行', 'Income ranking by payee') : context.tr('支出交易对象占比排行', 'Expense ranking by payee'),
+          subtitle: state.isIncomeDirection ? context.t('stats_insights.s_5f866da1') : context.t('stats_insights.s_896410be'),
           phase: state.overviewPhase,
           errorMessage: state.overviewError,
           onRetry: cubit.refreshAllInsights,
           child: payees.isEmpty
               ? HigModuleEmptyStateCard(
-                  title: context.tr('当前账期暂无交易对象统计', 'No Payee Data in Period'),
-                  subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+                  title: context.t('stats_insights.s_59b06678'),
+                  subtitle: context.t('stats_insights.s_557b3dfc'),
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -893,7 +893,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('更多深度洞察报表', 'More Deep Reports'),
+                  context.t('stats_insights.s_10c0d37b'),
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -902,7 +902,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  context.tr('查看完整收支日历、年度消费热力图、期间同比环比、借贷与报销汇总、净资产走势及信用卡额度使用率。', 'Explore full cash flow calendars, 365-day spending heatmaps, period comparisons, loan & claim summaries, net worth trends, and credit utilization.'),
+                  context.t('stats_insights.s_abdda85d'),
                   style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                 ),
                 const SizedBox(height: 10.0),
@@ -914,7 +914,7 @@ class StatsInsightsScreen extends StatelessWidget {
                       key: const ValueKey<String>(
                         'more_reports_goto_view61_btn',
                       ),
-                      label: context.tr('查看收支日历与年度热力图', 'Calendar & Annual Heatmap'),
+                      label: context.t('stats_insights.s_6a4f2d25'),
                       leadingIcon: Icons.calendar_today_outlined,
                       onTap: () => cubit.switchSubViewTab(
                         InsightsSubViewTab.calendarAndHeatmap,
@@ -924,7 +924,7 @@ class StatsInsightsScreen extends StatelessWidget {
                       key: const ValueKey<String>(
                         'more_reports_goto_view62_btn',
                       ),
-                      label: context.tr('查看净值走势与借贷分析', 'Net Worth & Loans Analysis'),
+                      label: context.t('stats_insights.s_c9ed8c4c'),
                       leadingIcon: Icons.analytics_outlined,
                       semanticCard: semantic.orderIndigo,
                       onTap: () => cubit.switchSubViewTab(
@@ -1085,7 +1085,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('收支日历', 'Cash Flow Calendar'),
+                  context.t('stats_insights.s_1778a8a8'),
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
@@ -1118,17 +1118,17 @@ class StatsInsightsScreen extends StatelessWidget {
                   items: <HigSegmentItem<int>>[
                     HigSegmentItem<int>(
                       value: 1,
-                      label: context.tr('按日月历', 'Daily'),
+                      label: context.t('stats_insights.s_097833ef'),
                       itemKey: const ValueKey<String>('calendar_granularity_1_btn'),
                     ),
                     HigSegmentItem<int>(
                       value: 2,
-                      label: context.tr('按月汇总', 'Monthly'),
+                      label: context.t('stats_insights.s_e98ecea8'),
                       itemKey: const ValueKey<String>('calendar_granularity_2_btn'),
                     ),
                     HigSegmentItem<int>(
                       value: 3,
-                      label: context.tr('按年汇总', 'Yearly'),
+                      label: context.t('stats_insights.s_61d7fda5'),
                       itemKey: const ValueKey<String>('calendar_granularity_3_btn'),
                     ),
                   ],
@@ -1163,10 +1163,10 @@ class StatsInsightsScreen extends StatelessWidget {
                 ],
                 const SizedBox(height: 10.0),
                 if (state.calendarPhase == ModuleLoadPhase.loadingSkeleton)
-                  HigDecoupledPulseSkeleton(statusLabel: context.tr('正在同步统计洞察数据...', 'Syncing insights...'))
+                  HigDecoupledPulseSkeleton(statusLabel: context.t('stats_insights.s_cd6fbc63'))
                 else if (state.calendarPhase == ModuleLoadPhase.partialError)
                   HigModuleInlineRetryCard(
-                    title: context.tr('收支日历加载失败', 'Failed to Load Calendar'),
+                    title: context.t('stats_insights.s_c0ea9d04'),
                     message: context.trMsg(state.calendarError ?? '收支日历加载失败'),
                     onRetry: () => cubit.queryIncomeExpenseCalendar(
                       granularity: state.calendarGranularity,
@@ -1205,7 +1205,7 @@ class StatsInsightsScreen extends StatelessWidget {
                   children: <Widget>[
                     Expanded(
                       child: BalancedCjkLabel(
-                        context.tr('年度消费热力图', '365-Day Spending Heatmap'),
+                        context.t('stats_insights.s_6ac921c4'),
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
@@ -1214,7 +1214,7 @@ class StatsInsightsScreen extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      context.tr('点击色块查看当日流水', 'Tap a day to view entries'),
+                      context.t('stats_insights.s_2c201051'),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: surfaces.mutedInk,
@@ -1225,13 +1225,13 @@ class StatsInsightsScreen extends StatelessWidget {
                 const SizedBox(height: 10.0),
                 _buildCenteredPeriodSwitchBar(
                   prevKey: const ValueKey<String>('heatmap_prev_year_btn'),
-                  prevSemantics: context.tr('查看 ${state.heatmapYear - 1} 年热力图', 'View ${state.heatmapYear - 1} heatmap'),
+                  prevSemantics: context.t('stats_insights.s_4145a674', <String, Object?>{'p0': state.heatmapYear - 1}),
                   onPrev: () => cubit.queryAnnualHeatmap(
                     year: state.heatmapYear - 1,
                   ),
-                  centerTitle: context.tr('${state.heatmapYear}年', '${state.heatmapYear}'),
+                  centerTitle: context.t('stats_insights.s_6df274e8', <String, Object?>{'p0': state.heatmapYear}),
                   nextKey: const ValueKey<String>('heatmap_next_year_btn'),
-                  nextSemantics: context.tr('查看 ${state.heatmapYear + 1} 年热力图', 'View ${state.heatmapYear + 1} heatmap'),
+                  nextSemantics: context.t('stats_insights.s_4145a674', <String, Object?>{'p0': state.heatmapYear + 1}),
                   onNext: () => cubit.queryAnnualHeatmap(
                     year: state.heatmapYear + 1,
                   ),
@@ -1260,7 +1260,7 @@ class StatsInsightsScreen extends StatelessWidget {
     if (state.calendarGranularity == 1) {
       return _buildCenteredPeriodSwitchBar(
         prevKey: const ValueKey<String>('calendar_prev_month_btn'),
-        prevSemantics: context.tr('上个月', 'Previous Month'),
+        prevSemantics: context.t('stats_insights.s_18ad3a7b'),
         onPrev: () {
           final int nextM =
               state.calendarMonth == 1 ? 12 : state.calendarMonth - 1;
@@ -1273,9 +1273,9 @@ class StatsInsightsScreen extends StatelessWidget {
             month: nextM,
           );
         },
-        centerTitle: context.tr('${state.calendarYear}年${state.calendarMonth}月', '${state.calendarYear}-${state.calendarMonth.toString().padLeft(2, "0")}'),
+        centerTitle: context.t('stats_insights.s_145041e7', <String, Object?>{'p0': state.calendarYear, 'p1': state.calendarMonth, 'p2': state.calendarMonth.toString().padLeft(2, "0")}),
         nextKey: const ValueKey<String>('calendar_next_month_btn'),
-        nextSemantics: context.tr('下个月', 'Next Month'),
+        nextSemantics: context.t('stats_insights.s_baca3afb'),
         onNext: () {
           final int nextM =
               state.calendarMonth == 12 ? 1 : state.calendarMonth + 1;
@@ -1295,14 +1295,14 @@ class StatsInsightsScreen extends StatelessWidget {
     if (state.calendarGranularity == 2) {
       return _buildCenteredPeriodSwitchBar(
         prevKey: const ValueKey<String>('calendar_prev_year_btn'),
-        prevSemantics: context.tr('上一年', 'Previous Year'),
+        prevSemantics: context.t('stats_insights.s_77cc5943'),
         onPrev: () => cubit.queryIncomeExpenseCalendar(
           granularity: 2,
           year: state.calendarYear - 1,
         ),
-        centerTitle: context.tr('${state.calendarYear}年', '${state.calendarYear}'),
+        centerTitle: context.t('stats_insights.s_6df274e8', <String, Object?>{'p0': state.calendarYear}),
         nextKey: const ValueKey<String>('calendar_next_year_btn'),
-        nextSemantics: context.tr('下一年', 'Next Year'),
+        nextSemantics: context.t('stats_insights.s_51f474c3'),
         onNext: () => cubit.queryIncomeExpenseCalendar(
           granularity: 2,
           year: state.calendarYear + 1,
@@ -1313,15 +1313,15 @@ class StatsInsightsScreen extends StatelessWidget {
 
     return _buildCenteredPeriodSwitchBar(
       prevKey: const ValueKey<String>('calendar_start_year_minus_btn'),
-      prevSemantics: context.tr('起始年减一年', 'Start Year -1'),
+      prevSemantics: context.t('stats_insights.s_9d486d4a'),
       onPrev: () => cubit.queryIncomeExpenseCalendar(
         granularity: 3,
         startYear: state.calendarStartYear - 1,
         endYear: state.calendarEndYear,
       ),
-      centerTitle: context.tr('${state.calendarStartYear}年 ~ ${state.calendarEndYear}年', '${state.calendarStartYear} ~ ${state.calendarEndYear}'),
+      centerTitle: context.t('stats_insights.s_65fc9911', <String, Object?>{'p0': state.calendarStartYear, 'p1': state.calendarEndYear}),
       nextKey: const ValueKey<String>('calendar_end_year_plus_btn'),
-      nextSemantics: context.tr('结束年加一年', 'End Year +1'),
+      nextSemantics: context.t('stats_insights.s_150b8e17'),
       onNext: () => cubit.queryIncomeExpenseCalendar(
         granularity: 3,
         startYear: state.calendarStartYear,
@@ -1342,7 +1342,15 @@ class StatsInsightsScreen extends StatelessWidget {
   }) {
     return Builder(builder: (BuildContext context) {
     final MonthlyCalendarGridSpec grid = state.monthlyGridSpec;
-    final List<String> weekHeaders = context.isEn ? const <String>['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : const <String>['一', '二', '三', '四', '五', '六', '日'];
+    final List<String> weekHeaders = <String>[
+      context.t('enum.cal_weekday.mon'),
+      context.t('enum.cal_weekday.tue'),
+      context.t('enum.cal_weekday.wed'),
+      context.t('enum.cal_weekday.thu'),
+      context.t('enum.cal_weekday.fri'),
+      context.t('enum.cal_weekday.sat'),
+      context.t('enum.cal_weekday.sun'),
+    ];
 
     if (expandedScale) {
       final List<MonthlyCalendarCellSpec> realDays = <MonthlyCalendarCellSpec>[
@@ -1553,7 +1561,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  context.tr('${cell.dayOfMonth}日', '${cell.dayOfMonth}'),
+                  context.t('stats_insights.s_31891390', <String, Object?>{'p0': cell.dayOfMonth}),
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w700,
@@ -1601,8 +1609,8 @@ class StatsInsightsScreen extends StatelessWidget {
     return Builder(builder: (BuildContext context) {
     if (items.isEmpty) {
       return HigModuleEmptyStateCard(
-        title: context.tr('所选时间区间暂无收支日历汇总记录', 'No Calendar Summary in Range'),
-        subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+        title: context.t('stats_insights.s_0baabd0e'),
+        subtitle: context.t('stats_insights.s_557b3dfc'),
       );
     }
     return Column(
@@ -1697,8 +1705,8 @@ class StatsInsightsScreen extends StatelessWidget {
         // 1. 八维深度排行榜与期间对比工作台
         _buildCardShell(
           surfaces: surfaces,
-          title: context.tr('多维收支排行与期间对比', 'Multi-Dimension Rankings & Comparison'),
-          subtitle: context.tr('点击任意条目即可查看对应流水明细', 'Tap any row to drill down into matching entries'),
+          title: context.t('stats_insights.s_21d2d93b'),
+          subtitle: context.t('stats_insights.s_8a0632e8'),
           phase: state.deepInsightsPhase,
           errorMessage: state.deepInsightsError,
           onRetry: cubit.refreshAllInsights,
@@ -1735,8 +1743,8 @@ class StatsInsightsScreen extends StatelessWidget {
         // 2. 借贷总览与单据汇总看板
         _buildCardShell(
           surfaces: surfaces,
-          title: context.tr('借贷与报销汇总', 'Loans & Expense Claims'),
-          subtitle: context.tr('汇总待收回借款、待偿还欠款、待报销金额及逾期提醒', 'Track receivables, payables, pending claims, and overdue alerts'),
+          title: context.t('stats_insights.s_18a149f9'),
+          subtitle: context.t('stats_insights.s_16cee81e'),
           phase: state.deepInsightsPhase,
           errorMessage: state.deepInsightsError,
           onRetry: cubit.refreshAllInsights,
@@ -1752,8 +1760,8 @@ class StatsInsightsScreen extends StatelessWidget {
         // 3. 分组资产负债净值、四类账户结构与净资产走势
         _buildCardShell(
           surfaces: surfaces,
-          title: context.tr('资产负债净值与历史走势', 'Net Worth & Historical Trend'),
-          subtitle: context.tr('基于每日余额快照（近 12 个月 / 近 5 年）与账户类型分布', 'Daily balance snapshots (12 months / 5 years) & account breakdown'),
+          title: context.t('stats_insights.s_c362e0f8'),
+          subtitle: context.t('stats_insights.s_cbc7762e'),
           phase: state.assetsPhase,
           errorMessage: state.assetsError,
           onRetry: cubit.refreshAllInsights,
@@ -1763,21 +1771,21 @@ class StatsInsightsScreen extends StatelessWidget {
               _buildEqualMetricGrid(
                 tiles: <Widget>[
                   _buildMetricTile(
-                    label: context.tr('总资产', 'Total Assets'),
+                    label: context.t('dashboard.s_aebff6dd'),
                     money: state.groupAssetsLiabilities.totalAssets,
                     prefix: sym,
                     accentColor: semantic.positiveInflow.foreground,
                     surfaces: surfaces,
                   ),
                   _buildMetricTile(
-                    label: context.tr('总负债', 'Total Liabilities'),
+                    label: context.t('dashboard.s_6676d76d'),
                     money: state.groupAssetsLiabilities.totalLiabilities,
                     prefix: sym,
                     accentColor: semantic.negativeOutflow.foreground,
                     surfaces: surfaces,
                   ),
                   _buildMetricTile(
-                    label: context.tr('净资产', 'Net Worth'),
+                    label: context.t('stats_insights.s_f3b13b61'),
                     money: state.groupAssetsLiabilities.netAssets,
                     prefix: sym,
                     accentColor: semantic.focusBlue.foreground,
@@ -1795,7 +1803,7 @@ class StatsInsightsScreen extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       BalancedCjkLabel(
-                        context.tr('资产构成', 'Asset Breakdown'),
+                        context.t('stats_insights.s_e97ce32f'),
                         key: const ValueKey<String>(
                           'insights_assets_donut_heading',
                         ),
@@ -1807,7 +1815,7 @@ class StatsInsightsScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 6.0),
                       InsightsDonutChart(
-                        title: context.tr('资产构成', 'Asset Breakdown'),
+                        title: context.t('stats_insights.s_e97ce32f'),
                         size: 120.0,
                         slices: <DonutSliceSpec>[
                           for (int i = 0;
@@ -1829,7 +1837,7 @@ class StatsInsightsScreen extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       BalancedCjkLabel(
-                        context.tr('负债构成', 'Liability Breakdown'),
+                        context.t('stats_insights.s_d529a71e'),
                         key: const ValueKey<String>(
                           'insights_liabilities_donut_heading',
                         ),
@@ -1841,7 +1849,7 @@ class StatsInsightsScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 6.0),
                       InsightsDonutChart(
-                        title: context.tr('负债构成', 'Liability Breakdown'),
+                        title: context.t('stats_insights.s_d529a71e'),
                         size: 120.0,
                         slices: <DonutSliceSpec>[
                           for (int i = 0;
@@ -1879,7 +1887,7 @@ class StatsInsightsScreen extends StatelessWidget {
                     runSpacing: 4.0,
                     children: <Widget>[
                       Text(
-                        context.tr('账户类型', 'Account Type'),
+                        context.t('accounts.s_b6353cd4'),
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
@@ -1890,7 +1898,7 @@ class StatsInsightsScreen extends StatelessWidget {
                         spacing: 16.0,
                         children: <Widget>[
                           Text(
-                            context.tr('资产', 'Assets'),
+                            context.t('stats_insights.s_42b9f464'),
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
@@ -1898,7 +1906,7 @@ class StatsInsightsScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            context.tr('负债', 'Liabilities'),
+                            context.t('stats_insights.s_b6b0ede3'),
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
@@ -1928,7 +1936,15 @@ class StatsInsightsScreen extends StatelessWidget {
                           runSpacing: 4.0,
                           children: <Widget>[
                             Text(
-                              context.tr('${item.accountTypeName} (${item.accountCount}户)', '${context.trMsg(item.accountTypeName)} (${item.accountCount})'),
+                              context.t('stats_insights.s_e2ae3f21', <String, Object?>{
+                                'p0': (item.accountType >= 1 && item.accountType <= 5)
+                                    ? AccountTypeEnum.fromCode(item.accountType).labelForLocale(context.languageCode)
+                                    : context.trMsg(item.accountTypeName),
+                                'p1': item.accountCount,
+                                'p2': (item.accountType >= 1 && item.accountType <= 5)
+                                    ? AccountTypeEnum.fromCode(item.accountType).labelForLocale(context.languageCode)
+                                    : context.trMsg(item.accountTypeName),
+                              }),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
@@ -1969,13 +1985,13 @@ class StatsInsightsScreen extends StatelessWidget {
                 children: <Widget>[
                   HigActionChip(
                     key: const ValueKey<String>('net_assets_period_3_btn'),
-                    label: context.tr('近 12 个月', 'Last 12 Months'),
+                    label: context.t('stats_insights.s_bbbac38c'),
                     selected: state.netAssetsPeriodType == 3,
                     onTap: () => cubit.switchNetAssetsPeriodType(3),
                   ),
                   HigActionChip(
                     key: const ValueKey<String>('net_assets_period_4_btn'),
-                    label: context.tr('近 5 年', 'Last 5 Years'),
+                    label: context.t('stats_insights.s_9d9184ac'),
                     selected: state.netAssetsPeriodType == 4,
                     onTap: () => cubit.switchNetAssetsPeriodType(4),
                   ),
@@ -1983,9 +1999,9 @@ class StatsInsightsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8.0),
               InsightsLineTrendChart(
-                title: context.tr('净资产历史走势', 'Net Worth Trend'),
+                title: context.t('stats_insights.s_408fa930'),
                 primarySeries: state.netAssetsTrend,
-                primaryLabel: context.tr('净资产', 'Net Worth'),
+                primaryLabel: context.t('stats_insights.s_f3b13b61'),
                 primaryColor: semantic.focusBlue.foreground,
                 currencyPrefix: sym,
               ),
@@ -2008,7 +2024,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('单账户余额走势', 'Single-Account Balance Trend'),
+                  context.t('stats_insights.s_229a5ec3'),
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -2019,8 +2035,8 @@ class StatsInsightsScreen extends StatelessWidget {
                 if (state.groupAccounts.isEmpty)
                   HigModuleEmptyStateCard(
                     key: const ValueKey<String>('account_trend_empty_accounts_card'),
-                    title: context.tr('当前分组暂无资金账户', 'No Accounts in Group'),
-                    subtitle: context.tr('新建或启用资金账户后即可查看单户余额历史曲线', 'Create or enable an account to view its historical balance curve'),
+                    title: context.t('stats_insights.s_d8e030f5'),
+                    subtitle: context.t('stats_insights.s_7cb0daff'),
                   )
                 else ...<Widget>[
                   FbPickerSummaryRow(
@@ -2035,10 +2051,10 @@ class StatsInsightsScreen extends StatelessWidget {
                             accountTypeCode:
                                 selectedTrendAccount.accountType.code,
                           ),
-                    label: context.tr('资金账户', 'Account'),
+                    label: context.t('bills.s_fd8484f7'),
                     summaryText: selectedTrendAccount != null
                         ? '${selectedTrendAccount.accountName} · ${FbCurrencyDisplayHelper.formatLocalizedNameOnly(selectedTrendAccount.currencyCode, languageCode: context.languageCode)}'
-                        : context.tr('请选择账户', 'Select account'),
+                        : context.t('accounts.s_4e4e7291'),
                     isPlaceholder: selectedTrendAccount == null,
                     isHighlighted: selectedTrendAccount != null,
                     onTap: () => _openTrendAccountPicker(
@@ -2056,7 +2072,7 @@ class StatsInsightsScreen extends StatelessWidget {
                         key: const ValueKey<String>(
                           'account_trend_period_3_btn',
                         ),
-                        label: context.tr('近12月', '12M'),
+                        label: context.t('stats_insights.s_5520a8af'),
                         selected: state.accountTrendPeriodType == 3,
                         onTap: () => cubit.selectAccountForBalanceTrend(
                           periodType: 3,
@@ -2066,7 +2082,7 @@ class StatsInsightsScreen extends StatelessWidget {
                         key: const ValueKey<String>(
                           'account_trend_period_4_btn',
                         ),
-                        label: context.tr('近5年', '5Y'),
+                        label: context.t('stats_insights.s_28905333'),
                         selected: state.accountTrendPeriodType == 4,
                         onTap: () => cubit.selectAccountForBalanceTrend(
                           periodType: 4,
@@ -2078,21 +2094,21 @@ class StatsInsightsScreen extends StatelessWidget {
                   if (state.accountTrendPhase ==
                       ModuleLoadPhase.loadingSkeleton)
                     HigDecoupledPulseSkeleton(
-                      statusLabel: context.tr('正在同步统计洞察数据...', 'Syncing insights...'),
+                      statusLabel: context.t('stats_insights.s_cd6fbc63'),
                       placeholderBarCount: 2,
                     )
                   else if (state.accountTrendPhase ==
                       ModuleLoadPhase.partialError)
                     HigModuleInlineRetryCard(
-                      title: context.tr('单户走势加载失败', 'Failed to Load Account Trend'),
+                      title: context.t('stats_insights.s_d0292df6'),
                       message: context.trMsg(state.accountTrendError ?? '单户余额走势加载失败'),
                       onRetry: () => cubit.selectAccountForBalanceTrend(),
                     )
                   else
                     InsightsLineTrendChart(
-                      title: context.tr('单账户余额走势', 'Account Balance Trend'),
+                      title: context.t('stats_insights.s_2e6216a6'),
                       primarySeries: state.accountBalanceTrend,
-                      primaryLabel: context.tr('账户余额', 'Balance'),
+                      primaryLabel: context.t('stats_insights.s_b56a8a6e'),
                       primaryColor: semantic.orderIndigo.foreground,
                       currencyPrefix: sym,
                     ),
@@ -2106,15 +2122,15 @@ class StatsInsightsScreen extends StatelessWidget {
         // 5. 信用卡额度与使用率概览（#26 getCreditCardOverview）
         _buildCardShell(
           surfaces: surfaces,
-          title: context.tr('信用卡额度与使用率概览', 'Credit Card Utilization'),
-          subtitle: context.tr('信用卡总额度、待还金额、可用额度与额度使用率', 'Total credit limit, used balance, available credit, and utilization'),
+          title: context.t('stats_insights.s_1628e5ec'),
+          subtitle: context.t('stats_insights.s_07daebd6'),
           phase: state.assetsPhase,
           errorMessage: state.assetsError,
           onRetry: cubit.refreshAllInsights,
           child: state.creditCardOverviews.isEmpty
               ? HigModuleEmptyStateCard(
-                  title: context.tr('当前分组暂无信用账户', 'No Credit Accounts in Group'),
-                  subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Add a credit card account to track credit limits and utilization'),
+                  title: context.t('stats_insights.s_c311e27b'),
+                  subtitle: context.t('stats_insights.s_4d17771e'),
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2153,7 +2169,7 @@ class StatsInsightsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('理财收益统计', 'Investment Returns'),
+                  context.t('stats_insights.s_d0a9cfe1'),
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -2162,7 +2178,7 @@ class StatsInsightsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  context.tr('统计说明：按单据创建日期统计（而非单笔交易发生日期）', 'Note: Aggregated by entry creation date rather than trade date'),
+                  context.t('stats_insights.s_4ed96b6f'),
                   key: const ValueKey<String>(
                     'finance_profit_submit_time_subtitle',
                   ),
@@ -2175,13 +2191,13 @@ class StatsInsightsScreen extends StatelessWidget {
                 const SizedBox(height: 10.0),
                 if (state.deepInsightsPhase == ModuleLoadPhase.loadingSkeleton)
                   HigDecoupledPulseSkeleton(
-                    statusLabel: context.tr('正在同步统计洞察数据...', 'Syncing insights...'),
+                    statusLabel: context.t('stats_insights.s_cd6fbc63'),
                     placeholderBarCount: 2,
                   )
                 else if (state.financeProfits.isEmpty)
                   HigModuleEmptyStateCard(
-                    title: context.tr('当前日期区间内暂无理财收益记录', 'No Investment Returns in Range'),
-                    subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+                    title: context.t('stats_insights.s_f3e23610'),
+                    subtitle: context.t('stats_insights.s_557b3dfc'),
                   )
                 else
                   for (final FinanceProfitItemDto fp in state.financeProfits)
@@ -2246,14 +2262,14 @@ class StatsInsightsScreen extends StatelessWidget {
                               _buildEqualMetricGrid(
                                 tiles: <Widget>[
                                   _buildMetricTile(
-                                    label: context.tr('投入本金', 'Principal'),
+                                    label: context.t('stats_insights.s_b5c37970'),
                                     money: fp.outAmount,
                                     prefix: sym,
                                     accentColor: surfaces.secondaryInk,
                                     surfaces: surfaces,
                                   ),
                                   _buildMetricTile(
-                                    label: context.tr('回收金额', 'Returned'),
+                                    label: context.t('stats_insights.s_d11819cd'),
                                     money: fp.inAmount,
                                     prefix: sym,
                                     accentColor: surfaces.secondaryInk,
@@ -2287,8 +2303,8 @@ class StatsInsightsScreen extends StatelessWidget {
         final List<FortunePieItemDto> list = state.activeCategories;
         if (list.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('暂无分类排行数据', 'No Category Rankings'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_c79b96b5'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         return Column(
@@ -2315,8 +2331,8 @@ class StatsInsightsScreen extends StatelessWidget {
         final List<FortuneBarItemDto> list = state.activeTags;
         if (list.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('暂无标签排行数据', 'No Tag Rankings'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_8a528517'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         final DecimalMoney maxV = list.fold<DecimalMoney>(
@@ -2349,8 +2365,8 @@ class StatsInsightsScreen extends StatelessWidget {
         final List<FortunePieItemDto> list = state.activePayees;
         if (list.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('暂无交易对象排行数据', 'No Payee Rankings'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_bedefaf1'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         return Column(
@@ -2377,8 +2393,8 @@ class StatsInsightsScreen extends StatelessWidget {
         final List<FortuneBarItemDto> list = state.memberInclude;
         if (list.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('暂无成员统计数据', 'No Member Data'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_ed32ffc5'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         final DecimalMoney maxV = list.fold<DecimalMoney>(
@@ -2408,8 +2424,8 @@ class StatsInsightsScreen extends StatelessWidget {
         final List<AccountIncludeItemDto> list = state.accountInclude;
         if (list.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('暂无账户贡献统计数据', 'No Account Data'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_a2e64bdf'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         return Column(
@@ -2436,8 +2452,8 @@ class StatsInsightsScreen extends StatelessWidget {
             state.billTypeDistribution;
         if (list.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('暂无账单类型分布数据', 'No Bill Type Data'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_ad893031'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         return Column(
@@ -2462,8 +2478,8 @@ class StatsInsightsScreen extends StatelessWidget {
         final List<FortuneBarItemDto> list = state.billRank;
         if (list.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('暂无大额单笔排行数据', 'No Top Single Bills'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_be166473'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         final DecimalMoney maxV = list.fold<DecimalMoney>(
@@ -2476,7 +2492,7 @@ class StatsInsightsScreen extends StatelessWidget {
             for (int i = 0; i < list.length; i++)
               InsightsPenetrationBarRow(
                 rowKey: ValueKey<String>('deep_billrank_row_$i'),
-                label: context.tr('第 ${i + 1} 名 · ${list[i].name}', '#${i + 1} · ${list[i].name}'),
+                label: context.t('stats_insights.s_3a575d7b', <String, Object?>{'p0': i + 1, 'p1': list[i].name}),
                 amount: list[i].value,
                 rawRatio: maxV.isZero
                     ? 0.0
@@ -2499,13 +2515,13 @@ class StatsInsightsScreen extends StatelessWidget {
               children: <Widget>[
                 HigActionChip(
                   key: const ValueKey<String>('compare_type_month_btn'),
-                  label: context.tr('按月对比', 'Monthly Compare'),
+                  label: context.t('stats_insights.s_15a36e82'),
                   selected: state.compareType == 1,
                   onTap: () => cubit.switchCompareType(1),
                 ),
                 HigActionChip(
                   key: const ValueKey<String>('compare_type_year_btn'),
-                  label: context.tr('按年对比', 'Yearly Compare'),
+                  label: context.t('stats_insights.s_09c658ed'),
                   selected: state.compareType == 2,
                   onTap: () => cubit.switchCompareType(2),
                 ),
@@ -2514,8 +2530,8 @@ class StatsInsightsScreen extends StatelessWidget {
             const SizedBox(height: 10.0),
             if (state.billCompare.isEmpty)
               HigModuleEmptyStateCard(
-                title: context.tr('暂无多期间对比数据', 'No Multi-Period Comparison Data'),
-                subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+                title: context.t('stats_insights.s_f852ef09'),
+                subtitle: context.t('stats_insights.s_557b3dfc'),
               )
             else
               for (final BillCompareItemDto cmp in state.billCompare)
@@ -2606,14 +2622,14 @@ class StatsInsightsScreen extends StatelessWidget {
         _buildEqualMetricGrid(
           tiles: <Widget>[
             _buildMetricTile(
-              label: context.tr('应收借出 (${loan.receivableCount}笔)', 'Receivable (${loan.receivableCount})'),
+              label: context.t('stats_insights.s_c8af074d', <String, Object?>{'p0': loan.receivableCount}),
               money: loan.totalReceivable,
               prefix: sym,
               accentColor: semantic.positiveInflow.foreground,
               surfaces: surfaces,
             ),
             _buildMetricTile(
-              label: context.tr('应付借入 (${loan.payableCount}笔)', 'Payable (${loan.payableCount})'),
+              label: context.t('stats_insights.s_3a6f184e', <String, Object?>{'p0': loan.payableCount}),
               money: loan.totalPayable,
               prefix: sym,
               accentColor: semantic.negativeOutflow.foreground,
@@ -2621,7 +2637,7 @@ class StatsInsightsScreen extends StatelessWidget {
             ),
             if (ord != null)
               _buildMetricTile(
-                label: context.tr('待报销单据 (${ord.reimbursementCount}单)', 'Pending Claims (${ord.reimbursementCount})'),
+                label: context.t('stats_insights.s_0f937026', <String, Object?>{'p0': ord.reimbursementCount}),
                 money: ord.reimbursementMoney,
                 prefix: sym,
                 accentColor: semantic.orderIndigo.foreground,
@@ -2634,21 +2650,21 @@ class StatsInsightsScreen extends StatelessWidget {
           _buildEqualMetricGrid(
             tiles: <Widget>[
               _buildMetricTile(
-                label: context.tr('逾期应收', 'Overdue Recv.'),
+                label: context.t('stats_insights.s_e06efb26'),
                 money: ord.overdueReceivableMoney,
                 prefix: sym,
                 accentColor: semantic.dangerCrimson.foreground,
                 surfaces: surfaces,
               ),
               _buildMetricTile(
-                label: context.tr('逾期应付', 'Overdue Pay.'),
+                label: context.t('stats_insights.s_aa9badd0'),
                 money: ord.overduePayableMoney,
                 prefix: sym,
                 accentColor: semantic.dangerCrimson.foreground,
                 surfaces: surfaces,
               ),
               _buildMetricTile(
-                label: context.tr('逾期待报销', 'Overdue Claims'),
+                label: context.t('stats_insights.s_2aab832b'),
                 money: ord.overdueReimbursementMoney,
                 prefix: sym,
                 accentColor: semantic.dangerCrimson.foreground,
@@ -2668,7 +2684,7 @@ class StatsInsightsScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                context.tr('历史单据核对提示：待核对单据 ${loan.reviewRequiredCount > 0 ? loan.reviewRequiredCount : (ord?.reviewRequiredCount ?? 0)} 单 · 待关联历史流水 ${loan.orphanLegacyBillCount > 0 ? loan.orphanLegacyBillCount : (ord?.orphanLegacyBillCount ?? 0)} 笔', 'Reconciliation Notice: ${loan.reviewRequiredCount > 0 ? loan.reviewRequiredCount : (ord?.reviewRequiredCount ?? 0)} orders need review · ${loan.orphanLegacyBillCount > 0 ? loan.orphanLegacyBillCount : (ord?.orphanLegacyBillCount ?? 0)} unlinked legacy entries'),
+                context.t('stats_insights.s_ce480885', <String, Object?>{'p0': loan.reviewRequiredCount > 0 ? loan.reviewRequiredCount : (ord?.reviewRequiredCount ?? 0), 'p1': loan.orphanLegacyBillCount > 0 ? loan.orphanLegacyBillCount : (ord?.orphanLegacyBillCount ?? 0)}),
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -2681,7 +2697,7 @@ class StatsInsightsScreen extends StatelessWidget {
         if (!compact && loan.topReceivables.isNotEmpty) ...<Widget>[
           const SizedBox(height: 10.0),
           Text(
-            context.tr('应收往来方排行：', 'Top Receivable Counterparties:'),
+            context.t('stats_insights.s_d832a671'),
             style: TextStyle(
               fontSize: 12.0,
               fontWeight: FontWeight.w700,
@@ -2728,7 +2744,7 @@ class StatsInsightsScreen extends StatelessWidget {
                     ? 'main_dual_source_goto_orders_btn'
                     : 'deep_dual_source_goto_orders_btn',
               ),
-              label: context.tr('前往报销与借贷单据', 'Open Claims & Loans'),
+              label: context.t('stats_insights.s_15051ce4'),
               leadingIcon: Icons.receipt_long_outlined,
               semanticCard: semantic.orderIndigo,
               onTap: () => cubit.navigateToDualSourceOrders(
@@ -2812,7 +2828,7 @@ class StatsInsightsScreen extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      context.tr('使用率', 'Utilization'),
+                      context.t('stats_insights.s_208496d9'),
                       style: TextStyle(fontSize: 11.5, color: surfaces.mutedInk),
                     ),
                     SensitivePercentageText(
@@ -2833,21 +2849,21 @@ class StatsInsightsScreen extends StatelessWidget {
             _buildEqualMetricGrid(
               tiles: <Widget>[
                 _buildMetricTile(
-                  label: context.tr('已用', 'Used'),
+                  label: context.t('stats_insights.s_eb409939'),
                   money: cc.usedAmount,
                   prefix: currencyPrefix,
                   accentColor: semantic.negativeOutflow.foreground,
                   surfaces: surfaces,
                 ),
                 _buildMetricTile(
-                  label: context.tr('可用', 'Available'),
+                  label: context.t('stats_insights.s_e21a3cf6'),
                   money: cc.available,
                   prefix: currencyPrefix,
                   accentColor: semantic.positiveInflow.foreground,
                   surfaces: surfaces,
                 ),
                 _buildMetricTile(
-                  label: context.tr('额度', 'Limit'),
+                  label: context.t('stats_insights.s_a066db96'),
                   money: cc.creditLimit,
                   prefix: currencyPrefix,
                   accentColor: surfaces.secondaryInk,
@@ -2915,10 +2931,10 @@ class StatsInsightsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 10.0),
             if (phase == ModuleLoadPhase.loadingSkeleton)
-              HigDecoupledPulseSkeleton(statusLabel: context.tr('正在同步统计洞察数据...', 'Syncing insights...'))
+              HigDecoupledPulseSkeleton(statusLabel: context.t('stats_insights.s_cd6fbc63'))
             else if (phase == ModuleLoadPhase.partialError)
               HigModuleInlineRetryCard(
-                title: context.tr('统计卡片加载失败', 'Failed to Load Card'),
+                title: context.t('stats_insights.s_2573ac17'),
                 message: context.trMsg(errorMessage ?? '卡片数据加载失败'),
                 onRetry: onRetry,
               )
@@ -3079,22 +3095,22 @@ class _InsightsSingleDimensionPreviewCardState
           items: <HigSegmentItem<int>>[
             HigSegmentItem<int>(
               value: 0,
-              label: context.tr('按分类', 'By Category'),
+              label: context.t('stats_insights.s_fc9711ba'),
               itemKey: const ValueKey<String>('insights_preview_dim_category'),
             ),
             HigSegmentItem<int>(
               value: 1,
-              label: context.tr('按账户', 'By Account'),
+              label: context.t('stats_insights.s_cf3a568a'),
               itemKey: const ValueKey<String>('insights_preview_dim_account'),
             ),
             HigSegmentItem<int>(
               value: 2,
-              label: context.tr('按标签', 'By Tag'),
+              label: context.t('stats_insights.s_487debed'),
               itemKey: const ValueKey<String>('insights_preview_dim_tag'),
             ),
             HigSegmentItem<int>(
               value: 3,
-              label: context.tr('按对象', 'By Payee'),
+              label: context.t('stats_insights.s_821c423d'),
               itemKey: const ValueKey<String>('insights_preview_dim_payee'),
             ),
           ],
@@ -3115,8 +3131,8 @@ class _InsightsSingleDimensionPreviewCardState
         final List<FortunePieItemDto> cats = state.activeCategories;
         if (cats.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('当前账期暂无分类占比记录', 'No Category Breakdown'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_7847552d'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         return Column(
@@ -3142,8 +3158,8 @@ class _InsightsSingleDimensionPreviewCardState
         final List<AccountIncludeItemDto> accts = state.accountInclude;
         if (accts.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('当前账期暂无账户占比记录', 'No Account Breakdown'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_6ecf0b28'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         return Column(
@@ -3168,8 +3184,8 @@ class _InsightsSingleDimensionPreviewCardState
         final List<FortuneBarItemDto> tags = state.activeTags;
         if (tags.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('当前账期暂无标签排行记录', 'No Tag Breakdown'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_8c4b8fd5'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         final DecimalMoney sumTag = tags.fold<DecimalMoney>(
@@ -3207,8 +3223,8 @@ class _InsightsSingleDimensionPreviewCardState
         final List<FortunePieItemDto> payees = state.activePayees;
         if (payees.isEmpty) {
           return HigModuleEmptyStateCard(
-            title: context.tr('当前账期暂无交易对象占比记录', 'No Payee Breakdown'),
-            subtitle: context.tr('调整统计账期或新增入账流水后自动汇总', 'Adjust the period or record new entries to see totals'),
+            title: context.t('stats_insights.s_d4ffd2d9'),
+            subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
         return Column(

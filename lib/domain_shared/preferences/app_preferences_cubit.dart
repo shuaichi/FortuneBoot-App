@@ -17,7 +17,7 @@ enum AppThemePreferenceMode {
   final String labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.theme.$storageCode');
 
   static AppThemePreferenceMode fromStorageCode(String? raw) {
     final String clean = (raw ?? '').trim().toLowerCase();
@@ -29,29 +29,69 @@ enum AppThemePreferenceMode {
   }
 }
 
-/// `L3` 纯无 UI 依赖的多语言偏好枚举（在 `L1/L2` 映射至 `Locale?`）。
-enum AppLocalePreference {
-  zh('zh', '简体中文', '简体中文'),
-  en('en', 'English', 'English'),
-  system('system', '跟随系统', 'System');
+/// `L3` 纯无 UI 依赖的可扩展多语言偏好值对象（动态读取 `CompiledLocaleCatalog.supportedLocaleMetas`，零业务代码扩容新语言）。
+@immutable
+class AppLocalePreference extends Equatable {
+  factory AppLocalePreference.fromStorageCode(String? raw) {
+    final String clean = (raw ?? '').trim().replaceAll('-', '_');
+    final String lower = clean.toLowerCase();
+    if (lower == 'system') {
+      return AppLocalePreference.system;
+    }
+    if (lower == 'en' || lower == 'en_us') {
+      return AppLocalePreference.en;
+    }
+    if (lower.isEmpty || lower == 'zh' || lower == 'zh_cn') {
+      return AppLocalePreference.zh;
+    }
+    final CompiledLocaleMeta? matched =
+        CompiledLocaleCatalog.resolveLocaleMeta(clean);
+    if (matched != null) {
+      final String prefCode = matched.preferenceCode;
+      if (prefCode == 'zh') return AppLocalePreference.zh;
+      if (prefCode == 'en') return AppLocalePreference.en;
+      return AppLocalePreference._(prefCode);
+    }
+    return AppLocalePreference.zh;
+  }
 
-  const AppLocalePreference(this.storageCode, this.labelZh, this.labelEn);
+  const AppLocalePreference._(this.storageCode);
+
+  static const AppLocalePreference zh = AppLocalePreference._('zh');
+  static const AppLocalePreference en = AppLocalePreference._('en');
+  static const AppLocalePreference system = AppLocalePreference._('system');
 
   final String storageCode;
-  final String labelZh;
-  final String labelEn;
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  static List<AppLocalePreference> get values => <AppLocalePreference>[
+        for (final CompiledLocaleMeta meta
+            in CompiledLocaleCatalog.supportedLocaleMetas)
+          AppLocalePreference.fromStorageCode(meta.preferenceCode),
+        system,
+      ];
 
-  static AppLocalePreference fromStorageCode(String? raw) {
-    final String clean = (raw ?? '').trim().toLowerCase();
-    return switch (clean) {
-      'en' || 'en_us' => AppLocalePreference.en,
-      'system' => AppLocalePreference.system,
-      _ => AppLocalePreference.zh,
-    };
+  String get effectiveLocaleTag {
+    if (storageCode == 'system') {
+      return CompiledLocaleCatalog.fallbackLocaleTag;
+    }
+    return CompiledLocaleCatalog.resolveLocaleMeta(storageCode)?.localeTag ??
+        CompiledLocaleCatalog.fallbackLocaleTag;
   }
+
+  String get labelZh => labelForLocale('zh_CN');
+
+  String get labelEn => labelForLocale('en_US');
+
+  String labelForLocale(String languageCode) {
+    if (storageCode == 'system') {
+      return CompiledLocaleCatalog.t(languageCode, 'domain.locale.system');
+    }
+    return CompiledLocaleCatalog.resolveLocaleMeta(storageCode)?.nativeName ??
+        storageCode;
+  }
+
+  @override
+  List<Object?> get props => <Object?>[storageCode];
 }
 
 /// `L3` 月账期起始日（`1..31`）变更跨特性联动端口（由 `DashboardCubit` 等实现，`L1` 注入全局偏好控制器，零 `L2` 横向导入）。
@@ -108,9 +148,10 @@ class AppPreferencesState extends Equatable {
       'Shorter months snap to the last day of the month (e.g. Feb 28/29 or 30th).';
 
   String shortMonthAnchorNoticeForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en')
-          ? shortMonthAnchorNoticeEn
-          : shortMonthAnchorNoticeZh;
+      CompiledLocaleCatalog.t(
+        languageCode,
+        'domain.prefs.short_month_anchor_notice',
+      );
 
   bool get screenCaptureBlocked => !allowScreenCapture;
 
@@ -470,9 +511,13 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           localePreference: locale,
-          statusBannerMessage: locale == AppLocalePreference.en
-              ? 'Language switched to English'
-              : '界面语言已切换为「${locale.labelZh}」',
+          statusBannerMessage: CompiledLocaleCatalog.t(
+            locale.effectiveLocaleTag,
+            'domain.prefs.locale_switched',
+            <String, Object?>{
+              'name': locale.labelForLocale(locale.effectiveLocaleTag),
+            },
+          ),
         ),
       );
     }

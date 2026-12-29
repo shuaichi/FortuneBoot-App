@@ -42,7 +42,7 @@ enum RecurringRecoveryStrategyEnum {
   final String labelEn;
 
   String labelForLocale(String? languageCode) =>
-      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'enum.recurring_recovery.$code');
 
   static RecurringRecoveryStrategyEnum fromCode(int? code) {
     return switch (code) {
@@ -67,7 +67,7 @@ enum RecurringBillLogStatusEnum {
   final String labelEn;
 
   String labelForLocale(String? languageCode) =>
-      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'enum.recurring_log_status.$code');
 
   static RecurringBillLogStatusEnum fromWire(Object? raw) {
     if (raw is int) {

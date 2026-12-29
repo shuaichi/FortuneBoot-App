@@ -430,6 +430,126 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   }
 
   /// 一键填入官方演示站 `https://demo.fortuneboot.com`（留空路径前缀自动识别 `/prod-api`）并立即发起连接。
+  /// 解析并应用 `fortuneboot-pin://pair?url=<https_url>&fp=<64hex>` 配对链接（支持扫码唤起与输入框直粘）。
+  ///
+  /// 前置执行 Stage 0 零 HTTP 字节 TLS 证书提取与 64 位 SHA-256 指纹预钉扎核验，
+  /// 核验通过后自动探测 `/prod-api` 前缀并一步直达账号登录页（绝不闪现 TOFU 手动核对弹窗）。
+  Future<bool> applyPairingDeepLink(String rawDeepLink) async {
+    final ParsedTlsPinPairingCode parsed;
+    try {
+      parsed = const TlsPinOutOfBandParser().parse(rawDeepLink);
+    } on InvalidTlsPinFormatException catch (e) {
+      emit(
+        state.copyWith(
+          clearPlainHttpSuggestion: true,
+          errorMessage: e.message,
+          clearStatusNotice: true,
+        ),
+      );
+      return false;
+    }
+    final String? resolvedUrl = parsed.resolvedHttpsUrl;
+    if (resolvedUrl == null || resolvedUrl.isEmpty) {
+      emit(
+        state.copyWith(
+          clearPlainHttpSuggestion: true,
+          errorMessage: '配对二维码缺少有效服务器地址，请手动填写 HTTPS 地址后粘贴指纹',
+          clearStatusNotice: true,
+        ),
+      );
+      return false;
+    }
+
+    final String explicitPrefix = (parsed.prefix ?? '').trim();
+    final ServerOriginKey candidateOrigin;
+    try {
+      candidateOrigin = _apiService.validateAndNormalizeOrigin(
+        resolvedUrl,
+        explicitApiPrefix: explicitPrefix,
+      );
+    } on EndpointSecurityException catch (e) {
+      emit(
+        state.copyWith(
+          endpointUrlInput: resolvedUrl,
+          apiPrefixInput: explicitPrefix,
+          clearPlainHttpSuggestion: true,
+          errorMessage: e.message,
+          clearStatusNotice: true,
+        ),
+      );
+      return false;
+    }
+
+    try {
+      final Stage0TlsProbeResult stage0 =
+          await _apiService.probeStage0SelfSignedCert(candidateOrigin);
+      final PinnedCertRecord pinned = await _apiService.verifyAndCommit64HexPin(
+        stage0Probe: stage0,
+        userOutOfBandInput: parsed.sha256Fingerprint,
+      );
+      if (isClosed) {
+        return false;
+      }
+      emit(
+        state.copyWith(
+          endpointUrlInput: candidateOrigin.originUrl,
+          apiPrefixInput: candidateOrigin.apiPrefix,
+          connectedOrigin: candidateOrigin,
+          pinnedSha256Fingerprint: pinned.sha256Fingerprint,
+          clearStage0Probe: true,
+          clearPlainHttpSuggestion: true,
+          clearErrorMessage: true,
+        ),
+      );
+      _modalHostCubit?.closeModal();
+    } on TlsPinMismatchException catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isProbingServer: false,
+            endpointUrlInput: candidateOrigin.originUrl,
+            apiPrefixInput: candidateOrigin.apiPrefix,
+            errorMessage:
+                '服务器 TLS 证书指纹与配对二维码不一致，已中断连接以保护账号安全（${e.originId}）',
+            clearStatusNotice: true,
+          ),
+        );
+      }
+      return false;
+    } on InvalidTlsPinFormatException catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isProbingServer: false,
+            errorMessage: e.message,
+            clearStatusNotice: true,
+          ),
+        );
+      }
+      return false;
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isProbingServer: false,
+            endpointUrlInput: candidateOrigin.originUrl,
+            apiPrefixInput: candidateOrigin.apiPrefix,
+            errorMessage: FortuneNetworkErrorSanitizer.toUserFriendlyMessage(e),
+            clearStatusNotice: true,
+          ),
+        );
+      }
+      return false;
+    }
+
+    await connectAndProbeServer(
+      overrideUrl: candidateOrigin.originUrl,
+      overrideApiPrefix: candidateOrigin.apiPrefix,
+    );
+    return state.viewStep == AuthOnboardingViewStep.login &&
+        state.errorMessage == null;
+  }
+
   Future<void> connectOfficialDemoServer() async {
     emit(
       state.copyWith(
@@ -466,6 +586,10 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           clearStatusNotice: true,
         ),
       );
+      return;
+    }
+    if (rawUrl.toLowerCase().startsWith('${TlsPinOutOfBandParser.pairingScheme}://')) {
+      await applyPairingDeepLink(rawUrl);
       return;
     }
     final PlainHttpCorrectionSuggestion? httpSuggestion =
@@ -674,6 +798,17 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   Future<void> commitOutOfBandPinAndRunStage1(String rawUserInput) async {
     final Stage0TlsProbeResult? stage0 = state.stage0PendingPinProbe;
     if (stage0 == null) {
+      if (rawUserInput
+          .trim()
+          .toLowerCase()
+          .startsWith('${TlsPinOutOfBandParser.pairingScheme}://')) {
+        _modalHostCubit?.closeModal();
+        final bool ok = await applyPairingDeepLink(rawUserInput);
+        if (!ok && state.errorMessage != null) {
+          throw InvalidTlsPinFormatException(state.errorMessage!);
+        }
+        return;
+      }
       throw const InvalidTlsPinFormatException('请先发起一次服务器连接，获取待核对的证书信息');
     }
     final PinnedCertRecord pinned = await _apiService.verifyAndCommit64HexPin(

@@ -98,7 +98,7 @@ class HigVariablePinKeypad extends StatelessWidget {
       children: <Widget>[
         // PIN 掩码圆点进度指示条（零明文回显）
         Semantics(
-          label: context.tr('已输入 $enteredLength 位 PIN', '$enteredLength PIN digits entered'),
+          label: context.t('design_system.s_02034bd9', <String, Object?>{'p0': enteredLength}),
           child: Wrap(
             alignment: WrapAlignment.center,
             spacing: 10.0,
@@ -134,7 +134,7 @@ class HigVariablePinKeypad extends StatelessWidget {
                   child: _PinPadKeyButton(
                     keyId: 'applock_pin_key_${row[i]}',
                     label: row[i],
-                    semanticsLabel: context.tr('PIN 数字 ${row[i]}', 'PIN digit ${row[i]}'),
+                    semanticsLabel: context.t('design_system.s_e422a720', <String, Object?>{'p0': row[i]}),
                     onTap: enabled ? () => onDigitTap(row[i]) : null,
                   ),
                 ),
@@ -152,15 +152,15 @@ class HigVariablePinKeypad extends StatelessWidget {
                       keyId: 'applock_pin_key_biometric',
                       icon: Icons.fingerprint_rounded,
                       semanticsLabel: biometricEnabled
-                          ? context.tr('生物识别解锁', 'Biometric unlock')
-                          : context.tr('生物识别未启用', 'Biometrics disabled'),
+                          ? context.t('design_system.s_16e3c656')
+                          : context.t('design_system.s_3465c1db'),
                       highlighted: biometricEnabled,
                       onTap: enabled ? onBiometricTap : null,
                     )
                   : _PinPadIconButton(
                       keyId: 'applock_pin_key_biometric',
                       icon: Icons.lock_outline_rounded,
-                      semanticsLabel: context.tr('新设 PIN 模式禁用生物识别', 'Biometrics disabled during PIN setup'),
+                      semanticsLabel: context.t('design_system.s_ce2119d4'),
                       highlighted: false,
                       onTap: null,
                     ),
@@ -170,7 +170,7 @@ class HigVariablePinKeypad extends StatelessWidget {
               child: _PinPadKeyButton(
                 keyId: 'applock_pin_key_0',
                 label: '0',
-                semanticsLabel: context.tr('PIN 数字 0', 'PIN digit 0'),
+                semanticsLabel: context.t('design_system.s_99a3286e'),
                 onTap: enabled ? () => onDigitTap('0') : null,
               ),
             ),
@@ -179,7 +179,7 @@ class HigVariablePinKeypad extends StatelessWidget {
               child: _PinPadKeyButton(
                 keyId: 'applock_pin_key_backspace',
                 label: '⌫',
-                semanticsLabel: context.tr('删除上一位 PIN', 'Delete previous PIN digit'),
+                semanticsLabel: context.t('design_system.s_d7c86bf7'),
                 onTap: enabled ? onBackspaceTap : null,
               ),
             ),
@@ -504,7 +504,7 @@ class _HigOfflinePatternGridState extends State<HigOfflinePatternGrid> {
                 key: const ValueKey<String>('applock_pattern_clear_btn'),
                 minWidth: HigTouchTargets.minBlindControlDimension,
                 minHeight: HigTouchTargets.minBlindControlDimension,
-                semanticsLabel: context.tr('重绘手势', 'Clear Pattern'),
+                semanticsLabel: context.t('design_system.s_79d568fb'),
                 onTap: widget.enabled ? _resetSelection : null,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -519,7 +519,7 @@ class _HigOfflinePatternGridState extends State<HigOfflinePatternGrid> {
                     ),
                     child: Center(
                       child: BalancedCjkLabel(
-                        context.tr('重绘手势', 'Clear Pattern'),
+                        context.t('design_system.s_79d568fb'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13.0,
@@ -538,7 +538,7 @@ class _HigOfflinePatternGridState extends State<HigOfflinePatternGrid> {
                 key: const ValueKey<String>('applock_pattern_submit_btn'),
                 minWidth: HigTouchTargets.minBlindControlDimension,
                 minHeight: HigTouchTargets.minBlindControlDimension,
-                semanticsLabel: context.tr('验证旧手势', 'Verify Pattern'),
+                semanticsLabel: context.t('design_system.s_b83614a6'),
                 onTap: (widget.enabled && _canonicalPath.length >= 4)
                     ? _submitCurrentPath
                     : null,
@@ -556,7 +556,7 @@ class _HigOfflinePatternGridState extends State<HigOfflinePatternGrid> {
                     ),
                     child: Center(
                       child: BalancedCjkLabel(
-                        context.tr('验证旧手势', 'Verify Pattern'),
+                        context.t('design_system.s_b83614a6'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13.0,

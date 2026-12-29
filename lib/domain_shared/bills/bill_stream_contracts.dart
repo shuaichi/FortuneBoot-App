@@ -1,9 +1,7 @@
 import 'package:bloc/bloc.dart';
 import 'package:decimal/decimal.dart';
 import 'package:equatable/equatable.dart';
-import 'package:fortuneboot/core/errors/fortune_failure.dart';
-import 'package:fortuneboot/core/money/decimal_money.dart';
-import 'package:fortuneboot/core/storage/draft_slot_key.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/domain_shared/capabilities/bill_type_capability.dart';
 import 'package:fortuneboot/domain_shared/master_data/dictionaries_and_insights_contracts.dart';
 import 'package:fortuneboot/domain_shared/quick_add/quick_add_shared_contracts.dart';
@@ -1060,8 +1058,12 @@ enum BillSortColumn {
   final String labelZh;
   final String labelEn;
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  String labelForLocale(String languageCode) => CompiledLocaleCatalog.t(
+        languageCode,
+        this == BillSortColumn.convertedAmount
+            ? 'domain.bill_sort_col.converted_amount'
+            : 'domain.bill_sort_col.trade_time',
+      );
 }
 
 /// 主流水排序方向枚举（严格对齐服务端 `AbstractQuery.java:29-30`，**严禁发送缩写 `'desc'` / `'asc'`**！）。
@@ -1076,7 +1078,7 @@ enum BillSortDirection {
   final String labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.bill_sort_dir.$wireName');
 }
 
 /// 主流水全量 13 项筛选控件 + 2 项显式排序参数（映射全部 17 个精确查询排序参数）。

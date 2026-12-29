@@ -764,10 +764,10 @@ class StableEditorHostState extends State<StableEditorHost> {
                               final (String rawExpr, String evalPreview) =
                                   s.activeKeypadEchoPair;
                               final String commitBtnLabel = s.isEditMode
-                                  ? context.tr('保存修改', 'Save')
+                                  ? context.t('app.s_8c343773')
                                   : (s.isSubmitting
-                                      ? context.tr('提交中', 'Saving…')
-                                      : context.tr('完成入账', 'Save'));
+                                      ? context.t('app.s_aad31f38')
+                                      : context.t('app.s_590a774c'));
                               final bool hasAuthSession =
                                   QuickAddLiveEquationAndFxPanel
                                       .activeScopeCubitHasSession(context);
@@ -874,7 +874,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                         key: const ValueKey<String>(
                           'quick_add_record_another_btn',
                         ),
-                        label: context.tr('再记一笔', 'Save & Next'),
+                        label: context.t('app.s_642e9960'),
                         variant: HigButtonVariant.secondary,
                         isBlindHighFrequency: true,
                         expandFullWidth: true,
@@ -901,7 +901,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                         key: const ValueKey<String>(
                           'quick_add_record_another_btn',
                         ),
-                        label: context.tr('再记一笔', 'Save & Next'),
+                        label: context.t('app.s_642e9960'),
                         variant: HigButtonVariant.secondary,
                         isBlindHighFrequency: true,
                         expandFullWidth: true,
@@ -950,13 +950,13 @@ class StableEditorHostState extends State<StableEditorHost> {
             if (canStashDraft)
               HigTouchTarget(
                 key: const ValueKey<String>('quick_add_stash_draft_btn'),
-                semanticsLabel: context.tr('暂存草稿', 'Save Draft'),
+                semanticsLabel: context.t('app.s_1c26faf6'),
                 onTap: cubit.stashOrArbitrateCurrentDraft,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8.0),
                   child: Center(
                     child: BalancedCjkLabel(
-                      context.tr('暂存', 'Draft'),
+                      context.t('app.s_ee029b11'),
                       style: TextStyle(
                         fontSize: 14.0,
                         fontWeight: FontWeight.w600,
@@ -988,7 +988,7 @@ class StableEditorHostState extends State<StableEditorHost> {
             if (widget.showCollapseButton)
               HigSheetCloseButton(
                 buttonKey: const ValueKey<String>('stable_editor_collapse_btn'),
-                semanticsLabel: context.tr('收起记账台', 'Close'),
+                semanticsLabel: context.t('app.s_d880d64c'),
                 onPressed: _handleCollapseTap,
               )
             else if (canStashDraft)
@@ -1013,9 +1013,9 @@ class StableEditorHostState extends State<StableEditorHost> {
         state.billType == 1 || state.billType == 2 || state.billType == 3;
     if (!state.isEditMode && !state.isOrderV2Mode && isStandardPublicThreeTab) {
       final List<(int, String)> tabs = <(int, String)>[
-        (1, context.tr('支出', 'Expense')),
-        (2, context.tr('收入', 'Income')),
-        (3, context.tr('转账', 'Transfer')),
+        (1, context.t('app.s_7f7836cc')),
+        (2, context.t('app.s_a91f1db5')),
+        (3, context.t('app.s_fa9ef08e')),
       ];
       return HigSegmentedControl<int>(
         key: const ValueKey<String>('editor_bill_type_segmented_control'),
@@ -1034,9 +1034,9 @@ class StableEditorHostState extends State<StableEditorHost> {
 
     final String capLabel = state.capability.labelForLocale(context.languageCode);
     final String readOnlyModeTitle = state.isEditMode
-        ? context.tr('编辑${state.capability.labelZh}', 'Edit $capLabel')
+        ? context.t('app.s_db1a8264', <String, Object?>{'p0': state.capability.labelZh, 'p1': capLabel})
         : (state.isCopyMode
-            ? context.tr('复制${state.capability.labelZh}', 'Duplicate $capLabel')
+            ? context.t('app.s_d2ebf98c', <String, Object?>{'p0': state.capability.labelZh, 'p1': capLabel})
             : (state.orderAction?.labelForLocale(context.languageCode) ?? capLabel));
 
     return DecoratedBox(
@@ -1106,15 +1106,12 @@ class StableEditorHostState extends State<StableEditorHost> {
             final String? activeFocusHint = switch (s.keypadFocusSlot) {
               QuickAddKeypadFocusSlot.mainAmount => null,
               QuickAddKeypadFocusSlot.discount =>
-                context.tr('正在输入优惠金额', 'Editing Discount'),
+                context.t('app.s_27c6b462'),
               QuickAddKeypadFocusSlot.fee =>
-                context.tr('正在输入手续费', 'Editing Fee'),
-              QuickAddKeypadFocusSlot.splitRow => context.tr(
-                  '正在输入拆分明细 ${s.focusedSplitRowIndex + 1} 金额',
-                  'Editing Split #${s.focusedSplitRowIndex + 1}',
-                ),
+                context.t('app.s_e5b4a016'),
+              QuickAddKeypadFocusSlot.splitRow => context.t('app.s_299042fc', <String, Object?>{'p0': s.focusedSplitRowIndex + 1}),
               QuickAddKeypadFocusSlot.transferConvertedAmount =>
-                context.tr('正在输入转入折算额', 'Editing Converted Amount'),
+                context.t('app.s_f04edc2e'),
             };
             final (String activeSlotExpr, String activeSlotEval) =
                 s.activeKeypadEchoPair;
@@ -1343,10 +1340,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                                     if (hasMainFormula)
                                       Semantics(
                                         label: masker.formatSemanticsLabel(
-                                          visibleLabel: context.tr(
-                                            '实时计算结果 $mainEvaluatedText',
-                                            'Evaluated result $mainEvaluatedText',
-                                          ),
+                                          visibleLabel: context.t('app.s_6791e70d', <String, Object?>{'p0': mainEvaluatedText}),
                                           english: context.isEn,
                                         ),
                                         excludeSemantics: true,
@@ -1443,8 +1437,8 @@ class StableEditorHostState extends State<StableEditorHost> {
               ),
               decoration: InputDecoration(
                 hintText: s.isWriteOffAction
-                    ? context.tr('请填写核销或债务豁免原因（必填）', 'Enter write-off / forgiveness reason (required)')
-                    : context.tr('添加备注...', 'Add note...'),
+                    ? context.t('app.s_d67b0642')
+                    : context.t('app.s_48d0bd6f'),
                 hintMaxLines: 2,
                 hintStyle: TextStyle(
                   fontSize: 13.5,

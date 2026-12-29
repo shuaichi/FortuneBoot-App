@@ -1,6 +1,5 @@
 import 'package:equatable/equatable.dart';
-import 'package:fortuneboot/core/errors/fortune_failure.dart';
-import 'package:fortuneboot/core/money/decimal_money.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:meta/meta.dart';
 
 /// 流水关联分类树域（`1` 支出树 / `2` 收入树 / `none` 无分类）。
@@ -156,8 +155,12 @@ class BillTypeCapability extends Equatable {
         _ => 'Transaction',
       };
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  String labelForLocale(String languageCode) => CompiledLocaleCatalog.t(
+        languageCode,
+        registry.containsKey(billType)
+            ? 'domain.bill_type.$billType'
+            : 'domain.bill_type.fallback',
+      );
   final BillPipelineKind pipeline;
   final bool allowPublicCreate;
   final bool allowRegularEdit;

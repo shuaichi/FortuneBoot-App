@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:decimal/decimal.dart';
 import 'package:equatable/equatable.dart';
-import 'package:fortuneboot/core/money/decimal_money.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:meta/meta.dart';
 
 /// 服务端 `TreeUtil` 分类与标签树唯一合法根节点 `parentId` 常量（对齐《卷 B-02 §4.2》与门禁 `G-M2-04`）。
@@ -96,12 +96,10 @@ enum DictionaryDomainKind {
   String get shortTabEn => labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.dict_kind.$wireSegment');
 
   String shortTabForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en')
-          ? shortTabEn
-          : shortTabZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.dict_short.$wireSegment');
   final String idJsonKey;
   final String nameJsonKey;
   final String viewCode;
@@ -123,7 +121,7 @@ enum CategoryTypeEnum {
   final String labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.category_type.$code');
 
   static CategoryTypeEnum fromCode(int? raw) {
     return raw == 2 ? CategoryTypeEnum.income : CategoryTypeEnum.expense;
@@ -146,7 +144,7 @@ enum MasterRecycleBinDomain {
   final bool isGroupScoped;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.recycle_domain.$name');
 
   DictionaryDomainKind? get dictionaryKind => switch (this) {
         MasterRecycleBinDomain.categories => DictionaryDomainKind.category,

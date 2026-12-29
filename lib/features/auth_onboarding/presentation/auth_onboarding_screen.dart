@@ -297,23 +297,14 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
   }) {
     final String stepTitle = switch (state.viewStep) {
       AuthOnboardingViewStep.serverConnection =>
-        context.tr('连接好记服务器', 'Connect to FortuneBoot Server'),
-      AuthOnboardingViewStep.login => context.tr('账号登录', 'Sign In'),
-      AuthOnboardingViewStep.register => context.tr('注册新账号', 'Create Account'),
+        context.t('auth_onboarding.s_77e6dc33'),
+      AuthOnboardingViewStep.login => context.t('auth_onboarding.s_c29fe806'),
+      AuthOnboardingViewStep.register => context.t('auth_onboarding.s_d8ad34f0'),
     };
     final String stepSubtitle = switch (state.viewStep) {
-      AuthOnboardingViewStep.serverConnection => context.tr(
-          '输入您的私有服务器 HTTPS 地址，开启加密账本同步',
-          'Enter your self-hosted HTTPS server URL to sync encrypted ledgers',
-        ),
-      AuthOnboardingViewStep.login => context.tr(
-          '密码全程加密传输，保护个人与家庭账本隐私',
-          'Passwords are encrypted in transit to protect your personal & family ledgers',
-        ),
-      AuthOnboardingViewStep.register => context.tr(
-          '创建账号后将自动为您准备好默认分组与账本',
-          'A default group and ledger will be automatically created for your account',
-        ),
+      AuthOnboardingViewStep.serverConnection => context.t('auth_onboarding.s_c2d57fbc'),
+      AuthOnboardingViewStep.login => context.t('auth_onboarding.s_287e5693'),
+      AuthOnboardingViewStep.register => context.t('auth_onboarding.s_a4163dad'),
     };
     final bool canSwitchServer =
         state.viewStep != AuthOnboardingViewStep.serverConnection;
@@ -353,7 +344,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             if (canSwitchServer)
               HigTouchTarget(
                 key: const ValueKey<String>('auth_switch_server_btn'),
-                semanticsLabel: context.tr('切换服务器', 'Switch Server'),
+                semanticsLabel: context.t('auth_onboarding.s_7d9f6847'),
                 onTap: cubit.navigateToServerConnection,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -361,7 +352,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                     vertical: 8.0,
                   ),
                   child: BalancedCjkLabel(
-                    context.tr('切换服务器', 'Switch Server'),
+                    context.t('auth_onboarding.s_7d9f6847'),
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
@@ -404,7 +395,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 textFieldKey:
                     const ValueKey<String>('auth_endpoint_url_field'),
                 controller: _urlCtrl,
-                label: context.tr('服务器地址', 'Server URL'),
+                label: context.t('auth_onboarding.s_3a1eeed3'),
                 hintText: AuthOnboardingCubit.officialDemoServerUrl,
                 keyboardType: TextInputType.url,
                 autocorrect: false,
@@ -418,8 +409,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               HigCupertinoTextFieldRow(
                 textFieldKey: const ValueKey<String>('auth_api_prefix_field'),
                 controller: _prefixCtrl,
-                label: context.tr('路径前缀', 'API Prefix'),
-                hintText: context.tr('选填，留空自动识别', 'Optional, auto-detected'),
+                label: context.t('auth_onboarding.s_d021e046'),
+                hintText: context.t('auth_onboarding.s_2260a86b'),
                 autocorrect: false,
                 enableSuggestions: false,
                 onChanged: (String val) =>
@@ -433,10 +424,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           squircleRadius: 14.0,
           child: HigCupertinoPressableRow(
             rowKey: const ValueKey<String>('auth_connect_official_demo_btn'),
-            semanticsLabel: context.tr(
-              '暂无私有服务器？一键体验官方演示站 (demo.fortuneboot.com)',
-              'No private server yet? Try the official demo (demo.fortuneboot.com)',
-            ),
+            semanticsLabel: context.t('auth_onboarding.s_59b57cff'),
             onTap: state.isProbingServer
                 ? null
                 : () {
@@ -459,10 +447,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                   const SizedBox(width: 8.0),
                   Expanded(
                     child: Text(
-                      context.tr(
-                        '暂无私有服务器？一键体验官方演示站 (demo.fortuneboot.com) ›',
-                        'No private server yet? Try the official demo (demo.fortuneboot.com) ›',
-                      ),
+                      context.t('auth_onboarding.s_1793d38d'),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -490,10 +475,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Text(
-                    context.tr(
-                      '为保护账本数据安全，已阻止未加密的 HTTP 地址：${suggestion.offendingHttpInput}',
-                      'Unencrypted HTTP URL blocked for security: ${suggestion.offendingHttpInput}',
-                    ),
+                    context.t('auth_onboarding.s_72220086', <String, Object?>{'p0': suggestion.offendingHttpInput}),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -503,10 +485,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                   const SizedBox(height: 8.0),
                   HigButton(
                     key: const ValueKey<String>('auth_switch_to_https_8443_btn'),
-                    label: context.tr(
-                      '一键切换为 ${suggestion.suggestedHttps8443Url}',
-                      'Switch to ${suggestion.suggestedHttps8443Url}',
-                    ),
+                    label: context.t('auth_onboarding.s_a3dfc9de', <String, Object?>{'p0': suggestion.suggestedHttps8443Url}),
                     expandFullWidth: true,
                     onPressed: cubit.applyHttps8443QuickCorrection,
                   ),
@@ -519,8 +498,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         HigButton(
           key: const ValueKey<String>('auth_probe_connect_btn'),
           label: state.isProbingServer
-              ? context.tr('正在连接并检测服务器…', 'Connecting & Verifying…')
-              : context.tr('连接服务器', 'Connect Server'),
+              ? context.t('auth_onboarding.s_585a060e')
+              : context.t('auth_onboarding.s_341be784'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: state.isProbingServer
@@ -534,7 +513,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         Center(
           child: HigTouchTarget(
             key: const ValueKey<String>('auth_open_handshake_modal_btn'),
-            semanticsLabel: context.tr('首次连接安全确认', 'First-Time Security Verification'),
+            semanticsLabel: context.t('auth_onboarding.s_0055425a'),
             onTap: cubit.openHandshakeDetailModal,
             child: Padding(
               padding: const EdgeInsets.symmetric(
@@ -542,7 +521,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 vertical: 10.0,
               ),
               child: BalancedCjkLabel(
-                context.tr('使用自签名证书？查看连接安全确认 ›', 'Using a self-signed certificate? Verify fingerprint ›'),
+                context.t('auth_onboarding.s_e5aa9f35'),
                 style: TextStyle(
                   fontSize: 13.0,
                   fontWeight: FontWeight.w600,
@@ -554,7 +533,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         ),
         if (state.historyNodes.isNotEmpty) ...<Widget>[
           HigGroupedSectionHeader(
-            context.tr('最近连接的服务器', 'Recent Servers'),
+            context.t('auth_onboarding.s_5beace51'),
           ),
           HigGroupedSectionCard(
             child: Column(
@@ -648,10 +627,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                   const SizedBox(width: 8.0),
                   Expanded(
                     child: Text(
-                      context.tr(
-                        '已连接 ${report.resolvedOrigin.baseUri}（v${report.apiVersion}）',
-                        'Connected to ${report.resolvedOrigin.baseUri} (v${report.apiVersion})',
-                      ),
+                      context.t('auth_onboarding.s_a2080e7a', <String, Object?>{'p0': report.resolvedOrigin.baseUri, 'p1': report.apiVersion}),
                       style: TextStyle(
                         fontSize: 12.0,
                         fontWeight: FontWeight.w600,
@@ -672,8 +648,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 textFieldKey:
                     const ValueKey<String>('auth_login_username_field'),
                 controller: _loginUserCtrl,
-                label: context.tr('用户名', 'Username'),
-                hintText: context.tr('请输入账号用户名', 'Enter username'),
+                label: context.t('auth_onboarding.s_a95b352e'),
+                hintText: context.t('auth_onboarding.s_e0841594'),
                 autocorrect: false,
                 enableSuggestions: false,
                 enabled: !state.isLoggingIn,
@@ -686,8 +662,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 textFieldKey:
                     const ValueKey<String>('auth_login_password_field'),
                 controller: _loginPwdCtrl,
-                label: context.tr('登录密码', 'Password'),
-                hintText: context.tr('请输入账号密码', 'Enter password'),
+                label: context.t('auth_onboarding.s_d723ac38'),
+                hintText: context.t('auth_onboarding.s_cb237e41'),
                 obscureText: true,
                 autocorrect: false,
                 enableSuggestions: false,
@@ -713,8 +689,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         HigButton(
           key: const ValueKey<String>('auth_login_submit_btn'),
           label: state.isLoggingIn
-              ? context.tr('正在登录…', 'Signing In…')
-              : context.tr('登录', 'Sign In'),
+              ? context.t('auth_onboarding.s_e1909e2d')
+              : context.t('auth_onboarding.s_9e3c57c0'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: (_canSubmitLogin(state))
@@ -736,10 +712,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                context.tr(
-                  '当前服务器未开放公开注册，请联系管理员开通账号',
-                  'Public registration is disabled. Contact your administrator for an account.',
-                ),
+                context.t('auth_onboarding.s_de27295c'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12.0,
@@ -753,7 +726,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           Center(
             child: HigTouchTarget(
               key: const ValueKey<String>('auth_go_register_link'),
-              semanticsLabel: context.tr('还没有账号？立即注册', 'New here? Create an account'),
+              semanticsLabel: context.t('auth_onboarding.s_b83717e1'),
               onTap: state.isLoggingIn ? null : cubit.navigateToRegister,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -761,7 +734,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                   vertical: 10.0,
                 ),
                 child: BalancedCjkLabel(
-                  context.tr('还没有账号？立即注册', 'New here? Create an account'),
+                  context.t('auth_onboarding.s_b83717e1'),
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
@@ -805,7 +778,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('当前服务器未开放公开注册', 'Public Registration Disabled'),
+                  context.t('auth_onboarding.s_115cbf6e'),
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -814,10 +787,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  context.tr(
-                    '管理员已关闭公开注册入口，请联系服务器管理员为您创建账号。',
-                    'Public registration has been disabled by the administrator. Please contact your server admin.',
-                  ),
+                  context.t('auth_onboarding.s_3dbfff36'),
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.4,
@@ -827,7 +797,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 const SizedBox(height: 14.0),
                 HigButton(
                   key: const ValueKey<String>('reg_closed_back_to_login_btn'),
-                  label: context.tr('已有账号？返回登录', 'Back to Sign In'),
+                  label: context.t('auth_onboarding.s_3b73fa57'),
                   expandFullWidth: true,
                   onPressed: () => cubit.navigateToLogin(),
                 ),
@@ -850,7 +820,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('账号已创建，请前往登录页登录', 'Account Created — Please Sign In'),
+                  context.t('auth_onboarding.s_d8a9d5b4'),
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -859,10 +829,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  context.tr(
-                    '账号 "${state.lastRegisteredUsername}" 已注册成功，请点击下方按钮返回登录页完成首次登录。',
-                    'Account "${state.lastRegisteredUsername}" is ready. Tap below to sign in.',
-                  ),
+                  context.t('auth_onboarding.s_bf02624e', <String, Object?>{'p0': state.lastRegisteredUsername}),
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.4,
@@ -872,7 +839,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 const SizedBox(height: 12.0),
                 HigButton(
                   key: const ValueKey<String>('reg_autologin_fail_back_btn'),
-                  label: context.tr('携带账号返回登录页', 'Continue to Sign In'),
+                  label: context.t('auth_onboarding.s_f88ef610'),
                   expandFullWidth: true,
                   onPressed: () => cubit.navigateToLogin(
                     prefillUsername: state.lastRegisteredUsername,
@@ -899,7 +866,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('正在为您准备默认分组与账本…', 'Preparing Default Group & Ledger…'),
+                  context.t('auth_onboarding.s_e2948224'),
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -908,10 +875,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  context.tr(
-                    '正在同步账本空间（第 ${state.currentPollBeat} / 6 次检查）…',
-                    'Syncing ledger workspace (check ${state.currentPollBeat} / 6)…',
-                  ),
+                  context.t('auth_onboarding.s_7fd25fed', <String, Object?>{'p0': state.currentPollBeat}),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.primaryInk,
@@ -920,7 +884,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 const SizedBox(height: 12.0),
                 HigButton(
                   key: const ValueKey<String>('reg_poll_cancel_to_login_btn'),
-                  label: context.tr('取消并带账号回登录', 'Cancel & Return to Sign In'),
+                  label: context.t('auth_onboarding.s_089b16d7'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: cubit.cancelPollingAndReturnToLogin,
@@ -944,7 +908,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('默认账本已准备就绪', 'Default Ledger Ready'),
+                  context.t('auth_onboarding.s_82f26c2b'),
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -953,10 +917,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  context.tr(
-                    '已绑定默认分组：${state.hydratedBootstrap?.activeGroup.groupName ?? ""}',
-                    'Bound to default group: ${state.hydratedBootstrap?.activeGroup.groupName ?? ""}',
-                  ),
+                  context.t('auth_onboarding.s_1eedcb2d', <String, Object?>{'p0': state.hydratedBootstrap?.activeGroup.groupName ?? ""}),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.primaryInk,
@@ -981,7 +942,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('默认账本仍在准备中', 'Default Ledger Still Preparing'),
+                  context.t('auth_onboarding.s_db144859'),
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -990,10 +951,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 ),
                 const SizedBox(height: 8.0),
                 Text(
-                  context.tr(
-                    '服务器仍在为您准备默认分组与账本。点击下方按钮可再次检查进度，不会重复提交注册。',
-                    'The server is still setting up your default group and ledger. Tap below to check progress without re-registering.',
-                  ),
+                  context.t('auth_onboarding.s_0f8f756b'),
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.4,
@@ -1003,7 +961,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 const SizedBox(height: 12.0),
                 HigButton(
                   key: const ValueKey<String>('reg_poll_retry_btn'),
-                  label: context.tr('重新检查准备进度', 'Check Setup Progress Again'),
+                  label: context.t('auth_onboarding.s_ade95c30'),
                   isBlindHighFrequency: true,
                   expandFullWidth: true,
                   onPressed: cubit.retryDefaultGroupPollingOnly,
@@ -1011,7 +969,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 const SizedBox(height: 8.0),
                 HigButton(
                   key: const ValueKey<String>('reg_poll_cancel_to_login_btn'),
-                  label: context.tr('取消并带账号回登录', 'Cancel & Return to Sign In'),
+                  label: context.t('auth_onboarding.s_089b16d7'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: cubit.cancelPollingAndReturnToLogin,
@@ -1058,8 +1016,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 textFieldKey: const ValueKey<String>('reg_username_field'),
                 controller: _regUserCtrl,
                 focusNode: _regUserFocusNode,
-                label: context.tr('用户名', 'Username'),
-                hintText: context.tr('必填，用于登录', 'Required, used for sign-in'),
+                label: context.t('auth_onboarding.s_a95b352e'),
+                hintText: context.t('auth_onboarding.s_4a57f501'),
                 autocorrect: false,
                 enableSuggestions: false,
                 enabled: !isSubmitting,
@@ -1071,8 +1029,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               HigCupertinoTextFieldRow(
                 textFieldKey: const ValueKey<String>('reg_nickname_field'),
                 controller: _regNickCtrl,
-                label: context.tr('显示昵称', 'Display Name'),
-                hintText: context.tr('必填，账本内展示名称', 'Required, shown in ledgers'),
+                label: context.t('auth_onboarding.s_67efe55a'),
+                hintText: context.t('auth_onboarding.s_aa6890a5'),
                 enabled: !isSubmitting,
               ),
               const HigInsetHairline(
@@ -1081,8 +1039,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               HigCupertinoTextFieldRow(
                 textFieldKey: const ValueKey<String>('reg_password_field'),
                 controller: _regPwdCtrl,
-                label: context.tr('登录密码', 'Password'),
-                hintText: context.tr('请输入 6~50 位密码', '6–50 characters'),
+                label: context.t('auth_onboarding.s_d723ac38'),
+                hintText: context.t('auth_onboarding.s_a9308091'),
                 obscureText: true,
                 autocorrect: false,
                 enableSuggestions: false,
@@ -1095,8 +1053,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 textFieldKey:
                     const ValueKey<String>('reg_confirm_password_field'),
                 controller: _regConfirmPwdCtrl,
-                label: context.tr('确认密码', 'Confirm'),
-                hintText: context.tr('请再次输入相同密码', 'Re-enter password'),
+                label: context.t('auth_onboarding.s_743df402'),
+                hintText: context.t('auth_onboarding.s_c14381ee'),
                 obscureText: true,
                 autocorrect: false,
                 enableSuggestions: false,
@@ -1112,14 +1070,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 6.0),
             child: Text(
               state.isUsernameRepeated
-                  ? context.tr(
-                      '用户名 "${state.checkedUsername}" 已被占用',
-                      'Username "${state.checkedUsername}" is already taken',
-                    )
-                  : context.tr(
-                      '用户名 "${state.checkedUsername}" 可用',
-                      'Username "${state.checkedUsername}" is available',
-                    ),
+                  ? context.t('auth_onboarding.s_617a36ee', <String, Object?>{'p0': state.checkedUsername})
+                  : context.t('auth_onboarding.s_5e9a3252', <String, Object?>{'p0': state.checkedUsername}),
               key: const ValueKey<String>('reg_username_repeat_hint'),
               style: TextStyle(
                 fontSize: 12.0,
@@ -1133,7 +1085,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         ],
         if (showRoleSelector) ...<Widget>[
           HigGroupedSectionHeader(
-            context.tr('账号类型', 'Account Role'),
+            context.t('auth_onboarding.s_f24d7360'),
           ),
           if (state.allowRegisterRoles.length <= 6)
             Wrap(
@@ -1143,7 +1095,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               children: state.allowRegisterRoles.isEmpty
                   ? <Widget>[
                       Text(
-                        context.tr('正在加载账号类型…', 'Loading account roles…'),
+                        context.t('auth_onboarding.s_0f880273'),
                         style: TextStyle(
                           fontSize: 12.0,
                           color: surfaces.mutedInk,
@@ -1167,14 +1119,14 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             FbPickerSummaryRow(
               key: const ValueKey<String>('reg_role_picker_row'),
               leadingIcon: Icons.badge_outlined,
-              label: context.tr('账号类型', 'Account Role'),
+              label: context.t('auth_onboarding.s_f24d7360'),
               summaryText: () {
                 for (final RoleDto r in state.allowRegisterRoles) {
                   if (r.roleId == effectiveRoleId) {
                     return _friendlyRoleDisplayName(context, r.roleName);
                   }
                 }
-                return context.tr('请选择账号类型', 'Select account role');
+                return context.t('auth_onboarding.s_7ccb0c8b');
               }(),
               isPlaceholder: effectiveRoleId == null,
               enabled: !isSubmitting,
@@ -1184,8 +1136,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                       final Set<int>? picked =
                           await FbSearchablePickerSheet.show<int>(
                         context: context,
-                        title: context.tr('选择账号类型', 'Select Account Role'),
-                        searchHint: context.tr('搜索类型名称', 'Search role name'),
+                        title: context.t('auth_onboarding.s_039af962'),
+                        searchHint: context.t('auth_onboarding.s_edebd584'),
                         options: <FbPickerOption<int>>[
                           for (final RoleDto r in state.allowRegisterRoles)
                             FbPickerOption<int>(
@@ -1207,7 +1159,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             ),
         ],
         HigGroupedSectionHeader(
-          context.tr('选填联系资料', 'Optional Contact Info'),
+          context.t('auth_onboarding.s_21d4638c'),
         ),
         HigGroupedSectionCard(
           child: Column(
@@ -1215,8 +1167,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               HigCupertinoTextFieldRow(
                 textFieldKey: const ValueKey<String>('reg_phone_field'),
                 controller: _regPhoneCtrl,
-                label: context.tr('手机号码', 'Phone'),
-                hintText: context.tr('选填', 'Optional'),
+                label: context.t('auth_onboarding.s_80011afc'),
+                hintText: context.t('auth_onboarding.s_00a972f2'),
                 keyboardType: TextInputType.phone,
                 enabled: !isSubmitting,
               ),
@@ -1226,8 +1178,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               HigCupertinoTextFieldRow(
                 textFieldKey: const ValueKey<String>('reg_email_field'),
                 controller: _regEmailCtrl,
-                label: context.tr('电子邮箱', 'Email'),
-                hintText: context.tr('选填，如 user@example.com', 'Optional, e.g. user@example.com'),
+                label: context.t('auth_onboarding.s_8ca52ad1'),
+                hintText: context.t('auth_onboarding.s_3fd5d051'),
                 keyboardType: TextInputType.emailAddress,
                 enabled: !isSubmitting,
               ),
@@ -1244,9 +1196,9 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
             }
           },
           items: <(int, String)>[
-            (0, context.tr('性别：保密', 'Gender: Private')),
-            (1, context.tr('男', 'Male')),
-            (2, context.tr('女', 'Female')),
+            (0, context.t('auth_onboarding.s_8e04a097')),
+            (1, context.t('auth_onboarding.s_293be409')),
+            (2, context.t('auth_onboarding.s_24691320')),
           ]
               .map(
                 ((int, String) item) => HigSegmentItem<int>(
@@ -1274,8 +1226,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         HigButton(
           key: const ValueKey<String>('reg_submit_btn'),
           label: isSubmitting
-              ? context.tr('正在提交注册…', 'Creating Account…')
-              : context.tr('创建账号', 'Create Account'),
+              ? context.t('auth_onboarding.s_b54f2ac2')
+              : context.t('auth_onboarding.s_a8c869d0'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: (isSubmitting || state.isUsernameRepeated)
@@ -1296,7 +1248,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         Center(
           child: HigTouchTarget(
             key: const ValueKey<String>('auth_back_to_login_link'),
-            semanticsLabel: context.tr('已有账号？返回登录', 'Already have an account? Sign In'),
+            semanticsLabel: context.t('auth_onboarding.s_8b9e986e'),
             onTap: isSubmitting ? null : () => cubit.navigateToLogin(),
             child: Padding(
               padding: const EdgeInsets.symmetric(
@@ -1304,7 +1256,7 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 vertical: 10.0,
               ),
               child: BalancedCjkLabel(
-                context.tr('已有账号？返回登录', 'Already have an account? Sign In'),
+                context.t('auth_onboarding.s_8b9e986e'),
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
@@ -1321,10 +1273,10 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
   static String _friendlyRoleDisplayName(BuildContext context, String raw) {
     final String clean = raw.trim();
     if (clean.isEmpty || clean == '普通角色' || clean.toLowerCase() == 'common') {
-      return context.tr('标准成员', 'Standard Member');
+      return context.t('auth_onboarding.s_c329161a');
     }
     if (clean.toLowerCase() == 'admin' || clean == '管理员' || clean == '系统管理员') {
-      return context.tr(clean, 'Administrator');
+      return context.isEn ? 'Administrator' : clean;
     }
     return context.trMsg(clean);
   }
@@ -1348,8 +1300,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           child: HigCupertinoTextFieldRow(
             textFieldKey: fieldKey,
             controller: controller,
-            label: context.tr('验证码', 'Captcha'),
-            hintText: context.tr('请输入下方图形验证码', 'Enter the code shown below'),
+            label: context.t('auth_onboarding.s_c87478a4'),
+            hintText: context.t('auth_onboarding.s_d9b4f66d'),
             autocorrect: false,
             enableSuggestions: false,
             onChanged: (_) => setState(() {}),
@@ -1367,20 +1319,17 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               isEmptyState:
                   (state.captcha?.captchaCodeImg ?? '').trim().isEmpty,
               emptyLabel: state.isLoadingCaptcha
-                  ? context.tr('加载验证码…', 'Loading captcha…')
-                  : context.tr('点击获取验证码', 'Tap to load captcha'),
+                  ? context.t('auth_onboarding.s_1275c858')
+                  : context.t('auth_onboarding.s_b2b441cf'),
               onTapRefresh: canRefresh ? cubit.refreshCaptcha : null,
             ),
             HigButton(
               key: refreshBtnKey,
               label: state.isCaptchaInCooldown
-                  ? context.tr(
-                      '冷却 ${state.captchaCooldownSeconds}s',
-                      'Wait ${state.captchaCooldownSeconds}s',
-                    )
+                  ? context.t('auth_onboarding.s_a9579ac4', <String, Object?>{'p0': state.captchaCooldownSeconds})
                   : (state.isLoadingCaptcha
-                      ? context.tr('刷新中…', 'Refreshing…')
-                      : context.tr('换一张', 'Refresh')),
+                      ? context.t('auth_onboarding.s_85a24304')
+                      : context.t('app.s_449e403d')),
               variant: HigButtonVariant.secondary,
               onPressed: canRefresh ? cubit.refreshCaptcha : null,
             ),

@@ -77,10 +77,7 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
                 children: <Widget>[
                   Expanded(
                     child: BalancedCjkLabel(
-                      context.tr(
-                        '检测到旧版非加密连接，请升级为 HTTPS 安全连接',
-                        'Unencrypted HTTP Detected — Please Upgrade to HTTPS',
-                      ),
+                      context.t('auth_onboarding.s_d27c8a36'),
                       style: TextStyle(
                         fontSize: 14.0,
                         fontWeight: FontWeight.w700,
@@ -93,10 +90,7 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
                     key: const ValueKey<String>(
                       'legacy_http_upgrade_dismiss_btn',
                     ),
-                    semanticsLabel: context.tr(
-                      '关闭旧版连接提示',
-                      'Dismiss legacy HTTP upgrade notice',
-                    ),
+                    semanticsLabel: context.t('auth_onboarding.s_8ffcd491'),
                     onTap: onDismissTap ?? () {},
                     child: Center(
                       child: DecoratedBox(
@@ -121,10 +115,7 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(right: 6.0),
                 child: Text(
-                  context.tr(
-                    '为保护账本隐私，好记已停止连接旧地址 ${upgradeState.legacyHttpUrl}，请切换至 ${upgradeState.suggestedHttpsUrl} 并核对服务器证书指纹。',
-                    'To protect your ledger privacy, FortuneBoot blocked ${upgradeState.legacyHttpUrl}. Switch to ${upgradeState.suggestedHttpsUrl} and verify the server fingerprint.',
-                  ),
+                  context.t('auth_onboarding.s_750ce52b', <String, Object?>{'p0': upgradeState.legacyHttpUrl, 'p1': upgradeState.suggestedHttpsUrl}),
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.35,
@@ -139,10 +130,7 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
                   key: const ValueKey<String>('legacy_http_upgrade_action_btn'),
                   minWidth: HigTouchTargets.minBlindControlDimension,
                   minHeight: HigTouchTargets.minBlindControlDimension,
-                  semanticsLabel: context.tr(
-                    '升级至 HTTPS 并核验证书指纹',
-                    'Upgrade to HTTPS & Verify Fingerprint',
-                  ),
+                  semanticsLabel: context.t('auth_onboarding.s_ac542497'),
                   onTap: onStartHttpsPinningTap ?? () {},
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -156,10 +144,7 @@ class LegacyHttpUpgradeBanner extends StatelessWidget {
                       ),
                       child: Center(
                         child: BalancedCjkLabel(
-                          context.tr(
-                            '升级至 HTTPS 并核验证书指纹',
-                            'Upgrade to HTTPS & Verify Fingerprint',
-                          ),
+                          context.t('auth_onboarding.s_ac542497'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13.0,

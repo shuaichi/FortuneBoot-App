@@ -193,7 +193,7 @@ class HigAdaptiveModal extends StatelessWidget {
           buttonKey: const ValueKey<String>(
             'hig_adaptive_modal_close_btn',
           ),
-          semanticsLabel: context.tr('关闭弹窗', 'Close'),
+          semanticsLabel: context.t('design_system.s_dc958319'),
           onPressed: onClose,
         ),
       ],

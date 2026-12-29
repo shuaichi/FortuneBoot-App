@@ -233,7 +233,7 @@ class _MaskedToastOverlayState extends State<MaskedToastOverlay> {
                               const SizedBox(width: 8.0),
                               HigIconButton(
                                 icon: Icons.close_rounded,
-                                semanticsLabel: context.tr('关闭提示', 'Dismiss'),
+                                semanticsLabel: context.t('design_system.s_f2124779'),
                                 onPressed: widget.controller.dismiss,
                                 foregroundColor: card.foreground,
                                 backgroundColor: card.tintSurface,

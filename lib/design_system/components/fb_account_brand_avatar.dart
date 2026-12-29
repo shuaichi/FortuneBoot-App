@@ -305,6 +305,7 @@ class FbAccountBrandAvatar extends StatelessWidget {
       2 => Icons.credit_card_rounded,
       3 => Icons.savings_rounded,
       4 => Icons.real_estate_agent_rounded,
+      5 => Icons.savings_outlined,
       _ => Icons.account_balance_wallet_rounded,
     };
   }
@@ -317,6 +318,7 @@ class FbAccountBrandAvatar extends StatelessWidget {
       2 => HigBadgeTone.orderIndigo,
       3 => HigBadgeTone.focusBlue,
       4 => HigBadgeTone.pendingAmber,
+      5 => HigBadgeTone.successTeal,
       _ => HigBadgeTone.successTeal,
     };
   }

@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/errors/fortune_failure.dart';
+import 'package:fortuneboot/core/l10n/compiled_locale_catalog.g.dart';
 import 'package:fortuneboot/domain_shared/master_data/master_data_shared_contracts.dart';
 import 'package:meta/meta.dart';
 
@@ -17,7 +18,7 @@ enum VisualCronFrequency {
   final String labelEn;
 
   String labelForLocale(String? languageCode) =>
-      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'enum.cron_freq.$wireKey');
 }
 
 /// Quartz 星期枚举（周一至周日 UI 展示顺序；输出采用无歧义英文三字母缩写 `MON..SUN`，双向兼容解析 Quartz 数字 `1=SUN..7=SAT`）。
@@ -51,7 +52,7 @@ enum QuartzWeekday {
   final String labelEn;
 
   String labelForLocale(String? languageCode) =>
-      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'enum.weekday.$quartzSymbol');
 
   /// 双向解析单个 Quartz 星期 token（仅接受无修饰符的 `MON..SUN` 或 `1..7`；含 `#`/`L`/`/`/`-` 返回 `null`）。
   static QuartzWeekday? tryParseSingleToken(String rawToken) {

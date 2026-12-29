@@ -72,7 +72,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     CustomBillingPeriodWindow? win,
   ) {
     if (win == null || win.startDate.length < 7) {
-      return context.tr('本月账期', 'This Period');
+      return context.t('dashboard.s_c94da0df');
     }
     if (!win.usesCustomPeriodType3) {
       final String year = win.startDate.substring(0, 4);
@@ -166,10 +166,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 if (state.isInitialLoading) ...<Widget>[
                   HigDecoupledPulseSkeleton(
                     key: const ValueKey<String>('dashboard_loading_skeleton'),
-                    statusLabel: context.tr(
-                      '正在同步总览资产与账期数据...',
-                      'Syncing overview assets and period data…',
-                    ),
+                    statusLabel: context.t('dashboard.s_aa00bccd'),
                     placeholderBarCount: 4,
                   ),
                 ] else if (state.isNetworkDisconnected) ...<Widget>[
@@ -177,11 +174,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     key: const ValueKey<String>(
                       'dashboard_network_disconnected_card',
                     ),
-                    title: context.tr('总览暂未连接至服务器', 'Overview Disconnected'),
+                    title: context.t('dashboard.s_beba5e14'),
                     message: context.trMsg(
                       state.overviewError ?? '请检查网络连接后重试',
                     ),
-                    retryLabel: context.tr('重新同步', 'Sync Again'),
+                    retryLabel: context.t('dashboard.s_51d3c362'),
                     isNetworkDisconnected: true,
                     onRetry: () => widget.cubit.refreshAllParallel(),
                   ),
@@ -248,10 +245,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final Widget periodPill = HigTouchTarget(
       key: const ValueKey<String>('dashboard_billing_period_badge'),
-      semanticsLabel: context.tr(
-        '当前统计账期 $periodLabel，点击查看统计口径',
-        'Current billing period $periodLabel, tap for accounting rules',
-      ),
+      semanticsLabel: context.t('dashboard.s_50ebfc46', <String, Object?>{'p0': periodLabel}),
       onTap: () => widget.cubit.openIncludePolicyModal(),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -299,13 +293,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       HigIconButton(
         key: const ValueKey<String>('dashboard_open_include_policy_btn'),
         icon: Icons.info_outline_rounded,
-        semanticsLabel: context.tr('统计口径说明', 'Accounting Rules'),
+        semanticsLabel: context.t('dashboard.s_bb09dcba'),
         onPressed: () => widget.cubit.openIncludePolicyModal(),
       ),
       if (state.isEditingLayout)
         HigActionChip(
           key: const ValueKey<String>('dashboard_toggle_layout_edit_btn'),
-          label: context.tr('完成布局', 'Done'),
+          label: context.t('dashboard.s_2dde7ea0'),
           leadingIcon: Icons.check_circle_outline,
           selected: true,
           onTap: () => widget.cubit.toggleLayoutEditingMode(),
@@ -314,13 +308,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         HigIconButton(
           key: const ValueKey<String>('dashboard_toggle_layout_edit_btn'),
           icon: Icons.dashboard_customize_outlined,
-          semanticsLabel: context.tr('看板布局', 'Customize Layout'),
+          semanticsLabel: context.t('dashboard.s_20c23490'),
           onPressed: () => widget.cubit.toggleLayoutEditingMode(),
         ),
       HigIconButton(
         key: const ValueKey<String>('dashboard_refresh_all_btn'),
         icon: Icons.refresh_outlined,
-        semanticsLabel: context.tr('刷新总览看板', 'Refresh Overview'),
+        semanticsLabel: context.t('dashboard.s_0dd5bc03'),
         onPressed: () => widget.cubit.refreshAllParallel(),
       ),
     ];
@@ -371,14 +365,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         padding: const EdgeInsets.all(12.0),
         child: Text(
           count > 0
-              ? context.tr(
-                  '汇率提示：当前账本有 $count 笔未配置汇率的外币流水，暂未折算计入本位币汇总。',
-                  'FX Notice: $count foreign-currency entries lack an exchange rate and are excluded from base-currency totals.',
-                )
-              : context.tr(
-                  '汇率提示：当前账本存在未配置汇率的外币流水，暂未折算计入本位币汇总。',
-                  'FX Notice: Some foreign-currency entries lack an exchange rate and are excluded from base-currency totals.',
-                ),
+              ? context.t('dashboard.s_50cdaaf6', <String, Object?>{'p0': count})
+              : context.t('dashboard.s_ebb2ac95'),
           style: TextStyle(
             fontSize: 12.0,
             fontWeight: FontWeight.w600,
@@ -404,7 +392,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         state.orderSummaryError != null) {
       return HigModuleInlineRetryCard(
         key: const ValueKey<String>('dashboard_pending_capsules_retry_card'),
-        title: context.tr('待确认提醒加载失败', 'Failed to Load Pending Alerts'),
+        title: context.t('dashboard.s_1b924268'),
         message: context.trMsg(
           state.normalUnconfirmedError ?? state.orderSummaryError ?? '请重试',
         ),
@@ -425,16 +413,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final String rightTitle =
         orderRes?.capsuleTitleForLocale(context.languageCode) ??
-            context.tr('报销/借贷待确认', 'Pending Claims/Loans');
+            context.t('dashboard.s_219b9e2d');
 
     Widget? leftCapsule;
     if (leftCount > 0) {
       leftCapsule = HigTouchTarget(
         key: const ValueKey<String>('dashboard_left_normal_unconfirmed_capsule'),
-        semanticsLabel: context.tr(
-          '有 $leftCount 笔账单待确认，点击前往核对',
-          '$leftCount unconfirmed bills, tap to review',
-        ),
+        semanticsLabel: context.t('dashboard.s_0a209eb6', <String, Object?>{'p0': leftCount}),
         onTap: () {
           widget.cubit.penetrateToUnconfirmedNormalBills();
           widget.onNavigateToBillsTab?.call();
@@ -463,7 +448,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       Text(
-                        context.tr('待确认账单', 'Unconfirmed Bills'),
+                        context.t('dashboard.s_7e9e870f'),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -483,7 +468,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                       Text(
-                        context.tr('笔 · 去核对', '· Review'),
+                        context.t('dashboard.s_dc73ad3c'),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w600,
@@ -509,10 +494,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (rightCount > 0) {
       rightCapsule = HigTouchTarget(
         key: const ValueKey<String>('dashboard_right_order_pending_capsule'),
-        semanticsLabel: context.tr(
-          '有 $rightCount 笔$rightTitle，点击去处理',
-          '$rightCount $rightTitle, tap to handle',
-        ),
+        semanticsLabel: context.t('dashboard.s_a870b9aa', <String, Object?>{'p0': rightCount, 'p1': rightTitle}),
         onTap: () => widget.cubit.penetrateToFinanceOrdersWorkbench(),
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -561,7 +543,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                       Text(
-                        context.tr('笔 · 去处理', '· Handle'),
+                        context.t('dashboard.s_737c2d93'),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w600,
@@ -611,10 +593,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             key: const ValueKey<String>(
               'dashboard_reconciliation_orphan_warning_badge',
             ),
-            semanticsLabel: context.tr(
-              '账务核对提醒：待核对单据 ${summary.reviewRequiredCount} 份，历史待归属流水 ${summary.orphanLegacyBillCount} 笔，点击核对',
-              'Reconciliation notice: ${summary.reviewRequiredCount} orders awaiting review, ${summary.orphanLegacyBillCount} unassigned legacy bills',
-            ),
+            semanticsLabel: context.t('dashboard.s_c58bca23', <String, Object?>{'p0': summary.reviewRequiredCount, 'p1': summary.orphanLegacyBillCount}),
             onTap: () => widget.cubit.openOrderReconciliationWorkbench(),
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -629,10 +608,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        context.tr(
-                          '账务核对提醒：${summary.reviewRequiredCount} 份单据待核对 · ${summary.orphanLegacyBillCount} 笔历史流水待归属',
-                          'Reconciliation: ${summary.reviewRequiredCount} order(s) to review · ${summary.orphanLegacyBillCount} legacy bill(s) unassigned',
-                        ),
+                        context.t('dashboard.s_6b8e7769', <String, Object?>{'p0': summary.reviewRequiredCount, 'p1': summary.orphanLegacyBillCount}),
                         style: TextStyle(
                           fontSize: 12.0,
                           fontWeight: FontWeight.w600,
@@ -766,10 +742,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(width: 12.0),
                 Expanded(
                   child: BalancedCjkLabel(
-                    context.tr(
-                      '开启第一笔账单：请先添加一个常用资金账户（如微信、支付宝或储蓄卡）',
-                      'Record your first entry: Add a frequently used account first (e.g. Checking, Card, or Wallet)',
-                    ),
+                    context.t('dashboard.s_ca595f18'),
                     style: TextStyle(
                       fontSize: 14.0,
                       fontWeight: FontWeight.w600,
@@ -783,7 +756,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 14.0),
             HigButton(
               key: const ValueKey<String>('dashboard_create_first_account_btn'),
-              label: context.tr('+ 添加首个资金账户', '+ Add First Account'),
+              label: context.t('dashboard.s_f080bb78'),
               expandFullWidth: true,
               onPressed: widget.onCreateFirstAccountTap,
             ),
@@ -819,14 +792,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('总览卡片显示与顺序', 'Overview Cards & Order'),
+                  context.t('dashboard.s_5d79dad5'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 HigButton(
                   key: const ValueKey<String>(
                     'dashboard_layout_reset_default_btn',
                   ),
-                  label: context.tr('恢复默认布局', 'Reset Default'),
+                  label: context.t('dashboard.s_3d500b9c'),
                   variant: HigButtonVariant.secondary,
                   onPressed: () =>
                       widget.cubit.resetLayoutToCanonicalDefault(),
@@ -876,7 +849,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                             value: true,
                             semanticsLabel:
-                                '${context.tr("隐藏", "Hide")} $cardTitle',
+                                '${context.t('dashboard.s_f514f3dd')} $cardTitle',
                             onChanged: canHide
                                 ? (_) =>
                                     widget.cubit.moveCardToHiddenTray(cardId)
@@ -901,7 +874,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                             icon: Icons.arrow_upward_rounded,
                             semanticsLabel:
-                                '${context.tr("上移", "Move up")} $cardTitle',
+                                '${context.t('dashboard.s_2b6b3bdc')} $cardTitle',
                             onPressed: canMoveUp
                                 ? () => widget.cubit.moveCardUp(cardId)
                                 : null,
@@ -912,7 +885,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                             icon: Icons.arrow_downward_rounded,
                             semanticsLabel:
-                                '${context.tr("下移", "Move down")} $cardTitle',
+                                '${context.t('dashboard.s_acc0e627')} $cardTitle',
                             onPressed: canMoveDown
                                 ? () => widget.cubit.moveCardDown(cardId)
                                 : null,
@@ -924,7 +897,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 'dashboard_card_drag_handle_${cardId.wireId}',
                               ),
                               semanticsLabel:
-                                  '${context.tr("拖拽移动", "Drag to reorder")} $cardTitle',
+                                  '${context.t('dashboard.s_e583417a')} $cardTitle',
                               child: Center(
                                 child: Icon(
                                   Icons.drag_handle_rounded,
@@ -943,7 +916,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const SizedBox(height: 10.0),
             BalancedCjkLabel(
-              context.tr('已隐藏卡片（${hidden.length}）', 'Hidden Cards (${hidden.length})'),
+              context.t('dashboard.s_ae9365f8', <String, Object?>{'p0': hidden.length}),
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -953,7 +926,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 8.0),
             if (hidden.isEmpty)
               Text(
-                context.tr('当前全部卡片均已显示在首页', 'All cards are currently visible on Overview'),
+                context.t('dashboard.s_a6fefdca'),
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               )
             else
@@ -979,7 +952,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           value: false,
                           semanticsLabel:
-                              '${context.tr("显示", "Show")} ${hiddenId.titleForLocale(context.languageCode)}',
+                              '${context.t('dashboard.s_f76b692e')} ${hiddenId.titleForLocale(context.languageCode)}',
                           onChanged: (_) => widget.cubit
                               .restoreCardFromHiddenTray(hiddenId),
                         ),
@@ -1025,10 +998,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             cardId == DashboardCardId.trend)) {
       return HigModuleInlineRetryCard(
         key: ValueKey<String>('dashboard_card_error_${cardId.wireId}'),
-        title: context.tr(
-          '${cardId.titleZh} 加载失败',
-          'Failed to load ${cardId.titleEn}',
-        ),
+        title: context.t('dashboard.s_ef874faf', <String, Object?>{'p0': cardId.titleZh, 'p1': cardId.titleEn}),
         message: context.trMsg(state.overviewError!),
         onRetry: () => widget.cubit.retryOverviewSlice(),
       );
@@ -1046,12 +1016,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case DashboardCardId.monthExpense:
         return _buildMonthMetricCard(
           key: const ValueKey<String>('dashboard_card_monthExpense'),
-          title: context.tr('本账期支出', 'Period Expense'),
+          title: context.t('dashboard.s_035abaa9'),
           amount: state.overview.period.expense,
           tone: AmountSemanticTone.negativeOutflow,
           ringRate: state.overview.ringExpenseRate,
           secondarySummaryLabel:
-              context.tr('日均支出 / 单笔最高', 'Daily Avg / Max Single'),
+              context.t('dashboard.s_762751eb'),
           secondaryAmountA: state.overview.avgDailyExpense,
           secondaryAmountB: state.overview.maxSingleExpense,
           surfaces: surfaces,
@@ -1062,11 +1032,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case DashboardCardId.monthIncome:
         return _buildMonthMetricCard(
           key: const ValueKey<String>('dashboard_card_monthIncome'),
-          title: context.tr('本账期收入', 'Period Income'),
+          title: context.t('dashboard.s_f64bf6c9'),
           amount: state.overview.period.income,
           tone: AmountSemanticTone.positiveInflow,
           ringRate: state.overview.ringIncomeRate,
-          secondarySummaryLabel: context.tr('本账期结余', 'Period Surplus'),
+          secondarySummaryLabel: context.t('dashboard.s_3802ddf9'),
           secondaryAmountA: state.overview.period.surplus,
           surfaces: surfaces,
           textStyles: textStyles,
@@ -1135,7 +1105,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('当前分组净资产', 'Group Net Worth'),
+              context.t('app.s_5b08f729'),
               style: textStyles.bodyPrimary(
                 color: HigColorTokens.cardPrimaryLight,
               ),
@@ -1161,13 +1131,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final bool stackSingle =
                     scale >= 1.75 || constraints.maxWidth < 230.0;
                 final Widget a = _buildHeroMetricPair(
-                  label: context.tr('总资产', 'Total Assets'),
+                  label: context.t('dashboard.s_aebff6dd'),
                   amountKey: const ValueKey<String>('hero_total_assets_amount'),
                   money: state.overview.totalAssets,
                   currencyPrefix: currencyPrefix,
                 );
                 final Widget b = _buildHeroMetricPair(
-                  label: context.tr('总负债', 'Total Liabilities'),
+                  label: context.t('dashboard.s_6676d76d'),
                   amountKey: const ValueKey<String>(
                     'hero_total_liabilities_amount',
                   ),
@@ -1203,17 +1173,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final bool stackSingle =
                     scale >= 1.65 || constraints.maxWidth < 280.0;
                 final Widget inc = _buildHeroMetricPair(
-                  label: context.tr('本期收入', 'Income'),
+                  label: context.t('dashboard.s_170102a9'),
                   money: state.overview.period.income,
                   currencyPrefix: currencyPrefix,
                 );
                 final Widget exp = _buildHeroMetricPair(
-                  label: context.tr('本期支出', 'Expense'),
+                  label: context.t('dashboard.s_d5825031'),
                   money: state.overview.period.expense,
                   currencyPrefix: currencyPrefix,
                 );
                 final Widget sur = _buildHeroMetricPair(
-                  label: context.tr('本期结余', 'Surplus'),
+                  label: context.t('dashboard.s_adf789b8'),
                   money: state.overview.period.surplus,
                   currencyPrefix: currencyPrefix,
                 );
@@ -1322,7 +1292,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        context.tr('环比 ', 'vs Prev '),
+                        context.t('dashboard.s_2ea9e089'),
                         style: TextStyle(
                           fontSize: 12.0,
                           color: surfaces.mutedInk,
@@ -1421,13 +1391,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('近期趋势快览', 'Recent Trend'),
+                  context.t('dashboard.s_5d429972'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 const SizedBox(height: 10.0),
                 if (points.isEmpty)
                   Text(
-                    context.tr('当前账期暂无趋势记录', 'No trend data for this period'),
+                    context.t('dashboard.s_fc597e2e'),
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   )
                 else
@@ -1513,7 +1483,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (state.recentBillsError != null) {
       return HigModuleInlineRetryCard(
         key: const ValueKey<String>('dashboard_card_error_recentBills'),
-        title: context.tr('近期流水加载失败', 'Failed to Load Recent Entries'),
+        title: context.t('dashboard.s_6a2053e4'),
         message: context.trMsg(state.recentBillsError!),
         onRetry: () => widget.cubit.retryCompanionCardsSlice(),
       );
@@ -1538,12 +1508,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
               runSpacing: 8.0,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('近期入账流水', 'Recent Entries'),
+                  context.t('dashboard.s_df975396'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 HigActionChip(
                   key: const ValueKey<String>('dashboard_view_all_bills_chip'),
-                  label: context.tr('查看全部流水', 'View All'),
+                  label: context.t('dashboard.s_e34db124'),
                   onTap: () => widget.onNavigateToBillsTab?.call(),
                 ),
               ],
@@ -1551,7 +1521,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 10.0),
             if (state.recentBills.isEmpty)
               Text(
-                context.tr('当前账本暂无近期入账记录', 'No recent entries in this ledger'),
+                context.t('dashboard.s_3f74f68f'),
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               )
             else
@@ -1651,8 +1621,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               key: const ValueKey<String>('stage_filter_min_amount_field'),
               controller: _quickThresholdController,
               currencyPrefix: currencyPrefix,
-              labelText: context.tr('大额流水快捷筛选', 'Large Entry Quick Filter'),
-              hintText: context.tr('输入最低金额查看大额流水', 'Min amount filter'),
+              labelText: context.t('dashboard.s_d3d51c32'),
+              hintText: context.t('dashboard.s_2c22c91c'),
             ),
             const SizedBox(height: 8.0),
             Align(
@@ -1661,7 +1631,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 key: const ValueKey<String>(
                   'dashboard_apply_min_threshold_chip',
                 ),
-                label: context.tr('查看大额流水', 'Filter Large Entries'),
+                label: context.t('dashboard.s_bc73c3b9'),
                 onTap: () {
                   final DecimalMoney? parsed =
                       DecimalMoney.tryParse(_quickThresholdController.text);
@@ -1689,7 +1659,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (state.categoryTopError != null) {
       return HigModuleInlineRetryCard(
         key: const ValueKey<String>('dashboard_card_error_categoryTop'),
-        title: context.tr('本账期支出构成加载失败', 'Failed to Load Top Categories'),
+        title: context.t('dashboard.s_50552626'),
         message: context.trMsg(state.categoryTopError!),
         onRetry: () => widget.cubit.retryCompanionCardsSlice(),
       );
@@ -1712,13 +1682,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('本账期支出构成', 'Top Expense Categories'),
+                  context.t('dashboard.s_529941dc'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 const SizedBox(height: 10.0),
                 if (shares.isEmpty)
                   Text(
-                    context.tr('本账期暂无支出分类记录', 'No expense categories recorded this period'),
+                    context.t('dashboard.s_29e1a55b'),
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   )
                 else
@@ -1744,7 +1714,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 children: <Widget>[
                                   Text(
                                     item.name == '未分类'
-                                        ? context.tr('未分类', 'Uncategorized')
+                                        ? context.t('dashboard.s_3e81a85f')
                                         : item.name,
                                     style: TextStyle(
                                       fontSize: 13.0,
@@ -1817,21 +1787,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('快捷记账', 'Quick Record'),
+              context.t('dashboard.s_1633b5a5'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 8.0),
             Text(
-              context.tr(
-                '一键打开极速记账台，支持支出、收入、转账与理财收益。',
-                'Open the Quick Record studio for expenses, income, transfers, and investment returns.',
-              ),
+              context.t('dashboard.s_71f94fe2'),
               style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
             ),
             const SizedBox(height: 10.0),
             HigButton(
               key: const ValueKey<String>('dashboard_quick_add_card_open_btn'),
-              label: context.tr('立即记一笔', 'Record Now'),
+              label: context.t('dashboard.s_9a1f0999'),
               leadingIcon: Icons.add_circle_outline,
               onPressed: widget.onOpenQuickAddSheet,
             ),

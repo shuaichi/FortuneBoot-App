@@ -35,7 +35,7 @@ enum GoodsKeeperStatusEnum {
   final String labelEn;
 
   String labelForLocale(String? languageCode) =>
-      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'enum.goods_status.$code');
 
   /// 非在役态（`2 已退役` / `3 已出售`）必须填写合法 `retiredDate` 且不得早于 `purchaseDate`。
   bool get requiresRetiredDate => this != GoodsKeeperStatusEnum.active;

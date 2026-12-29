@@ -692,6 +692,53 @@ class HttpsOnlyEndpointGuard {
     }
   }
 
+  /// 解析动态头像路径（兼容反向代理路径前缀如 `/prod-api`）。
+  ///
+  /// - 绝对 `https://` 地址原样返回；`http://` 视为不安全直接返回空串；
+  /// - 相对路径（如 `/profile/avatar/abc.png`）会拼接在 `<serverOrigin><apiPathPrefix>` 之下，
+  ///   避免落到前端 SPA 根路径导致头像 404。
+  static String resolveAvatarUrl({
+    required String rawAvatar,
+    required String serverBaseUrl,
+    String apiPathPrefix = '',
+  }) {
+    final String trimmed = rawAvatar.trim();
+    if (trimmed.isEmpty) {
+      return '';
+    }
+    final String lower = trimmed.toLowerCase();
+    if (lower.startsWith('https://')) {
+      return trimmed;
+    }
+    if (lower.startsWith('http://')) {
+      return '';
+    }
+    final Uri? base = Uri.tryParse(serverBaseUrl.trim());
+    if (base == null || base.scheme.toLowerCase() != 'https' || base.host.isEmpty) {
+      return '';
+    }
+    final String origin = base.hasPort && base.port != 443
+        ? 'https://${base.host}:${base.port}'
+        : 'https://${base.host}';
+    final String relativePath = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    String prefix = apiPathPrefix.trim();
+    if (prefix.isEmpty && base.path.isNotEmpty && base.path != '/') {
+      prefix = base.path;
+    }
+    if (prefix.isNotEmpty && prefix != '/') {
+      if (!prefix.startsWith('/')) {
+        prefix = '/$prefix';
+      }
+      while (prefix.endsWith('/')) {
+        prefix = prefix.substring(0, prefix.length - 1);
+      }
+      if (!relativePath.startsWith('$prefix/')) {
+        return '$origin$prefix$relativePath';
+      }
+    }
+    return '$origin$relativePath';
+  }
+
   static Uri _tryParseUriOrThrow(String candidate, String rawOriginal) {
     try {
       return Uri.parse(candidate);

@@ -22,7 +22,7 @@ enum InsightsSubViewTab {
   final String labelEn;
 
   String labelForLocale(String? languageCode) =>
-      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'enum.insights_tab.$name');
 }
 
 /// View 6.2 深度洞察多维排行榜当前激活维度。
@@ -42,7 +42,7 @@ enum InsightsRankingDimension {
   final String labelEn;
 
   String labelForLocale(String? languageCode) =>
-      (languageCode ?? 'zh').toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'enum.insights_dim.$name');
 }
 
 /// 统计洞察完整状态快照（100% 不可变 `Equatable`，承载全部 30 个 `FortuneIncludeRest` 端点数据与分域加载状态）。

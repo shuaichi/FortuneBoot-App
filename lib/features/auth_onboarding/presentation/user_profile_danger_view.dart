@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fortuneboot/core/network/https_only_endpoint_guard.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/auth_onboarding/application/user_profile_cubit.dart';
@@ -142,16 +143,21 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                 : (sessionUser?.roleName.isNotEmpty == true
                     ? sessionUser!.roleName
                     : scopeState.roleKey);
-            final String sysAdminLabel = context.tr('系统管理员', 'System Admin');
+            final String sysAdminLabel = context.t('auth_onboarding.s_3b38a84c');
             final String displayRoleName = switch (rawRoleLabel.trim()) {
               '' || 'common' || 'COMMON' || '普通角色' || '普通成员' =>
-                context.tr('普通成员', 'Standard Member'),
+                context.t('auth_onboarding.s_c60594c1'),
               'admin' || 'ADMIN' || '系统管理员' => sysAdminLabel,
               final String other => context.trMsg(other),
             };
-            final String avatarUrl = profile?.avatar.isNotEmpty == true
+            final String rawAvatarUrl = profile?.avatar.isNotEmpty == true
                 ? profile!.avatar
                 : (sessionUser?.avatar ?? '');
+            final String avatarUrl = HttpsOnlyEndpointGuard.resolveAvatarUrl(
+              rawAvatar: rawAvatarUrl,
+              serverBaseUrl: scopeState.snapshot.serverId,
+              apiPathPrefix: scopeState.snapshot.apiPrefix,
+            );
             final int displayUserId = profile?.userId ??
                 sessionUser?.userId ??
                 scopeState.snapshot.userId ??
@@ -247,7 +253,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
   }) {
     final String badgeChar = (displayNickname.isNotEmpty
             ? displayNickname
-            : (displayUsername.isNotEmpty ? displayUsername : context.tr('好', 'F')))
+            : (displayUsername.isNotEmpty ? displayUsername : context.t('auth_onboarding.s_62ae89ad')))
         .characters
         .first
         .toUpperCase();
@@ -264,8 +270,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               child: HigTouchTarget(
                 key: const ValueKey<String>('profile_upload_avatar_btn'),
                 semanticsLabel: state.isUploadingAvatar
-                    ? context.tr('正在上传头像', 'Uploading avatar')
-                    : context.tr('点击更换个人头像', 'Tap to change avatar'),
+                    ? context.t('auth_onboarding.s_f88f9912')
+                    : context.t('auth_onboarding.s_cdc4043a'),
                 onTap: state.isUploadingAvatar
                     ? null
                     : () => widget.cubit.pickOrUploadAvatar(),
@@ -287,14 +293,42 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                           width: 1.5,
                         ),
                       ),
-                      child: Text(
-                        badgeChar,
-                        style: TextStyle(
-                          fontSize: 28.0,
-                          fontWeight: FontWeight.w700,
-                          color: semantic.focusBlue.foreground,
-                        ),
-                      ),
+                      child: avatarUrl.isEmpty
+                          ? Text(
+                              badgeChar,
+                              style: TextStyle(
+                                fontSize: 28.0,
+                                fontWeight: FontWeight.w700,
+                                color: semantic.focusBlue.foreground,
+                              ),
+                            )
+                          : ClipOval(
+                              child: Image.network(
+                                avatarUrl,
+                                key: const ValueKey<String>(
+                                  'profile_avatar_network_image',
+                                ),
+                                width: 76.0,
+                                height: 76.0,
+                                fit: BoxFit.cover,
+                                errorBuilder: (
+                                  BuildContext _,
+                                  Object _,
+                                  StackTrace? _,
+                                ) {
+                                  return Center(
+                                    child: Text(
+                                      badgeChar,
+                                      style: TextStyle(
+                                        fontSize: 28.0,
+                                        fontWeight: FontWeight.w700,
+                                        color: semantic.focusBlue.foreground,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
                     ),
                     Positioned(
                       right: 0.0,
@@ -331,7 +365,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               displayNickname.isNotEmpty
                   ? displayNickname
                   : (displayUsername.isEmpty
-                      ? context.tr('已登录用户', 'Signed-In User')
+                      ? context.t('auth_onboarding.s_438118c2')
                       : displayUsername),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
@@ -340,8 +374,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               <String>[
                 if (displayUsername.isNotEmpty) '@$displayUsername',
                 if (isBuiltInSuperAdmin &&
-                    displayRoleName != context.tr('系统管理员', 'System Admin'))
-                  '$displayRoleName · ${context.tr("系统管理员", "System Admin")}'
+                    displayRoleName != context.t('auth_onboarding.s_3b38a84c'))
+                  '$displayRoleName · ${context.t('auth_onboarding.s_3b38a84c')}'
                 else
                   displayRoleName,
               ].join(' · '),
@@ -354,8 +388,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
             const SizedBox(height: 4.0),
             Text(
               state.isUploadingAvatar
-                  ? context.tr('正在上传头像…', 'Uploading avatar…')
-                  : context.tr('轻点头像可更换新照片', 'Tap avatar to upload a new photo'),
+                  ? context.t('auth_onboarding.s_844fea42')
+                  : context.t('auth_onboarding.s_7e060b1b'),
               style: TextStyle(
                 fontSize: 11.5,
                 color: semantic.focusBlue.foreground,
@@ -369,10 +403,10 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               Text(
                 <String>[
                   if (cleanLoginDate.isNotEmpty)
-                    context.tr('最近登录 $cleanLoginDate', 'Last sign-in $cleanLoginDate'),
+                    context.t('auth_onboarding.s_1a78a0d2', <String, Object?>{'p0': cleanLoginDate}),
                   if (loginIp.isNotEmpty) 'IP $loginIp',
                   if (cleanCreateTime.isNotEmpty)
-                    context.tr('注册于 $cleanCreateTime', 'Joined $cleanCreateTime'),
+                    context.t('auth_onboarding.s_8af3e42d', <String, Object?>{'p0': cleanCreateTime}),
                 ].join(' · '),
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -449,15 +483,12 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('个人基本资料', 'Basic Profile'),
+              context.t('auth_onboarding.s_d7c34163'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              context.tr(
-                '修改昵称、手机号、电子邮箱或性别后点击保存，未改动的信息将自动保留。',
-                'Edit your display name, phone, email, or gender and tap Save. Unchanged fields are preserved.',
-              ),
+              context.t('auth_onboarding.s_24755892'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -471,8 +502,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                         const ValueKey<String>('profile_nickname_field'),
                     controller: _nicknameCtrl,
                     enabled: !state.isSavingProfile,
-                    label: context.tr('显示昵称', 'Display Name'),
-                    hintText: context.tr('必填，32 字以内', 'Required, up to 32 chars'),
+                    label: context.t('auth_onboarding.s_67efe55a'),
+                    hintText: context.t('auth_onboarding.s_44484efe'),
                   ),
                   const HigInsetHairline(
                     indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -482,8 +513,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                     controller: _phoneCtrl,
                     enabled: !state.isSavingProfile,
                     keyboardType: TextInputType.phone,
-                    label: context.tr('手机号码', 'Phone'),
-                    hintText: context.tr('选填，联系手机号', 'Optional phone number'),
+                    label: context.t('auth_onboarding.s_80011afc'),
+                    hintText: context.t('auth_onboarding.s_6535302a'),
                   ),
                   const HigInsetHairline(
                     indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -493,15 +524,15 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                     controller: _emailCtrl,
                     enabled: !state.isSavingProfile,
                     keyboardType: TextInputType.emailAddress,
-                    label: context.tr('电子邮箱', 'Email'),
-                    hintText: context.tr('选填，例如 user@example.com', 'Optional, e.g. user@example.com'),
+                    label: context.t('auth_onboarding.s_8ca52ad1'),
+                    hintText: context.t('auth_onboarding.s_a11dcd1f'),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 12.0),
             Text(
-              context.tr('性别', 'Gender'),
+              context.t('auth_onboarding.s_40b44ab3'),
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
@@ -519,9 +550,9 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               },
               items: <HigSegmentItem<int>>[
                 for (final (int sexCode, String label) in <(int, String)>[
-                  (0, context.tr('保密', 'Private')),
-                  (1, context.tr('男', 'Male')),
-                  (2, context.tr('女', 'Female')),
+                  (0, context.t('auth_onboarding.s_b65892d6')),
+                  (1, context.t('auth_onboarding.s_293be409')),
+                  (2, context.t('auth_onboarding.s_24691320')),
                 ])
                   HigSegmentItem<int>(
                     value: sexCode,
@@ -535,8 +566,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
             HigButton(
               key: const ValueKey<String>('profile_save_four_fields_btn'),
               label: state.isSavingProfile
-                  ? context.tr('正在保存资料', 'Saving Profile…')
-                  : context.tr('保存个人资料', 'Save Profile'),
+                  ? context.t('auth_onboarding.s_1fe48be4')
+                  : context.t('auth_onboarding.s_743bd9ea'),
               isBlindHighFrequency: true,
               expandFullWidth: true,
               onPressed: state.isSavingProfile
@@ -571,7 +602,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('系统默认管理员账号受保护', 'Built-In Administrator Protected'),
+              context.t('auth_onboarding.s_89272a7e'),
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -580,10 +611,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
             ),
             const SizedBox(height: 6.0),
             Text(
-              context.tr(
-                '当前账号为服务器初始管理员，为防止系统失去管理权限，不支持自助注销此账号。',
-                'This is the server’s primary administrator account. Self-deletion is disabled to prevent administrative lockout.',
-              ),
+              context.t('auth_onboarding.s_49646bd0'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
           ],
@@ -614,17 +642,14 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('永久注销当前账号', 'Permanently Delete Account'),
+              context.t('auth_onboarding.s_bcd1606e'),
               style: textStyles.cardTitle(
                 color: semantic.dangerCrimson.foreground,
               ),
             ),
             const SizedBox(height: 6.0),
             Text(
-              context.tr(
-                '账号注销后无法恢复。个人独有分组及其账本数据将被永久清理，多人共享分组将保留给组内其他成员；本机保存的当前账号登录凭证与草稿也会同步清除。',
-                'Account deletion is permanent. Solely owned groups and their ledgers will be deleted, shared groups remain with other members, and local credentials/drafts for this account will be cleared.',
-              ),
+              context.t('auth_onboarding.s_522fc3e2'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -634,10 +659,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 Text(
-                  context.tr(
-                    '各分组数据影响预览（共 ${state.groupDeletionImpacts.length} 个分组）',
-                    'Group Impact Preview (${state.groupDeletionImpacts.length} groups)',
-                  ),
+                  context.t('auth_onboarding.s_636f2797', <String, Object?>{'p0': state.groupDeletionImpacts.length}),
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -649,8 +671,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                     'profile_refresh_delete_precheck_btn',
                   ),
                   label: state.isLoadingDeletionPrecheck
-                      ? context.tr('正在读取分组…', 'Loading groups…')
-                      : context.tr('刷新分组影响', 'Refresh Preview'),
+                      ? context.t('auth_onboarding.s_35f69346')
+                      : context.t('auth_onboarding.s_0d635720'),
                   onTap: state.isLoadingDeletionPrecheck
                       ? null
                       : widget.cubit.refreshGroupDeletionPrecheck,
@@ -660,7 +682,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
             const SizedBox(height: 10.0),
             if (state.isLoadingDeletionPrecheck)
               Text(
-                context.tr('正在实时读取您的分组与成员顺位关系...', 'Loading your groups and member roles…'),
+                context.t('auth_onboarding.s_2c31bc1c'),
                 style: TextStyle(fontSize: 12.5, color: surfaces.mutedInk),
               )
             else if (state.groupDeletionImpacts.isEmpty)
@@ -673,10 +695,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Text(
-                    context.tr(
-                      '暂未读取到分组信息，点击「刷新分组影响」可查看各分组在注销后的处理方式。',
-                      'No group info loaded yet. Tap "Refresh Preview" to inspect how each group will be handled.',
-                    ),
+                    context.t('auth_onboarding.s_198683a6'),
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   ),
                 ),
@@ -701,8 +720,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               autocorrect: false,
               enableSuggestions: false,
               enabled: !state.isDeletingAccount,
-              label: context.tr('登录密码', 'Password'),
-              hintText: context.tr('请输入当前登录密码确认身份', 'Enter current password to confirm'),
+              label: context.t('auth_onboarding.s_d723ac38'),
+              hintText: context.t('auth_onboarding.s_3fbded20'),
               useInsetBackground: true,
             ),
             if (state.selfDeleteErrorMessage != null) ...<Widget>[
@@ -731,8 +750,8 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
             HigButton(
               key: const ValueKey<String>('self_delete_submit_btn'),
               label: state.isDeletingAccount
-                  ? context.tr('正在验证密码并注销账号…', 'Verifying & Deleting Account…')
-                  : context.tr('确认永久注销', 'Permanently Delete Account'),
+                  ? context.t('auth_onboarding.s_efb16613')
+                  : context.t('auth_onboarding.s_b760be29'),
               variant: HigButtonVariant.danger,
               isBlindHighFrequency: true,
               expandFullWidth: true,
@@ -770,11 +789,11 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
     };
     final String branchTag = switch (item.branch) {
       GroupDeletionDispositionBranch.branch1SoleGroupCascadeDelete =>
-        context.tr('独有分组清理', 'Delete Sole Group'),
+        context.t('auth_onboarding.s_06b2e7f5'),
       GroupDeletionDispositionBranch.branch2UniqueOwnerTransferToFirstSuccessor =>
-        context.tr('移交管理员', 'Transfer Ownership'),
+        context.t('auth_onboarding.s_97e090d3'),
       GroupDeletionDispositionBranch.branch3SharedGroupRemoveSelfOnly =>
-        context.tr('退出共享组', 'Leave Shared Group'),
+        context.t('auth_onboarding.s_28e84481'),
     };
 
     return DecoratedBox(
@@ -795,10 +814,7 @@ class _UserProfileDangerViewState extends State<UserProfileDangerView> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 Text(
-                  context.tr(
-                    '${item.groupName}（共 ${item.memberCount} 人 · 我的角色：${item.selfRole.labelZh}）',
-                    '${item.groupName} (${item.memberCount} members · Role: ${item.selfRole.labelForLocale(context.languageCode)})',
-                  ),
+                  context.t('auth_onboarding.s_f26a06aa', <String, Object?>{'p0': item.groupName, 'p1': item.memberCount, 'p2': item.selfRole.labelZh, 'p3': item.selfRole.labelForLocale(context.languageCode)}),
                   style: TextStyle(
                     fontSize: 13.0,
                     fontWeight: FontWeight.w700,

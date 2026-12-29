@@ -48,7 +48,7 @@ class AccountsCenterView extends StatefulWidget {
             HigIconButton(
               key: const ValueKey<String>('accounts_open_create_form_btn'),
               icon: Icons.add_rounded,
-              semanticsLabel: context.tr('新建账户', 'New Account'),
+              semanticsLabel: context.t('accounts.s_3bca9971'),
               onPressed: canMutateAccount
                   ? () => cubit.openCreateAccountForm()
                   : null,
@@ -57,7 +57,7 @@ class AccountsCenterView extends StatefulWidget {
             HigIconButton(
               key: const ValueKey<String>('accounts_more_actions_menu_btn'),
               icon: Icons.more_horiz_rounded,
-              semanticsLabel: context.tr('更多账户工具', 'More Account Tools'),
+              semanticsLabel: context.t('accounts.s_5574073a'),
               onPressed: () => _showAccountsTopMoreSheet(
                 context: context,
                 cubit: cubit,
@@ -153,7 +153,7 @@ class AccountsCenterView extends StatefulWidget {
                 children: <Widget>[
                   Expanded(
                     child: BalancedCjkLabel(
-                      sheetCtx.tr('资金账户管理', 'Account Tools'),
+                      sheetCtx.t('accounts.s_b689c560'),
                       style: TextStyle(
                         fontSize: 16.0,
                         fontWeight: FontWeight.w700,
@@ -169,7 +169,7 @@ class AccountsCenterView extends StatefulWidget {
               const SizedBox(height: 12.0),
               HigButton(
                 key: const ValueKey<String>('accounts_open_balance_adjust_btn'),
-                label: sheetCtx.tr('账户余额校准', 'Adjust Account Balance'),
+                label: sheetCtx.t('accounts.s_51338d80'),
                 variant: HigButtonVariant.secondary,
                 expandFullWidth: true,
                 onPressed: canAdjustBalance
@@ -183,14 +183,8 @@ class AccountsCenterView extends StatefulWidget {
               HigButton(
                 key: const ValueKey<String>('accounts_toggle_recycle_bin_btn'),
                 label: state.isRecycleBinOpen
-                    ? sheetCtx.tr(
-                        '收起账户回收站 (${state.recycledAccounts.length})',
-                        'Hide Account Trash (${state.recycledAccounts.length})',
-                      )
-                    : sheetCtx.tr(
-                        '账户回收站 (${state.recycledAccounts.length})',
-                        'Account Trash (${state.recycledAccounts.length})',
-                      ),
+                    ? sheetCtx.t('accounts.s_1eb213d3', <String, Object?>{'p0': state.recycledAccounts.length})
+                    : sheetCtx.t('accounts.s_ad0e639c', <String, Object?>{'p0': state.recycledAccounts.length}),
                 variant: HigButtonVariant.secondary,
                 expandFullWidth: true,
                 onPressed: () {
@@ -279,7 +273,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         children: <Widget>[
                           Expanded(
                             child: BalancedCjkLabel(
-                              context.tr('资金账户', 'Accounts'),
+                              context.t('accounts.s_8f259463'),
                               style: textStyles.cardTitle(
                                 color: surfaces.primaryInk,
                               ),
@@ -330,9 +324,11 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                     ],
                     const SizedBox(height: 14.0),
                     for (final AccountTypeEnum type in AccountTypeEnum.values)
-                      _buildTypeGroupSection(
-                        type: type,
-                        accounts: state.accountsForType(type),
+                      if (!type.isManagedReadOnly ||
+                          state.accountsForType(type).isNotEmpty)
+                        _buildTypeGroupSection(
+                          type: type,
+                          accounts: state.accountsForType(type),
                         cubit: cubit,
                         state: state,
                         canMutateAccount: canMutateAccount,
@@ -440,10 +436,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr(
-                    '分组净资产总览 · $localizedBaseName',
-                    'Group Net Worth · $localizedBaseName',
-                  ),
+                  context.t('accounts.s_fd326a09', <String, Object?>{'p0': localizedBaseName}),
                   style: textStyles.bodyPrimary(
                     color: HigColorTokens.cardPrimaryLight,
                   ),
@@ -472,7 +465,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
                         Text(
-                          context.tr('总资产 ', 'Assets '),
+                          context.t('accounts.s_6f31f0aa'),
                           style: const TextStyle(
                             fontSize: 12.0,
                             color: HigColorTokens.cardPrimaryLight,
@@ -500,7 +493,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
                         Text(
-                          context.tr('总负债 ', 'Liabilities '),
+                          context.t('accounts.s_a458f684'),
                           style: const TextStyle(
                             fontSize: 12.0,
                             color: HigColorTokens.cardPrimaryLight,
@@ -576,13 +569,34 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                 '${type.labelForLocale(context.languageCode)} (${accounts.length})',
                 style: textStyles.cardTitle(color: surfaces.primaryInk),
               ),
-              HigActionChip(
-                key: ValueKey<String>('accounts_quick_add_type_${type.code}'),
-                label: context.tr('添加${type.labelZh}', '+ Add'),
-                onTap: canMutateAccount
-                    ? () => cubit.openCreateAccountForm(initialType: type)
-                    : null,
-              ),
+              if (!type.isManagedReadOnly)
+                HigActionChip(
+                  key: ValueKey<String>('accounts_quick_add_type_${type.code}'),
+                  label: context.t('accounts.s_979f605d', <String, Object?>{'p0': type.labelForLocale(context.languageCode)}),
+                  onTap: canMutateAccount
+                      ? () => cubit.openCreateAccountForm(initialType: type)
+                      : null,
+                )
+              else
+                Container(
+                  key: ValueKey<String>('accounts_managed_type_badge_${type.code}'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10.0,
+                    vertical: 4.0,
+                  ),
+                  decoration: BoxDecoration(
+                    color: semantic.focusBlue.tintSurface,
+                    borderRadius: BorderRadius.circular(999.0),
+                  ),
+                  child: Text(
+                    context.t('domain.account_type.managed_badge'),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: semantic.focusBlue.foreground,
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 8.0),
@@ -596,7 +610,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
               child: Padding(
                 padding: const EdgeInsets.all(14.0),
                 child: Text(
-                  context.tr('暂无启用中的${type.labelZh}', 'No active ${type.labelEn.toLowerCase()}'),
+                  context.t('accounts.s_b931488a', <String, Object?>{'p0': type.labelZh, 'p1': type.labelEn.toLowerCase()}),
                   style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                 ),
               ),
@@ -747,17 +761,11 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                             account.accountType
                                 .labelForLocale(context.languageCode),
                             if (!account.include)
-                              context.tr('不计净值', 'Excl. Net Worth'),
+                              context.t('accounts.s_bc0206ef'),
                             if (account.billDay != null)
-                              context.tr(
-                                '账单 ${account.billDay}日',
-                                'Stmt Day ${account.billDay}',
-                              ),
+                              context.t('accounts.s_0be5da9a', <String, Object?>{'p0': account.billDay}),
                             if (account.repayDay != null)
-                              context.tr(
-                                '还款 ${account.repayDay}日',
-                                'Due Day ${account.repayDay}',
-                              ),
+                              context.t('accounts.s_cd89e3be', <String, Object?>{'p0': account.repayDay}),
                           ].join(' · '),
                           maxLines: isExpandedScale ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
@@ -843,7 +851,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: <Widget>[
                                   Text(
-                                    context.tr('额度 ', 'Limit '),
+                                    context.t('accounts.s_ec461926'),
                                     style: TextStyle(
                                       fontSize: 11.0,
                                       color: surfaces.mutedInk,
@@ -862,7 +870,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                   ),
                                   if (availCredit != null) ...<Widget>[
                                     Text(
-                                      context.tr('· 可用 ', '· Avail '),
+                                      context.t('accounts.s_b11564e4'),
                                       style: TextStyle(
                                         fontSize: 11.0,
                                         color: surfaces.mutedInk,
@@ -936,10 +944,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
     final List<(String, bool, AccountAtomicSwitchKind, String)> items =
         <(String, bool, AccountAtomicSwitchKind, String)>[
       (
-        context.tr(
-          '支出：${account.canExpense ? "允许" : "禁止"}',
-          'Expense: ${account.canExpense ? "On" : "Off"}',
-        ),
+        context.t('accounts.s_a33f7e9a', <String, Object?>{'p0': account.canExpense ? "允许" : "禁止", 'p1': account.canExpense ? "On" : "Off"}),
         account.canExpense,
         account.canExpense
             ? AccountAtomicSwitchKind.cannotExpense
@@ -947,10 +952,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         'expense',
       ),
       (
-        context.tr(
-          '收入：${account.canIncome ? "允许" : "禁止"}',
-          'Income: ${account.canIncome ? "On" : "Off"}',
-        ),
+        context.t('accounts.s_fdc05b4a', <String, Object?>{'p0': account.canIncome ? "允许" : "禁止", 'p1': account.canIncome ? "On" : "Off"}),
         account.canIncome,
         account.canIncome
             ? AccountAtomicSwitchKind.cannotIncome
@@ -958,10 +960,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         'income',
       ),
       (
-        context.tr(
-          '转出：${account.canTransferOut ? "允许" : "禁止"}',
-          'Transfer Out: ${account.canTransferOut ? "On" : "Off"}',
-        ),
+        context.t('accounts.s_519e7b7b', <String, Object?>{'p0': account.canTransferOut ? "允许" : "禁止", 'p1': account.canTransferOut ? "On" : "Off"}),
         account.canTransferOut,
         account.canTransferOut
             ? AccountAtomicSwitchKind.cannotTransferOut
@@ -969,10 +968,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         'transfer_out',
       ),
       (
-        context.tr(
-          '转入：${account.canTransferIn ? "允许" : "禁止"}',
-          'Transfer In: ${account.canTransferIn ? "On" : "Off"}',
-        ),
+        context.t('accounts.s_dbca1350', <String, Object?>{'p0': account.canTransferIn ? "允许" : "禁止", 'p1': account.canTransferIn ? "On" : "Off"}),
         account.canTransferIn,
         account.canTransferIn
             ? AccountAtomicSwitchKind.cannotTransferIn
@@ -981,8 +977,8 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
       ),
       (
         account.include
-            ? context.tr('计入净值', 'Incl. Net Worth')
-            : context.tr('排除净值', 'Excl. Net Worth'),
+            ? context.t('accounts.s_f3dafc7a')
+            : context.t('accounts.s_27e85a39'),
         account.include,
         account.include
             ? AccountAtomicSwitchKind.excludeAccount
@@ -991,8 +987,8 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
       ),
       (
         account.enable
-            ? context.tr('停用归档', 'Archive')
-            : context.tr('重新启用', 'Re-enable'),
+            ? context.t('accounts.s_1d738505')
+            : context.t('accounts.s_829b0e89'),
         account.enable,
         account.enable
             ? AccountAtomicSwitchKind.disable
@@ -1045,14 +1041,8 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
             HigActionChip(
               key: const ValueKey<String>('accounts_toggle_archived_chip'),
               label: state.isArchivedExpanded
-                  ? context.tr(
-                      '收起已停用归档 (${state.archivedDisabledAccounts.length})',
-                      'Hide Archived (${state.archivedDisabledAccounts.length})',
-                    )
-                  : context.tr(
-                      '展开已停用归档 (${state.archivedDisabledAccounts.length})',
-                      'Show Archived (${state.archivedDisabledAccounts.length})',
-                    ),
+                  ? context.t('accounts.s_124e1c28', <String, Object?>{'p0': state.archivedDisabledAccounts.length})
+                  : context.t('accounts.s_2b456965', <String, Object?>{'p0': state.archivedDisabledAccounts.length}),
               selected: state.isArchivedExpanded,
               onTap: cubit.toggleArchivedSection,
             ),
@@ -1079,7 +1069,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                         key: ValueKey<String>(
                           'archived_account_enable_btn_${acc.accountId}',
                         ),
-                        label: context.tr('重新启用', 'Re-enable'),
+                        label: context.t('accounts.s_829b0e89'),
                         variant: HigButtonVariant.secondary,
                         onPressed: canMutateAccount
                             ? () => cubit.toggleAtomicSwitch(
@@ -1119,16 +1109,13 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr(
-                '资金账户回收站 (${state.recycledAccounts.length})',
-                'Account Trash (${state.recycledAccounts.length})',
-              ),
+              context.t('accounts.s_a53c5a54', <String, Object?>{'p0': state.recycledAccounts.length}),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 8.0),
             if (state.recycledAccounts.isEmpty)
               Text(
-                context.tr('当前分组账户回收站为空', 'Account trash is empty'),
+                context.t('accounts.s_1ae469fb'),
                 style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
               )
             else
@@ -1182,7 +1169,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                 key: ValueKey<String>(
                                   'account_restore_btn_${acc.accountId}',
                                 ),
-                                label: context.tr('立即恢复', 'Restore'),
+                                label: context.t('accounts.s_08ed1a4a'),
                                 variant: HigButtonVariant.secondary,
                                 onPressed: canMutateAccount
                                     ? () => cubit
@@ -1193,7 +1180,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                                 key: ValueKey<String>(
                                   'account_hard_delete_btn_${acc.accountId}',
                                 ),
-                                label: context.tr('彻底删除', 'Delete Permanently'),
+                                label: context.t('accounts.s_ffc64c9b'),
                                 variant: HigButtonVariant.danger,
                                 onPressed: canMutateAccount
                                     ? () => cubit
@@ -1486,7 +1473,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
             children: <Widget>[
               HigTouchTarget(
                 key: const ValueKey<String>('account_form_cancel_btn'),
-                semanticsLabel: context.tr('取消', 'Cancel'),
+                semanticsLabel: context.t('app.s_d94a8eaf'),
                 onTap: widget.isMutating ? null : widget.onCancel,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1494,7 +1481,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                     vertical: 8.0,
                   ),
                   child: BalancedCjkLabel(
-                    context.tr('取消', 'Cancel'),
+                    context.t('app.s_d94a8eaf'),
                     style: TextStyle(
                       fontSize: 15.0,
                       fontWeight: FontWeight.w500,
@@ -1506,8 +1493,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               Expanded(
                 child: BalancedCjkLabel(
                   _isEditing
-                      ? context.tr('编辑账户', 'Edit Account')
-                      : context.tr('新建账户', 'New Account'),
+                      ? context.t('accounts.s_1cc70660')
+                      : context.t('accounts.s_3bca9971'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 16.0,
@@ -1518,7 +1505,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
               ),
               HigTouchTarget(
                 key: const ValueKey<String>('account_form_header_save_btn'),
-                semanticsLabel: context.tr('保存', 'Save'),
+                semanticsLabel: context.t('accounts.s_5fe30f30'),
                 onTap: canSaveNow ? _handleSubmit : null,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1526,7 +1513,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                     vertical: 8.0,
                   ),
                   child: BalancedCjkLabel(
-                    context.tr('保存', 'Save'),
+                    context.t('accounts.s_5fe30f30'),
                     style: TextStyle(
                       fontSize: 15.0,
                       fontWeight: FontWeight.w700,
@@ -1555,7 +1542,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         setState(() => _selectedType = t);
                       }
                     },
-                    items: AccountTypeEnum.values
+                    items: AccountTypeEnum.manualCreatableValues
                         .map(
                           (AccountTypeEnum t) =>
                               HigSegmentItem<AccountTypeEnum>(
@@ -1589,10 +1576,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         runSpacing: 4.0,
                         children: <Widget>[
                           Text(
-                            context.tr(
-                              '账本记录余额（只读 · 调平请走余额校准）',
-                              'Recorded Balance (Read-Only · Use Balance Adjust)',
-                            ),
+                            context.t('accounts.s_33b4eba5'),
                             style: TextStyle(
                               fontSize: 12.0,
                               fontWeight: FontWeight.w600,
@@ -1620,8 +1604,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                             const ValueKey<String>('account_form_name_field'),
                         controller: _nameCtrl,
                         enabled: !widget.isMutating && widget.canMutate,
-                        label: context.tr('账户名称', 'Name'),
-                        hintText: context.tr('如 微信零钱、招商银行储蓄卡', 'e.g. Main Checking, Wallet'),
+                        label: context.t('accounts.s_99acb2e4'),
+                        hintText: context.t('accounts.s_b37534af'),
                       ),
                       const HigInsetHairline(
                         indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1636,9 +1620,9 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         enabled: !widget.isMutating && widget.canMutate,
                         embeddedInGroupedCard: true,
                         labelText: _isEditing
-                            ? context.tr('期初余额', 'Initial Balance')
-                            : context.tr('当前余额', 'Current Balance'),
-                        hintText: context.tr('0.00（支持正负与小数）', '0.00 (supports negative & decimals)'),
+                            ? context.t('accounts.s_1856aa72')
+                            : context.t('accounts.s_13f70aa6'),
+                        hintText: context.t('accounts.s_54d3245f'),
                       ),
                     ],
                   ),
@@ -1648,7 +1632,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                   key: const ValueKey<String>(
                     'account_form_currency_picker_row',
                   ),
-                  label: context.tr('账户币种', 'Currency'),
+                  label: context.t('accounts.s_cdfcd9ce'),
                   leadingIcon: Icons.currency_exchange,
                   summaryText: FbCurrencyDisplayHelper.formatDisplayLabel(
                     rawCode: currencyPrefix,
@@ -1679,7 +1663,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                           final FbPickerOption<String>? picked =
                               await FbSearchablePickerSheet.showSingle<String>(
                             context: context,
-                            title: context.tr('选择账户币种', 'Select Currency'),
+                            title: context.t('accounts.s_49c262d6'),
                             initialSelectedValue: currencyPrefix,
                             options: candidates
                                 .map(
@@ -1692,15 +1676,15 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                                     ),
                                     groupLabel: FbCurrencyDisplayHelper
                                             .isCommonCurrency(c)
-                                        ? context.tr('常用币种', 'Common Currencies')
-                                        : context.tr('更多币种', 'More Currencies'),
+                                        ? context.t('accounts.s_0a2a777a')
+                                        : context.t('accounts.s_8063a245'),
                                     searchKeywords: FbCurrencyDisplayHelper
                                         .buildSearchKeywords(rawCode: c),
                                   ),
                                 )
                                 .toList(growable: false),
                             searchHintText:
-                                context.tr('搜索货币代码或中文名...', 'Search currency code or name…'),
+                                context.t('accounts.s_3ec0e6eb'),
                           );
                           if (picked != null && mounted) {
                             setState(() => _currencyCtrl.text = picked.value);
@@ -1720,8 +1704,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                           currencyPrefix: currencyPrefix,
                           enabled: !widget.isMutating && widget.canMutate,
                           embeddedInGroupedCard: true,
-                          labelText: context.tr('信用总额度', 'Credit Limit'),
-                          hintText: context.tr('输入信用总额度', 'Enter total credit limit'),
+                          labelText: context.t('accounts.s_bcb172ff'),
+                          hintText: context.t('accounts.s_62920647'),
                         ),
                         const HigInsetHairline(
                           indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1732,8 +1716,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                           ),
                           controller: _billDayCtrl,
                           enabled: !widget.isMutating && widget.canMutate,
-                          label: context.tr('账单日', 'Statement Date'),
-                          hintText: context.tr('选填，例如 2026-12-05', 'Optional, e.g. 2026-12-05'),
+                          label: context.t('accounts.s_c942db87'),
+                          hintText: context.t('accounts.s_cadd9682'),
                         ),
                         const HigInsetHairline(
                           indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1744,8 +1728,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                           ),
                           controller: _repayDayCtrl,
                           enabled: !widget.isMutating && widget.canMutate,
-                          label: context.tr('还款日', 'Due Date'),
-                          hintText: context.tr('选填，例如 2026-12-25', 'Optional, e.g. 2026-12-25'),
+                          label: context.t('accounts.s_03d7cfdf'),
+                          hintText: context.t('accounts.s_5756716a'),
                         ),
                       ],
                     ),
@@ -1761,8 +1745,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       isPercentageField: true,
                       enabled: !widget.isMutating && widget.canMutate,
                       embeddedInGroupedCard: true,
-                      labelText: context.tr('年化利率 (%)', 'APR (%)'),
-                      hintText: context.tr('选填，例如 3.85', 'Optional, e.g. 3.85'),
+                      labelText: context.t('accounts.s_f578cb30'),
+                      hintText: context.t('accounts.s_275de8b4'),
                     ),
                   ),
                 ],
@@ -1771,10 +1755,10 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                   key: const ValueKey<String>(
                     'account_form_bank_icon_picker_row',
                   ),
-                  label: context.tr('银行或渠道图标', 'Bank / Brand Icon'),
+                  label: context.t('accounts.s_c5cc3d72'),
                   placeholder: _iconCtrl.text.trim().isEmpty,
                   summaryText: _iconCtrl.text.trim().isEmpty
-                      ? context.tr('可自动匹配或点击选择', 'Auto-matched or tap to select')
+                      ? context.t('accounts.s_71d7add8')
                       : (BankIconCatalog.findByIconKey(_iconCtrl.text.trim())
                               ?.fullNameForLocale(context.languageCode) ??
                           _iconCtrl.text.trim()),
@@ -1786,7 +1770,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                                   BankIconDescriptor>(
                             context: context,
                             title:
-                                context.tr('选择银行或支付渠道图标', 'Select Bank or Channel Icon'),
+                                context.t('accounts.s_7e48d6fd'),
                             options: BankIconCatalog.builtIn19BankIcons
                                 .map(
                                   (BankIconDescriptor desc) =>
@@ -1807,7 +1791,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                                 )
                                 .toList(growable: false),
                             searchHintText:
-                                context.tr('搜索银行或支付渠道名称...', 'Search bank or payment channel…'),
+                                context.t('accounts.s_03813efb'),
                           );
                           if (picked != null && mounted) {
                             setState(() {
@@ -1854,8 +1838,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         ),
                         controller: _cardNoCtrl,
                         enabled: !widget.isMutating && widget.canMutate,
-                        label: context.tr('卡号尾号', 'Card / Acct No.'),
-                        hintText: context.tr('选填，卡号或账号标识', 'Optional last 4 digits or ID'),
+                        label: context.t('accounts.s_1cd3296a'),
+                        hintText: context.t('accounts.s_b259a711'),
                       ),
                       const HigInsetHairline(
                         indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1867,8 +1851,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         controller: _iconCtrl,
                         enabled: !widget.isMutating && widget.canMutate,
                         onChanged: (_) => _userManuallyEditedIcon = true,
-                        label: context.tr('图标代号', 'Icon Key'),
-                        hintText: context.tr('选填，自动匹配', 'Optional, auto-matched'),
+                        label: context.t('accounts.s_978306d6'),
+                        hintText: context.t('accounts.s_52cfc717'),
                       ),
                       const HigInsetHairline(
                         indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -1880,8 +1864,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                         controller: _remarkCtrl,
                         enabled: !widget.isMutating && widget.canMutate,
                         maxLines: 2,
-                        label: context.tr('账户备注', 'Note'),
-                        hintText: context.tr('选填，用途说明', 'Optional account note'),
+                        label: context.t('accounts.s_576f8480'),
+                        hintText: context.t('accounts.s_0163db25'),
                       ),
                     ],
                   ),
@@ -1894,8 +1878,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                     HigActionChip(
                       key: const ValueKey<String>('account_form_include_chip'),
                       label: _include
-                          ? context.tr('计入净资产', 'Include in Net Worth')
-                          : context.tr('不计入净资产', 'Exclude from Net Worth'),
+                          ? context.t('accounts.s_57e76a23')
+                          : context.t('accounts.s_ea5ff650'),
                       selected: _include,
                       onTap: widget.isMutating
                           ? null
@@ -1904,8 +1888,8 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                     HigActionChip(
                       key: const ValueKey<String>('account_form_enable_chip'),
                       label: _enable
-                          ? context.tr('状态：启用', 'Status: Active')
-                          : context.tr('状态：停用', 'Status: Disabled'),
+                          ? context.t('accounts.s_8bc3b9ac')
+                          : context.t('accounts.s_d2a70c97'),
                       selected: _enable,
                       onTap: widget.isMutating
                           ? null
@@ -1915,7 +1899,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       key: const ValueKey<String>(
                         'account_form_can_expense_chip',
                       ),
-                      label: context.tr('可支出', 'Allow Expense'),
+                      label: context.t('accounts.s_56b997d1'),
                       selected: _canExpense,
                       onTap: widget.isMutating
                           ? null
@@ -1925,7 +1909,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       key: const ValueKey<String>(
                         'account_form_can_income_chip',
                       ),
-                      label: context.tr('可收入', 'Allow Income'),
+                      label: context.t('accounts.s_db3fe357'),
                       selected: _canIncome,
                       onTap: widget.isMutating
                           ? null
@@ -1935,7 +1919,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       key: const ValueKey<String>(
                         'account_form_can_transfer_out_chip',
                       ),
-                      label: context.tr('可转出', 'Allow Transfer Out'),
+                      label: context.t('accounts.s_433ac28c'),
                       selected: _canTransferOut,
                       onTap: widget.isMutating
                           ? null
@@ -1947,7 +1931,7 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                       key: const ValueKey<String>(
                         'account_form_can_transfer_in_chip',
                       ),
-                      label: context.tr('可转入', 'Allow Transfer In'),
+                      label: context.t('accounts.s_03629021'),
                       selected: _canTransferIn,
                       onTap: widget.isMutating
                           ? null
@@ -1972,11 +1956,11 @@ class _AccountFormEditorCardState extends State<_AccountFormEditorCard> {
                     key: const ValueKey<String>('account_form_submit_btn'),
                     label: _isEditing
                         ? (widget.isMutating
-                            ? context.tr('正在保存修改…', 'Saving Changes…')
-                            : context.tr('保存账户修改', 'Save Changes'))
+                            ? context.t('accounts.s_a85a5097')
+                            : context.t('accounts.s_009a4525'))
                         : (widget.isMutating
-                            ? context.tr('正在创建账户…', 'Creating Account…')
-                            : context.tr('保存并创建账户', 'Create Account')),
+                            ? context.t('accounts.s_cbd11f6f')
+                            : context.t('accounts.s_d71001ed')),
                     isBlindHighFrequency: true,
                     expandFullWidth: true,
                     onPressed: canSaveNow ? _handleSubmit : null,
@@ -2133,7 +2117,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
                     Expanded(
                       child: Center(
                         child: BalancedCjkLabel(
-                          sheetContext.tr('账户详情', 'Account Details'),
+                          sheetContext.t('accounts.s_49b8d23e'),
                           maxLines: 1,
                           style: TextStyle(
                             fontSize: 16.0,
@@ -2266,13 +2250,13 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
                 children: <Widget>[
                   if (!account.include)
                     _buildMicroStatusPill(
-                      label: context.tr('不计入净资产', 'Excluded from Net Worth'),
+                      label: context.t('accounts.s_4539bd3a'),
                       bg: surfaces.insetSurface,
                       fg: surfaces.mutedInk,
                     ),
                   if (!account.enable)
                     _buildMicroStatusPill(
-                      label: context.tr('已停用归档', 'Archived'),
+                      label: context.t('accounts.s_1d789235'),
                       bg: semantic.pendingAmber.tintSurface,
                       fg: semantic.pendingAmber.foreground,
                     ),
@@ -2354,7 +2338,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
         leading: const HigSquircleIconBadge(
           icon: Icons.account_balance_wallet_outlined,
         ),
-        label: context.tr('账户类型', 'Account Type'),
+        label: context.t('accounts.s_b6353cd4'),
         valueText: typeLabel,
       ),
     );
@@ -2367,7 +2351,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
           icon: Icons.currency_exchange_rounded,
           tone: HigBadgeTone.successTeal,
         ),
-        label: context.tr('结算币种', 'Currency'),
+        label: context.t('accounts.s_ae26daee'),
         valueText: localizedCurrWithIso,
       ),
     );
@@ -2380,7 +2364,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
           icon: Icons.savings_outlined,
           tone: HigBadgeTone.orderIndigo,
         ),
-        label: context.tr('期初余额', 'Initial Balance'),
+        label: context.t('accounts.s_1856aa72'),
         trailingWidget: FittedBox(
           fit: BoxFit.scaleDown,
           alignment:
@@ -2408,7 +2392,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             icon: Icons.credit_card_rounded,
             tone: HigBadgeTone.neutralSlate,
           ),
-          label: context.tr('卡号 / 账号', 'Card / Account No.'),
+          label: context.t('accounts.s_b244e9d2'),
           valueText: cleanCardNo,
           tabularValue: true,
         ),
@@ -2423,7 +2407,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
           leading: const HigSquircleIconBadge(
             icon: Icons.speed_rounded,
           ),
-          label: context.tr('信用额度', 'Credit Limit'),
+          label: context.t('accounts.s_1adf1dfc'),
           trailingWidget: FittedBox(
             fit: BoxFit.scaleDown,
             alignment:
@@ -2452,7 +2436,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             icon: Icons.check_circle_outline_rounded,
             tone: HigBadgeTone.successTeal,
           ),
-          label: context.tr('可用额度', 'Available Credit'),
+          label: context.t('accounts.s_3769cfd9'),
           trailingWidget: FittedBox(
             fit: BoxFit.scaleDown,
             alignment:
@@ -2474,15 +2458,9 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
     if (account.billDay != null || account.repayDay != null) {
       final List<String> cycleParts = <String>[
         if (account.billDay != null)
-          context.tr(
-            '账单日 每月 ${account.billDay} 日',
-            'Stmt Day ${account.billDay}',
-          ),
+          context.t('accounts.s_4d834930', <String, Object?>{'p0': account.billDay}),
         if (account.repayDay != null)
-          context.tr(
-            '还款日 每月 ${account.repayDay} 日',
-            'Due Day ${account.repayDay}',
-          ),
+          context.t('accounts.s_f404997b', <String, Object?>{'p0': account.repayDay}),
       ];
       addRow(
         _buildAttributeInfoRow(
@@ -2492,7 +2470,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             icon: Icons.event_repeat_rounded,
             tone: HigBadgeTone.pendingAmber,
           ),
-          label: context.tr('账单日 / 还款日', 'Billing Cycle'),
+          label: context.t('accounts.s_374dd29c'),
           valueText: cycleParts.join(' · '),
         ),
       );
@@ -2507,7 +2485,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             icon: Icons.percent_rounded,
             tone: HigBadgeTone.pendingAmber,
           ),
-          label: context.tr('年化利率', 'APR'),
+          label: context.t('accounts.s_4d61004b'),
           trailingWidget: SensitivePercentageText(
             percent: account.apr!,
             style: TextStyle(
@@ -2529,7 +2507,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             icon: Icons.notes_rounded,
             tone: HigBadgeTone.neutralSlate,
           ),
-          label: context.tr('备注说明', 'Notes'),
+          label: context.t('accounts.s_5ca9b662'),
           valueText: account.remark.trim(),
         ),
       );
@@ -2658,10 +2636,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
           'account_detail_switch_row_${keyToken}_${account.accountId}',
         ),
         minHeight: 50.0,
-        semanticsLabel: context.tr(
-          '$title：${value ? "已开启" : "已关闭"}',
-          '$title: ${value ? "On" : "Off"}',
-        ),
+        semanticsLabel: context.t('accounts.s_61904a8a', <String, Object?>{'p0': title, 'p1': value ? "已开启" : "已关闭", 'p2': value ? "On" : "Off"}),
         onTap: enabled ? onToggle : null,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16.0, 6.0, 12.0, 6.0),
@@ -2728,7 +2703,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             keyToken: 'include',
             icon: Icons.pie_chart_outline_rounded,
             tone: HigBadgeTone.orderIndigo,
-            title: context.tr('计入净资产', 'Include in Net Worth'),
+            title: context.t('accounts.s_57e76a23'),
             value: account.include,
             onToggle: () => cubit.toggleAtomicSwitch(
               account,
@@ -2742,7 +2717,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             keyToken: 'expense',
             icon: Icons.shopping_bag_outlined,
             tone: HigBadgeTone.dangerCrimson,
-            title: context.tr('允许支出记账', 'Allow Expense'),
+            title: context.t('accounts.s_dbb03244'),
             value: account.canExpense,
             onToggle: () => cubit.toggleAtomicSwitch(
               account,
@@ -2756,7 +2731,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             keyToken: 'income',
             icon: Icons.trending_up_rounded,
             tone: HigBadgeTone.successTeal,
-            title: context.tr('允许收入记账', 'Allow Income'),
+            title: context.t('accounts.s_1d358d2c'),
             value: account.canIncome,
             onToggle: () => cubit.toggleAtomicSwitch(
               account,
@@ -2770,7 +2745,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             keyToken: 'transfer_out',
             icon: Icons.call_made_rounded,
             tone: HigBadgeTone.transferPurple,
-            title: context.tr('允许转出', 'Allow Transfer Out'),
+            title: context.t('accounts.s_13f4f2cc'),
             value: account.canTransferOut,
             onToggle: () => cubit.toggleAtomicSwitch(
               account,
@@ -2784,7 +2759,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             keyToken: 'transfer_in',
             icon: Icons.call_received_rounded,
             tone: HigBadgeTone.orderIndigo,
-            title: context.tr('允许转入', 'Allow Transfer In'),
+            title: context.t('accounts.s_a5f04450'),
             value: account.canTransferIn,
             onToggle: () => cubit.toggleAtomicSwitch(
               account,
@@ -2798,7 +2773,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
             keyToken: 'enable',
             icon: Icons.archive_outlined,
             tone: HigBadgeTone.neutralSlate,
-            title: context.tr('启用该账户', 'Account Enabled'),
+            title: context.t('accounts.s_910587a5'),
             value: account.enable,
             onToggle: () {
               final bool willDisable = account.enable;
@@ -2826,13 +2801,47 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
     required bool mutating,
     required bool stackVertically,
   }) {
+    if (account.accountType.isManagedReadOnly) {
+      return Container(
+        key: ValueKey<String>('account_managed_readonly_notice_${account.accountId}'),
+        padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
+        decoration: BoxDecoration(
+          color: semantic.focusBlue.tintSurface,
+          borderRadius: BorderRadius.circular(14.0),
+          border: Border.all(
+            color: semantic.focusBlue.foreground.withValues(alpha: 0.2),
+            width: HigCupertinoMetrics.hairlineThickness,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.lock_outline_rounded,
+              size: 18.0,
+              color: semantic.focusBlue.foreground,
+            ),
+            const SizedBox(width: 10.0),
+            Expanded(
+              child: Text(
+                sheetContext.t('accounts.s_389a47e8'),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: semantic.focusBlue.foreground,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final bool adjustEnabled = canAdjustBalance && !mutating;
     final bool mutateEnabled = canMutateAccount && !mutating;
 
     final Widget adjustTile = _buildSymmetricalActionTile(
       tileKey: ValueKey<String>('account_adjust_btn_${account.accountId}'),
       icon: Icons.tune_rounded,
-      label: sheetContext.tr('余额校准', 'Adjust Balance'),
+      label: sheetContext.t('accounts.s_b8d0eb4d'),
       card: semantic.focusBlue,
       surfaces: surfaces,
       enabled: adjustEnabled,
@@ -2845,7 +2854,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
     final Widget editTile = _buildSymmetricalActionTile(
       tileKey: ValueKey<String>('account_edit_btn_${account.accountId}'),
       icon: Icons.edit_outlined,
-      label: sheetContext.tr('编辑账户', 'Edit Account'),
+      label: sheetContext.t('accounts.s_1cc70660'),
       card: semantic.systemSuccessTeal,
       surfaces: surfaces,
       enabled: mutateEnabled,
@@ -2866,7 +2875,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
       rowKey: ValueKey<String>('account_recycle_btn_${account.accountId}'),
       minHeight: 48.0,
       borderRadius: BorderRadius.circular(16.0),
-      semanticsLabel: sheetContext.tr('移入回收站', 'Move to Trash'),
+      semanticsLabel: sheetContext.t('accounts.s_6e28b9d1'),
       onTap: mutateEnabled
           ? () {
               Navigator.of(sheetContext).pop();
@@ -2892,7 +2901,7 @@ class _AccountDetailGroupedSheet extends StatelessWidget {
               Icon(Icons.delete_outline_rounded, size: 18.5, color: deleteFg),
               const SizedBox(width: 7.0),
               BalancedCjkLabel(
-                sheetContext.tr('移入回收站', 'Move to Trash'),
+                sheetContext.t('accounts.s_6e28b9d1'),
                 maxLines: 1,
                 style: TextStyle(
                   fontSize: 14.5,

@@ -1,7 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:equatable/equatable.dart';
-import 'package:fortuneboot/core/errors/fortune_failure.dart';
-import 'package:fortuneboot/core/money/decimal_money.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/domain_shared/bills/bill_stream_contracts.dart';
 import 'package:fortuneboot/domain_shared/capabilities/bill_type_capability.dart';
 import 'package:fortuneboot/domain_shared/capabilities/order_action_capability.dart';
@@ -39,7 +38,7 @@ enum FinanceOrderLifecycleStatus {
   final String labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.order_status.$wireCode');
 
   bool get isEditable =>
       this == FinanceOrderLifecycleStatus.init ||
@@ -69,18 +68,21 @@ enum FinanceOrderSettlementState {
   final String labelZh;
   final String labelEn;
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  String labelForLocale(String languageCode) => CompiledLocaleCatalog.t(
+        languageCode,
+        'domain.order_settlement.$wireCode',
+      );
 
   static String labelForWire(String? raw, {String languageCode = 'zh'}) {
-    final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
     final String upper = raw?.trim().toUpperCase() ?? '';
     for (final FinanceOrderSettlementState item in values) {
       if (item.wireCode == upper) {
-        return isEn ? item.labelEn : item.labelZh;
+        return item.labelForLocale(languageCode);
       }
     }
-    return upper.isEmpty ? (isEn ? 'Unknown' : '未知状态') : upper;
+    return upper.isEmpty
+        ? CompiledLocaleCatalog.t(languageCode, 'domain.order_settlement.UNKNOWN')
+        : upper;
   }
 }
 
@@ -96,8 +98,10 @@ enum FinanceOrderEntryStatusFilter {
   final String labelZh;
   final String labelEn;
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  String labelForLocale(String languageCode) => CompiledLocaleCatalog.t(
+        languageCode,
+        'domain.order_entry_filter.$wireCode',
+      );
 }
 
 /// 单据生命周期流转动作枚举（`POST /fortune/finance/order/v2/{bookId}/{orderId}/{action}`）。
@@ -116,8 +120,10 @@ enum FinanceOrderTransitionAction {
   final String labelZh;
   final String labelEn;
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  String labelForLocale(String languageCode) => CompiledLocaleCatalog.t(
+        languageCode,
+        'domain.order_transition.$wirePathSegment',
+      );
 }
 
 /// 单据分录生命周期动作枚举（`POST /fortune/finance/order/v2/{bookId}/{orderId}/entries/{billId}/{action}`）。
@@ -137,8 +143,10 @@ enum FinanceOrderEntryLifecycleAction {
   final String labelZh;
   final String labelEn;
 
-  String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+  String labelForLocale(String languageCode) => CompiledLocaleCatalog.t(
+        languageCode,
+        'domain.order_entry_action.$wirePathSegment',
+      );
 }
 
 /// 单据 V2 通用分页响应信封（对齐服务端 `PageDTO<T>`）。

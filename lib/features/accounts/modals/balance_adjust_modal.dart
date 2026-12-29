@@ -56,7 +56,9 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
   }
 
   List<EnabledAccountOptionDto> get _filteredCandidates {
-    final List<EnabledAccountOptionDto> all = _allCandidates;
+    final List<EnabledAccountOptionDto> all = _allCandidates
+        .where((EnabledAccountOptionDto a) => !a.accountType.isManagedReadOnly)
+        .toList(growable: false);
     if (_selectedTypeFilter == 0) {
       return all;
     }
@@ -230,7 +232,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
                       HigTouchTarget(
-                        semanticsLabel: sheetCtx.tr('取消', 'Cancel'),
+                        semanticsLabel: sheetCtx.t('app.s_d94a8eaf'),
                         onTap: () => Navigator.of(sheetCtx).pop(),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -238,7 +240,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                             vertical: 8.0,
                           ),
                           child: Text(
-                            sheetCtx.tr('取消', 'Cancel'),
+                            sheetCtx.t('app.s_d94a8eaf'),
                             style: TextStyle(
                               fontSize: 15.0,
                               color: surfaces.secondaryInk,
@@ -247,7 +249,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                         ),
                       ),
                       Text(
-                        sheetCtx.tr('选择校准时间', 'Select Adjustment Time'),
+                        sheetCtx.t('accounts.s_f57cf531'),
                         style: TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w700,
@@ -258,7 +260,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                         key: const ValueKey<String>(
                           'balance_adjust_time_picker_done_btn',
                         ),
-                        semanticsLabel: sheetCtx.tr('完成', 'Done'),
+                        semanticsLabel: sheetCtx.t('accounts.s_23c91b78'),
                         onTap: () {
                           setState(() {
                             _selectedTradeDateTime = tempPicked;
@@ -272,7 +274,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                             vertical: 8.0,
                           ),
                           child: Text(
-                            sheetCtx.tr('完成', 'Done'),
+                            sheetCtx.t('accounts.s_23c91b78'),
                             style: TextStyle(
                               fontSize: 15.0,
                               fontWeight: FontWeight.w700,
@@ -418,7 +420,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     final List<(int, String)> typeFilters = <(int, String)>[
-      (0, context.tr('全部类型', 'All')),
+      (0, context.t('accounts.s_eecf007f')),
       (1, AccountTypeEnum.current.labelForLocale(context.languageCode)),
       (2, AccountTypeEnum.credit.labelForLocale(context.languageCode)),
       (3, AccountTypeEnum.asset.labelForLocale(context.languageCode)),
@@ -474,14 +476,8 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                     padding: const EdgeInsets.all(10.0),
                     child: Text(
                       (bookId != null && bookId > 0)
-                          ? context.tr(
-                              '差额调整记录将自动记入当前账本',
-                              'Balance adjustment entry will be recorded in the active ledger',
-                            )
-                          : context.tr(
-                              '尚未选择当前账本，暂不可提交余额校准',
-                              'No active ledger selected; balance adjustment unavailable',
-                            ),
+                          ? context.t('accounts.s_641c796b')
+                          : context.t('accounts.s_e1fdb4f8'),
                       style: TextStyle(
                         fontSize: 12.0,
                         fontWeight: FontWeight.w600,
@@ -513,7 +509,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                 const SizedBox(height: 12.0),
                 if (_filteredCandidates.isEmpty)
                   Text(
-                    context.tr('该分类下暂无可校准的启用账户', 'No active accounts in this category'),
+                    context.t('accounts.s_e6c74347'),
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   )
                 else
@@ -521,7 +517,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                     key: const ValueKey<String>(
                       'balance_adjust_account_picker_row',
                     ),
-                    label: context.tr('校准账户', 'Account'),
+                    label: context.t('accounts.s_fae1bc37'),
                     leadingWidget: currentAcc == null
                         ? null
                         : FbAccountBrandAvatar(
@@ -531,7 +527,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                             accountTypeCode: currentAcc.accountType.code,
                           ),
                     summaryText: currentAcc == null
-                        ? context.tr('请选择账户', 'Select account')
+                        ? context.t('accounts.s_4e4e7291')
                         : '${currentAcc.accountName} · $currencyName',
                     onTap: _isSubmitting
                         ? null
@@ -540,7 +536,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                                 picked = await FbSearchablePickerSheet
                                     .showSingle<EnabledAccountOptionDto>(
                               context: context,
-                              title: context.tr('选择校准账户', 'Select Account to Adjust'),
+                              title: context.t('accounts.s_1a1ad5d3'),
                               initialSelectedValue: currentAcc,
                               options: _filteredCandidates.map(
                                 (EnabledAccountOptionDto acc) {
@@ -588,17 +584,14 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                                       'balance_adjust_account_option_${acc.accountId}',
                                     ),
                                     semanticsLabel: masker.formatSemanticsLabel(
-                                      visibleLabel: context.tr(
-                                        '${acc.accountName}，余额 $balanceShown',
-                                        '${acc.accountName}, balance $balanceShown',
-                                      ),
+                                      visibleLabel: context.t('accounts.s_c032db67', <String, Object?>{'p0': acc.accountName, 'p1': balanceShown}),
                                       english: context.isEn,
                                     ),
                                   );
                                 },
                               ).toList(growable: false),
                               searchHintText:
-                                  context.tr('搜索账户名称或币种...', 'Search account or currency…'),
+                                  context.t('accounts.s_8d62d3d0'),
                             );
                             if (picked != null && mounted) {
                               _handleSwitchTargetAccount(picked.value);
@@ -622,7 +615,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                           runSpacing: 4.0,
                           children: <Widget>[
                             Text(
-                              context.tr('账本记录余额', 'Recorded Balance'),
+                              context.t('accounts.s_fd810aa9'),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: surfaces.secondaryInk,
@@ -645,7 +638,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                           runSpacing: 4.0,
                           children: <Widget>[
                             Text(
-                              context.tr('预计调整差额', 'Adjustment Delta'),
+                              context.t('accounts.s_70c7b535'),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: surfaces.secondaryInk,
@@ -669,7 +662,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                               Text(
                                 maskState.hideAmounts
                                     ? '$currencyPrefix ${AmountPrivacyMasker.maskedToken}'
-                                    : context.tr('输入实际余额后自动计算', 'Calculated from actual balance'),
+                                    : context.t('accounts.s_2b0f138b'),
                                 key: const ValueKey<String>(
                                   'balance_adjust_delta_placeholder',
                                 ),
@@ -698,8 +691,8 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                         currencyPrefix: currencyPrefix,
                         enabled: !_isSubmitting && _hasBookActorPermission,
                         embeddedInGroupedCard: true,
-                        labelText: context.tr('账户当前实际余额', 'Actual Balance'),
-                        hintText: context.tr('输入核对后的实际余额', 'Enter verified balance'),
+                        labelText: context.t('accounts.s_fad96b70'),
+                        hintText: context.t('accounts.s_7a621c79'),
                       ),
                       const HigInsetHairline(
                         indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -708,10 +701,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                         rowKey: const ValueKey<String>(
                           'balance_adjust_trade_time_picker_row',
                         ),
-                        semanticsLabel: context.tr(
-                          '校准时间 ${_formatHumanTradeTime(_selectedTradeDateTime)}',
-                          'Adjustment time ${_formatHumanTradeTime(_selectedTradeDateTime, english: true)}',
-                        ),
+                        semanticsLabel: context.t('accounts.s_25c6a92d', <String, Object?>{'p0': _formatHumanTradeTime(_selectedTradeDateTime), 'p1': _formatHumanTradeTime(_selectedTradeDateTime, english: true)}),
                         onTap: (!_isSubmitting && _hasBookActorPermission)
                             ? () => _openTradeTimePickerSheet(context)
                             : null,
@@ -727,7 +717,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                             runSpacing: 4.0,
                             children: <Widget>[
                               BalancedCjkLabel(
-                                context.tr('校准时间', 'Time'),
+                                context.t('accounts.s_7ac48ddf'),
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w500,
@@ -770,8 +760,8 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                         ),
                         controller: _titleCtrl,
                         enabled: !_isSubmitting && _hasBookActorPermission,
-                        label: context.tr('校准标题', 'Title'),
-                        hintText: context.tr('选填，留空使用默认标题', 'Optional, uses default title'),
+                        label: context.t('accounts.s_1aa44f88'),
+                        hintText: context.t('accounts.s_c69d9d9c'),
                       ),
                       const HigInsetHairline(
                         indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -783,8 +773,8 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                         controller: _remarkCtrl,
                         enabled: !_isSubmitting && _hasBookActorPermission,
                         maxLines: 2,
-                        label: context.tr('校准备注', 'Note'),
-                        hintText: context.tr('选填，补充差异原因说明', 'Optional reason for adjustment'),
+                        label: context.t('accounts.s_4c8781fb'),
+                        hintText: context.t('accounts.s_6bcb0d9e'),
                       ),
                     ],
                   ),
@@ -792,10 +782,7 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                 if (maskState.hideAmounts) ...<Widget>[
                   const SizedBox(height: 8.0),
                   Text(
-                    context.tr(
-                      '当前处于金额隐藏防窥模式，请先切换为「显示金额」核对实际余额后再提交校准。',
-                      'Privacy mask is active. Show amounts first so you can verify the actual balance before submitting.',
-                    ),
+                    context.t('accounts.s_4ae4e095'),
                     style: TextStyle(
                       fontSize: 12.0,
                       color: semantic.pendingAmber.foreground,
@@ -830,8 +817,8 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                 HigButton(
                   key: const ValueKey<String>('balance_adjust_submit_btn'),
                   label: _isSubmitting
-                      ? context.tr('正在提交余额校准…', 'Adjusting Balance…')
-                      : context.tr('确认校准余额', 'Confirm Adjustment'),
+                      ? context.t('accounts.s_0598db7d')
+                      : context.t('accounts.s_d41c7d5e'),
                   isBlindHighFrequency: true,
                   expandFullWidth: true,
                   onPressed: canPressSubmit

@@ -192,7 +192,7 @@ class BusinessModalDispatcher extends StatelessWidget {
                 ? payload
                 : GroupDeleteConfirmModalPayload(
                     groupId: 1,
-                    groupName: context.tr('当前分组', 'Current Group'),
+                    groupName: context.t('app.s_48773017'),
                     onCompleted: hostCubit.closeModal,
                   );
         return GroupDeleteConfirmModal(payload: effectivePayload);
@@ -203,10 +203,10 @@ class BusinessModalDispatcher extends StatelessWidget {
                 ? payload
                 : MemberRemoveFallbackModalPayload(
                     groupId: 1,
-                    groupName: context.tr('当前分组', 'Current Group'),
+                    groupName: context.t('app.s_48773017'),
                     userGroupRelationId: 1,
                     memberUsername: 'member',
-                    memberDisplayName: context.tr('协作成员', 'Member'),
+                    memberDisplayName: context.t('app.s_e1c3b9d5'),
                     onCompleted: hostCubit.closeModal,
                   );
         return MemberRemoveFallbackModal(payload: effectivePayload);
@@ -240,7 +240,7 @@ class BusinessModalDispatcher extends StatelessWidget {
                     domain: DictionaryDomainKind.category,
                     bookId: 1,
                     recordId: 1,
-                    recordName: context.tr('待删除条目', 'Selected Item'),
+                    recordName: context.t('app.s_5eb99829'),
                     onCompleted: hostCubit.closeModal,
                   );
         return DictHardDeleteModal(payload: effectivePayload);
@@ -277,8 +277,8 @@ class BusinessModalDispatcher extends StatelessWidget {
                 : AuditLogDetailModalPayload(
                     category: AuditLogDetailCategory.operationLog,
                     recordIdText: '0',
-                    title: context.tr('审计日志详情', 'Audit Log Details'),
-                    statusLabel: context.tr('正常', 'Success'),
+                    title: context.t('app.s_649fe44b'),
+                    statusLabel: context.t('app.s_c84c5cff'),
                     isSuccess: true,
                     timestampText: '',
                   );

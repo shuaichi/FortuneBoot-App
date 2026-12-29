@@ -91,7 +91,7 @@ class _DictionariesGovernanceViewState
                     ),
                     HigIconButton(
                       icon: Icons.close,
-                      semanticsLabel: sheetCtx.tr('关闭操作菜单', 'Close menu'),
+                      semanticsLabel: sheetCtx.t('dictionaries.s_04c2af7d'),
                       onPressed: () => Navigator.of(sheetCtx).pop(),
                     ),
                   ],
@@ -116,7 +116,7 @@ class _DictionariesGovernanceViewState
                         key: ValueKey<String>(
                           'tag_${node.nodeId}_expense_switch',
                         ),
-                        label: sheetCtx.tr('可用于支出', 'Allow Expense'),
+                        label: sheetCtx.t('dictionaries.s_922e5771'),
                         selected: node.vo.canExpense,
                         onTap: canWrite
                             ? () {
@@ -135,7 +135,7 @@ class _DictionariesGovernanceViewState
                         key: ValueKey<String>(
                           'tag_${node.nodeId}_income_switch',
                         ),
-                        label: sheetCtx.tr('可用于收入', 'Allow Income'),
+                        label: sheetCtx.t('dictionaries.s_9b6c9cc4'),
                         selected: node.vo.canIncome,
                         onTap: canWrite
                             ? () {
@@ -154,7 +154,7 @@ class _DictionariesGovernanceViewState
                         key: ValueKey<String>(
                           'tag_${node.nodeId}_transfer_switch',
                         ),
-                        label: sheetCtx.tr('可用于转账', 'Allow Transfer'),
+                        label: sheetCtx.t('dictionaries.s_c31ea5f0'),
                         selected: node.vo.canTransfer,
                         onTap: canWrite
                             ? () {
@@ -177,7 +177,7 @@ class _DictionariesGovernanceViewState
                   key: ValueKey<String>(
                     'tree_edit_${domain.name}_${node.nodeId}',
                   ),
-                  label: sheetCtx.tr('编辑', 'Edit'),
+                  label: sheetCtx.t('bills.s_ed035142'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: canWrite
@@ -193,7 +193,7 @@ class _DictionariesGovernanceViewState
                 if (node.canAddChild) ...<Widget>[
                   const SizedBox(height: 8.0),
                   HigButton(
-                    label: sheetCtx.tr('新增子项', 'Add Sub-Item'),
+                    label: sheetCtx.t('dictionaries.s_ae050039'),
                     variant: HigButtonVariant.secondary,
                     expandFullWidth: true,
                     onPressed: canWrite
@@ -217,8 +217,8 @@ class _DictionariesGovernanceViewState
                     'tree_toggle_enable_${domain.name}_${node.nodeId}',
                   ),
                   label: node.vo.enable
-                      ? sheetCtx.tr('停用', 'Disable')
-                      : sheetCtx.tr('启用', 'Enable'),
+                      ? sheetCtx.t('dictionaries.s_5dac4e9c')
+                      : sheetCtx.t('dictionaries.s_14891bd4'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: canWrite
@@ -238,7 +238,7 @@ class _DictionariesGovernanceViewState
                   key: ValueKey<String>(
                     'tree_recycle_${domain.name}_${node.nodeId}',
                   ),
-                  label: sheetCtx.tr('移入回收站', 'Move to Trash'),
+                  label: sheetCtx.t('accounts.s_6e28b9d1'),
                   variant: HigButtonVariant.danger,
                   expandFullWidth: true,
                   onPressed: canWrite
@@ -255,10 +255,7 @@ class _DictionariesGovernanceViewState
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  sheetCtx.tr(
-                    '移入回收站后随时可恢复，不影响历史流水记录。',
-                    'Items in Trash can be restored anytime without affecting historical bills.',
-                  ),
+                  sheetCtx.t('dictionaries.s_3ed3b2cd'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 11.0,
@@ -314,7 +311,7 @@ class _DictionariesGovernanceViewState
                     ),
                     HigIconButton(
                       icon: Icons.close,
-                      semanticsLabel: sheetCtx.tr('关闭操作菜单', 'Close menu'),
+                      semanticsLabel: sheetCtx.t('dictionaries.s_04c2af7d'),
                       onPressed: () => Navigator.of(sheetCtx).pop(),
                     ),
                   ],
@@ -331,7 +328,7 @@ class _DictionariesGovernanceViewState
                         key: ValueKey<String>(
                           'payee_${recordId}_expense_switch',
                         ),
-                        label: sheetCtx.tr('可用于支出', 'Allow Expense'),
+                        label: sheetCtx.t('dictionaries.s_922e5771'),
                         selected: canExpense,
                         onTap: canWrite
                             ? () {
@@ -350,7 +347,7 @@ class _DictionariesGovernanceViewState
                         key: ValueKey<String>(
                           'payee_${recordId}_income_switch',
                         ),
-                        label: sheetCtx.tr('可用于收入', 'Allow Income'),
+                        label: sheetCtx.t('dictionaries.s_9b6c9cc4'),
                         selected: canIncome,
                         onTap: canWrite
                             ? () {
@@ -371,7 +368,7 @@ class _DictionariesGovernanceViewState
                 ],
                 HigButton(
                   key: ValueKey<String>('${prefix}_edit_$recordId'),
-                  label: sheetCtx.tr('编辑', 'Edit'),
+                  label: sheetCtx.t('bills.s_ed035142'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: canWrite
@@ -385,8 +382,8 @@ class _DictionariesGovernanceViewState
                 HigButton(
                   key: ValueKey<String>('${prefix}_toggle_enable_$recordId'),
                   label: enabled
-                      ? sheetCtx.tr('停用', 'Disable')
-                      : sheetCtx.tr('启用', 'Enable'),
+                      ? sheetCtx.t('dictionaries.s_5dac4e9c')
+                      : sheetCtx.t('dictionaries.s_14891bd4'),
                   variant: HigButtonVariant.secondary,
                   expandFullWidth: true,
                   onPressed: canWrite
@@ -404,7 +401,7 @@ class _DictionariesGovernanceViewState
                 const SizedBox(height: 8.0),
                 HigButton(
                   key: ValueKey<String>('${prefix}_recycle_$recordId'),
-                  label: sheetCtx.tr('移入回收站', 'Move to Trash'),
+                  label: sheetCtx.t('accounts.s_6e28b9d1'),
                   variant: HigButtonVariant.danger,
                   expandFullWidth: true,
                   onPressed: canWrite
@@ -472,10 +469,7 @@ class _DictionariesGovernanceViewState
                               vertical: 7.0,
                             ),
                             child: Text(
-                              context.tr(
-                                '当前为访客只读模式，仅供浏览分类、标签与成员。',
-                                'Viewer read-only mode: browse categories, tags, payees, and members.',
-                              ),
+                              context.t('dictionaries.s_6cf1a697'),
                               style: TextStyle(
                                 fontSize: 12.0,
                                 color: surfaces.secondaryInk,
@@ -626,12 +620,12 @@ class _DictionariesGovernanceViewState
 
     final String shortSearchLabel = switch (domain) {
       DictionaryDomainKind.category =>
-        context.tr('搜索分类...', 'Search categories…'),
-      DictionaryDomainKind.tag => context.tr('搜索标签...', 'Search tags…'),
+        context.t('dictionaries.s_3e1dd2e9'),
+      DictionaryDomainKind.tag => context.t('dictionaries.s_870fdcc1'),
       DictionaryDomainKind.payee =>
-        context.tr('搜索交易对象...', 'Search payees…'),
+        context.t('dictionaries.s_4b508d41'),
       DictionaryDomainKind.member =>
-        context.tr('搜索成员...', 'Search members…'),
+        context.t('dictionaries.s_d6333fd9'),
     };
 
     final bool hasCollapsedNodes = domain == DictionaryDomainKind.category
@@ -652,13 +646,13 @@ class _DictionariesGovernanceViewState
           key: const ValueKey<String>('dict_toggle_expand_all_btn'),
           icon: hasCollapsedNodes ? Icons.unfold_more : Icons.unfold_less,
           semanticsLabel: hasCollapsedNodes
-              ? context.tr('全部展开', 'Expand all')
-              : context.tr('全部折叠', 'Collapse all'),
+              ? context.t('dictionaries.s_eac67b22')
+              : context.t('dictionaries.s_385e9b21'),
           onPressed: () => widget.cubit.toggleExpandOrCollapseAll(domain),
         ),
       HigButton(
         key: ValueKey<String>('dict_create_root_${domain.name}_btn'),
-        label: context.tr('+ 新建', '+ New'),
+        label: context.t('dictionaries.s_4c5f5c7e'),
         onPressed: canWrite
             ? () => widget.cubit.openCreateRootModal(
                   domain: domain,
@@ -724,14 +718,8 @@ class _DictionariesGovernanceViewState
         state.visibleCategoryRows;
     if (rows.isEmpty) {
       return _buildEmptyCard(
-        title: context.tr(
-          '暂无${state.activeCategoryType.labelZh}',
-          'No ${state.activeCategoryType.labelEn}',
-        ),
-        subtitle: context.tr(
-          '点击右上角「+ 新建」即可创建常用收支分类。',
-          'Tap "+ New" at top right to create categories.',
-        ),
+        title: context.t('dictionaries.s_f3e89721', <String, Object?>{'p0': state.activeCategoryType.labelZh, 'p1': state.activeCategoryType.labelEn}),
+        subtitle: context.t('dictionaries.s_e728e946'),
         surfaces: surfaces,
       );
     }
@@ -780,11 +768,8 @@ class _DictionariesGovernanceViewState
         state.visibleTagRows;
     if (rows.isEmpty) {
       return _buildEmptyCard(
-        title: context.tr('暂无标签', 'No Tags'),
-        subtitle: context.tr(
-          '点击右上角「+ 新建」添加日常记账标签，支持多级分组管理。',
-          'Tap "+ New" at top right to add hierarchical tags.',
-        ),
+        title: context.t('dictionaries.s_21461f99'),
+        subtitle: context.t('dictionaries.s_33cb9ebb'),
         surfaces: surfaces,
       );
     }
@@ -860,8 +845,8 @@ class _DictionariesGovernanceViewState
               'tree_toggle_expand_${domain.name}_${node.nodeId}',
             ),
             semanticsLabel: row.isExpanded
-                ? context.tr('收起 ${node.vo.displayName}', 'Collapse ${node.vo.displayName}')
-                : context.tr('展开 ${node.vo.displayName}', 'Expand ${node.vo.displayName}'),
+                ? context.t('dictionaries.s_d41285d5', <String, Object?>{'p0': node.vo.displayName})
+                : context.t('dictionaries.s_9c25b84b', <String, Object?>{'p0': node.vo.displayName}),
             onTap: () => widget.cubit.toggleNodeExpanded(
               domain: domain,
               nodeId: node.nodeId,
@@ -891,7 +876,7 @@ class _DictionariesGovernanceViewState
           );
 
     final Widget nameAndMeta = HigTouchTarget(
-      semanticsLabel: context.tr('编辑 ${node.vo.displayName}', 'Edit ${node.vo.displayName}'),
+      semanticsLabel: context.t('dictionaries.s_72cb8f9a', <String, Object?>{'p0': node.vo.displayName}),
       onTap: canWrite
           ? () => widget.cubit.openEditModal(
                 snapshot: node.toSnapshotDto(domain),
@@ -935,10 +920,7 @@ class _DictionariesGovernanceViewState
                         vertical: 1.5,
                       ),
                       child: Text(
-                        context.tr(
-                          '${node.children.length} 项',
-                          '${node.children.length} ${node.children.length == 1 ? "item" : "items"}',
-                        ),
+                        context.t('dictionaries.s_bb9b3358', <String, Object?>{'p0': node.children.length, 'p1': node.children.length == 1 ? "item" : "items"}),
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w600,
@@ -950,7 +932,7 @@ class _DictionariesGovernanceViewState
                   ),
                 if (!node.vo.enable)
                   _buildSubtleMicroBadge(
-                    text: context.tr('已停用', 'Disabled'),
+                    text: context.t('dictionaries.s_475ec81f'),
                     card: semantic.neutralGraphite,
                   ),
                 if (directionMicroTag != null)
@@ -986,7 +968,7 @@ class _DictionariesGovernanceViewState
             'tree_add_child_${domain.name}_${node.nodeId}',
           ),
           icon: Icons.add,
-          semanticsLabel: context.tr('新增子项', 'Add Sub-Item'),
+          semanticsLabel: context.t('dictionaries.s_ae050039'),
           onPressed: canWrite
               ? () => widget.cubit.openCreateChildModal(
                     domain: domain,
@@ -1002,7 +984,7 @@ class _DictionariesGovernanceViewState
           'tree_more_${domain.name}_${node.nodeId}',
         ),
         icon: Icons.more_horiz,
-        semanticsLabel: context.tr('更多操作', 'More actions'),
+        semanticsLabel: context.t('dictionaries.s_09330097'),
         onPressed: () => _openTreeNodeActionSheet<T>(
           context: context,
           domain: domain,
@@ -1095,11 +1077,8 @@ class _DictionariesGovernanceViewState
     final List<FortunePayeeVo> list = state.visiblePayees;
     if (list.isEmpty) {
       return _buildEmptyCard(
-        title: context.tr('暂无交易对象', 'No Payees'),
-        subtitle: context.tr(
-          '记录常用商家或往来对象，方便记账时快速关联。',
-          'Save frequent merchants or counterparties for quick linking.',
-        ),
+        title: context.t('dictionaries.s_4fee5c88'),
+        subtitle: context.t('dictionaries.s_34c71d91'),
         surfaces: surfaces,
       );
     }
@@ -1135,10 +1114,7 @@ class _DictionariesGovernanceViewState
                     const SizedBox(width: 10.0),
                     Expanded(
                       child: HigTouchTarget(
-                                          semanticsLabel: context.tr(
-                                            '编辑 ${payee.payeeName}',
-                                            'Edit ${payee.payeeName}',
-                                          ),
+                                          semanticsLabel: context.t('dictionaries.s_72cb8f9a', <String, Object?>{'p0': payee.payeeName}),
                         onTap: canWrite
                             ? () => widget.cubit.openEditModal(
                                   snapshot: payee.toSnapshotDto(),
@@ -1163,16 +1139,16 @@ class _DictionariesGovernanceViewState
                               ),
                               if (!payee.enable)
                                 _buildSubtleMicroBadge(
-                                  text: context.tr('已停用', 'Disabled'),
+                                  text: context.t('dictionaries.s_475ec81f'),
                                   card: semantic.neutralGraphite,
                                 ),
                               if (!payee.canExpense || !payee.canIncome)
                                 _buildSubtleMicroBadge(
                                   text: (!payee.canExpense && !payee.canIncome)
-                                      ? context.tr('已禁记账', 'Blocked')
+                                      ? context.t('dictionaries.s_773e18a0')
                                       : (payee.canExpense
-                                          ? context.tr('仅支出', 'Expense only')
-                                          : context.tr('仅收入', 'Income only')),
+                                          ? context.t('dictionaries.s_a69ece24')
+                                          : context.t('dictionaries.s_af41ad5f')),
                                   card: semantic.editingSlate,
                                 ),
                             ],
@@ -1184,7 +1160,7 @@ class _DictionariesGovernanceViewState
                     HigIconButton(
                       key: ValueKey<String>('payee_more_${payee.payeeId}'),
                       icon: Icons.more_horiz,
-                      semanticsLabel: context.tr('更多操作', 'More actions'),
+                      semanticsLabel: context.t('dictionaries.s_09330097'),
                       onPressed: () => _openFlatItemActionSheet(
                         context: context,
                         domain: DictionaryDomainKind.payee,
@@ -1233,10 +1209,7 @@ class _DictionariesGovernanceViewState
           child: Padding(
             padding: const EdgeInsets.all(10.0),
             child: Text(
-              context.tr(
-                '未指定成员的账单流水，在明细列表、导入记录与统计报表中将统一归入「$kUnassignedMemberLabelZh」。',
-                'Entries without an assigned member are grouped under "$kUnassignedMemberLabelEn" across Ledger, imports, and Insights.',
-              ),
+              context.t('dictionaries.s_bd6e2018', <String, Object?>{'p0': kUnassignedMemberLabelZh, 'p1': kUnassignedMemberLabelEn}),
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -1248,11 +1221,8 @@ class _DictionariesGovernanceViewState
         const SizedBox(height: 10.0),
         if (list.isEmpty)
           _buildEmptyCard(
-            title: context.tr('暂无账本成员', 'No Members'),
-            subtitle: context.tr(
-              '未绑定成员的账单自动归入「$kUnassignedMemberLabelZh」。',
-              'Unassigned bills are automatically grouped under "$kUnassignedMemberLabelEn".',
-            ),
+            title: context.t('dictionaries.s_820c37df'),
+            subtitle: context.t('dictionaries.s_ba56655a', <String, Object?>{'p0': kUnassignedMemberLabelZh, 'p1': kUnassignedMemberLabelEn}),
             surfaces: surfaces,
           )
         else
@@ -1283,10 +1253,7 @@ class _DictionariesGovernanceViewState
                       const SizedBox(width: 10.0),
                       Expanded(
                         child: HigTouchTarget(
-                                              semanticsLabel: context.tr(
-                                                '编辑 ${member.memberName}',
-                                                'Edit ${member.memberName}',
-                                              ),
+                                              semanticsLabel: context.t('dictionaries.s_72cb8f9a', <String, Object?>{'p0': member.memberName}),
                           onTap: canWrite
                               ? () => widget.cubit.openEditModal(
                                     snapshot: member.toSnapshotDto(),
@@ -1311,7 +1278,7 @@ class _DictionariesGovernanceViewState
                                 ),
                                 if (!member.enable)
                                   _buildSubtleMicroBadge(
-                                    text: context.tr('已停用', 'Disabled'),
+                                    text: context.t('dictionaries.s_475ec81f'),
                                     card: semantic.neutralGraphite,
                                   ),
                               ],
@@ -1323,7 +1290,7 @@ class _DictionariesGovernanceViewState
                       HigIconButton(
                         key: ValueKey<String>('member_more_${member.memberId}'),
                         icon: Icons.more_horiz,
-                        semanticsLabel: context.tr('更多操作', 'More actions'),
+                        semanticsLabel: context.t('dictionaries.s_09330097'),
                         onPressed: () => _openFlatItemActionSheet(
                           context: context,
                           domain: DictionaryDomainKind.member,
@@ -1375,7 +1342,7 @@ class _DictionariesGovernanceViewState
               ),
               const SizedBox(height: 12.0),
               BalancedCjkLabel(
-                context.tr('当前账本回收站为空', 'Trash Is Empty'),
+                context.t('dictionaries.s_95e0aadc'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 15.0,
@@ -1385,10 +1352,7 @@ class _DictionariesGovernanceViewState
               ),
               const SizedBox(height: 6.0),
               Text(
-                context.tr(
-                  '移入回收站的分类、标签、交易对象与成员不会影响历史流水，随时可在此恢复。',
-                  'Trashed categories, tags, payees, and members do not affect historical bills and can be restored anytime.',
-                ),
+                context.t('dictionaries.s_054f5839'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12.5, color: surfaces.mutedInk),
               ),
@@ -1404,10 +1368,7 @@ class _DictionariesGovernanceViewState
       children: <Widget>[
         if (hasCategories) ...<Widget>[
           HigGroupedSectionHeader(
-            context.tr(
-              '已删分类 (${state.recycledCategoryEntries.length})',
-              'Trashed Categories (${state.recycledCategoryEntries.length})',
-            ),
+            context.t('dictionaries.s_9e2001f6', <String, Object?>{'p0': state.recycledCategoryEntries.length}),
           ),
           _buildTreeRecycleGroupedCard(
             groupKey: const ValueKey<String>('dict_recycle_group_categories'),
@@ -1420,10 +1381,7 @@ class _DictionariesGovernanceViewState
         ],
         if (hasTags) ...<Widget>[
           HigGroupedSectionHeader(
-            context.tr(
-              '已删标签 (${state.recycledTagEntries.length})',
-              'Trashed Tags (${state.recycledTagEntries.length})',
-            ),
+            context.t('dictionaries.s_61c6f24b', <String, Object?>{'p0': state.recycledTagEntries.length}),
           ),
           _buildTreeRecycleGroupedCard(
             groupKey: const ValueKey<String>('dict_recycle_group_tags'),
@@ -1436,10 +1394,7 @@ class _DictionariesGovernanceViewState
         ],
         if (hasPayees) ...<Widget>[
           HigGroupedSectionHeader(
-            context.tr(
-              '已删交易对象 (${state.recycledPayees.length})',
-              'Trashed Payees (${state.recycledPayees.length})',
-            ),
+            context.t('dictionaries.s_e200dcb5', <String, Object?>{'p0': state.recycledPayees.length}),
           ),
           HigGroupedSectionCard(
             key: const ValueKey<String>('dict_recycle_group_payees'),
@@ -1465,10 +1420,7 @@ class _DictionariesGovernanceViewState
         ],
         if (hasMembers) ...<Widget>[
           HigGroupedSectionHeader(
-            context.tr(
-              '已删成员 (${state.recycledMembers.length})',
-              'Trashed Members (${state.recycledMembers.length})',
-            ),
+            context.t('dictionaries.s_772fb565', <String, Object?>{'p0': state.recycledMembers.length}),
           ),
           HigGroupedSectionCard(
             key: const ValueKey<String>('dict_recycle_group_members'),
@@ -1536,10 +1488,7 @@ class _DictionariesGovernanceViewState
                           ),
                           if (entry.serialRestoreTotalCount > 1)
                             _buildSubtleMicroBadge(
-                              text: context.tr(
-                                '含上级共恢复 ${entry.serialRestoreTotalCount} 级',
-                                'Restores ${entry.serialRestoreTotalCount} levels incl. parents',
-                              ),
+                              text: context.t('dictionaries.s_418c70e4', <String, Object?>{'p0': entry.serialRestoreTotalCount}),
                               card: semantic.focusBlue,
                             ),
                         ],
@@ -1562,11 +1511,8 @@ class _DictionariesGovernanceViewState
                               'recycle_serial_restore_${entry.domain.name}_${entry.recordId}',
                             ),
                             label: entry.serialRestoreTotalCount > 1
-                                ? context.tr(
-                                    '连同上级一起恢复 (${entry.serialRestoreTotalCount})',
-                                    'Restore Chain (${entry.serialRestoreTotalCount})',
-                                  )
-                                : context.tr('恢复', 'Restore'),
+                                ? context.t('dictionaries.s_4fd8eec7', <String, Object?>{'p0': entry.serialRestoreTotalCount})
+                                : context.t('dictionaries.s_88f8a7e6'),
                             onPressed: canWrite
                                 ? () => widget.cubit
                                     .restoreRecycledTreeEntrySerial(entry)
@@ -1576,7 +1522,7 @@ class _DictionariesGovernanceViewState
                             key: ValueKey<String>(
                               'recycle_hard_delete_${entry.domain.name}_${entry.recordId}',
                             ),
-                            label: context.tr('彻底删除', 'Delete Permanently'),
+                            label: context.t('accounts.s_ffc64c9b'),
                             variant: HigButtonVariant.danger,
                             onPressed: canWrite
                                 ? () => widget.cubit.openHardDeleteModal(
@@ -1636,7 +1582,7 @@ class _DictionariesGovernanceViewState
                 key: ValueKey<String>(
                   'recycle_flat_restore_${domain.name}_$recordId',
                 ),
-                label: context.tr('恢复', 'Restore'),
+                label: context.t('dictionaries.s_88f8a7e6'),
                 variant: HigButtonVariant.secondary,
                 onPressed: canWrite
                     ? () => widget.cubit.restoreFlatRecycledItem(
@@ -1651,7 +1597,7 @@ class _DictionariesGovernanceViewState
                 key: ValueKey<String>(
                   'recycle_hard_delete_${domain.name}_$recordId',
                 ),
-                label: context.tr('彻底删除', 'Delete Permanently'),
+                label: context.t('accounts.s_ffc64c9b'),
                 variant: HigButtonVariant.danger,
                 onPressed: canWrite
                     ? () => widget.cubit.openHardDeleteModal(

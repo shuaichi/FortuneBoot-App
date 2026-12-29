@@ -21,7 +21,7 @@ enum DictionariesCenterTab {
   final String labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'enum.dict_tab.$name');
 }
 
 @immutable

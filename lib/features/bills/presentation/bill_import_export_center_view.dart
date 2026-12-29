@@ -135,7 +135,7 @@ class _BillImportExportCenterViewState
                 child: Row(
                   children: <Widget>[
                     HigTouchTarget(
-                      semanticsLabel: context.tr('清空日期', 'Clear Date'),
+                      semanticsLabel: context.t('bills.s_44d5c03d'),
                       onTap: () {
                         setState(() => controller.clear());
                         _applySegmentedDateRange();
@@ -146,7 +146,7 @@ class _BillImportExportCenterViewState
                         child: Center(
                           widthFactor: 1.0,
                           child: Text(
-                            context.tr('清空', 'Clear'),
+                            context.t('design_system.s_c69ad09e'),
                             style: TextStyle(
                               fontSize: 14.5,
                               color: surfaces.secondaryInk,
@@ -168,7 +168,7 @@ class _BillImportExportCenterViewState
                       ),
                     ),
                     HigTouchTarget(
-                      semanticsLabel: context.tr('确认选择日期', 'Confirm Date'),
+                      semanticsLabel: context.t('bills.s_d751f91a'),
                       onTap: () {
                         setState(() => controller.text = _fmtYmd(tempPicked));
                         _applySegmentedDateRange();
@@ -179,7 +179,7 @@ class _BillImportExportCenterViewState
                         child: Center(
                           widthFactor: 1.0,
                           child: Text(
-                            context.tr('确定', 'Done'),
+                            context.t('bills.s_1450d985'),
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
@@ -222,10 +222,10 @@ class _BillImportExportCenterViewState
         final bool canImportWrite =
             scopeState.bookCapabilities.canWriteBillsAndOrders;
         final String roleBadgeZh = switch (scopeState.groupRole) {
-          GroupRole.owner => context.tr('管理员', 'Admin'),
-          GroupRole.actor => context.tr('协作者', 'Collaborator'),
-          GroupRole.visitor => context.tr('访客只读', 'Read-Only'),
-          null => context.tr('未选定分组角色', 'No Role'),
+          GroupRole.owner => context.t('app.s_f22d5ee6'),
+          GroupRole.actor => context.t('bills.s_d5dfebdc'),
+          GroupRole.visitor => context.t('app.s_6bea1f6f'),
+          null => context.t('bills.s_17e8bfb8'),
         };
 
         return BlocConsumer<BillImportExportCubit, BillImportExportState>(
@@ -311,7 +311,7 @@ class _BillImportExportCenterViewState
     required HigTextStyles textStyles,
   }) {
     final String cleanBookName = scopeState.activeBookName.trim();
-    final String bookLabel = cleanBookName.isNotEmpty ? cleanBookName : context.tr('当前账本', 'Current Ledger');
+    final String bookLabel = cleanBookName.isNotEmpty ? cleanBookName : context.t('bills.s_c909ca63');
 
     return DecoratedBox(
       key: const ValueKey<String>('view_5_2_header_card'),
@@ -331,7 +331,7 @@ class _BillImportExportCenterViewState
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('账单数据导入与导出中心', 'Bill Import & Export'),
+                  context.t('bills.s_35921687'),
                   style: textStyles.cardTitle(color: surfaces.primaryInk),
                 ),
                 _buildRoleBadge(
@@ -345,12 +345,7 @@ class _BillImportExportCenterViewState
             ),
             const SizedBox(height: 8.0),
             Text(
-              context.tr(
-                '当前账本：$bookLabel · 本位币：${FbCurrencyDisplayHelper.extractCleanIsoCode(scopeState.snapshot.baseCurrency)}。 '
-                '支持导出对账 CSV 与 Excel 账单；批量导入面向管理员与协作者开放。',
-                'Active Ledger: $bookLabel · Base: ${FbCurrencyDisplayHelper.extractCleanIsoCode(scopeState.snapshot.baseCurrency)}. '
-                'Export reconciliation CSVs or Excel workbooks; batch import is open to Admins and Collaborators.',
-              ),
+              context.t('bills.s_2b479de2', <String, Object?>{'p0': bookLabel, 'p1': FbCurrencyDisplayHelper.extractCleanIsoCode(scopeState.snapshot.baseCurrency)}),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
           ],
@@ -378,12 +373,12 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('按日期导出对账 CSV', 'Export Reconciliation CSV by Date'),
+              context.t('bills.s_76e0b25d'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              context.tr('导出包含原币与本位币金额的对账 CSV 表格（单次最多 10,000 笔，完整保留小数精度、退款记录与外币折算信息）。', 'Export dual-currency reconciliation CSVs (up to 10,000 entries per export, preserving full decimal precision, refunds, and FX conversions).'),
+              context.t('bills.s_ecefc300'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -399,22 +394,22 @@ class _BillImportExportCenterViewState
               items: <HigSegmentItem<String>>[
                 HigSegmentItem<String>(
                   value: 'this_month',
-                  label: context.tr('本月', 'This Month'),
+                  label: context.t('bills.s_4b57e864'),
                   itemKey: const ValueKey<String>('view_5_2_period_this_month'),
                 ),
                 HigSegmentItem<String>(
                   value: 'last_month',
-                  label: context.tr('上月', 'Last Month'),
+                  label: context.t('bills.s_58015330'),
                   itemKey: const ValueKey<String>('view_5_2_period_last_month'),
                 ),
                 HigSegmentItem<String>(
                   value: 'this_year',
-                  label: context.tr('本年', 'This Year'),
+                  label: context.t('bills.s_0637a211'),
                   itemKey: const ValueKey<String>('view_5_2_period_this_year'),
                 ),
                 HigSegmentItem<String>(
                   value: 'all',
-                  label: context.tr('全部', 'All'),
+                  label: context.t('bills.s_bafb97cd'),
                   itemKey: const ValueKey<String>('view_5_2_period_all'),
                 ),
               ],
@@ -433,8 +428,8 @@ class _BillImportExportCenterViewState
                       'view_5_2_export_start_date_picker_btn',
                     ),
                     controller: _startDateCtrl,
-                    label: context.tr('开始日期', 'Start Date'),
-                    hint: context.tr('不限起始日（点击选择）', 'Any start date'),
+                    label: context.t('bills.s_ae0b5920'),
+                    hint: context.t('bills.s_c8b84084'),
                     semantic: semantic,
                   ),
                   const HigInsetHairline(
@@ -446,8 +441,8 @@ class _BillImportExportCenterViewState
                       'view_5_2_export_end_date_picker_btn',
                     ),
                     controller: _endDateCtrl,
-                    label: context.tr('结束日期', 'End Date'),
-                    hint: context.tr('不限结束日（点击选择）', 'Any end date'),
+                    label: context.t('bills.s_9b3a3bdd'),
+                    hint: context.t('bills.s_12be01aa'),
                     semantic: semantic,
                   ),
                 ],
@@ -457,13 +452,13 @@ class _BillImportExportCenterViewState
             Semantics(
               button: true,
               enabled: !state.isExportingReconcileCsv,
-              label: context.tr('导出当前筛选主流水双币种对账 CSV', 'Export Dual-Currency Reconciliation CSV'),
+              label: context.t('bills.s_bb9b3024'),
               excludeSemantics: true,
               child: HigButton(
                 key: const ValueKey<String>('view_5_2_export_reconcile_csv_btn'),
                 label: state.isExportingReconcileCsv
-                    ? context.tr('正在拉取并生成双币种对账 CSV...', 'Generating Dual-Currency CSV...')
-                    : context.tr('导出双币种对账 CSV', 'Export Dual-Currency CSV'),
+                    ? context.t('bills.s_71b9e373')
+                    : context.t('bills.s_f7b0d891'),
                 variant: HigButtonVariant.secondary,
                 expandFullWidth: true,
                 onPressed: state.isExportingReconcileCsv
@@ -509,20 +504,20 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('① 下载当前账本标准导入模板', '1. Download Standard Import Template'),
+              context.t('bills.s_16e604a1'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              context.tr('生成包含当前账本账户、分类、标签与成员选项的标准表格《账单导入模板.xlsx》，填写后可直接批量导入。', 'Generate a standard Excel template prefilled with accounts, categories, tags, and members for this ledger.'),
+              context.t('bills.s_308b3674'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
             HigButton(
               key: const ValueKey<String>('view_5_2_download_template_btn'),
               label: state.isDownloadingTemplate
-                  ? context.tr('正在下载标准模板...', 'Downloading Template...')
-                  : context.tr('下载《账单导入模板.xlsx》', 'Download Template (.xlsx)'),
+                  ? context.t('bills.s_47f25202')
+                  : context.t('bills.s_082e3881'),
               variant: HigButtonVariant.secondary,
               expandFullWidth: true,
               onPressed: state.isDownloadingTemplate
@@ -577,7 +572,7 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('② 导出可重新导入的 Excel 账单', '2. Export Re-importable Excel'),
+              context.t('bills.s_24f08d7c'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 8.0),
@@ -608,8 +603,8 @@ class _BillImportExportCenterViewState
                 'view_5_2_export_reimportable_excel_btn',
               ),
               label: state.isExportingReimportableExcel
-                  ? context.tr('正在预检行数并导出可回导 Excel...', 'Prechecking & Exporting Excel...')
-                  : context.tr('预检并导出可回导 Excel 子集', 'Export Re-importable Excel'),
+                  ? context.t('bills.s_2cf64d4d')
+                  : context.t('bills.s_15f21150'),
               variant: HigButtonVariant.secondary,
               expandFullWidth: true,
               onPressed: state.isExportingReimportableExcel
@@ -658,12 +653,12 @@ class _BillImportExportCenterViewState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('③ Excel 表格批量导入', '3. Batch Import Excel Workbook'),
+              context.t('bills.s_9271430f'),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
             const SizedBox(height: 6.0),
             Text(
-              context.tr('支持导入 10MB 以内的 .xls 或 .xlsx 账单表格（单次最多 5,000 行）。若存在格式有误的行，将自动导出带批注的《账单导入错误.xlsx》方便修正。', 'Supports .xls or .xlsx workbooks up to 10 MB (max 5,000 rows). Invalid rows generate an annotated error workbook for quick fixing.'),
+              context.t('bills.s_4150bcb6'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
             const SizedBox(height: 12.0),
@@ -679,7 +674,7 @@ class _BillImportExportCenterViewState
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Text(
-                    context.tr('当前为访客只读角色，可下载模板与导出账单，不支持批量导入新流水。', 'Read-only viewers can download templates and export bills, but cannot import new entries.'),
+                    context.t('bills.s_92adee1e'),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -702,7 +697,7 @@ class _BillImportExportCenterViewState
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Text(
-                    context.tr('已选工作簿：${picked.fileName}（${picked.sizeBytes} 字节）', 'Selected: ${picked.fileName} (${picked.sizeBytes} B)'),
+                    context.t('bills.s_b7de994d', <String, Object?>{'p0': picked.fileName, 'p1': picked.sizeBytes}),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w600,
@@ -720,7 +715,7 @@ class _BillImportExportCenterViewState
               children: <Widget>[
                 HigButton(
                   key: const ValueKey<String>('view_5_2_pick_import_excel_btn'),
-                  label: context.tr('选择 Excel 工作簿 (.xls/.xlsx)', 'Select Excel Workbook (.xls/.xlsx)'),
+                  label: context.t('bills.s_9d52d567'),
                   variant: HigButtonVariant.secondary,
                   onPressed: (!canImportWrite || state.isUploadingImportExcel)
                       ? null
@@ -731,8 +726,8 @@ class _BillImportExportCenterViewState
                     'view_5_2_submit_import_excel_btn',
                   ),
                   label: state.isUploadingImportExcel
-                      ? context.tr('正在上传并校验...', 'Uploading & Validating...')
-                      : context.tr('开始批量导入', 'Start Batch Import'),
+                      ? context.t('bills.s_405ac8ce')
+                      : context.t('bills.s_b4055ed3'),
                   onPressed: (!canImportWrite ||
                           state.isUploadingImportExcel ||
                           picked == null)
@@ -744,7 +739,7 @@ class _BillImportExportCenterViewState
                     key: const ValueKey<String>(
                       'view_5_2_reset_import_wizard_chip',
                     ),
-                    label: context.tr('重置重新选文件', 'Reset File'),
+                    label: context.t('bills.s_820b7ca9'),
                     leadingIcon: Icons.refresh_outlined,
                     onTap: state.isUploadingImportExcel
                         ? null
@@ -772,7 +767,7 @@ class _BillImportExportCenterViewState
                 key: const ValueKey<String>('view_5_2_import_biz_error_card'),
                 card: semantic.dangerCrimson,
                 message:
-                    context.tr('导入未通过：${state.lastImportBizErrorMessage}', 'Import rejected: ${context.trMsg(state.lastImportBizErrorMessage!)}'),
+                    context.t('bills.s_a30dd278', <String, Object?>{'p0': state.lastImportBizErrorMessage, 'p1': context.trMsg(state.lastImportBizErrorMessage!)}),
               ),
             ],
 
@@ -795,12 +790,7 @@ class _BillImportExportCenterViewState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Text(
-                        context.tr(
-                          '批量导入完成：总计解析 ${successVo.totalCount} 行，成功入账 ${successVo.successCount} 笔，失败 ${successVo.failCount} 笔。'
-                          '${successVo.message.isEmpty ? "" : "（${successVo.message}）"}',
-                          'Import complete: ${successVo.totalCount} parsed, ${successVo.successCount} recorded, ${successVo.failCount} failed.'
-                          '${successVo.message.isEmpty ? "" : " (${context.trMsg(successVo.message)})" }',
-                        ),
+                        context.t('bills.s_c2e694fe', <String, Object?>{'p0': successVo.totalCount, 'p1': successVo.successCount, 'p2': successVo.failCount, 'p3': successVo.message.isEmpty ? "" : "（${successVo.message}）", 'p4': successVo.message.isEmpty ? "" : " (${context.trMsg(successVo.message)})"}),
                         style: TextStyle(
                           fontSize: 13.0,
                           fontWeight: FontWeight.w700,
@@ -812,7 +802,7 @@ class _BillImportExportCenterViewState
                         key: const ValueKey<String>(
                           'view_5_2_open_imported_bills_modal_btn',
                         ),
-                        label: context.tr('查看本次入账明细', 'View Imported Entries'),
+                        label: context.t('bills.s_f96eb44a'),
                         expandFullWidth: true,
                         onPressed: () =>
                             widget.cubit.openLastImportedBillsModal(),
@@ -840,7 +830,7 @@ class _BillImportExportCenterViewState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Text(
-                        context.tr('导入存在校验未通过行：服务端已生成带逐行错误原因批注的《${state.pendingErrorWorkbookFileName}》（${state.pendingErrorWorkbookBytes!.length} 字节），请下载修正后重新选择上传。', 'Validation errors found: Download the annotated error workbook (${state.pendingErrorWorkbookBytes!.length} B), fix the highlighted rows, and upload again.'),
+                        context.t('bills.s_8cc3be32', <String, Object?>{'p0': state.pendingErrorWorkbookFileName, 'p1': state.pendingErrorWorkbookBytes!.length}),
                         style: TextStyle(
                           fontSize: 13.0,
                           fontWeight: FontWeight.w700,
@@ -852,7 +842,7 @@ class _BillImportExportCenterViewState
                         key: const ValueKey<String>(
                           'view_5_2_download_error_xlsx_btn',
                         ),
-                        label: context.tr('下载《${state.pendingErrorWorkbookFileName}》', 'Download Error Workbook (.xlsx)'),
+                        label: context.t('bills.s_ca26d9de', <String, Object?>{'p0': state.pendingErrorWorkbookFileName}),
                         variant: HigButtonVariant.danger,
                         expandFullWidth: true,
                         onPressed: () =>
@@ -903,11 +893,11 @@ class _BillImportExportCenterViewState
       onSubmitted: (_) => _applySegmentedDateRange(),
       trailing: HigTouchTarget(
         key: pickerBtnKey,
-        semanticsLabel: context.tr('选择$label', 'Select $label'),
+        semanticsLabel: context.t('bills.s_b98d4d7e', <String, Object?>{'p0': label}),
         onTap: () => _pickExportDate(
           context: context,
           controller: controller,
-          title: context.tr('选择$label', 'Select $label'),
+          title: context.t('bills.s_b98d4d7e', <String, Object?>{'p0': label}),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4.0),

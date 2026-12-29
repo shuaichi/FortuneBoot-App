@@ -24,6 +24,8 @@ class ParsedTlsPinPairingCode extends Equatable {
     required this.sha256Fingerprint,
     this.host,
     this.port,
+    this.url,
+    this.prefix,
   });
 
   /// 已验证的 64 位小写十六进制 `SHA-256(cert.der)` 指纹。
@@ -35,12 +37,38 @@ class ParsedTlsPinPairingCode extends Equatable {
   /// 配对 URI 中可选携带的端口号（如 `8443`）。
   final int? port;
 
+  /// 配对 URI 中可选携带的完整 HTTPS 服务器地址（`url=` 参数）。
+  final String? url;
+
+  /// 配对 URI 中可选携带的 API 路径前缀（如 `/prod-api`）。
+  final String? prefix;
+
+  /// 归一化后的目标 HTTPS 地址（优先使用 `url`，否则由 `host` + `port` + `prefix` 拼装）。
+  String? get resolvedHttpsUrl {
+    final String? directUrl = url?.trim();
+    if (directUrl != null && directUrl.isNotEmpty) {
+      return directUrl;
+    }
+    final String? rawHost = host?.trim();
+    if (rawHost == null || rawHost.isEmpty) {
+      return null;
+    }
+    final String hostSegment = rawHost.contains(':') && !rawHost.startsWith('[')
+        ? '[$rawHost]'
+        : rawHost;
+    final String portSegment =
+        (port != null && port != 443) ? ':$port' : '';
+    final String cleanPrefix = (prefix ?? '').trim();
+    return 'https://$hostSegment$portSegment$cleanPrefix';
+  }
+
   /// 只读 8 位大写视觉复核尾码（仅在完整 64 位校验通过后派生展示）。
   String get readOnlyOob8Suffix =>
       const Sha256Fingerprint().extractReadOnlyOob8Suffix(sha256Fingerprint);
 
   @override
-  List<Object?> get props => <Object?>[sha256Fingerprint, host, port];
+  List<Object?> get props =>
+      <Object?>[sha256Fingerprint, host, port, url, prefix];
 }
 
 /// 服务端 `M0-S8` 自签证书带外配对 URI 与 64 位指纹解析器。
@@ -99,11 +127,59 @@ class TlsPinOutOfBandParser {
         }
       }
 
-      final String? rawHost = uri.queryParameters['host']?.trim();
+      final String? rawUrl = uri.queryParameters['url']?.trim();
+      final String? rawPrefix = uri.queryParameters['prefix']?.trim();
+      String? validatedUrl;
+      String? derivedHost = uri.queryParameters['host']?.trim();
+      int? derivedPort = parsedPort;
+      if (rawUrl != null && rawUrl.isNotEmpty) {
+        const HttpsOnlyEndpointGuard guard = HttpsOnlyEndpointGuard();
+        try {
+          final Uri validated = guard.parseAndValidateUrl(rawUrl);
+          validatedUrl = validated.toString();
+          if (derivedHost == null || derivedHost.isEmpty) {
+            derivedHost = validated.host;
+          }
+          if (derivedPort == null && validated.hasPort) {
+            derivedPort = validated.port;
+          }
+        } on EndpointSecurityException catch (e) {
+          throw InvalidTlsPinFormatException(
+            '配对 URI 目标地址安全校验未通过: ${e.message}',
+            rawInput: rawInput,
+          );
+        }
+      } else if (derivedHost != null && derivedHost.isNotEmpty) {
+        const HttpsOnlyEndpointGuard guard = HttpsOnlyEndpointGuard();
+        final String hostSegment =
+            derivedHost.contains(':') && !derivedHost.startsWith('[')
+                ? '[$derivedHost]'
+                : derivedHost;
+        final String portSegment =
+            (derivedPort != null && derivedPort != 443) ? ':$derivedPort' : '';
+        final String prefixSegment =
+            (rawPrefix != null && rawPrefix.isNotEmpty)
+                ? (rawPrefix.startsWith('/') ? rawPrefix : '/$rawPrefix')
+                : '';
+        try {
+          guard.parseAndValidateUrl(
+            'https://$hostSegment$portSegment$prefixSegment',
+          );
+        } on EndpointSecurityException catch (e) {
+          throw InvalidTlsPinFormatException(
+            '配对 URI 主机安全校验未通过: ${e.message}',
+            rawInput: rawInput,
+          );
+        }
+      }
       return ParsedTlsPinPairingCode(
         sha256Fingerprint: validated64,
-        host: (rawHost != null && rawHost.isNotEmpty) ? rawHost : null,
-        port: parsedPort,
+        host: (derivedHost != null && derivedHost.isNotEmpty)
+            ? derivedHost
+            : null,
+        port: derivedPort,
+        url: validatedUrl,
+        prefix: (rawPrefix != null && rawPrefix.isNotEmpty) ? rawPrefix : null,
       );
     }
 

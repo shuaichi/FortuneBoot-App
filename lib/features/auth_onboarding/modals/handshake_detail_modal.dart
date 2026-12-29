@@ -105,10 +105,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
               probeSha256.trim().toLowerCase()) {
         return (
           parsed: parsed,
-          liveFormatError: context.tr(
-            '填写的安全指纹与该服务器当前证书不一致，请重新核对',
-            'The entered fingerprint does not match the server certificate.',
-          ),
+          liveFormatError: context.t('auth_onboarding.s_39ceb16c'),
           matchesProbeCert: false,
         );
       }
@@ -130,10 +127,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
     final String pasted = (clip?.text ?? '').trim();
     if (pasted.isEmpty) {
       setState(() {
-        _pinError = context.tr(
-          '剪贴板中暂无可粘贴的安全指纹内容',
-          'Clipboard is empty.',
-        );
+        _pinError = context.t('auth_onboarding.s_9ae07bed');
       });
       return;
     }
@@ -163,10 +157,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         parsed.sha256Fingerprint.toLowerCase() !=
             probeSha256.trim().toLowerCase()) {
       setState(() {
-        _pinError = context.tr(
-          '填写的安全指纹与服务器实际证书不一致，请重新核对',
-          'Fingerprint does not match the server certificate.',
-        );
+        _pinError = context.t('auth_onboarding.s_3990ad75');
       });
       return;
     }
@@ -175,7 +166,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         widget.payload.onCommit64HexPin;
     if (callback == null) {
       setState(() {
-        _actionNotice = context.tr('安全指纹核对通过', 'Fingerprint verified');
+        _actionNotice = context.t('auth_onboarding.s_cdbd5b7e');
       });
       return;
     }
@@ -186,10 +177,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _actionNotice = context.tr(
-            '安全指纹核对通过，已信任并连接此服务器',
-            'Fingerprint verified. Server trusted and connected.',
-          );
+          _actionNotice = context.t('auth_onboarding.s_486252fb');
         });
       }
     } on InvalidTlsPinFormatException catch (e) {
@@ -203,20 +191,14 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _pinError = context.tr(
-            '填写的安全指纹与服务器实际证书不一致，请重新核对',
-            'Fingerprint does not match the server certificate.',
-          );
+          _pinError = context.t('auth_onboarding.s_3990ad75');
         });
       }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _pinError = context.tr(
-            '安全指纹保存失败：$e',
-            'Failed to save fingerprint: $e',
-          );
+          _pinError = context.t('auth_onboarding.s_44de4912', <String, Object?>{'p0': e});
         });
       }
     }
@@ -236,24 +218,15 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
           _isFlushingOutbox = false;
           _pendingRevocationCount = remaining;
           _actionNotice = remaining == 0
-              ? context.tr(
-                  '历史登录会话退出状态已全部同步完成',
-                  'All pending sign-out revocations synced.',
-                )
-              : context.tr(
-                  '已尝试同步，剩余 $remaining 条待联网后自动同步',
-                  'Sync attempted; $remaining pending item(s) will sync when online.',
-                );
+              ? context.t('auth_onboarding.s_d79a35c0')
+              : context.t('auth_onboarding.s_adccccd0', <String, Object?>{'p0': remaining});
         });
       }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
           _isFlushingOutbox = false;
-          _pinError = context.tr(
-            '历史会话退出同步暂未完成：$e',
-            'Pending sign-out sync incomplete: $e',
-          );
+          _pinError = context.t('auth_onboarding.s_33f3666e', <String, Object?>{'p0': e});
         });
       }
     }
@@ -326,8 +299,8 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                     Expanded(
                       child: BalancedCjkLabel(
                         p.guardPassed
-                            ? context.tr('首次连接安全确认', 'First-Time Security Verification')
-                            : context.tr('已拦截未加密连接', 'Unencrypted Connection Blocked'),
+                            ? context.t('auth_onboarding.s_0055425a')
+                            : context.t('auth_onboarding.s_e3003d09'),
                         style: TextStyle(
                           fontSize: 14.0,
                           fontWeight: FontWeight.w700,
@@ -341,10 +314,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  context.tr(
-                    '该私有服务器使用自签名加密证书，请核对服务器启动日志中的安全指纹以防连接被篡改。',
-                    'This private server uses a self-signed TLS certificate. Verify its SHA-256 fingerprint from your server startup logs.',
-                  ),
+                  context.t('auth_onboarding.s_2529bd10'),
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.4,
@@ -353,10 +323,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  context.tr(
-                    '服务器：${p.rawEndpointUrl.isEmpty ? dynamicHost.hostPort : p.rawEndpointUrl}${p.apiPrefix.isEmpty ? "" : "（前缀 ${p.apiPrefix}）"}',
-                    'Server: ${p.rawEndpointUrl.isEmpty ? dynamicHost.hostPort : p.rawEndpointUrl}${p.apiPrefix.isEmpty ? "" : " (prefix ${p.apiPrefix})"}',
-                  ),
+                  context.t('auth_onboarding.s_01dfb7ec', <String, Object?>{'p0': p.rawEndpointUrl.isEmpty ? dynamicHost.hostPort : p.rawEndpointUrl, 'p1': p.apiPrefix.isEmpty ? "" : "（前缀 ${p.apiPrefix}）", 'p2': p.apiPrefix.isEmpty ? "" : " (prefix ${p.apiPrefix})"}),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.secondaryInk,
@@ -365,10 +332,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 if (serverOob8Suffix != null) ...<Widget>[
                   const SizedBox(height: 4.0),
                   Text(
-                    context.tr(
-                      '当前服务器证书末尾 8 位核对码：$serverOob8Suffix',
-                      'Certificate last-8 verification code: $serverOob8Suffix',
-                    ),
+                    context.t('auth_onboarding.s_b78fef51', <String, Object?>{'p0': serverOob8Suffix}),
                     key: const ValueKey<String>('handshake_detail_oob8_text'),
                     style: TextStyle(
                       fontSize: 12.0,
@@ -386,7 +350,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         // 2. 快捷粘贴安全指纹按钮 + 无框分组输入框 + 实时核对反馈
         HigButton(
           key: const ValueKey<String>('handshake_paste_clipboard_pin_btn'),
-          label: context.tr('粘贴服务器安全指纹', 'Paste Server Fingerprint'),
+          label: context.t('auth_onboarding.s_87cf0b92'),
           variant: HigButtonVariant.secondary,
           expandFullWidth: true,
           onPressed: _isSubmittingPin ? null : _handlePasteFromClipboard,
@@ -398,11 +362,8 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
           child: HigCupertinoTextFieldRow(
             textFieldKey: const ValueKey<String>('handshake_pin_input_field'),
             controller: _pinInputCtrl,
-            label: context.tr('安全指纹', 'Fingerprint'),
-            hintText: context.tr(
-              '粘贴完整 64 位安全指纹或配对链接',
-              'Paste full 64-char SHA-256 hex or pairing URI',
-            ),
+            label: context.t('auth_onboarding.s_beda2e85'),
+            hintText: context.t('auth_onboarding.s_352309c9'),
             autocorrect: false,
             enableSuggestions: false,
             enabled: !_isSubmittingPin,
@@ -419,10 +380,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                context.tr(
-                  '指纹核验匹配 · 末尾 8 位核对码：$inputOob8Suffix',
-                  'Fingerprint matched · Last 8 chars: $inputOob8Suffix',
-                ),
+                context.t('auth_onboarding.s_aaa6571f', <String, Object?>{'p0': inputOob8Suffix}),
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -477,8 +435,8 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         HigButton(
           key: const ValueKey<String>('handshake_commit_pin_btn'),
           label: _isSubmittingPin
-              ? context.tr('正在信任并连接…', 'Trusting & Connecting…')
-              : context.tr('信任并连接', 'Trust & Connect'),
+              ? context.t('auth_onboarding.s_7d787a20')
+              : context.t('auth_onboarding.s_6cb085a7'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: canTrustAndConnect ? _handleCommitPin : null,
@@ -498,10 +456,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   BalancedCjkLabel(
-                    context.tr(
-                      '历史登录退出同步（待同步 $_pendingRevocationCount 条）',
-                      'Pending Sign-Out Sync ($_pendingRevocationCount)',
-                    ),
+                    context.t('auth_onboarding.s_a3cd4851', <String, Object?>{'p0': _pendingRevocationCount}),
                     style: textStyles.bodyPrimary(
                       color: semantic.pendingAmber.foreground,
                     ),
@@ -511,8 +466,8 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                     HigButton(
                       key: const ValueKey<String>('handshake_flush_outbox_btn'),
                       label: _isFlushingOutbox
-                          ? context.tr('正在同步退出状态', 'Syncing Sign-Out…')
-                          : context.tr('立即同步退出状态', 'Sync Sign-Out Now'),
+                          ? context.t('auth_onboarding.s_85bd9488')
+                          : context.t('auth_onboarding.s_bcfda337'),
                       variant: HigButtonVariant.secondary,
                       onPressed: _isFlushingOutbox ? null : _handleFlushOutbox,
                     ),
@@ -536,10 +491,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 rowKey: const ValueKey<String>(
                   'handshake_toggle_fingerprint_help_btn',
                 ),
-                semanticsLabel: context.tr(
-                  '如何查看服务器指纹',
-                  'How to find server fingerprint',
-                ),
+                semanticsLabel: context.t('auth_onboarding.s_b02ac1c9'),
                 onTap: () => setState(
                   () => _showFingerprintHelp = !_showFingerprintHelp,
                 ),
@@ -558,7 +510,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                       const SizedBox(width: 8.0),
                       Expanded(
                         child: BalancedCjkLabel(
-                          context.tr('如何查看服务器指纹', 'How to Find Server Fingerprint'),
+                          context.t('auth_onboarding.s_264bc537'),
                           style: TextStyle(
                             fontSize: 13.0,
                             fontWeight: FontWeight.w600,
@@ -581,10 +533,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Text(
-                        context.tr(
-                          '方式一：查看好记服务端容器启动日志输出的 64 位安全指纹或配对串。',
-                          'Option 1: Check the 64-character fingerprint or pairing URI printed in FortuneBoot server startup logs.',
-                        ),
+                        context.t('auth_onboarding.s_f33c38f5'),
                         style: TextStyle(
                           fontSize: 12.0,
                           height: 1.38,
@@ -593,10 +542,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                       ),
                       const SizedBox(height: 8.0),
                       Text(
-                        context.tr(
-                          '方式二：在终端运行以下命令读取当前服务器证书指纹：',
-                          'Option 2: Run the command below in your terminal to inspect the certificate digest:',
-                        ),
+                        context.t('auth_onboarding.s_2f3168dc'),
                         style: TextStyle(
                           fontSize: 12.0,
                           color: surfaces.secondaryInk,
@@ -616,14 +562,8 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                       const SizedBox(height: 8.0),
                       Text(
                         effectiveSha256 != null
-                            ? context.tr(
-                                '当前探测证书 SHA-256(cert.der): $effectiveSha256',
-                                'Detected Certificate SHA-256(cert.der): $effectiveSha256',
-                              )
-                            : context.tr(
-                                '当前为公共受信任证书，或尚未发起首次连接探测',
-                                'Publicly trusted CA certificate, or initial probe not run yet',
-                              ),
+                            ? context.t('auth_onboarding.s_69aa9651', <String, Object?>{'p0': effectiveSha256})
+                            : context.t('auth_onboarding.s_14c9ec46'),
                         key: const ValueKey<String>(
                           'handshake_detail_sha256_text',
                         ),
@@ -634,45 +574,33 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                       ),
                       const SizedBox(height: 8.0),
                       _ProbeStepRow(
-                        endpointLabel: context.tr(
-                          '1. 服务端版本兼容检测（>= 1.8.1）',
-                          '1. Server API Compatibility (>= 1.8.1)',
-                        ),
+                        endpointLabel: context.t('auth_onboarding.s_2c0f86ad'),
                         status: p.apiVersionProbeStatus,
                         detail: p.stage1Snapshot == null
-                            ? context.tr('待探测', 'Pending')
+                            ? context.t('auth_onboarding.s_d2bf263a')
                             : 'v${p.stage1Snapshot!.apiVersion}',
                         semantic: semantic,
                         surfaces: surfaces,
                       ),
                       const SizedBox(height: 6.0),
                       _ProbeStepRow(
-                        endpointLabel: context.tr(
-                          '2. 登录验证、注册开关与时区配置',
-                          '2. Auth Config, Registration & Timezone',
-                        ),
+                        endpointLabel: context.t('auth_onboarding.s_7097c056'),
                         status: p.configProbeStatus,
                         detail: p.stage1Snapshot == null
-                            ? context.tr('待探测', 'Pending')
-                            : context.tr(
-                                '图形验证码：${p.stage1Snapshot!.isCaptchaOn ? "开启" : "关闭"} · 时区：${p.stage1Snapshot!.serverTimezone}',
-                                'Captcha: ${p.stage1Snapshot!.isCaptchaOn ? "On" : "Off"} · Timezone: ${p.stage1Snapshot!.serverTimezone}',
-                              ),
+                            ? context.t('auth_onboarding.s_d2bf263a')
+                            : context.t('auth_onboarding.s_49012fcb', <String, Object?>{'p0': p.stage1Snapshot!.isCaptchaOn ? "开启" : "关闭", 'p1': p.stage1Snapshot!.serverTimezone, 'p2': p.stage1Snapshot!.isCaptchaOn ? "On" : "Off"}),
                         semantic: semantic,
                         surfaces: surfaces,
                       ),
                       const SizedBox(height: 6.0),
                       _ProbeStepRow(
-                        endpointLabel: context.tr(
-                          '3. 登录密码加密公钥（2048 位）',
-                          '3. Password Encryption Key (RSA 2048-bit)',
-                        ),
+                        endpointLabel: context.t('auth_onboarding.s_4e51b3c1'),
                         status: p.rsaKeyProbeStatus,
                         detail: (p.stage1Snapshot?.rsaPublicKeyBase64
                                     .isNotEmpty ??
                                 false)
-                            ? context.tr('已就绪', 'Ready')
-                            : context.tr('待探测', 'Pending'),
+                            ? context.t('auth_onboarding.s_6a58ac8d')
+                            : context.t('auth_onboarding.s_d2bf263a'),
                         semantic: semantic,
                         surfaces: surfaces,
                       ),
@@ -707,22 +635,22 @@ class _ProbeStepRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final (String badgeText, Color fg, Color bg) = switch (status) {
       HandshakeProbeStepStatus.idle => (
-          context.tr('待执行', 'Idle'),
+          context.t('auth_onboarding.s_5866cc0d'),
           surfaces.mutedInk,
           surfaces.cardPrimary,
         ),
       HandshakeProbeStepStatus.running => (
-          context.tr('探测中', 'Probing'),
+          context.t('auth_onboarding.s_055708c3'),
           semantic.focusBlue.foreground,
           semantic.focusBlue.tintSurface,
         ),
       HandshakeProbeStepStatus.succeeded => (
-          context.tr('通过', 'Passed'),
+          context.t('auth_onboarding.s_918f0572'),
           semantic.systemSuccessTeal.foreground,
           semantic.systemSuccessTeal.tintSurface,
         ),
       HandshakeProbeStepStatus.failed => (
-          context.tr('失败', 'Failed'),
+          context.t('auth_onboarding.s_1dad4921'),
           semantic.dangerCrimson.foreground,
           semantic.dangerCrimson.tintSurface,
         ),

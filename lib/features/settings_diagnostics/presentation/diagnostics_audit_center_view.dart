@@ -140,17 +140,14 @@ class _DiagnosticsAuditCenterViewState
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
                           BalancedCjkLabel(
-                            context.tr('服务器连接状态', 'Server Connection Status'),
+                            context.t('settings_diagnostics.s_77be05da'),
                             style: textStyles.cardTitle(
                               color: surfaces.primaryInk,
                             ),
                           ),
                           const SizedBox(height: 6.0),
                           Text(
-                            context.tr(
-                              '当前账号：${scopeState.username.isEmpty ? "已登录用户" : scopeState.username} · ${_friendlyRoleLabel(roleKey: scopeState.roleKey, isSuperAdmin: authorizer.isBuiltInSuperAdmin)}',
-                              'Signed in as: ${scopeState.username.isEmpty ? "Authenticated User" : scopeState.username} · ${_friendlyRoleLabel(roleKey: scopeState.roleKey, isSuperAdmin: authorizer.isBuiltInSuperAdmin, languageCode: context.languageCode)}',
-                            ),
+                            context.t('settings_diagnostics.s_b8b3690e', <String, Object?>{'p0': scopeState.username.isEmpty ? "已登录用户" : scopeState.username, 'p1': _friendlyRoleLabel(roleKey: scopeState.roleKey, isSuperAdmin: authorizer.isBuiltInSuperAdmin), 'p2': scopeState.username.isEmpty ? "Authenticated User" : scopeState.username, 'p3': _friendlyRoleLabel(roleKey: scopeState.roleKey, isSuperAdmin: authorizer.isBuiltInSuperAdmin, languageCode: context.languageCode)}),
                             style: TextStyle(
                               fontSize: 12.0,
                               color: surfaces.secondaryInk,
@@ -164,7 +161,7 @@ class _DiagnosticsAuditCenterViewState
                                 key: const ValueKey<String>(
                                   'settings_open_handshake_btn',
                                 ),
-                                label: context.tr('查看连接加密与安全证书', 'Inspect TLS & Security Certificate'),
+                                label: context.t('settings_diagnostics.s_f056056b'),
                                 leadingIcon: Icons.verified_user_outlined,
                                 semanticCard: semantic.systemSuccessTeal,
                                 onTap: widget.onOpenHandshakeDetailModal,
@@ -182,21 +179,21 @@ class _DiagnosticsAuditCenterViewState
                                 itemKey: const ValueKey<String>(
                                   'diagnostics_tab_login_logs',
                                 ),
-                                label: canLoginLogs ? context.tr('登录日志', 'Login Logs') : context.tr('🔒 登录日志', '🔒 Login Logs'),
+                                label: canLoginLogs ? context.t('settings_diagnostics.s_ff61e740') : context.t('settings_diagnostics.s_c313afda'),
                               ),
                               HigSegmentItem<DiagnosticsCenterTab>(
                                 value: DiagnosticsCenterTab.operationLogs,
                                 itemKey: const ValueKey<String>(
                                   'diagnostics_tab_operation_logs',
                                 ),
-                                label: canOperLogs ? context.tr('操作日志', 'Audit Logs') : context.tr('🔒 操作日志', '🔒 Audit Logs'),
+                                label: canOperLogs ? context.t('settings_diagnostics.s_29690884') : context.t('settings_diagnostics.s_ae809782'),
                               ),
                               HigSegmentItem<DiagnosticsCenterTab>(
                                 value: DiagnosticsCenterTab.localSanitizedLogs,
                                 itemKey: const ValueKey<String>(
                                   'diagnostics_tab_local_ring_logs',
                                 ),
-                                label: context.tr('本机诊断', 'Diagnostics'),
+                                label: context.t('settings_diagnostics.s_0cadba47'),
                               ),
                             ],
                           ),
@@ -244,10 +241,10 @@ class _DiagnosticsAuditCenterViewState
     if (!canReadLoginLogs) {
       return _RbacLockedAuditTabCard(
         cardKey: const ValueKey<String>('login_logs_rbac_locked_card'),
-        title: context.tr('暂无登录日志查看权限', 'Login Logs Access Restricted'),
+        title: context.t('settings_diagnostics.s_ecbfd3c5'),
         requiredPermissionCode: SystemCapabilities.loginLogPermission,
         description:
-            context.tr('当前账号未开通登录日志查阅权限，请联系系统管理员授权后查看。', 'Your account does not have permission to view login logs. Contact a System Admin for access.'),
+            context.t('settings_diagnostics.s_35e3b89f'),
         surfaces: surfaces,
       );
     }
@@ -260,7 +257,7 @@ class _DiagnosticsAuditCenterViewState
           textFieldKey:
               const ValueKey<String>('login_logs_username_filter_field'),
           controller: _loginUserFilterCtrl,
-          hintText: context.tr('搜索登录账号用户名', 'Filter by username...'),
+          hintText: context.t('settings_diagnostics.s_92a87fb8'),
           onChanged: (String val) =>
               widget.cubit.updateLoginSearchDebounced(username: val),
           onClear: () =>
@@ -270,7 +267,7 @@ class _DiagnosticsAuditCenterViewState
         HigCupertinoSearchField(
           textFieldKey: const ValueKey<String>('login_logs_ip_filter_field'),
           controller: _loginIpFilterCtrl,
-          hintText: context.tr('按来源 IP 筛选（选填）', 'Filter by source IP (optional)'),
+          hintText: context.t('settings_diagnostics.s_a1abc751'),
           onChanged: (String val) =>
               widget.cubit.updateLoginSearchDebounced(ipAddress: val),
           onClear: () =>
@@ -290,7 +287,7 @@ class _DiagnosticsAuditCenterViewState
           ),
         if (state.isLoadingLoginLogs)
           Text(
-            context.tr('正在加载登录记录…', 'Loading login logs…'),
+            context.t('settings_diagnostics.s_e45443bd'),
             style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
           )
         else if (state.loginLogs.isEmpty)
@@ -303,7 +300,7 @@ class _DiagnosticsAuditCenterViewState
             child: Padding(
               padding: const EdgeInsets.all(16.0),
               child: Text(
-                context.tr('暂无登录记录', 'No Login Logs'),
+                context.t('settings_diagnostics.s_9e02fbf7'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
               ),
@@ -311,7 +308,7 @@ class _DiagnosticsAuditCenterViewState
           )
         else ...<Widget>[
           Text(
-            context.tr('共 ${state.loginTotal} 条登录记录 · 点击任一条可查看详情', '${state.loginTotal} login records · Tap any row for details'),
+            context.t('settings_diagnostics.s_f57ebe50', <String, Object?>{'p0': state.loginTotal}),
             style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
           ),
           const SizedBox(height: 8.0),
@@ -320,7 +317,7 @@ class _DiagnosticsAuditCenterViewState
               padding: const EdgeInsets.only(bottom: 8.0),
               child: HigTouchTarget(
                 key: ValueKey<String>('login_log_row_${row.logId}'),
-                semanticsLabel: context.tr('查看登录日志 ${row.logId} 详情', 'Inspect login log ${row.logId}'),
+                semanticsLabel: context.t('settings_diagnostics.s_cef4364a', <String, Object?>{'p0': row.logId}),
                 onTap: () => widget.cubit.openLoginLogDetail(row),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -334,7 +331,7 @@ class _DiagnosticsAuditCenterViewState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          '${row.username} · ${row.statusStr.isEmpty ? (row.isSuccess ? context.tr("登录成功", "Signed In") : context.tr("登录失败", "Sign-In Failed")) : context.trMsg(row.statusStr)}',
+                          '${row.username} · ${row.statusStr.isEmpty ? (row.isSuccess ? context.t('settings_diagnostics.s_c9e5f14a') : context.t('settings_diagnostics.s_58be82ca')) : context.trMsg(row.statusStr)}',
                           style: TextStyle(
                             fontSize: 13.0,
                             fontWeight: FontWeight.w700,
@@ -388,10 +385,10 @@ class _DiagnosticsAuditCenterViewState
     if (!canReadOperationLogs) {
       return _RbacLockedAuditTabCard(
         cardKey: const ValueKey<String>('operation_logs_rbac_locked_card'),
-        title: context.tr('暂无操作日志查看权限', 'Audit Logs Access Restricted'),
+        title: context.t('settings_diagnostics.s_9168f70c'),
         requiredPermissionCode: SystemCapabilities.operLogPermission,
         description:
-            context.tr('当前账号未开通操作日志查阅权限，请联系系统管理员授权后查看。', 'Your account does not have permission to view operation audit logs. Contact a System Admin for access.'),
+            context.t('settings_diagnostics.s_94205c76'),
         surfaces: surfaces,
       );
     }
@@ -405,7 +402,7 @@ class _DiagnosticsAuditCenterViewState
             'operation_logs_module_filter_field',
           ),
           controller: _operModuleFilterCtrl,
-          hintText: context.tr('搜索业务模块（如 账单、物品、账户）', 'Filter by module (e.g. Ledger, Items, Accounts)'),
+          hintText: context.t('settings_diagnostics.s_810ab912'),
           onChanged: (String val) =>
               widget.cubit.updateOperationSearchDebounced(requestModule: val),
           onClear: () =>
@@ -417,7 +414,7 @@ class _DiagnosticsAuditCenterViewState
             'operation_logs_username_filter_field',
           ),
           controller: _operUserFilterCtrl,
-          hintText: context.tr('按操作人账号筛选（选填）', 'Filter by operator (optional)'),
+          hintText: context.t('settings_diagnostics.s_15e6c29b'),
           onChanged: (String val) =>
               widget.cubit.updateOperationSearchDebounced(username: val),
           onClear: () =>
@@ -437,7 +434,7 @@ class _DiagnosticsAuditCenterViewState
           ),
         if (state.isLoadingOperationLogs)
           Text(
-            context.tr('正在加载操作记录…', 'Loading operation logs…'),
+            context.t('settings_diagnostics.s_683e75cb'),
             style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
           )
         else if (state.operationLogs.isEmpty)
@@ -450,7 +447,7 @@ class _DiagnosticsAuditCenterViewState
             child: Padding(
               padding: const EdgeInsets.all(16.0),
               child: Text(
-                context.tr('暂无操作记录', 'No Operation Logs'),
+                context.t('settings_diagnostics.s_d3d3b25a'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
               ),
@@ -458,7 +455,7 @@ class _DiagnosticsAuditCenterViewState
           )
         else ...<Widget>[
           Text(
-            context.tr('共 ${state.operationTotal} 条操作记录 · 点击任一条可查看详情', '${state.operationTotal} operation records · Tap any row for details'),
+            context.t('settings_diagnostics.s_7543c378', <String, Object?>{'p0': state.operationTotal}),
             style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
           ),
           const SizedBox(height: 8.0),
@@ -467,7 +464,7 @@ class _DiagnosticsAuditCenterViewState
               padding: const EdgeInsets.only(bottom: 8.0),
               child: HigTouchTarget(
                 key: ValueKey<String>('operation_log_row_${row.operationId}'),
-                semanticsLabel: context.tr('查看操作日志 ${row.operationId} 详情', 'Inspect operation log ${row.operationId}'),
+                semanticsLabel: context.t('settings_diagnostics.s_6a29a3eb', <String, Object?>{'p0': row.operationId}),
                 onTap: () => widget.cubit.openOperationLogDetail(row),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -495,7 +492,7 @@ class _DiagnosticsAuditCenterViewState
                             const SizedBox(width: 8.0),
                             Text(
                               row.statusStr.isEmpty
-                                  ? (row.isSuccess ? context.tr('成功', 'Success') : context.tr('失败', 'Failed'))
+                                  ? (row.isSuccess ? context.t('settings_diagnostics.s_47959c37') : context.t('auth_onboarding.s_1dad4921'))
                                   : context.trMsg(row.statusStr),
                               style: TextStyle(
                                 fontSize: 12.0,
@@ -567,7 +564,7 @@ class _DiagnosticsAuditCenterViewState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('本机运行诊断记录（最近 500 条）', 'Local Diagnostic Ring Logs (Last 500)'),
+                  context.t('settings_diagnostics.s_fd682405'),
                   style: TextStyle(
                     fontSize: 14.0,
                     fontWeight: FontWeight.w700,
@@ -576,7 +573,7 @@ class _DiagnosticsAuditCenterViewState
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  context.tr('当前已记录 ${entries.length} / ${SanitizedRingLogger.defaultCapacity} 条 · 导出时自动隐去登录凭证、密码与金额等隐私信息。', 'Recorded ${entries.length} / ${SanitizedRingLogger.defaultCapacity} entries · Tokens, passwords, and amounts are redacted on export.'),
+                  context.t('settings_diagnostics.s_ce6f061f', <String, Object?>{'p0': entries.length, 'p1': SanitizedRingLogger.defaultCapacity}),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.secondaryInk,
@@ -607,8 +604,8 @@ class _DiagnosticsAuditCenterViewState
                 HigButton(
                   key: const ValueKey<String>('export_sanitized_ring_logs_btn'),
                   label: state.isExportingRingLogs
-                      ? context.tr('正在导出诊断记录', 'Exporting Diagnostics...')
-                      : context.tr('导出本机诊断记录 (.txt)', 'Export Local Diagnostics (.txt)'),
+                      ? context.t('settings_diagnostics.s_58e4c044')
+                      : context.t('settings_diagnostics.s_9a655e88'),
                   isBlindHighFrequency: true,
                   expandFullWidth: true,
                   onPressed: state.isExportingRingLogs
@@ -630,7 +627,7 @@ class _DiagnosticsAuditCenterViewState
             child: Padding(
               padding: const EdgeInsets.all(16.0),
               child: Text(
-                context.tr('暂无本机诊断记录', 'No Local Diagnostic Logs'),
+                context.t('settings_diagnostics.s_991c9598'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
               ),
@@ -704,7 +701,7 @@ class _RbacLockedAuditTabCard extends StatelessWidget {
             ),
             const SizedBox(height: 8.0),
             Text(
-              context.tr('需管理员开通对应日志查阅权限', 'Requires administrator permission'),
+              context.t('settings_diagnostics.s_0a07c778'),
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,

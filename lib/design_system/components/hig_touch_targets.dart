@@ -706,7 +706,7 @@ class _HigThumbFabState extends State<HigThumbFab> {
         onTap: widget.onTap,
         minWidth: HigTouchTargets.mobileThumbFabDimension,
         minHeight: HigTouchTargets.mobileThumbFabDimension,
-        semanticsLabel: context.tr('访客只读', 'Read-only access'),
+        semanticsLabel: context.t('design_system.s_a4fe139c'),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(999.0),
           child: BackdropFilter(
@@ -739,7 +739,7 @@ class _HigThumbFabState extends State<HigThumbFab> {
                     ),
                     const SizedBox(width: 4.0),
                     BalancedCjkLabel(
-                      context.tr('只读', 'Read-Only'),
+                      context.t('app.s_203d4193'),
                       style: TextStyle(
                         fontSize: 11.0,
                         fontWeight: FontWeight.w700,

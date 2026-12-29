@@ -573,6 +573,7 @@ class AccountTypeAssetsItemDto extends Equatable {
       2 => '信用账户',
       3 => '资产账户',
       4 => '贷款账户',
+      5 => '定期存款',
       _ => '账户类型 $type',
     };
     return AccountTypeAssetsItemDto(

@@ -86,8 +86,8 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
             children: <Widget>[
               Text(
                 isFirstStep
-                    ? context.tr('身份验证通过，请设置 6~12 位纯数字新解锁密码', 'Identity verified. Set a new 6–12 digit PIN.')
-                    : context.tr('请再次输入相同的数字密码完成确认', 'Re-enter the same PIN to confirm.'),
+                    ? context.t('app.s_f6ac93de')
+                    : context.t('app.s_9bf2e868'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13.0,
@@ -114,7 +114,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                     isFirstStep ? null : state.setupFirstPinDraft.length,
                 showBiometricSlot: false,
                 enabled: !state.isBusy,
-                confirmLabel: isFirstStep ? context.tr('下一步确认', 'Next') : context.tr('保存新密码', 'Save PIN'),
+                confirmLabel: isFirstStep ? context.t('app.s_cc2a2617') : context.t('app.s_38e64811'),
                 onDigitTap: controller.appendSetupPinDigit,
                 onBackspaceTap: controller.backspaceSetupPinDigit,
                 onConfirmTap: controller.advanceOrCommitSetupPin,
@@ -129,7 +129,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              context.tr('已锁定当前连接的服务器与账号，验证登录密码后即可重设本机 6~12 位解锁密码。', 'Locked to your active server and account. Verify your account password to reset your 6–12 digit app PIN.'),
+              context.t('app.s_70b50773'),
               style: TextStyle(
                 fontSize: 12.0,
                 height: 1.35,
@@ -150,7 +150,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      context.tr('当前服务器（只读）', 'Active Server (Read-Only)'),
+                      context.t('app.s_5c504c0e'),
                       style: TextStyle(
                         fontSize: 11.0,
                         fontWeight: FontWeight.w600,
@@ -160,7 +160,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                     const SizedBox(height: 2.0),
                     Text(
                       state.lockedServerDisplayUrl.isEmpty
-                          ? context.tr('未绑定活跃服务器', 'No active server bound')
+                          ? context.t('app.s_2999a613')
                           : state.lockedServerDisplayUrl,
                       style: TextStyle(
                         fontSize: 13.0,
@@ -186,7 +186,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      context.tr('当前登录账号（只读）', 'Active Account (Read-Only)'),
+                      context.t('app.s_409045c8'),
                       style: TextStyle(
                         fontSize: 11.0,
                         fontWeight: FontWeight.w600,
@@ -196,7 +196,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                     const SizedBox(height: 2.0),
                     Text(
                       state.lockedUsername.isEmpty
-                          ? context.tr('未绑定活跃账号', 'No active account bound')
+                          ? context.t('app.s_e6b5c9cc')
                           : state.lockedUsername,
                       style: TextStyle(
                         fontSize: 13.0,
@@ -229,8 +229,8 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                   enabled: !state.isBusy,
                   style: TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
                   decoration: InputDecoration(
-                    labelText: context.tr('当前账号登录密码', 'Account Password'),
-                    hintText: context.tr('请输入登录密码验证身份', 'Enter account password to verify'),
+                    labelText: context.t('app.s_9e16765d'),
+                    hintText: context.t('app.s_82b213a2'),
                     hintMaxLines: 2,
                     border: InputBorder.none,
                   ),
@@ -259,8 +259,8 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                     style:
                         TextStyle(fontSize: 14.0, color: surfaces.primaryInk),
                     decoration: InputDecoration(
-                      labelText: context.tr('图形验证码', 'Security Code'),
-                      hintText: context.tr('输入下方图形验证码', 'Enter code shown below'),
+                      labelText: context.t('app.s_72957f6b'),
+                      hintText: context.t('app.s_560d2629'),
                       hintMaxLines: 2,
                       border: InputBorder.none,
                     ),
@@ -279,7 +279,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                     ),
                     rawImagePayload: state.captchaImageBase64,
                     isEmptyState: state.captchaImageBase64.trim().isEmpty,
-                    emptyLabel: state.isBusy ? context.tr('加载验证码…', 'Loading…') : context.tr('点击获取验证码', 'Tap for code'),
+                    emptyLabel: state.isBusy ? context.t('app.s_658b9491') : context.t('app.s_46975cc5'),
                     onTapRefresh: state.isBusy
                         ? null
                         : () => controller.prepareOnlineRecoveryConfig(
@@ -290,7 +290,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
                     key: const ValueKey<String>(
                       'modal_applock_captcha_refresh_btn',
                     ),
-                    label: context.tr('换一张', 'Refresh'),
+                    label: context.t('app.s_449e403d'),
                     variant: HigButtonVariant.secondary,
                     onPressed: state.isBusy
                         ? null
@@ -324,7 +324,7 @@ class _AppLockRecoveryModalState extends State<AppLockRecoveryModal> {
             const SizedBox(height: 14.0),
             HigButton(
               key: const ValueKey<String>('modal_applock_verify_btn'),
-              label: state.isBusy ? context.tr('正在验证身份…', 'Verifying…') : context.tr('验证登录密码', 'Verify Password'),
+              label: state.isBusy ? context.t('app.s_33b0468d') : context.t('app.s_d3e19a34'),
               isBlindHighFrequency: true,
               expandFullWidth: true,
               onPressed: (!state.hasLockedOnlineSession || state.isBusy)

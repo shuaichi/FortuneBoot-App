@@ -83,10 +83,10 @@ class InsightsDonutChart extends StatelessWidget {
     );
 
     final String semanticsSummary = slices.isEmpty
-        ? context.tr('$title：暂无构成数据', '$title: No breakdown data')
+        ? context.t('stats_insights.s_79e9dcd2', <String, Object?>{'p0': title})
         : (hideAmounts
-            ? context.tr('$title：共 ${slices.length} 项构成，金额与占比已隐藏', '$title: ${slices.length} items, amounts hidden')
-            : context.tr('$title：共 ${slices.length} 项构成', '$title: ${slices.length} items'));
+            ? context.t('stats_insights.s_634884f9', <String, Object?>{'p0': title, 'p1': slices.length})
+            : context.t('stats_insights.s_ad328b4d', <String, Object?>{'p0': title, 'p1': slices.length}));
 
     return Semantics(
       container: true,
@@ -111,7 +111,7 @@ class InsightsDonutChart extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(22.0),
               child: Text(
-                hideAmounts ? context.tr('占比隐藏', 'Hidden') : context.tr('${slices.length} 项', '${slices.length} items'),
+                hideAmounts ? context.t('stats_insights.s_9974ee4b') : context.t('stats_insights.s_217ed7c4', <String, Object?>{'p0': slices.length}),
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -262,8 +262,8 @@ class InsightsLineTrendChart extends StatelessWidget {
     return Semantics(
       container: true,
       label: hideAmounts
-          ? context.tr('$title：共 $pointCount 个时间节点，趋势金额已隐藏', '$title: $pointCount points, amounts hidden')
-          : context.tr('$title：共 $pointCount 个时间节点', '$title: $pointCount points'),
+          ? context.t('stats_insights.s_f56c00bf', <String, Object?>{'p0': title, 'p1': pointCount})
+          : context.t('stats_insights.s_6dc0a6ac', <String, Object?>{'p0': title, 'p1': pointCount}),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -296,7 +296,7 @@ class InsightsLineTrendChart extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      context.tr('峰值', 'Peak'),
+                      context.t('stats_insights.s_ed0c52f0'),
                       style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
                     ),
                     SensitiveAmountText(
@@ -820,7 +820,7 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              context.tr('${gridSpec.year} 年（全年 ${gridSpec.daysInYear} 天按周分布）', '${gridSpec.year} (${gridSpec.daysInYear} days by week)'),
+              context.t('stats_insights.s_0b616bac', <String, Object?>{'p0': gridSpec.year, 'p1': gridSpec.daysInYear}),
               style: TextStyle(
                 fontSize: 11.0,
                 fontWeight: FontWeight.w600,
@@ -831,7 +831,7 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  context.tr('低', 'Low'),
+                  context.t('stats_insights.s_1638d14b'),
                   style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
                 ),
                 const SizedBox(width: 4.0),
@@ -853,14 +853,14 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
                   ),
                 const SizedBox(width: 4.0),
                 Text(
-                  context.tr('高', 'High'),
+                  context.t('stats_insights.s_29b75591'),
                   style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
                 ),
               ],
             ),
             if (hideAmounts)
               Text(
-                context.tr('热力阈值已隐藏 ($currencyPrefix ${AmountPrivacyMasker.maskedToken})', 'Heatmap scale hidden ($currencyPrefix ${AmountPrivacyMasker.maskedToken})'),
+                context.t('stats_insights.s_ab56c5c1', <String, Object?>{'p0': currencyPrefix, 'p1': AmountPrivacyMasker.maskedToken}),
                 key: const ValueKey<String>('heatmap_legend_threshold_label'),
                 style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
               )
@@ -871,7 +871,7 @@ class PanoramicAnnualHeatmapStrip extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   Text(
-                    context.tr('单日峰值', 'Daily Peak'),
+                    context.t('stats_insights.s_0e2ec920'),
                     style: TextStyle(fontSize: 11.0, color: surfaces.mutedInk),
                   ),
                   SensitiveAmountText(

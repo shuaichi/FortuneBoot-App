@@ -262,7 +262,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 BalancedCjkLabel(
-                  context.tr('${widget.payload.dateText} 收支明细', '${widget.payload.dateText} Entries'),
+                  context.t('stats_insights.s_d6f88f69', <String, Object?>{'p0': widget.payload.dateText}),
                   style: TextStyle(
                     fontSize: 15.0,
                     fontWeight: FontWeight.w700,
@@ -281,7 +281,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       vertical: 3.0,
                     ),
                     child: Text(
-                      context.tr('账本 #${widget.payload.bookId} · 共 ${_dayBills.length} 笔', 'Ledger #${widget.payload.bookId} · ${_dayBills.length} entries'),
+                      context.t('stats_insights.s_095f5972', <String, Object?>{'p0': widget.payload.bookId, 'p1': _dayBills.length}),
                       style: TextStyle(
                         fontSize: 11.0,
                         fontWeight: FontWeight.w600,
@@ -309,7 +309,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                   runSpacing: 8.0,
                   children: <Widget>[
                     _buildSummaryMetricItem(
-                      label: context.tr('当日流入', 'Inflow'),
+                      label: context.t('stats_insights.s_9aad44da'),
                       amountKey: const ValueKey<String>('calendar_day_inflow'),
                       money: dayInflow,
                       prefix: widget.payload.currencyPrefix,
@@ -318,7 +318,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       surfaces: surfaces,
                     ),
                     _buildSummaryMetricItem(
-                      label: context.tr('当日流出', 'Outflow'),
+                      label: context.t('stats_insights.s_27398abd'),
                       amountKey: const ValueKey<String>('calendar_day_outflow'),
                       money: -dayOutflow,
                       prefix: widget.payload.currencyPrefix,
@@ -327,7 +327,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       surfaces: surfaces,
                     ),
                     _buildSummaryMetricItem(
-                      label: context.tr('当日净额', 'Net'),
+                      label: context.t('stats_insights.s_260f3fd0'),
                       amountKey: const ValueKey<String>('calendar_day_net'),
                       money: dayNet,
                       prefix: widget.payload.currencyPrefix,
@@ -371,7 +371,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(14.0),
                   child: Text(
-                    context.tr('正在拉取 ${widget.payload.dateText} 当日流水...', 'Loading entries for ${widget.payload.dateText}...'),
+                    context.t('stats_insights.s_57dd9d41', <String, Object?>{'p0': widget.payload.dateText}),
                     style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
                   ),
                 ),
@@ -390,7 +390,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       BalancedCjkLabel(
-                        context.tr('${widget.payload.dateText} 暂无收支流水', 'No Entries on ${widget.payload.dateText}'),
+                        context.t('stats_insights.s_e1a72d28', <String, Object?>{'p0': widget.payload.dateText}),
                         style: TextStyle(
                           fontSize: 14.0,
                           fontWeight: FontWeight.w700,
@@ -399,7 +399,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       ),
                       const SizedBox(height: 6.0),
                       Text(
-                        context.tr('该自然日尚未记录任何支出、收入或转账单据。', 'No expenses, income, or transfers recorded on this day.'),
+                        context.t('stats_insights.s_19cd80b4'),
                         style: TextStyle(
                           fontSize: 12.0,
                           color: surfaces.mutedInk,
@@ -411,7 +411,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                           key: const ValueKey<String>(
                             'calendar_day_quick_add_btn',
                           ),
-                          label: context.tr('补记当日一笔', 'Add Entry for This Day'),
+                          label: context.t('stats_insights.s_fc790746'),
                           onPressed: () => widget.payload.onQuickAddForDate!(
                             widget.payload.dateText,
                           ),
@@ -527,7 +527,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
                       'calendar_day_bill_converted_${bill.billId}',
                     ),
                     money: bill.convertedAmount!,
-                    currencyPrefix: context.tr('折合 ${bill.bookBaseCurrencyCode}', '≈ ${bill.bookBaseCurrencyCode}'),
+                    currencyPrefix: context.t('bills.s_2bd6a063', <String, Object?>{'p0': bill.bookBaseCurrencyCode}),
                     style: TextStyle(
                       fontSize: 12.0,
                       color: surfaces.mutedInk,
@@ -540,7 +540,7 @@ class _CalendarDayDrawerModalState extends State<CalendarDayDrawerModal> {
               '${context.trMsg(bill.billTypeLabelZh)}'
               '${bill.accountName.isEmpty ? '' : ' · ${bill.accountName}'}'
               '${bill.categoryBreadcrumb.isEmpty ? '' : ' · ${bill.categoryBreadcrumb}'}'
-              '${context.tr(' · 成员：${bill.memberName}', ' · Member: ${bill.memberName}')}',
+              '${context.t('stats_insights.s_65d1b134', <String, Object?>{'p0': bill.memberName})}',
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
           ],

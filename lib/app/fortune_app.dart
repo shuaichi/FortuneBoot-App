@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:fortuneboot/app/bootstrap/app_bootstrap_coordinator.dart';
+import 'package:fortuneboot/app/router/fortune_pin_deep_link_handler.dart';
 import 'package:fortuneboot/app/router/fortune_router.dart';
 import 'package:fortuneboot/app/security/hig_app_lock_overlay.dart';
 import 'package:fortuneboot/app/security/privacy_blur_observer.dart';
@@ -98,12 +99,16 @@ class FortuneApp extends StatefulWidget {
       },
       onPasswordChangedReloginRequired: () {
         bootstrap.modalHostCubit.closeModal();
-        final bool isEn = bootstrap.appPreferencesCubit.state.localePreference ==
-            AppLocalePreference.en;
+        final String localeTag = bootstrap
+            .appPreferencesCubit
+            .state
+            .localePreference
+            .effectiveLocaleTag;
         bootstrap.toastController.show(
-          isEn
-              ? 'Password updated. Please sign in again with your new password.'
-              : '登录密码修改成功，请使用新密码重新登录',
+          CompiledLocaleCatalog.t(
+            localeTag,
+            'dynamic.password_updated_relogin',
+          ),
           severity: MaskedToastSeverity.success,
         );
       },
@@ -163,12 +168,25 @@ class FortuneApp extends StatefulWidget {
         ConvergedFinanceColorMode.modeD => FinanceColorMode.modeD,
       };
 
-  static Locale _mapLocale(AppLocalePreference pref) => switch (pref) {
-        AppLocalePreference.en => const Locale('en'),
-        AppLocalePreference.zh ||
-        AppLocalePreference.system =>
-          const Locale('zh', 'CN'),
-      };
+  static Locale resolveLocaleFromPreference(AppLocalePreference pref) {
+    if (pref == AppLocalePreference.system || pref == AppLocalePreference.zh) {
+      return const Locale('zh', 'CN');
+    }
+    if (pref == AppLocalePreference.en) {
+      return const Locale('en');
+    }
+    final CompiledLocaleMeta? meta =
+        CompiledLocaleCatalog.resolveLocaleMeta(pref.storageCode);
+    if (meta != null) {
+      return (meta.countryCode != null && meta.countryCode!.isNotEmpty)
+          ? Locale(meta.languageCode, meta.countryCode)
+          : Locale(meta.languageCode);
+    }
+    return const Locale('zh', 'CN');
+  }
+
+  static Locale _mapLocale(AppLocalePreference pref) =>
+      resolveLocaleFromPreference(pref);
 
   final ThemeMode themeMode;
   final FinanceColorMode financeColorMode;
@@ -210,7 +228,7 @@ class FortuneApp extends StatefulWidget {
   State<FortuneApp> createState() => _FortuneAppState();
 }
 
-class _FortuneAppState extends State<FortuneApp> {
+class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
   late final FortuneRouterDelegate _routerDelegate;
   late final FortuneRouteInformationParser _routeParser;
   ActiveScopeCubit? _ownedScopeCubit;
@@ -223,6 +241,7 @@ class _FortuneAppState extends State<FortuneApp> {
   MaskedToastController? _ownedToastController;
   StreamSubscription<ActiveScopeState>? _scopeAnchorSyncSubscription;
   bool _upgradeBannerDismissed = false;
+  String? _inFlightPairingUriText;
 
   ActiveScopeCubit get _effectiveScopeCubit =>
       widget.activeScopeCubit ?? (_ownedScopeCubit ??= ActiveScopeCubit());
@@ -263,6 +282,7 @@ class _FortuneAppState extends State<FortuneApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _routerDelegate = FortuneRouterDelegate(
       editorRegistry: _effectiveEditorRegistry,
       toastController: _effectiveToastController,
@@ -287,6 +307,7 @@ class _FortuneAppState extends State<FortuneApp> {
       statsInsightsCubit: widget.statsInsightsCubit,
       diagnosticsLogsCubit: widget.diagnosticsLogsCubit,
       defaultPasswordChangePayload: widget.defaultPasswordChangePayload,
+      onIncomingPairingUri: _dispatchIncomingPairingUri,
     );
     _routeParser = const FortuneRouteInformationParser();
     _bindScopeToAppLockAnchorSubscription(initialMount: true);
@@ -374,8 +395,41 @@ class _FortuneAppState extends State<FortuneApp> {
     );
   }
 
+  Future<void> _dispatchIncomingPairingUri(Uri uri) async {
+    final String raw = uri.toString();
+    if (_inFlightPairingUriText == raw) {
+      return;
+    }
+    _inFlightPairingUriText = raw;
+    try {
+      final BuildContext? navContext =
+          _routerDelegate.navigatorKey.currentContext;
+      await const FortunePinDeepLinkHandler().handleIncomingUri(
+        uri: uri,
+        appLockController: _effectiveAppLockController,
+        activeScopeCubit: _effectiveScopeCubit,
+        authOnboardingCubit: widget.authOnboardingCubit,
+        toastController: _effectiveToastController,
+        dialogContext: navContext,
+      );
+    } finally {
+      _inFlightPairingUriText = null;
+    }
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+    final Uri uri = routeInformation.uri;
+    if (FortunePinDeepLinkHandler.isPairingUri(uri)) {
+      await _dispatchIncomingPairingUri(uri);
+      return true;
+    }
+    return await super.didPushRouteInformation(routeInformation);
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _scopeAnchorSyncSubscription?.cancel();
     _routerDelegate.dispose();
     _ownedScopeCubit?.close();

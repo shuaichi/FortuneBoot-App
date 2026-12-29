@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/app/modals/business_modal_dispatcher.dart';
+import 'package:fortuneboot/app/router/fortune_pin_deep_link_handler.dart';
 import 'package:fortuneboot/app/shell/adaptive_posture_shell.dart';
 import 'package:fortuneboot/app/shell/editor_controller_registry.dart';
 import 'package:fortuneboot/core/core.dart';
@@ -25,10 +26,12 @@ import 'package:fortuneboot/features/stats_insights/stats_insights.dart';
 /// L1 声明式路由状态对象（基于 Flutter SDK 原生 `RouterDelegate` + `RouteInformationParser`，零外部未缓存路由包）。
 @immutable
 class FortuneRoutePath extends Equatable {
-  const FortuneRoutePath(this.location);
+  const FortuneRoutePath(this.location, {this.incomingPairingUri});
 
   static const FortuneRoutePath home =
       FortuneRoutePath(DashboardFeatureModule.defaultRoutePath);
+
+  final Uri? incomingPairingUri;
 
   static const Set<String> registeredPaths = <String>{
     AuthOnboardingFeatureModule.defaultRoutePath,
@@ -49,7 +52,7 @@ class FortuneRoutePath extends Equatable {
   final String location;
 
   @override
-  List<Object?> get props => <Object?>[location];
+  List<Object?> get props => <Object?>[location, incomingPairingUri];
 }
 
 class FortuneRouteInformationParser
@@ -60,7 +63,16 @@ class FortuneRouteInformationParser
   Future<FortuneRoutePath> parseRouteInformation(
     RouteInformation routeInformation,
   ) {
-    final String rawPath = routeInformation.uri.path.trim();
+    final Uri uri = routeInformation.uri;
+    if (FortunePinDeepLinkHandler.isPairingUri(uri)) {
+      return SynchronousFuture<FortuneRoutePath>(
+        FortuneRoutePath(
+          DashboardFeatureModule.defaultRoutePath,
+          incomingPairingUri: uri,
+        ),
+      );
+    }
+    final String rawPath = uri.path.trim();
     if (rawPath.isEmpty || rawPath == '/') {
       return SynchronousFuture<FortuneRoutePath>(FortuneRoutePath.home);
     }
@@ -103,7 +115,9 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     StatsInsightsCubit? statsInsightsCubit,
     DiagnosticsLogsCubit? diagnosticsLogsCubit,
     PasswordChangeModalPayload? defaultPasswordChangePayload,
+    Future<void> Function(Uri uri)? onIncomingPairingUri,
   })  : _editorRegistry = editorRegistry,
+        _onIncomingPairingUri = onIncomingPairingUri,
         _toastController = toastController,
         _initialNavIndex = initialNavIndex,
         _initialEditorOpen = initialEditorOpen,
@@ -153,6 +167,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   StatsInsightsCubit? _statsInsightsCubit;
   DiagnosticsLogsCubit? _diagnosticsLogsCubit;
   PasswordChangeModalPayload? _defaultPasswordChangePayload;
+  final Future<void> Function(Uri uri)? _onIncomingPairingUri;
 
   EditorControllerRegistry get editorRegistry => _editorRegistry;
   MaskedToastController get toastController => _toastController;
@@ -328,7 +343,12 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
 
   @override
   Future<void> setNewRoutePath(FortuneRoutePath configuration) {
-    _currentPath = configuration;
+    final Uri? pairingUri = configuration.incomingPairingUri;
+    final Future<void> Function(Uri uri)? handler = _onIncomingPairingUri;
+    _currentPath = FortuneRoutePath(configuration.location);
+    if (pairingUri != null && handler != null) {
+      return handler(pairingUri);
+    }
     return SynchronousFuture<void>(null);
   }
 

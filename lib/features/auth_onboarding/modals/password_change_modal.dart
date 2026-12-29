@@ -92,28 +92,16 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
     final String newPwd = _newPasswordCtrl.text;
     final String confirmPwd = _confirmPasswordCtrl.text;
     if (oldPwd.isEmpty && newPwd.isEmpty && confirmPwd.isEmpty) {
-      return context.tr(
-        '请输入原密码与 6~50 位新密码；修改成功后需使用新密码重新登录（本机应用锁设置保持不变）',
-        'Enter your current password and a 6–50 character new password. You will need to sign in again (local App Lock stays unchanged).',
-      );
+      return context.t('auth_onboarding.s_884b3bde');
     }
     if (newPwd.isNotEmpty && (newPwd.length < 6 || newPwd.length > 50)) {
-      return context.tr(
-        '新密码长度需在 6~50 个字符之间（当前 ${newPwd.length} 位）',
-        'New password must be 6–50 characters (currently ${newPwd.length}).',
-      );
+      return context.t('auth_onboarding.s_0a23482a', <String, Object?>{'p0': newPwd.length});
     }
     if (newPwd.isNotEmpty && oldPwd.isNotEmpty && newPwd == oldPwd) {
-      return context.tr(
-        '新密码不能与原密码相同',
-        'New password must differ from current password.',
-      );
+      return context.t('auth_onboarding.s_8f5905c2');
     }
     if (confirmPwd.isNotEmpty && newPwd != confirmPwd) {
-      return context.tr(
-        '两次输入的新密码不一致',
-        'New passwords do not match.',
-      );
+      return context.t('auth_onboarding.s_8a5d9f14');
     }
     return null;
   }
@@ -128,10 +116,7 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
     })? submitter = widget.payload.onSubmitPasswordChange;
     if (submitter == null) {
       setState(
-        () => _errorMessage = context.tr(
-          '当前尚未连接服务器，请重新连接后再试',
-          'Not connected to server. Please reconnect and try again.',
-        ),
+        () => _errorMessage = context.t('auth_onboarding.s_4227c096'),
       );
       return;
     }
@@ -189,14 +174,8 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
             ),
             child: Text(
               rsaDualEncrypted
-                  ? context.tr(
-                      '安全保护：全程采用 HTTPS 与非对称双重加密传输密码',
-                      'Security: End-to-end HTTPS + RSA dual-encrypted password transport',
-                    )
-                  : context.tr(
-                      '安全保护：全程采用 HTTPS 加密通道安全传输密码',
-                      'Security: Password protected via encrypted HTTPS transport',
-                    ),
+                  ? context.t('auth_onboarding.s_6c41ef69')
+                  : context.t('auth_onboarding.s_a5441826'),
               style: TextStyle(
                 fontSize: 12.0,
                 fontWeight: FontWeight.w600,
@@ -219,8 +198,8 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
                 autocorrect: false,
                 enableSuggestions: false,
                 enabled: !_isSubmitting,
-                label: context.tr('原密码', 'Current'),
-                hintText: context.tr('输入当前正在使用的登录密码', 'Enter current password'),
+                label: context.t('auth_onboarding.s_78658d85'),
+                hintText: context.t('auth_onboarding.s_868972b8'),
               ),
               const HigInsetHairline(
                 indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -233,8 +212,8 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
                 autocorrect: false,
                 enableSuggestions: false,
                 enabled: !_isSubmitting,
-                label: context.tr('新密码', 'New'),
-                hintText: context.tr('输入 6~50 位新登录密码', '6–50 characters'),
+                label: context.t('auth_onboarding.s_6485f664'),
+                hintText: context.t('auth_onboarding.s_8ec0fcba'),
               ),
               const HigInsetHairline(
                 indent: HigCupertinoMetrics.plainRowHairlineIndent,
@@ -248,8 +227,8 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
                 autocorrect: false,
                 enableSuggestions: false,
                 enabled: !_isSubmitting,
-                label: context.tr('确认密码', 'Confirm'),
-                hintText: context.tr('再次输入相同的新登录密码', 'Re-enter new password'),
+                label: context.t('auth_onboarding.s_743df402'),
+                hintText: context.t('auth_onboarding.s_19f596e7'),
               ),
             ],
           ),
@@ -290,8 +269,8 @@ class _PasswordChangeModalState extends State<PasswordChangeModal> {
         HigButton(
           key: const ValueKey<String>('pwd_change_submit_btn'),
           label: _isSubmitting
-              ? context.tr('正在提交修改', 'Updating Password…')
-              : context.tr('确认修改密码并重新登录', 'Update Password & Sign In Again'),
+              ? context.t('auth_onboarding.s_ae9c1e5d')
+              : context.t('auth_onboarding.s_12829daa'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: _canSubmit ? _handleSubmit : null,

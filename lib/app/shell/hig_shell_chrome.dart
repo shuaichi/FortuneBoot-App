@@ -197,40 +197,40 @@ class HigQuickActionMenuOverlay extends StatelessWidget {
       (
         key: const ValueKey<String>('quick_action_menu_expense'),
         action: QuickAddOrbShortcutAction.expense,
-        title: context.tr('记一笔支出', 'New Expense'),
-        subtitle: context.tr('沿用上次分类快速入账', 'Quick record using recent category'),
+        title: context.t('app.s_09b5ce18'),
+        subtitle: context.t('app.s_88b23dcb'),
         icon: Icons.remove_circle_outline,
         iconColor: semantic.negativeOutflow.foreground,
       ),
       (
         key: const ValueKey<String>('quick_action_menu_income'),
         action: QuickAddOrbShortcutAction.income,
-        title: context.tr('记一笔收入', 'New Income'),
-        subtitle: context.tr('工资奖金或退款入账', 'Salary, bonus, or refund'),
+        title: context.t('app.s_c6aa9c08'),
+        subtitle: context.t('app.s_7d14b9ea'),
         icon: Icons.add_circle_outline,
         iconColor: semantic.positiveInflow.foreground,
       ),
       (
         key: const ValueKey<String>('quick_action_menu_transfer'),
         action: QuickAddOrbShortcutAction.transfer,
-        title: context.tr('账户间转账', 'Transfer'),
-        subtitle: context.tr('支持跨币种汇率与手续费', 'Cross-currency FX & transfer fees'),
+        title: context.t('app.s_b104f6d4'),
+        subtitle: context.t('app.s_c24af79a'),
         icon: Icons.swap_horiz,
         iconColor: semantic.transferPurple.foreground,
       ),
       (
         key: const ValueKey<String>('quick_action_menu_order'),
         action: QuickAddOrbShortcutAction.orderEntry,
-        title: context.tr('报销/借贷记账', 'Claim / Loan Entry'),
-        subtitle: context.tr('关联进行中的报销或借贷单', 'Link to an active claim or loan order'),
+        title: context.t('app.s_f8dd3cc5'),
+        subtitle: context.t('app.s_8f3be34b'),
         icon: Icons.assignment_outlined,
         iconColor: semantic.orderIndigo.foreground,
       ),
       (
         key: const ValueKey<String>('quick_action_menu_adjust'),
         action: QuickAddOrbShortcutAction.balanceAdjust,
-        title: context.tr('账户余额校准', 'Adjust Balance'),
-        subtitle: context.tr('核对差额并生成余额调整单', 'Reconcile difference with an adjustment entry'),
+        title: context.t('app.s_140bb567'),
+        subtitle: context.t('app.s_5543bcfe'),
         icon: Icons.tune,
         iconColor: semantic.focusBlue.foreground,
       ),
@@ -426,7 +426,7 @@ class HigCompact72IconRail extends StatelessWidget {
                             'compact_rail_quick_add_btn',
                           ),
                           icon: Icons.add,
-                          semanticsLabel: context.tr('记一笔', 'Quick Record'),
+                          semanticsLabel: context.t('app.s_d83c94a4'),
                           minDimension:
                               HigTouchTargets.minBlindControlDimension,
                           selected: true,
@@ -454,7 +454,7 @@ class HigCompact72IconRail extends StatelessWidget {
                         HigPrimaryNavItem(
                           key: const ValueKey<String>('compact_rail_nav_4'),
                           icon: Icons.language_outlined,
-                          label: context.tr('节点', 'Node'),
+                          label: context.t('app.s_ce5522eb'),
                           selected: isDiagnosticsNodeSelected,
                           compactIconOnly: true,
                           showCompactLabelAtStandardScale: true,
@@ -469,7 +469,7 @@ class HigCompact72IconRail extends StatelessWidget {
                           'compact_rail_book_switcher_btn',
                         ),
                         icon: Icons.menu_book_outlined,
-                        semanticsLabel: context.tr('切换账本', 'Switch Book'),
+                        semanticsLabel: context.t('app.s_ca09b183'),
                         minDimension: HigTouchTargets.minBlindControlDimension,
                         backgroundColor: surfaces.cardPrimary,
                         borderColor: surfaces.inputBorder,
@@ -546,7 +546,7 @@ class HigIpad214Sidebar extends StatelessWidget {
         : (scaler.scale(10.0) / 10.0) >= 1.35;
 
     final Widget brandLabel = BalancedCjkLabel(
-      context.tr('好记', 'FortuneBoot'),
+      context.t('app.s_032709c2'),
       style: TextStyle(
         fontSize: 12.5,
         fontWeight: FontWeight.w700,
@@ -557,7 +557,7 @@ class HigIpad214Sidebar extends StatelessWidget {
 
     final Widget quickAddBtn = HigTouchTarget(
       key: const ValueKey<String>('sidebar_quick_add_btn'),
-      semanticsLabel: isVisitorReadOnly ? context.tr('访客只读', 'Read-Only') : context.tr('记一笔', 'Quick Record'),
+      semanticsLabel: isVisitorReadOnly ? context.t('app.s_6bea1f6f') : context.t('app.s_d83c94a4'),
       onTap: onQuickAddTap,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -573,7 +573,7 @@ class HigIpad214Sidebar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
           child: Center(
             child: BalancedCjkLabel(
-              isVisitorReadOnly ? context.tr('只读', 'Read-Only') : context.tr('+ 记一笔', '+ Record'),
+              isVisitorReadOnly ? context.t('app.s_203d4193') : context.t('app.s_a9db1ed1'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11.0,
@@ -643,7 +643,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                         HigPrimaryNavItem(
                           key: const ValueKey<String>('sidebar_tree_nav_0'),
                           icon: Icons.auto_awesome_outlined,
-                          label: context.tr('总览看板', 'Overview'),
+                          label: context.t('app.s_f99df9e3'),
                           selected: !isServerConnectionSelected &&
                               selectedNavIndex == 0,
                           horizontalSidebarLayout: true,
@@ -653,7 +653,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                         HigPrimaryNavItem(
                           key: const ValueKey<String>('sidebar_tree_nav_1'),
                           icon: Icons.receipt_long_outlined,
-                          label: context.tr('账单流水', 'Ledger'),
+                          label: context.t('app.s_a63e05a5'),
                           selected: !isServerConnectionSelected &&
                               selectedNavIndex == 1,
                           horizontalSidebarLayout: true,
@@ -669,11 +669,11 @@ class HigIpad214Sidebar extends StatelessWidget {
                         HigPrimaryNavItem(
                           key: const ValueKey<String>('sidebar_tree_nav_2'),
                           icon: Icons.account_balance_wallet_outlined,
-                          label: context.tr('资产与报销借贷', 'Assets & Orders'),
+                          label: context.t('app.s_1ae081ca'),
                           selected: !isServerConnectionSelected &&
                               selectedNavIndex == 2,
                           horizontalSidebarLayout: true,
-                          badgeText: hasPendingAssetReview ? context.tr('待核', 'Review') : null,
+                          badgeText: hasPendingAssetReview ? context.t('app.s_20707051') : null,
                           badgeKey: const ValueKey<String>(
                             'sidebar_assets_review_badge',
                           ),
@@ -683,7 +683,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                         HigPrimaryNavItem(
                           key: const ValueKey<String>('sidebar_tree_nav_3'),
                           icon: Icons.pie_chart_outline,
-                          label: context.tr('多维洞察', 'Insights'),
+                          label: context.t('app.s_fb4b3a0a'),
                           selected: !isServerConnectionSelected &&
                               selectedNavIndex == 3,
                           horizontalSidebarLayout: true,
@@ -693,7 +693,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                         HigPrimaryNavItem(
                           key: const ValueKey<String>('sidebar_tree_nav_4'),
                           icon: Icons.language_outlined,
-                          label: context.tr('服务器连接', 'Server Node'),
+                          label: context.t('app.s_02548019'),
                           selected: isServerConnectionSelected,
                           horizontalSidebarLayout: true,
                           onTap: onSelectServerConnection,
@@ -730,7 +730,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                                   key: const ValueKey<String>(
                                     'sidebar_footer_recurring_btn',
                                   ),
-                                  label: context.tr('周期记账', 'Recurring'),
+                                  label: context.t('app.s_825eb060'),
                                   surfaces: surfaces,
                                   onTap: onOpenRecurringBills,
                                   alignStart: true,
@@ -739,7 +739,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                                   key: const ValueKey<String>(
                                     'sidebar_footer_policy_btn',
                                   ),
-                                  label: context.tr('统计口径', 'Rules'),
+                                  label: context.t('app.s_670f70bd'),
                                   surfaces: surfaces,
                                   onTap: onOpenIncludePolicy,
                                   alignStart: true,
@@ -748,7 +748,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                                   key: const ValueKey<String>(
                                     'sidebar_footer_settings_btn',
                                   ),
-                                  label: context.tr('更多设置', 'Settings'),
+                                  label: context.t('app.s_6f8c49b7'),
                                   surfaces: surfaces,
                                   onTap: onOpenSettingsHub,
                                   alignStart: true,
@@ -763,7 +763,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                                   key: const ValueKey<String>(
                                     'sidebar_footer_recurring_btn',
                                   ),
-                                  label: context.tr('周期记账', 'Recurring'),
+                                  label: context.t('app.s_825eb060'),
                                   surfaces: surfaces,
                                   onTap: onOpenRecurringBills,
                                 ),
@@ -771,7 +771,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                                   key: const ValueKey<String>(
                                     'sidebar_footer_policy_btn',
                                   ),
-                                  label: context.tr('统计口径', 'Rules'),
+                                  label: context.t('app.s_670f70bd'),
                                   surfaces: surfaces,
                                   onTap: onOpenIncludePolicy,
                                 ),
@@ -779,7 +779,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                                   key: const ValueKey<String>(
                                     'sidebar_footer_settings_btn',
                                   ),
-                                  label: context.tr('更多设置', 'Settings'),
+                                  label: context.t('app.s_6f8c49b7'),
                                   surfaces: surfaces,
                                   onTap: onOpenSettingsHub,
                                 ),
@@ -821,7 +821,7 @@ class HigIpad214Sidebar extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               BalancedCjkLabel(
-                context.tr('分组', 'Groups'),
+                context.t('app.s_86fbe0c7'),
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
@@ -834,7 +834,7 @@ class HigIpad214Sidebar extends StatelessWidget {
                 color: surfaces.mutedInk,
               ),
               BalancedCjkLabel(
-                context.tr('账本', 'Books'),
+                context.t('app.s_6d981701'),
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
@@ -1081,6 +1081,7 @@ class HigPageHeader extends StatelessWidget {
     required this.hideAmounts,
     required this.avatarInitial,
     required this.hideBookPill,
+    this.avatarUrl = '',
     required this.onTapScopePill,
     required this.onToggleHideAmounts,
     required this.onTapAvatarSettings,
@@ -1105,6 +1106,7 @@ class HigPageHeader extends StatelessWidget {
   final String baseCurrency;
   final bool hideAmounts;
   final String avatarInitial;
+  final String avatarUrl;
 
   /// 在 iPad `214pt` 侧边栏已展示账本树时为 `true`，顶栏作用域自动退化为无边框副标题文本，不重复套胶囊。
   final bool hideBookPill;
@@ -1155,7 +1157,7 @@ class HigPageHeader extends StatelessWidget {
 
       final Widget backBtn = HigTouchTarget(
         key: const ValueKey<String>('hig_header_subview_back_btn'),
-        semanticsLabel: context.tr('返回上一页', 'Back'),
+        semanticsLabel: context.t('app.s_85151b38'),
         onTap: onBackFromSubView,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 8.0),
@@ -1168,7 +1170,7 @@ class HigPageHeader extends StatelessWidget {
                 color: semantic.focusBlue.foreground,
               ),
               BalancedCjkLabel(
-                context.tr('返回', 'Back'),
+                context.t('app.s_dae8bf43'),
                 style: TextStyle(
                   fontSize: 15.0,
                   fontWeight: FontWeight.w600,
@@ -1289,7 +1291,7 @@ class HigPageHeader extends StatelessWidget {
           )
         : HigTouchTarget(
             key: const ValueKey<String>('hig_header_scope_pill'),
-            semanticsLabel: context.tr('切换分组与账本：$groupName · $bookName', 'Switch Group & Book: $groupName · $bookName'),
+            semanticsLabel: context.t('app.s_c8844b73', <String, Object?>{'p0': groupName, 'p1': bookName}),
             onTap: onTapScopePill,
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -1360,7 +1362,7 @@ class HigPageHeader extends StatelessWidget {
         if (showSlideOverButton && onTapSlideOverButton != null)
           HigTouchTarget(
             key: const ValueKey<String>('hig_header_slide_over_btn'),
-            semanticsLabel: context.tr('记账/检视台', 'Record / Inspector'),
+            semanticsLabel: context.t('app.s_5a45c058'),
             onTap: onTapSlideOverButton,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -1380,7 +1382,7 @@ class HigPageHeader extends StatelessWidget {
                     ),
                     const SizedBox(width: 4.0),
                     BalancedCjkLabel(
-                      context.tr('记账/检视台', 'Record / Inspector'),
+                      context.t('app.s_5a45c058'),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -1396,7 +1398,7 @@ class HigPageHeader extends StatelessWidget {
         if (showRightPaneCollapseToggle && onToggleRightPaneCollapse != null)
           HigTouchTarget(
             key: const ValueKey<String>('hig_header_right_pane_toggle_btn'),
-            semanticsLabel: isRightPaneCollapsed ? context.tr('展开右栏', 'Show Pane') : context.tr('收起右栏', 'Hide Pane'),
+            semanticsLabel: isRightPaneCollapsed ? context.t('app.s_482f17db') : context.t('app.s_73976e51'),
             onTap: onToggleRightPaneCollapse,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -1419,7 +1421,7 @@ class HigPageHeader extends StatelessWidget {
                     ),
                     const SizedBox(width: 4.0),
                     BalancedCjkLabel(
-                      isRightPaneCollapsed ? context.tr('展开右栏', 'Show Pane') : context.tr('收起右栏', 'Hide Pane'),
+                      isRightPaneCollapsed ? context.t('app.s_482f17db') : context.t('app.s_73976e51'),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -1437,7 +1439,7 @@ class HigPageHeader extends StatelessWidget {
           icon: hideAmounts
               ? Icons.visibility_off_outlined
               : Icons.visibility_outlined,
-          semanticsLabel: hideAmounts ? context.tr('显示金额', 'Show Amounts') : context.tr('隐藏金额', 'Hide Amounts'),
+          semanticsLabel: hideAmounts ? context.t('app.s_8817d369') : context.t('app.s_67756457'),
           circular: true,
           backgroundColor: pillBg,
           borderColor: pillBorder,
@@ -1445,7 +1447,7 @@ class HigPageHeader extends StatelessWidget {
         ),
         HigTouchTarget(
           key: const ValueKey<String>('hig_header_avatar_settings_btn'),
-          semanticsLabel: context.tr('设置与账本管理中心', 'Settings & Books'),
+          semanticsLabel: context.t('app.s_8342c4bf'),
           onTap: onTapAvatarSettings,
           child: SizedBox(
             width: HigTouchTargets.minInteractiveDimension,
@@ -1455,17 +1457,46 @@ class HigPageHeader extends StatelessWidget {
                 color: HigColorTokens.focusBlueLight,
                 shape: BoxShape.circle,
               ),
-              child: Center(
-                child: Text(
-                  avatarInitial,
-                  style: const TextStyle(
-                    fontSize: 13.0,
-                    fontWeight: FontWeight.w700,
-                    height: 1.0,
-                    color: HigColorTokens.cardPrimaryLight,
-                  ),
-                ),
-              ),
+              child: avatarUrl.isEmpty
+                  ? Center(
+                      child: Text(
+                        avatarInitial,
+                        style: const TextStyle(
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.w700,
+                          height: 1.0,
+                          color: HigColorTokens.cardPrimaryLight,
+                        ),
+                      ),
+                    )
+                  : ClipOval(
+                      child: Image.network(
+                        avatarUrl,
+                        key: const ValueKey<String>(
+                          'hig_header_avatar_network_image',
+                        ),
+                        width: HigTouchTargets.minInteractiveDimension,
+                        height: HigTouchTargets.minInteractiveDimension,
+                        fit: BoxFit.cover,
+                        errorBuilder: (
+                          BuildContext _,
+                          Object _,
+                          StackTrace? _,
+                        ) {
+                          return Center(
+                            child: Text(
+                              avatarInitial,
+                              style: const TextStyle(
+                                fontSize: 13.0,
+                                fontWeight: FontWeight.w700,
+                                height: 1.0,
+                                color: HigColorTokens.cardPrimaryLight,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
             ),
           ),
         ),
@@ -1511,7 +1542,7 @@ class HigPageHeader extends StatelessWidget {
             children: <Widget>[
               HigTouchTarget(
                 key: const ValueKey<String>('hig_header_subview_back_btn'),
-                semanticsLabel: context.tr('返回上一页', 'Back'),
+                semanticsLabel: context.t('app.s_85151b38'),
                 onTap: onBackFromSubView,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -1534,7 +1565,7 @@ class HigPageHeader extends StatelessWidget {
                         ),
                         const SizedBox(width: 2.0),
                         BalancedCjkLabel(
-                          context.tr('返回', 'Back'),
+                          context.t('app.s_dae8bf43'),
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
@@ -1581,7 +1612,7 @@ class HigPageHeader extends StatelessWidget {
                 insightsTrailingTools!
               else
                 BalancedCjkLabel(
-                  context.tr('$monthStartDay日账期 · 本位币 $baseCurrency', 'Cycle Day $monthStartDay · Base $baseCurrency'),
+                  context.t('app.s_68af2007', <String, Object?>{'p0': monthStartDay, 'p1': baseCurrency}),
                   key: const ValueKey<String>('hig_header_billing_caption'),
                   style: TextStyle(
                     fontSize: 11.5,
@@ -1619,7 +1650,7 @@ class HigPageHeader extends StatelessWidget {
               Icon(Icons.lock_outline, size: 11.0, color: surfaces.mutedInk),
               const SizedBox(width: 2.0),
               Text(
-                context.tr('只读', 'Read-Only'),
+                context.t('app.s_203d4193'),
                 style: TextStyle(
                   fontSize: 10.0,
                   fontWeight: FontWeight.w700,
@@ -1644,7 +1675,7 @@ class HigPageHeader extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
           child: Text(
-            context.tr('协作者', 'Member'),
+            context.t('app.s_f87c7788'),
             style: TextStyle(
               fontSize: 10.0,
               fontWeight: FontWeight.w700,
@@ -1755,10 +1786,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         BalancedCjkLabel(
-          context.tr(
-            '切换分组或账本后，未提交草稿将继续保留在原账本中，不会跨账本混淆。',
-            'Switching groups or books keeps unsaved drafts safely isolated in their original book.',
-          ),
+          context.t('app.s_90b43d55'),
           style: TextStyle(
             fontSize: 12.0,
             height: 1.35,
@@ -1782,7 +1810,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                   const SizedBox(width: 8.0),
                   Expanded(
                     child: Text(
-                      context.tr('正在同步全部启用分组…', 'Syncing active groups…'),
+                      context.t('app.s_b415f79c'),
                       style: TextStyle(
                         fontSize: 12.0,
                         color: surfaces.secondaryInk,
@@ -1810,10 +1838,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      context.tr(
-                        '分组或账本加载失败，请稍后重试',
-                        'Failed to load groups or books. Please retry.',
-                      ),
+                      context.t('app.s_2de6bca0'),
                       style: TextStyle(
                         fontSize: 12.0,
                         fontWeight: FontWeight.w600,
@@ -1824,7 +1849,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                   if (widget.onRetryLoadGroups != null)
                     HigTouchTarget(
                       key: const ValueKey<String>('book_switcher_retry_btn'),
-                      semanticsLabel: context.tr('重试', 'Retry'),
+                      semanticsLabel: context.t('app.s_2cd6945d'),
                       onTap: widget.onRetryLoadGroups,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -1832,7 +1857,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                           vertical: 4.0,
                         ),
                         child: Text(
-                          context.tr('重试', 'Retry'),
+                          context.t('app.s_2cd6945d'),
                           style: TextStyle(
                             fontSize: 12.0,
                             fontWeight: FontWeight.w700,
@@ -1849,10 +1874,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
         const SizedBox(height: 12.0),
         if (enabledGroups.isEmpty) ...<Widget>[
           BalancedCjkLabel(
-            context.tr(
-              '${widget.fallbackGroupName} · ${widget.fallbackRoleLabel} · 本位币 ${widget.fallbackCurrency}',
-              '${widget.fallbackGroupName} · ${widget.fallbackRoleLabel} · Base ${widget.fallbackCurrency}',
-            ),
+            context.t('app.s_aaaf0222', <String, Object?>{'p0': widget.fallbackGroupName, 'p1': widget.fallbackRoleLabel, 'p2': widget.fallbackCurrency}),
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
@@ -1882,7 +1904,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                     ),
                   ),
                   BalancedCjkLabel(
-                    context.tr('当前 ✓', 'In Use ✓'),
+                    context.t('app.s_8dd73b7a'),
                     style: TextStyle(
                       fontSize: 12.0,
                       fontWeight: FontWeight.w700,
@@ -1908,7 +1930,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                     _resolveBooksForGroup(g);
                 final String roleLabel =
                     g.roleType?.labelForLocale(context.languageCode) ??
-                        context.tr('成员', 'Member');
+                        context.t('app.s_ddb02644');
                 final String cleanCurrency =
                     FbCurrencyDisplayHelper.extractCleanIsoCode(
                   g.defaultCurrency,
@@ -1930,10 +1952,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                                   'book_switcher_group_${g.groupId}',
                                 ),
                                 minHeight: 50.0,
-                                semanticsLabel: context.tr(
-                                  '切换至分组 ${g.groupName}（$roleLabel · $cleanCurrency）',
-                                  'Switch to group ${g.groupName} ($roleLabel · $cleanCurrency)',
-                                ),
+                                semanticsLabel: context.t('app.s_7d1362c1', <String, Object?>{'p0': g.groupName, 'p1': roleLabel, 'p2': cleanCurrency}),
                                 onTap: isSwitchingThis
                                     ? null
                                     : () => widget.onSelectGroup(g),
@@ -1974,10 +1993,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                                             ),
                                             const SizedBox(height: 2.0),
                                             BalancedCjkLabel(
-                                              context.tr(
-                                                '$roleLabel · 本位币 $cleanCurrency',
-                                                '$roleLabel · Base $cleanCurrency',
-                                              ),
+                                              context.t('app.s_daaf18c3', <String, Object?>{'p0': roleLabel, 'p1': cleanCurrency}),
                                               style: TextStyle(
                                                 fontSize: 11.5,
                                                 fontWeight: FontWeight.w500,
@@ -2022,14 +2038,8 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                                   'book_switcher_expand_group_${g.groupId}',
                                 ),
                                 semanticsLabel: isExpanded
-                                    ? context.tr(
-                                        '收起 ${g.groupName} 的账本',
-                                        'Hide books in ${g.groupName}',
-                                      )
-                                    : context.tr(
-                                        '展开 ${g.groupName} 的账本',
-                                        'Show books in ${g.groupName}',
-                                      ),
+                                    ? context.t('app.s_6e572fbf', <String, Object?>{'p0': g.groupName})
+                                    : context.t('app.s_baeb9433', <String, Object?>{'p0': g.groupName}),
                                 onTap: () => _toggleExpandGroup(g),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -2065,10 +2075,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
                                     ),
                                     title: groupBooks[bi].enable
                                         ? groupBooks[bi].bookName
-                                        : context.tr(
-                                            '${groupBooks[bi].bookName}（已停用）',
-                                            '${groupBooks[bi].bookName} (Disabled)',
-                                          ),
+                                        : context.t('app.s_3675841c', <String, Object?>{'p0': groupBooks[bi].bookName}),
                                     enabled: groupBooks[bi].enable &&
                                         !isSwitchingThis,
                                     isActive: isActiveGroup &&
@@ -2121,7 +2128,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
         HigButton(
           key: const ValueKey<String>('book_switcher_open_governance_btn'),
           label:
-              context.tr('分组、成员与账本管理 ›', 'Manage Groups, Members & Books ›'),
+              context.t('app.s_4d34abd4'),
           variant: HigButtonVariant.secondary,
           expandFullWidth: true,
           onPressed: widget.onOpenGroupsBooksGovernance,
@@ -2176,7 +2183,7 @@ class _HigBookSwitcherModalBodyState extends State<HigBookSwitcherModalBody> {
               ),
               if (isActive)
                 BalancedCjkLabel(
-                  context.tr('当前 ✓', 'In Use ✓'),
+                  context.t('app.s_8dd73b7a'),
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
@@ -2247,7 +2254,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       BalancedCjkLabel(
-                        context.tr('当前账号：$userDisplayName', 'Account: $userDisplayName'),
+                        context.t('app.s_2644414b', <String, Object?>{'p0': userDisplayName}),
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
@@ -2256,7 +2263,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
                       ),
                       const SizedBox(height: 2.0),
                       BalancedCjkLabel(
-                        context.tr('当前分组角色：$roleSummaryLabel', 'Role: $roleSummaryLabel'),
+                        context.t('app.s_9420c0fa', <String, Object?>{'p0': roleSummaryLabel}),
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
@@ -2270,15 +2277,15 @@ class HigSettingsHubModalBody extends StatelessWidget {
             ),
           ),
         ),
-        HigGroupedSectionHeader(context.tr('账本与基础字典', 'BOOKS & DICTIONARIES')),
+        HigGroupedSectionHeader(context.t('app.s_c61abe35')),
         _buildGroupedCard(
           tiles: <Widget>[
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_groups_books_chip'),
               icon: Icons.folder_copy_rounded,
               tone: HigBadgeTone.focusBlue,
-              title: context.tr('分组、成员与账本管理', 'Groups, Members & Books'),
-              subtitle: context.tr('分组切换、成员邀请与账本回收站', 'Switch groups, invite members & books trash'),
+              title: context.t('app.s_b54e5921'),
+              subtitle: context.t('app.s_1216684d'),
               surfaces: surfaces,
               onTap: onOpenGroupsBooks,
             ),
@@ -2286,8 +2293,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
               key: const ValueKey<String>('top_open_dictionaries_chip'),
               icon: Icons.grid_view_rounded,
               tone: HigBadgeTone.orderIndigo,
-              title: context.tr('分类、标签、商户与成员', 'Categories, Tags, Payees & Members'),
-              subtitle: context.tr('收支分类树、标签与分类回收站', 'Category trees, tags, payees & dictionary trash'),
+              title: context.t('app.s_86077e4c'),
+              subtitle: context.t('app.s_e51cc0af'),
               surfaces: surfaces,
               onTap: onOpenDictionaries,
             ),
@@ -2295,22 +2302,22 @@ class HigSettingsHubModalBody extends StatelessWidget {
               key: const ValueKey<String>('top_open_currencies_center_chip'),
               icon: Icons.currency_exchange_rounded,
               tone: HigBadgeTone.successTeal,
-              title: context.tr('全球汇率与多币种', 'Exchange Rates & Currencies'),
-              subtitle: context.tr('参考汇率查询与即时刷新', 'Global reference rates & live refresh'),
+              title: context.t('app.s_e1be6c6c'),
+              subtitle: context.t('app.s_304df12e'),
               surfaces: surfaces,
               onTap: onOpenCurrencies,
             ),
           ],
         ),
-        HigGroupedSectionHeader(context.tr('自动化与账单工具', 'AUTOMATION & TOOLS')),
+        HigGroupedSectionHeader(context.t('app.s_fa2fee10')),
         _buildGroupedCard(
           tiles: <Widget>[
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_recurring_bills_chip'),
               icon: Icons.event_repeat_rounded,
               tone: HigBadgeTone.transferPurple,
-              title: context.tr('周期自动记账', 'Recurring Bills'),
-              subtitle: context.tr('按月/按周自动入账规则与执行记录', 'Automated schedules & execution logs'),
+              title: context.t('app.s_eb1b7c21'),
+              subtitle: context.t('app.s_98de7f1d'),
               surfaces: surfaces,
               onTap: onOpenRecurringBills,
             ),
@@ -2318,22 +2325,22 @@ class HigSettingsHubModalBody extends StatelessWidget {
               key: const ValueKey<String>('top_open_import_export_center_chip'),
               icon: Icons.import_export_rounded,
               tone: HigBadgeTone.focusBlue,
-              title: context.tr('账单导入与对账导出', 'Import & Export'),
-              subtitle: context.tr('表格批量导入与筛选流水导出', 'Batch spreadsheet import & filtered CSV export'),
+              title: context.t('app.s_311ade29'),
+              subtitle: context.t('app.s_10482074'),
               surfaces: surfaces,
               onTap: onOpenImportExport,
             ),
           ],
         ),
-        HigGroupedSectionHeader(context.tr('个人资料、安全与连接', 'PROFILE, SECURITY & SERVER')),
+        HigGroupedSectionHeader(context.t('app.s_12209398')),
         _buildGroupedCard(
           tiles: <Widget>[
             _buildSettingsTile(
               key: const ValueKey<String>('top_open_user_profile_chip'),
               icon: Icons.person_rounded,
               tone: HigBadgeTone.focusBlue,
-              title: context.tr('个人资料', 'Profile'),
-              subtitle: context.tr('头像、昵称、手机与邮箱信息', 'Avatar, nickname, phone, email & account deletion'),
+              title: context.t('app.s_5b35bb19'),
+              subtitle: context.t('app.s_3f526ea6'),
               surfaces: surfaces,
               onTap: onOpenUserProfile,
             ),
@@ -2341,8 +2348,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
               key: const ValueKey<String>('top_open_global_preferences_chip'),
               icon: Icons.tune_rounded,
               tone: HigBadgeTone.successTeal,
-              title: context.tr('偏好设置与应用锁', 'Preferences & App Lock'),
-              subtitle: context.tr('账期起始日、左手持握、外观主题与生物识别锁', 'Billing cycle, ergonomics, theme, language & PIN lock'),
+              title: context.t('app.s_e144a7bd'),
+              subtitle: context.t('app.s_0778ac99'),
               surfaces: surfaces,
               onTap: onOpenGlobalPreferences,
             ),
@@ -2350,8 +2357,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
               key: const ValueKey<String>('top_open_pwd_change_chip'),
               icon: Icons.lock_reset_rounded,
               tone: HigBadgeTone.pendingAmber,
-              title: context.tr('修改登录密码', 'Change Password'),
-              subtitle: context.tr('更新当前账号密码并重新验证登录', 'Update login password & re-authenticate'),
+              title: context.t('app.s_4953d298'),
+              subtitle: context.t('app.s_338d3e2b'),
               surfaces: surfaces,
               onTap: onOpenPasswordChange,
             ),
@@ -2359,8 +2366,8 @@ class HigSettingsHubModalBody extends StatelessWidget {
               key: const ValueKey<String>('top_open_diagnostics_center_chip'),
               icon: Icons.dns_rounded,
               tone: HigBadgeTone.neutralSlate,
-              title: context.tr('服务器连接与操作日志', 'Server & Audit Logs'),
-              subtitle: context.tr('连接状态诊断、运行日志导出与审计记录', 'Connection diagnostics, runtime logs & audit trail'),
+              title: context.t('app.s_2def595d'),
+              subtitle: context.t('app.s_38229dd5'),
               surfaces: surfaces,
               onTap: onOpenDiagnosticsAudit,
             ),
@@ -2373,7 +2380,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
           child: HigCupertinoPressableRow(
             rowKey: const ValueKey<String>('settings_hub_safe_logout_btn'),
             minHeight: 50.0,
-            semanticsLabel: context.tr('退出登录', 'Sign Out'),
+            semanticsLabel: context.t('app.s_8aa69de9'),
             onTap: () => _confirmAndTriggerSafeLogout(
               context: context,
               semantic: semantic,
@@ -2395,7 +2402,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
                     ),
                     const SizedBox(width: 8.0),
                     BalancedCjkLabel(
-                      context.tr('退出登录', 'Sign Out'),
+                      context.t('app.s_8aa69de9'),
                       style: TextStyle(
                         fontSize: 15.0,
                         fontWeight: FontWeight.w600,
@@ -2421,7 +2428,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
     final bool? confirmed = await showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: context.tr('取消退出登录', 'Cancel Sign Out'),
+      barrierLabel: context.t('app.s_60d53360'),
       barrierColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.42),
       transitionDuration: const Duration(milliseconds: 160),
       pageBuilder: (
@@ -2456,7 +2463,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             BalancedCjkLabel(
-                              dialogCtx.tr('确认退出当前账号？', 'Sign Out of Current Account?'),
+                              dialogCtx.t('app.s_c1dbef38'),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 16.0,
@@ -2466,7 +2473,7 @@ class HigSettingsHubModalBody extends StatelessWidget {
                             ),
                             const SizedBox(height: 8.0),
                             BalancedCjkLabel(
-                              dialogCtx.tr('退出后将返回登录与服务器连接页；本地未提交的加密草稿仍受当前账号作用域隔离保护。', 'You will return to the sign-in screen. Local encrypted drafts remain safely isolated under your account scope.'),
+                              dialogCtx.t('app.s_4d8281e7'),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12.5,
@@ -2485,12 +2492,12 @@ class HigSettingsHubModalBody extends StatelessWidget {
                                     minHeight: 46.0,
                                     restingColor: surfaces.insetSurface,
                                     borderRadius: BorderRadius.circular(13.0),
-                                    semanticsLabel: dialogCtx.tr('取消', 'Cancel'),
+                                    semanticsLabel: dialogCtx.t('app.s_d94a8eaf'),
                                     onTap: () =>
                                         Navigator.of(dialogCtx).pop(false),
                                     child: Center(
                                       child: BalancedCjkLabel(
-                                        dialogCtx.tr('取消', 'Cancel'),
+                                        dialogCtx.t('app.s_d94a8eaf'),
                                         style: TextStyle(
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w600,
@@ -2510,12 +2517,12 @@ class HigSettingsHubModalBody extends StatelessWidget {
                                     restingColor:
                                         semantic.dangerCrimson.tintSurface,
                                     borderRadius: BorderRadius.circular(13.0),
-                                    semanticsLabel: dialogCtx.tr('确认退出登录', 'Confirm Sign Out'),
+                                    semanticsLabel: dialogCtx.t('app.s_2d5cc97e'),
                                     onTap: () =>
                                         Navigator.of(dialogCtx).pop(true),
                                     child: Center(
                                       child: BalancedCjkLabel(
-                                        dialogCtx.tr('退出登录', 'Sign Out'),
+                                        dialogCtx.t('app.s_8aa69de9'),
                                         style: TextStyle(
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w700,

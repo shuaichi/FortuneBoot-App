@@ -205,16 +205,23 @@ void main() {
           isTrue,
         );
 
+        final String zhLocaleJson = File(
+          'lib/l10n/locales/zh_CN.json',
+        ).readAsStringSync();
+
         final String balanceAdjustSource = File(
           'lib/features/accounts/modals/balance_adjust_modal.dart',
         ).readAsStringSync();
-        expect(balanceAdjustSource.contains('账本记录余额'), isTrue);
-        expect(balanceAdjustSource.contains('账户当前实际余额'), isTrue);
+        expect(balanceAdjustSource.contains("accounts.s_fd810aa9"), isTrue);
+        expect(balanceAdjustSource.contains("accounts.s_fad96b70"), isTrue);
+        expect(zhLocaleJson.contains('"accounts.s_fd810aa9": "账本记录余额"'), isTrue);
+        expect(zhLocaleJson.contains('"accounts.s_fad96b70": "账户当前实际余额"'), isTrue);
 
         final String groupsBooksSource = File(
           'lib/features/groups_books/presentation/groups_books_governance_view.dart',
         ).readAsStringSync();
-        expect(groupsBooksSource.contains('当前使用中'), isTrue);
+        expect(groupsBooksSource.contains("groups_books.s_686b37c2"), isTrue);
+        expect(zhLocaleJson.contains('"groups_books.s_686b37c2": "当前使用中"'), isTrue);
 
         final RegExp forbiddenTriangles = RegExp('[▾⌄▼▸▴◀▶▽△☒]');
         final List<File> libFiles = Directory('lib')

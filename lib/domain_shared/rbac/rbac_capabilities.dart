@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:meta/meta.dart';
 
 /// 客户端前置正交 RBAC 硬拦截异常（在发出任何网络字节前阻断越权写/读操作）。
@@ -35,7 +36,7 @@ enum GroupRole {
   final String labelEn;
 
   String labelForLocale(String languageCode) =>
-      languageCode.trim().toLowerCase().startsWith('en') ? labelEn : labelZh;
+      CompiledLocaleCatalog.t(languageCode, 'domain.group_role.$name');
 
   bool get isAtLeastActor => this == GroupRole.owner || this == GroupRole.actor;
 

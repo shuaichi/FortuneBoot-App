@@ -36,6 +36,20 @@
             "actions": [
               "action.system.home"
             ]
+          },
+          {
+            "entities": [
+              "entity.system.browsable"
+            ],
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              {
+                "scheme": "fortuneboot-pin",
+                "host": "pair"
+              }
+            ]
           }
         ]
       }

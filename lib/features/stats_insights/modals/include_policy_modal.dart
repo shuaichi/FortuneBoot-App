@@ -91,7 +91,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             BalancedCjkLabel(
-              context.tr('当前账本统计口径与显示规则', 'Statistics & Display Rules'),
+              context.t('stats_insights.s_9ef60051'),
               style: TextStyle(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w700,
@@ -108,7 +108,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
               child: Padding(
                 padding: const EdgeInsets.all(10.0),
                 child: Text(
-                  context.tr('以下为系统汇总口径；如需排除特定账户或单笔账单，可在对应账户或流水详情中关闭『计入统计』开关。', 'These rules govern ledger-wide aggregations. Toggle "Include in Stats" on any account or bill to exclude individual items.'),
+                  context.t('stats_insights.s_688159c0'),
                   style: TextStyle(
                     fontSize: 12.0,
                     height: 1.4,
@@ -153,7 +153,7 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 child: Padding(
                   padding: const EdgeInsets.all(14.0),
                   child: Text(
-                    context.tr('正在读取当前统计口径规则...', 'Loading statistics rules...'),
+                    context.t('stats_insights.s_f0891d85'),
                     style: TextStyle(fontSize: 13.0, color: surfaces.mutedInk),
                   ),
                 ),
@@ -163,10 +163,10 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 itemKey: const ValueKey<String>(
                   'include_rule_exclude_transfer',
                 ),
-                title: context.tr('账户间转账不计入收支', 'Exclude Internal Transfers'),
+                title: context.t('stats_insights.s_f8974eb0'),
                 statusText:
-                    _snapshot.excludeTransferFromExpense ? context.tr('已开启', 'Enabled') : context.tr('未开启', 'Disabled'),
-                description: context.tr('账户间内部划转仅平移资产位置，不虚增当期总支出与总收入。', 'Internal transfers move funds between accounts without inflating total income or expense.'),
+                    _snapshot.excludeTransferFromExpense ? context.t('stats_insights.s_adc85dc0') : context.t('stats_insights.s_e1155874'),
+                description: context.t('stats_insights.s_f4c42e5e'),
                 activeCard: _snapshot.excludeTransferFromExpense
                     ? semantic.systemSuccessTeal
                     : semantic.pendingAmber,
@@ -175,10 +175,10 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
               const SizedBox(height: 8.0),
               _buildRuleItemCard(
                 itemKey: const ValueKey<String>('include_rule_exclude_loan'),
-                title: context.tr('借贷本金不计入日常收支', 'Exclude Loan Principal'),
+                title: context.t('stats_insights.s_1bd49ca3'),
                 statusText:
-                    _snapshot.excludeLoanFromExpense ? context.tr('已开启', 'Enabled') : context.tr('未开启', 'Disabled'),
-                description: context.tr('借入、借出、还款与收款归入债权债务本金变动，仅利息费用计入损益收支。', 'Loan principal disbursements and repayments affect receivables/payables; only interest and fees count as income/expense.'),
+                    _snapshot.excludeLoanFromExpense ? context.t('stats_insights.s_adc85dc0') : context.t('stats_insights.s_e1155874'),
+                description: context.t('stats_insights.s_add0b25f'),
                 activeCard: _snapshot.excludeLoanFromExpense
                     ? semantic.systemSuccessTeal
                     : semantic.pendingAmber,
@@ -189,11 +189,11 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
                 itemKey: const ValueKey<String>(
                   'include_rule_include_unconfirmed',
                 ),
-                title: context.tr('待确认流水是否计入统计', 'Unconfirmed Entries Policy'),
+                title: context.t('stats_insights.s_8615517c'),
                 statusText: _snapshot.includeUnconfirmed
-                    ? context.tr('计入统计', 'Included')
-                    : context.tr('仅统计已确认流水', 'Confirmed Only'),
-                description: context.tr('决定尚未确认入账的预约或待核对流水是否纳入收支趋势与分类占比。', 'Controls whether pending or unconfirmed entries are included in trends and category shares.'),
+                    ? context.t('bills.s_03a8314c')
+                    : context.t('stats_insights.s_99588c29'),
+                description: context.t('stats_insights.s_9e5045e8'),
                 activeCard: _snapshot.includeUnconfirmed
                     ? semantic.pendingAmber
                     : semantic.focusBlue,
@@ -202,11 +202,11 @@ class _IncludePolicyModalState extends State<IncludePolicyModal> {
               const SizedBox(height: 8.0),
               _buildRuleItemCard(
                 itemKey: const ValueKey<String>('include_rule_display_config'),
-                title: context.tr('首页金额默认显示状态', 'Default Overview Amount Visibility'),
+                title: context.t('stats_insights.s_9cfe15b4'),
                 statusText: _snapshot.isAccountDisplayDefaultEnabled
-                    ? context.tr('首页默认显示金额', 'Shown by Default')
-                    : context.tr('首页默认隐藏金额', 'Hidden by Default'),
-                description: context.tr('决定打开应用进入总览首页时，是否默认直接展示各项金额数值。', 'Controls whether monetary amounts on Overview are shown or masked on startup.'),
+                    ? context.t('stats_insights.s_28318660')
+                    : context.t('stats_insights.s_cc0462c8'),
+                description: context.t('stats_insights.s_b4db962c'),
                 activeCard: _snapshot.isAccountDisplayDefaultEnabled
                     ? semantic.orderIndigo
                     : semantic.neutralGraphite,
