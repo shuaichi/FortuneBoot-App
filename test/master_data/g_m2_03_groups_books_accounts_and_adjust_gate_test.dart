@@ -536,15 +536,25 @@ void main() {
           );
           await tester.pump();
 
-          // VISITOR=3 在组 10 的编辑/设默认按钮必须为禁用态，但「新建分组」可用！
-          final HigButton visitorSetDefaultBtn = tester.widget<HigButton>(
-            find.byKey(const ValueKey<String>('group_set_default_btn_10')),
-          );
+          // VISITOR=3 在组 10 的编辑与管理抽屉内设默认按钮必须为禁用态，但「新建分组」可用！
           final HigButton visitorEditBtn = tester.widget<HigButton>(
             find.byKey(const ValueKey<String>('group_edit_btn_10')),
           );
-          expect(visitorSetDefaultBtn.onPressed, isNull);
           expect(visitorEditBtn.onPressed, isNull);
+          await tester.tap(
+            find.byKey(const ValueKey<String>('group_manage_sheet_btn_10')),
+          );
+          await tester.pumpAndSettle();
+          final HigButton visitorSetDefaultBtn = tester.widget<HigButton>(
+            find.byKey(const ValueKey<String>('group_set_default_btn_10')),
+          );
+          expect(visitorSetDefaultBtn.onPressed, isNull);
+          Navigator.of(
+            tester.element(
+              find.byKey(const ValueKey<String>('group_actions_sheet_10')),
+            ),
+          ).pop();
+          await tester.pumpAndSettle();
 
           // 点击「新建分组」唤起 #4 group_create（在 runAsync 内推进挂载帧以完成真实 TLS Socket 拉取模板与备注）
           await _runRealAsync(tester, () async {
@@ -792,7 +802,11 @@ void main() {
           );
           await tester.pump();
 
-          // 1. 个人默认组 #60 的停用和删除按钮前置锁止（0 请求发出）
+          // 1. 个人默认组 #60 的停用和删除按钮在管理抽屉内前置锁止（0 请求发出）
+          await tester.tap(
+            find.byKey(const ValueKey<String>('group_manage_sheet_btn_60')),
+          );
+          await tester.pumpAndSettle();
           expect(
             tester
                 .widget<HigButton>(
@@ -801,8 +815,18 @@ void main() {
                 .onPressed,
             isNull,
           );
+          Navigator.of(
+            tester.element(
+              find.byKey(const ValueKey<String>('group_actions_sheet_60')),
+            ),
+          ).pop();
+          await tester.pumpAndSettle();
 
-          // 2. 对非本人默认组 #50 触发停用 -> 服务端返 21006 -> 原组保留且展示跨成员默认组提示横幅
+          // 2. 对非本人默认组 #50 打开管理抽屉并触发停用 -> 服务端返 21006 -> 原组保留且展示跨成员默认组提示横幅
+          await tester.tap(
+            find.byKey(const ValueKey<String>('group_manage_sheet_btn_50')),
+          );
+          await tester.pumpAndSettle();
           await _runRealAsync(tester, () async {
             await tester.tap(
               find.byKey(const ValueKey<String>('group_toggle_enable_btn_50')),
@@ -810,7 +834,7 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 80));
             return true;
           });
-          await tester.pump();
+          await tester.pumpAndSettle();
 
           expect(
             cubit.state.groups.any((FortuneGroupDetailVo g) => g.groupId == 50),
@@ -838,13 +862,21 @@ void main() {
           expect(cubit.state.members[0].roleType, equals(GroupRole.owner));
           expect(cubit.state.members[1].roleType, equals(GroupRole.actor));
 
-          // 本人行 (#901) 移除按钮必须硬锁禁用
-          final HigButton selfRemoveBtn = tester.widget<HigButton>(
+          // 本人行 (#901) 右侧仅显示弱化静态「本人」文案，不渲染移除按钮
+          expect(
             find.byKey(const ValueKey<String>('member_remove_btn_901')),
+            findsNothing,
           );
-          expect(selfRemoveBtn.onPressed, isNull);
+          expect(
+            find.byKey(const ValueKey<String>('member_self_label_901')),
+            findsOneWidget,
+          );
 
           // 点击非本人成员 (#902, userId=88) 移除 -> 统一弹出 #7 member_remove_fallback 确认窗
+          await tester.ensureVisible(
+            find.byKey(const ValueKey<String>('member_remove_btn_902')),
+          );
+          await tester.pumpAndSettle();
           await tester.tap(
             find.byKey(const ValueKey<String>('member_remove_btn_902')),
           );

@@ -466,7 +466,9 @@ class StableEditorHostState extends State<StableEditorHost> {
                     p.feeExpression != c.feeExpression ||
                     p.selectedAccountId != c.selectedAccountId ||
                     p.bookBaseCurrency != c.bookBaseCurrency ||
-                    p.billType != c.billType,
+                    p.billType != c.billType ||
+                    p.orderContext != c.orderContext ||
+                    p.orderAction != c.orderAction,
                 builder: (BuildContext context, QuickAddState snap) {
                   final QuickAddEquationSummary eq = snap.liveEquationSummary;
                   final bool hasMainFormula =
@@ -1011,7 +1013,15 @@ class StableEditorHostState extends State<StableEditorHost> {
   }) {
     final bool isStandardPublicThreeTab =
         state.billType == 1 || state.billType == 2 || state.billType == 3;
-    if (!state.isEditMode && !state.isOrderV2Mode && isStandardPublicThreeTab) {
+    final bool isInteractiveOrderCreate =
+        state.isOrderV2Mode && !state.isEditMode && !state.isCopyMode;
+    if ((!state.isEditMode && !state.isOrderV2Mode && isStandardPublicThreeTab) ||
+        isInteractiveOrderCreate) {
+      final int highlightedTab = isInteractiveOrderCreate
+          ? (state.capability.categoryTreeDomain == CategoryTreeDomain.income
+              ? 2
+              : 1)
+          : state.billType;
       final List<(int, String)> tabs = <(int, String)>[
         (1, context.t('app.s_7f7836cc')),
         (2, context.t('app.s_a91f1db5')),
@@ -1019,7 +1029,7 @@ class StableEditorHostState extends State<StableEditorHost> {
       ];
       return HigSegmentedControl<int>(
         key: const ValueKey<String>('editor_bill_type_segmented_control'),
-        selectedValue: state.billType,
+        selectedValue: highlightedTab,
         onChanged: cubit.switchPublicBillTypeTab,
         items: <HigSegmentItem<int>>[
           for (final (int code, String title) in tabs)

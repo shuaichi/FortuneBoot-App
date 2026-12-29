@@ -232,12 +232,12 @@ void main() {
     testWidgets(
       '2. 规格 1 真实挂载 (390x844)：砍掉 10 连状态药丸墙、首屏直接露出 >= 3 张单据白卡、⋯ 更多菜单/筛选 Sheet/新建模态 Sheet 与返回手势优先关 Sheet',
       (WidgetTester tester) async {
-        expect(FinanceOrderType.reimbursement.labelZh, equals('报销'));
-        expect(FinanceOrderType.reimbursement.shortBadgeZh, equals('报销'));
-        expect(FinanceOrderType.loanOut.labelZh, equals('借出（别人欠我）'));
-        expect(FinanceOrderType.loanOut.shortBadgeZh, equals('借出'));
-        expect(FinanceOrderType.loanIn.labelZh, equals('借入（我欠别人）'));
-        expect(FinanceOrderType.loanIn.shortBadgeZh, equals('借入'));
+        expect(FinanceOrderType.reimbursement.labelZh, equals('报销单'));
+        expect(FinanceOrderType.reimbursement.shortBadgeZh, equals('报销单'));
+        expect(FinanceOrderType.loanOut.labelZh, equals('债权单'));
+        expect(FinanceOrderType.loanOut.shortBadgeZh, equals('债权单'));
+        expect(FinanceOrderType.loanIn.labelZh, equals('债务单'));
+        expect(FinanceOrderType.loanIn.shortBadgeZh, equals('债务单'));
 
         final ActiveScopeCubit scopeCubit = ActiveScopeCubit();
         final AmountMaskCubit maskCubit = AmountMaskCubit();

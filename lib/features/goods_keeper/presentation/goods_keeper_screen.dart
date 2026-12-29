@@ -1980,7 +1980,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                       variant: HigButtonVariant.secondary,
                       onPressed: isVisitor
                           ? null
-                          : widget.cubit.pickNewAttachmentsFromPlatform,
+                          : () => _openGoodsAttachmentSourceSheet(context),
                     ),
                   ],
                 ),
@@ -2028,6 +2028,24 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _openGoodsAttachmentSourceSheet(BuildContext context) async {
+    final HigAttachmentSourceChoice? choice =
+        await HigAttachmentSourceSheet.show(
+      context: context,
+      title: context.t('media_picker.sheet_title'),
+      galleryTitle: context.t('media_picker.pick_from_gallery'),
+      gallerySubtitle: context.t('media_picker.pick_from_gallery_sub'),
+      documentTitle: context.t('media_picker.pick_from_documents'),
+      documentSubtitle: context.t('media_picker.pick_from_documents_sub'),
+      cancelLabel: context.t('media_picker.cancel'),
+    );
+    if (choice == HigAttachmentSourceChoice.galleryImages) {
+      await widget.cubit.pickNewGalleryImagesFromPlatform();
+    } else if (choice == HigAttachmentSourceChoice.localDocuments) {
+      await widget.cubit.pickNewDocumentFilesFromPlatform();
+    }
   }
 
   Widget _buildExistingAttachmentRow({

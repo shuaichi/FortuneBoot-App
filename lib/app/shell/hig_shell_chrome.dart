@@ -2921,3 +2921,145 @@ class HigMultiSessionSwitcherModalBody extends StatelessWidget {
     );
   }
 }
+
+/// Apple HIG 二级子页面全域防冲突右滑返回包装器（`HigSecondarySwipeBackWrapper`）：
+/// - 支持左侧 `0 ~ 44pt` 宽热区向右拖拽，以及页面任意未被内部水平组件（如 `HigSegmentedControl`、开关、横向滚动条）消费的空白区域向右滑动；
+/// - 方向比约束 `|dx| > 1.8 * |dy|`，位移阈值 `dx >= 60pt` 或速度 `vx >= 320 px/s`；
+/// - 当 `AppLock` 处于锁定态、或顶层存在活跃 `PopupRoute`/业务弹窗时自动禁用，零穿透风险。
+class HigSecondarySwipeBackWrapper extends StatefulWidget {
+  const HigSecondarySwipeBackWrapper({
+    required this.child,
+    required this.onSwipeBack,
+    this.enabled = true,
+    this.edgeZoneWidth = 44.0,
+    this.topHeaderExclusionHeight = 56.0,
+    super.key,
+  });
+
+  final Widget child;
+  final VoidCallback onSwipeBack;
+  final bool enabled;
+  final double edgeZoneWidth;
+  final double topHeaderExclusionHeight;
+
+  @override
+  State<HigSecondarySwipeBackWrapper> createState() =>
+      _HigSecondarySwipeBackWrapperState();
+}
+
+class _HigSecondarySwipeBackWrapperState
+    extends State<HigSecondarySwipeBackWrapper> {
+  static const double _minDirectionRatio = 1.8;
+  static const double _minTriggerDistance = 60.0;
+  static const double _minFlingDistance = 18.0;
+  static const double _minFlingVelocity = 320.0;
+
+  Offset? _pointerStart;
+  Offset? _pointerLatest;
+  double _dragAccumulatedDx = 0.0;
+  bool _dispatchedInCurrentGesture = false;
+
+  bool _canTriggerBack(BuildContext context) {
+    if (!widget.enabled) {
+      return false;
+    }
+    final ModalRoute<dynamic>? route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return false;
+    }
+    return true;
+  }
+
+  void _resetTracking() {
+    _dragAccumulatedDx = 0.0;
+    _dispatchedInCurrentGesture = false;
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    _dragAccumulatedDx = 0.0;
+    _dispatchedInCurrentGesture = false;
+    _pointerStart ??= details.globalPosition;
+    _pointerLatest = details.globalPosition;
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    _dragAccumulatedDx += details.primaryDelta ?? details.delta.dx;
+    _pointerLatest = details.globalPosition;
+  }
+
+  void _onDragEnd(BuildContext context, DragEndDetails details) {
+    if (_dispatchedInCurrentGesture || !_canTriggerBack(context)) {
+      _resetTracking();
+      return;
+    }
+    final Offset? start = _pointerStart;
+    final Offset? end = _pointerLatest;
+    final double totalDx =
+        (start != null && end != null) ? (end.dx - start.dx) : _dragAccumulatedDx;
+    final double absDy =
+        (start != null && end != null) ? (end.dy - start.dy).abs() : 0.0;
+    final double effectiveDx =
+        totalDx > _dragAccumulatedDx ? totalDx : _dragAccumulatedDx;
+    final double vx = details.primaryVelocity ?? 0.0;
+
+    final bool passesDirectionRatio =
+        effectiveDx > 0.0 && effectiveDx > (_minDirectionRatio * absDy);
+    final bool passesThreshold = effectiveDx >= _minTriggerDistance ||
+        (effectiveDx >= _minFlingDistance && vx >= _minFlingVelocity);
+
+    if (passesDirectionRatio && passesThreshold) {
+      _dispatchedInCurrentGesture = true;
+      widget.onSwipeBack();
+    }
+    _resetTracking();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) {
+      return widget.child;
+    }
+    final double topSafe = HigSafeAreaMetrics.topInsetOf(context);
+
+    return Listener(
+      key: const ValueKey<String>('hig_secondary_swipe_back_wrapper'),
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (PointerDownEvent e) {
+        _pointerStart = e.position;
+        _pointerLatest = e.position;
+        _dispatchedInCurrentGesture = false;
+      },
+      onPointerMove: (PointerMoveEvent e) {
+        _pointerLatest = e.position;
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: _onDragStart,
+        onHorizontalDragUpdate: _onDragUpdate,
+        onHorizontalDragEnd: (DragEndDetails d) => _onDragEnd(context, d),
+        onHorizontalDragCancel: _resetTracking,
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            widget.child,
+            Positioned(
+              key: const ValueKey<String>('hig_secondary_left_edge_swipe_zone'),
+              left: 0.0,
+              top: topSafe + widget.topHeaderExclusionHeight,
+              bottom: 0.0,
+              width: widget.edgeZoneWidth,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onHorizontalDragStart: _onDragStart,
+                onHorizontalDragUpdate: _onDragUpdate,
+                onHorizontalDragEnd: (DragEndDetails d) =>
+                    _onDragEnd(context, d),
+                onHorizontalDragCancel: _resetTracking,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

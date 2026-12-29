@@ -6,6 +6,7 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/dashboard/application/dashboard_cubit.dart';
 import 'package:fortuneboot/features/dashboard/data/dashboard_models_and_service.dart';
+import 'package:fortuneboot/features/dashboard/presentation/fb_billing_month_picker_sheet.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L2` 消费级理财总览工作台（三接口并行互斥去重聚合 + `monthStartDay` 自定义账期 + 7 卡双通道布局自定义）。
@@ -93,7 +94,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return ymd;
     }
 
-    return '${shortMd(win.startDate)} - ${shortMd(win.endDate)}';
+    final int year = win.anchorYear;
+    final int month = win.anchorMonth;
+    if (context.isEn) {
+      const List<String> months = <String>[
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      return '${months[(month - 1).clamp(0, 11)]} $year · ${shortMd(win.startDate)}-${shortMd(win.endDate)}';
+    }
+    return '$year年$month月 · ${shortMd(win.startDate)}-${shortMd(win.endDate)}';
+  }
+
+  Future<void> _openBillingMonthPickerSheet(
+    BuildContext context,
+    DashboardState state,
+  ) async {
+    final (int curY, int curM) = widget.cubit.resolveCurrentActiveYearMonth(
+      monthStartDay: state.monthStartDay,
+    );
+    final int selY = state.selectedBillingYear ??
+        state.periodWindow?.anchorYear ??
+        curY;
+    final int selM = state.selectedBillingMonth ??
+        state.periodWindow?.anchorMonth ??
+        curM;
+    final String serverTz = state.periodWindow?.serverTimezone ?? 'Asia/Shanghai';
+
+    await FbBillingMonthPickerSheet.show(
+      context: context,
+      selectedYear: selY,
+      selectedMonth: selM,
+      currentYear: curY,
+      currentMonth: curM,
+      monthStartDay: state.monthStartDay,
+      serverTimezone: serverTz,
+      onSelectYearMonth: (int y, int m) {
+        widget.cubit.selectBillingYearMonth(year: y, month: m);
+      },
+      onResetCurrentMonth: () {
+        widget.cubit.resetToCurrentBillingMonth();
+      },
+    );
   }
 
   bool _hasVisiblePendingOrWarning(DashboardState state) {
@@ -246,7 +288,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final Widget periodPill = HigTouchTarget(
       key: const ValueKey<String>('dashboard_billing_period_badge'),
       semanticsLabel: context.t('dashboard.s_50ebfc46', <String, Object?>{'p0': periodLabel}),
-      onTap: () => widget.cubit.openIncludePolicyModal(),
+      onTap: () => _openBillingMonthPickerSheet(context, state),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: surfaces.cardPrimary,

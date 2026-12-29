@@ -1038,9 +1038,9 @@ final class FinanceOrderAuditJsonRedactor {
     if (key == 'type') {
       final int? code = int.tryParse(value.toString());
       return switch (code) {
-        1 => isEn ? 'Expense Claim (1)' : '报销(1)',
-        2 => isEn ? 'Lent (2)' : '借出（别人欠我）(2)',
-        3 => isEn ? 'Borrowed (3)' : '借入（我欠别人）(3)',
+        1 => isEn ? 'Expense Claim (1)' : '报销单(1)',
+        2 => isEn ? 'Receivable Order (2)' : '债权单(2)',
+        3 => isEn ? 'Payable Order (3)' : '债务单(3)',
         _ => value.toString(),
       };
     }

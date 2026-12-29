@@ -3,6 +3,9 @@ package com.fortuneboot.intelligent
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.hardware.fingerprint.FingerprintManager
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +25,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var pending: MethodChannel.Result? = null
     private var fingerprintCancel: CancellationSignal? = null
     private var pendingQrScanResult: MethodChannel.Result? = null
+    private var pendingMediaPickerResult: MethodChannel.Result? = null
+    private var pendingMediaPickerMaxCount: Int = 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +86,22 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            MEDIA_PICKER_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "pickImageFromGallery" -> {
+                    val maxImages = (call.argument<Int>("maxImages") ?: 1).coerceIn(1, 10)
+                    launchNativeGalleryImagePicker(maxImages, result)
+                }
+                "pickDocumentFile" -> {
+                    val maxFiles = (call.argument<Int>("maxFiles") ?: 10).coerceIn(1, 10)
+                    launchNativeDocumentPicker(maxFiles, result)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun launchNativeQrScanner(result: MethodChannel.Result) {
@@ -109,6 +130,125 @@ class MainActivity : FlutterFragmentActivity() {
         }.start()
     }
 
+    private fun launchNativeGalleryImagePicker(maxImages: Int, result: MethodChannel.Result) {
+        pendingMediaPickerResult?.success(emptyList<Map<String, Any>>())
+        pendingMediaPickerResult = result
+        pendingMediaPickerMaxCount = maxImages
+
+        val pickIntent = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+            type = "image/*"
+            if (maxImages > 1) {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+        }
+        val targetIntent = if (pickIntent.resolveActivity(packageManager) != null) {
+            pickIntent
+        } else {
+            Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                if (maxImages > 1) {
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+            }
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(targetIntent, REQ_NATIVE_MEDIA_PICKER)
+    }
+
+    private fun launchNativeDocumentPicker(maxFiles: Int, result: MethodChannel.Result) {
+        pendingMediaPickerResult?.success(emptyList<Map<String, Any>>())
+        pendingMediaPickerResult = result
+        pendingMediaPickerMaxCount = maxFiles
+
+        val docIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            if (maxFiles > 1) {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(docIntent, REQ_NATIVE_MEDIA_PICKER)
+    }
+
+    private fun handleMediaPickerActivityResult(resultCode: Int, data: Intent?) {
+        val reply = pendingMediaPickerResult ?: return
+        pendingMediaPickerResult = null
+        val maxCount = pendingMediaPickerMaxCount
+
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            reply.success(emptyList<Map<String, Any>>())
+            return
+        }
+
+        val uris = mutableListOf<Uri>()
+        val clip = data.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { uris.add(it) }
+                if (uris.size >= maxCount) break
+            }
+        } else {
+            data.data?.let { uris.add(it) }
+        }
+
+        if (uris.isEmpty()) {
+            reply.success(emptyList<Map<String, Any>>())
+            return
+        }
+
+        Thread {
+            val items = mutableListOf<Map<String, Any>>()
+            for (uri in uris.take(maxCount)) {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    if (bytes == null || bytes.isEmpty()) continue
+                    val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                    val displayName = queryDisplayName(uri) ?: defaultFileNameForMime(mime)
+                    items.add(
+                        mapOf(
+                            "fileName" to displayName,
+                            "sizeBytes" to bytes.size,
+                            "bytes" to bytes,
+                            "mimeType" to mime,
+                        ),
+                    )
+                } catch (_: Exception) {
+                }
+            }
+            runOnUiThread {
+                reply.success(items)
+            }
+        }.start()
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx)?.trim()?.takeIf { it.isNotEmpty() } else null
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun defaultFileNameForMime(mime: String): String {
+        val ext = when (mime.lowercase()) {
+            "image/png" -> "png"
+            "image/gif" -> "gif"
+            "image/webp" -> "webp"
+            "application/pdf" -> "pdf"
+            else -> "jpg"
+        }
+        return "picked_${System.currentTimeMillis()}.$ext"
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(
         requestCode: Int,
@@ -116,6 +256,10 @@ class MainActivity : FlutterFragmentActivity() {
         data: Intent?,
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_NATIVE_MEDIA_PICKER) {
+            handleMediaPickerActivityResult(resultCode, data)
+            return
+        }
         if (requestCode != REQ_NATIVE_QR_SCANNER) return
         val reply = pendingQrScanResult ?: return
         pendingQrScanResult = null
@@ -265,6 +409,8 @@ class MainActivity : FlutterFragmentActivity() {
             "setScreenCaptureAllowed"
         private const val QR_SCANNER_CHANNEL = "com.fortuneboot/qr_scanner"
         private const val REQ_NATIVE_QR_SCANNER = 4100
+        private const val MEDIA_PICKER_CHANNEL = "com.fortuneboot/media_picker"
+        private const val REQ_NATIVE_MEDIA_PICKER = 4101
     }
 
     private fun setScreenCaptureAllowed(allowed: Boolean) {

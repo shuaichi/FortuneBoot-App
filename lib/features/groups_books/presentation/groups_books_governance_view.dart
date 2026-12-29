@@ -325,17 +325,23 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
     GroupsBooksCubit cubit,
     GroupsBooksGovernanceState state,
   ) {
+    final GroupsBooksManageTab effectivePrimaryTab =
+        state.activeTab == GroupsBooksManageTab.booksRecycleBin
+            ? GroupsBooksManageTab.books
+            : state.activeTab;
     final List<(GroupsBooksManageTab, String)> tabs =
         <(GroupsBooksManageTab, String)>[
-      (GroupsBooksManageTab.groups, context.t('groups_books.s_5b09385f')),
-      (GroupsBooksManageTab.members, context.t('groups_books.s_e585b798')),
-      (GroupsBooksManageTab.books, context.t('groups_books.s_945f5706')),
-      (GroupsBooksManageTab.booksRecycleBin, context.t('groups_books.s_8fce6576')),
+      (GroupsBooksManageTab.groups, context.t('groups_books.tab_groups_short')),
+      (
+        GroupsBooksManageTab.members,
+        context.t('groups_books.tab_members_short'),
+      ),
+      (GroupsBooksManageTab.books, context.t('groups_books.tab_books_short')),
     ];
 
     return HigSegmentedControl<GroupsBooksManageTab>(
       key: const ValueKey<String>('groups_books_tabs_wrap'),
-      selectedValue: state.activeTab,
+      selectedValue: effectivePrimaryTab,
       onChanged: cubit.selectTab,
       items: <HigSegmentItem<GroupsBooksManageTab>>[
         for (final (GroupsBooksManageTab tab, String label) in tabs)
@@ -405,122 +411,140 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Wrap(
-                    spacing: 8.0,
-                    runSpacing: 6.0,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      BalancedCjkLabel(
-                        '${group.groupName} (${group.defaultCurrency})',
-                        style: textStyles.cardTitle(color: surfaces.primaryInk),
+                      HigSquircleIconBadge(
+                        icon: Icons.folder_shared_rounded,
+                        tone: isActiveSelected
+                            ? HigBadgeTone.focusBlue
+                            : HigBadgeTone.neutralSlate,
                       ),
+                      const SizedBox(width: 10.0),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            BalancedCjkLabel(
+                              '${group.groupName} (${group.defaultCurrency})',
+                              style: textStyles.cardTitle(
+                                color: surfaces.primaryInk,
+                              ),
+                            ),
+                            const SizedBox(height: 3.0),
+                            Text(
+                              <String>[
+                                context.t(
+                                  'groups_books.s_8828bf94',
+                                  <String, Object?>{
+                                    'p0': group.roleType?.labelZh ??
+                                        group.roleTypeDesc,
+                                    'p1': group.roleType?.labelForLocale(
+                                          context.languageCode,
+                                        ) ??
+                                        context.trMsg(group.roleTypeDesc),
+                                  },
+                                ),
+                                if (group.defaultBookName.isNotEmpty)
+                                  context.t(
+                                    'groups_books.s_f62eb322',
+                                    <String, Object?>{
+                                      'p0': group.defaultBookName,
+                                    },
+                                  ),
+                                if (group.remark.isNotEmpty)
+                                  context.t(
+                                    'groups_books.s_fc983b8e',
+                                    <String, Object?>{'p0': group.remark},
+                                  ),
+                              ].join(' · '),
+                              style: TextStyle(
+                                fontSize: 12.0,
+                                color: surfaces.secondaryInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8.0),
                       Wrap(
                         spacing: 6.0,
-                        runSpacing: 6.0,
+                        runSpacing: 4.0,
+                        alignment: WrapAlignment.end,
                         children: <Widget>[
-                          _StatusPillBadge(
-                            label: context.t('groups_books.s_8828bf94', <String, Object?>{'p0': group.roleType?.labelZh ?? group.roleTypeDesc, 'p1': group.roleType?.labelForLocale(context.languageCode) ?? context.trMsg(group.roleTypeDesc)}),
-                            card: group.roleType == GroupRole.owner
-                                ? semantic.focusBlue
-                                : semantic.neutralGraphite,
-                          ),
+                          if (isActiveSelected)
+                            _StatusPillBadge(
+                              label: context.t('groups_books.s_686b37c2'),
+                              card: semantic.focusBlue,
+                            ),
                           if (isPersonalDefault)
                             _StatusPillBadge(
-                              label: context.t('groups_books.s_9f862a39'),
+                              label: context
+                                  .t('groups_books.group_badge_default_short'),
                               card: semantic.systemSuccessTeal,
                             ),
-                          _StatusPillBadge(
-                            label: group.enable
-                                ? context.t('groups_books.s_889c3246')
-                                : context.t('dictionaries.s_475ec81f'),
-                            card: group.enable
-                                ? semantic.systemSuccessTeal
-                                : semantic.pendingAmber,
-                          ),
+                          if (!group.enable)
+                            _StatusPillBadge(
+                              label: context.t('dictionaries.s_475ec81f'),
+                              card: semantic.pendingAmber,
+                            ),
                         ],
                       ),
                     ],
                   ),
-                  if (group.defaultBookName.isNotEmpty ||
-                      group.remark.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 6.0),
-                    Text(
-                      <String>[
-                        if (group.defaultBookName.isNotEmpty)
-                          context.t('groups_books.s_f62eb322', <String, Object?>{'p0': group.defaultBookName}),
-                        if (group.remark.isNotEmpty)
-                          context.t('groups_books.s_fc983b8e', <String, Object?>{'p0': group.remark}),
-                      ].join(' · '),
-                      style: TextStyle(
-                        fontSize: 12.0,
-                        color: surfaces.secondaryInk,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 12.0),
-                  Wrap(
-                    spacing: 8.0,
-                    runSpacing: 8.0,
+                  Row(
                     children: <Widget>[
-                      HigButton(
-                        key: ValueKey<String>(
-                          'group_activate_btn_${group.groupId}',
-                        ),
-                        label: isActiveSelected
-                            ? context.t('groups_books.s_d38b57f3')
-                            : context.t('groups_books.s_5eda53bf'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: isActiveSelected
-                            ? null
-                            : () => cubit.selectAndActivateGroup(group.groupId),
+                      Expanded(
+                        child: isActiveSelected
+                            ? HigButton(
+                                key: ValueKey<String>(
+                                  'group_edit_btn_${group.groupId}',
+                                ),
+                                label: context.t('groups_books.s_d643aebc'),
+                                variant: HigButtonVariant.secondary,
+                                expandFullWidth: true,
+                                onPressed: canEditGroup
+                                    ? () => cubit.openModifyGroupModal(group)
+                                    : null,
+                              )
+                            : HigButton(
+                                key: ValueKey<String>(
+                                  'group_activate_btn_${group.groupId}',
+                                ),
+                                label: context.t('groups_books.s_5eda53bf'),
+                                variant: HigButtonVariant.secondary,
+                                expandFullWidth: true,
+                                onPressed: () =>
+                                    cubit.selectAndActivateGroup(group.groupId),
+                              ),
                       ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'group_set_default_btn_${group.groupId}',
+                      const SizedBox(width: 10.0),
+                      Expanded(
+                        child: HigButton(
+                          key: ValueKey<String>(
+                            'group_manage_sheet_btn_${group.groupId}',
+                          ),
+                          label: isActiveSelected
+                              ? context
+                                  .t('groups_books.group_more_actions_btn')
+                              : context.t('groups_books.group_manage_btn'),
+                          variant: HigButtonVariant.secondary,
+                          expandFullWidth: true,
+                          onPressed: () => _openGroupActionsBottomSheet(
+                            context: context,
+                            cubit: cubit,
+                            group: group,
+                            isActiveSelected: isActiveSelected,
+                            isPersonalDefault: isPersonalDefault,
+                            canSetDefault: canSetDefault,
+                            canEditGroup: canEditGroup,
+                            canToggleEnable: canToggleEnable,
+                            canDeleteGroup: canDeleteGroup,
+                            surfaces: surfaces,
+                          ),
                         ),
-                        label: isPersonalDefault
-                            ? context.t('groups_books.s_da01534a')
-                            : context.t('groups_books.s_d466c63c'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: canSetDefault
-                            ? () => cubit.setPersonalDefaultGroup(group)
-                            : null,
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'group_edit_btn_${group.groupId}',
-                        ),
-                        label: context.t('groups_books.s_d643aebc'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: canEditGroup
-                            ? () => cubit.openModifyGroupModal(group)
-                            : null,
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'group_toggle_enable_btn_${group.groupId}',
-                        ),
-                        label: group.enable
-                            ? context.t('groups_books.s_39dcba90')
-                            : context.t('groups_books.s_ee5071e7'),
-                        variant: HigButtonVariant.secondary,
-                        onPressed: canToggleEnable
-                            ? () => cubit.toggleGroupEnable(
-                                  group,
-                                  nextEnable: !group.enable,
-                                )
-                            : null,
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'group_delete_btn_${group.groupId}',
-                        ),
-                        label: context.t('groups_books.s_a2bc45ba'),
-                        variant: HigButtonVariant.danger,
-                        onPressed: canDeleteGroup
-                            ? () => cubit.openDeleteGroupConfirmModal(group)
-                            : null,
                       ),
                     ],
                   ),
@@ -530,6 +554,126 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
           ),
         );
       }).toList(growable: false),
+    );
+  }
+
+  Future<void> _openGroupActionsBottomSheet({
+    required BuildContext context,
+    required GroupsBooksCubit cubit,
+    required FortuneGroupDetailVo group,
+    required bool isActiveSelected,
+    required bool isPersonalDefault,
+    required bool canSetDefault,
+    required bool canEditGroup,
+    required bool canToggleEnable,
+    required bool canDeleteGroup,
+    required FortuneSurfacePalette surfaces,
+  }) async {
+    await showFbAdaptivePickerOverlay<void>(
+      context: context,
+      builder: (BuildContext sheetCtx) {
+        return Padding(
+          key: ValueKey<String>('group_actions_sheet_${group.groupId}'),
+          padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: BalancedCjkLabel(
+                        sheetCtx.t(
+                          'groups_books.group_action_sheet_title',
+                          <String, Object?>{'p0': group.groupName},
+                        ),
+                        style: TextStyle(
+                          fontSize: 16.0,
+                          fontWeight: FontWeight.w700,
+                          color: surfaces.primaryInk,
+                        ),
+                      ),
+                    ),
+                    HigSheetCloseButton(
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12.0),
+                HigButton(
+                  key: ValueKey<String>(
+                    'group_set_default_btn_${group.groupId}',
+                  ),
+                  label: isPersonalDefault
+                      ? sheetCtx.t('groups_books.s_da01534a')
+                      : sheetCtx.t('groups_books.s_d466c63c'),
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canSetDefault
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          cubit.setPersonalDefaultGroup(group);
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>(
+                    isActiveSelected
+                        ? 'group_sheet_edit_btn_${group.groupId}'
+                        : 'group_edit_btn_${group.groupId}',
+                  ),
+                  label: sheetCtx.t('groups_books.s_d643aebc'),
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canEditGroup
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          cubit.openModifyGroupModal(group);
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>(
+                    'group_toggle_enable_btn_${group.groupId}',
+                  ),
+                  label: group.enable
+                      ? sheetCtx.t('groups_books.s_39dcba90')
+                      : sheetCtx.t('groups_books.s_ee5071e7'),
+                  variant: HigButtonVariant.secondary,
+                  expandFullWidth: true,
+                  onPressed: canToggleEnable
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          cubit.toggleGroupEnable(
+                            group,
+                            nextEnable: !group.enable,
+                          );
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 8.0),
+                HigButton(
+                  key: ValueKey<String>(
+                    'group_delete_btn_${group.groupId}',
+                  ),
+                  label: sheetCtx.t('groups_books.s_a2bc45ba'),
+                  variant: HigButtonVariant.danger,
+                  expandFullWidth: true,
+                  onPressed: canDeleteGroup
+                      ? () {
+                          Navigator.of(sheetCtx).pop();
+                          cubit.openDeleteGroupConfirmModal(group);
+                        }
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -580,34 +724,44 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                   useInsetBackground: true,
                 ),
                 const SizedBox(height: 10.0),
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    for (final GroupRoleOptionDto opt in state.roleTypeOptions)
-                      HigActionChip(
-                        key: ValueKey<String>(
-                          'member_invite_role_chip_${opt.roleTypeCode}',
-                        ),
-                        label: opt.label,
-                        selected: _inviteRoleType == opt.roleTypeCode,
-                        onTap: (isOwner && !state.isMutating)
-                            ? () => setState(
-                                  () => _inviteRoleType = opt.roleTypeCode,
-                                )
-                            : null,
-                      ),
-                    HigButton(
-                      key: const ValueKey<String>('member_invite_submit_btn'),
-                      label: context.t('groups_books.s_7a0c1797'),
-                      onPressed: (isOwner &&
-                              !state.isMutating &&
-                              _inviteUsernameCtrl.text.trim().isNotEmpty)
-                          ? () => _submitInvite(cubit)
-                          : null,
+                if (state.roleTypeOptions.isNotEmpty) ...<Widget>[
+                  HigSegmentedControl<int>(
+                    key: const ValueKey<String>(
+                      'member_invite_role_segmented',
                     ),
-                  ],
+                    selectedValue: _inviteRoleType,
+                    onChanged: (int nextCode) {
+                      if (isOwner && !state.isMutating) {
+                        setState(() => _inviteRoleType = nextCode);
+                      }
+                    },
+                    items: <HigSegmentItem<int>>[
+                      for (final GroupRoleOptionDto opt
+                          in state.roleTypeOptions)
+                        HigSegmentItem<int>(
+                          value: opt.roleTypeCode,
+                          label: opt.label,
+                          enabled: isOwner && !state.isMutating,
+                          itemKey: ValueKey<String>(
+                            'member_invite_role_chip_${opt.roleTypeCode}',
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12.0),
+                ],
+                SizedBox(
+                  height: 48.0,
+                  child: HigButton(
+                    key: const ValueKey<String>('member_invite_submit_btn'),
+                    label: context.t('groups_books.s_7a0c1797'),
+                    expandFullWidth: true,
+                    onPressed: (isOwner &&
+                            !state.isMutating &&
+                            _inviteUsernameCtrl.text.trim().isNotEmpty)
+                        ? () => _submitInvite(cubit)
+                        : null,
+                  ),
                 ),
               ],
             ),
@@ -642,62 +796,115 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
                   border: Border.all(color: surfaces.cardDivider),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(14.0),
-                  child: Wrap(
-                    spacing: 12.0,
-                    runSpacing: 8.0,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14.0,
+                    vertical: 12.0,
+                  ),
+                  child: Row(
                     children: <Widget>[
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Wrap(
-                            spacing: 6.0,
-                            runSpacing: 4.0,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: <Widget>[
-                              Text(
-                                '${member.displayName} (@${member.username})',
-                                style: TextStyle(
-                                  fontSize: 14.0,
-                                  fontWeight: FontWeight.w700,
-                                  color: surfaces.primaryInk,
-                                ),
-                              ),
-                              _StatusPillBadge(
-                                label: member.roleType != null
-                                    ? member.roleType!
-                                        .labelForLocale(context.languageCode)
-                                    : (member.roleTypeDesc.isNotEmpty
-                                        ? context.trMsg(member.roleTypeDesc)
-                                        : context.t('app.s_ddb02644')),
-                                card: member.roleType == GroupRole.owner
-                                    ? semantic.focusBlue
-                                    : semantic.neutralGraphite,
-                              ),
-                              if (isSelf)
-                                _StatusPillBadge(
-                                  label: context.t('groups_books.s_a0861cbd'),
-                                  card: semantic.systemSuccessTeal,
-                                ),
-                            ],
-                          ),
-
-                        ],
-                      ),
-                      HigButton(
-                        key: ValueKey<String>(
-                          'member_remove_btn_${member.userGroupRelationId}',
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: isSelf
+                              ? semantic.focusBlue.tintSurface
+                              : surfaces.insetSurface,
+                          shape: BoxShape.circle,
                         ),
-                        label: isSelf
-                            ? context.t('groups_books.s_caa23ea1')
-                            : context.t('groups_books.s_c0fd0739'),
-                        variant: HigButtonVariant.danger,
-                        onPressed: canRemoveMember
-                            ? () => cubit.openRemoveMemberFallbackModal(member)
-                            : null,
+                        child: SizedBox(
+                          width: 36.0,
+                          height: 36.0,
+                          child: Center(
+                            child: Text(
+                              member.displayName.trim().isNotEmpty
+                                  ? member.displayName
+                                      .trim()
+                                      .substring(0, 1)
+                                      .toUpperCase()
+                                  : (member.username.trim().isNotEmpty
+                                      ? member.username
+                                          .trim()
+                                          .substring(0, 1)
+                                          .toUpperCase()
+                                      : '?'),
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: isSelf
+                                    ? semantic.focusBlue.foreground
+                                    : surfaces.primaryInk,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
+                      const SizedBox(width: 12.0),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Wrap(
+                              spacing: 6.0,
+                              runSpacing: 4.0,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                Text(
+                                  member.displayName,
+                                  style: TextStyle(
+                                    fontSize: 14.0,
+                                    fontWeight: FontWeight.w700,
+                                    color: surfaces.primaryInk,
+                                  ),
+                                ),
+                                _StatusPillBadge(
+                                  label: member.roleType != null
+                                      ? member.roleType!
+                                          .labelForLocale(context.languageCode)
+                                      : (member.roleTypeDesc.isNotEmpty
+                                          ? context.trMsg(member.roleTypeDesc)
+                                          : context.t('app.s_ddb02644')),
+                                  card: member.roleType == GroupRole.owner
+                                      ? semantic.focusBlue
+                                      : semantic.neutralGraphite,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2.0),
+                            Text(
+                              '@${member.username}',
+                              style: TextStyle(
+                                fontSize: 12.0,
+                                color: surfaces.secondaryInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8.0),
+                      if (isSelf)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                          child: Text(
+                            context.t('groups_books.member_self_static_label'),
+                            key: ValueKey<String>(
+                              'member_self_label_${member.userGroupRelationId}',
+                            ),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: surfaces.mutedInk,
+                            ),
+                          ),
+                        )
+                      else if (canRemoveMember)
+                        HigButton(
+                          key: ValueKey<String>(
+                            'member_remove_btn_${member.userGroupRelationId}',
+                          ),
+                          label: context.t('groups_books.s_c0fd0739'),
+                          variant: HigButtonVariant.danger,
+                          onPressed: () =>
+                              cubit.openRemoveMemberFallbackModal(member),
+                        ),
                     ],
                   ),
                 ),
@@ -735,10 +942,25 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
               context.t('groups_books.s_675ee2ae', <String, Object?>{'p0': state.activeBooks.length}),
               style: textStyles.cardTitle(color: surfaces.primaryInk),
             ),
-            HigButton(
-              key: const ValueKey<String>('books_open_create_modal_btn'),
-              label: context.t('groups_books.s_388bc691'),
-              onPressed: canCreateOrEditBook ? cubit.openCreateBookModal : null,
+            Wrap(
+              spacing: 8.0,
+              runSpacing: 6.0,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                HigButton(
+                  key: const ValueKey<String>('books_open_recycle_bin_btn'),
+                  label: context.t('groups_books.s_8fce6576'),
+                  variant: HigButtonVariant.secondary,
+                  onPressed: () =>
+                      cubit.selectTab(GroupsBooksManageTab.booksRecycleBin),
+                ),
+                HigButton(
+                  key: const ValueKey<String>('books_open_create_modal_btn'),
+                  label: context.t('groups_books.s_388bc691'),
+                  onPressed:
+                      canCreateOrEditBook ? cubit.openCreateBookModal : null,
+                ),
+              ],
             ),
           ],
         ),
@@ -1035,19 +1257,46 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
     // 【G-M2-03 红线】账本回收站彻底删除 (`DELETE /fortune/book/base/{bookId}/remove`) 仅限 OWNER=1 (`bookOwnerPermission`)！
     final bool canHardDelete = !state.isMutating && bookCaps.canHardDeleteBook;
 
+    final Widget backHeader = Padding(
+      padding: const EdgeInsets.only(bottom: 12.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: <Widget>[
+          BalancedCjkLabel(
+            context.t('groups_books.s_8fce6576'),
+            style: textStyles.cardTitle(color: surfaces.primaryInk),
+          ),
+          HigButton(
+            key: const ValueKey<String>('books_back_to_active_btn'),
+            label: context.t('groups_books.books_back_to_active_btn'),
+            variant: HigButtonVariant.secondary,
+            onPressed: () => cubit.selectTab(GroupsBooksManageTab.books),
+          ),
+        ],
+      ),
+    );
+
     if (state.recycledBooks.isEmpty) {
-      return _EmptySectionCard(
-        cardKey: const ValueKey<String>('recycle_books_empty_card'),
-        title: context.t('groups_books.s_4f00a9bb'),
-        subtitle: context.t('groups_books.s_d6732320'),
-        surfaces: surfaces,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          backHeader,
+          _EmptySectionCard(
+            cardKey: const ValueKey<String>('recycle_books_empty_card'),
+            title: context.t('groups_books.s_4f00a9bb'),
+            subtitle: context.t('groups_books.s_d6732320'),
+            surfaces: surfaces,
+          ),
+        ],
       );
     }
 
     return Column(
       key: const ValueKey<String>('view_2_3_recycle_books_section'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: state.recycledBooks.map((FortuneBookDetailVo book) {
+      children: <Widget>[
+        backHeader,
+        ...state.recycledBooks.map((FortuneBookDetailVo book) {
         return Padding(
           padding: const EdgeInsets.only(bottom: 12.0),
           child: DecoratedBox(
@@ -1110,7 +1359,8 @@ class _GroupsBooksGovernanceViewState extends State<GroupsBooksGovernanceView> {
             ),
           ),
         );
-      }).toList(growable: false),
+      }),
+      ],
     );
   }
 

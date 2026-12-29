@@ -21,7 +21,51 @@ class CustomBillingPeriodWindow extends Equatable {
     required this.serverTimezone,
     required this.startDate,
     required this.endDate,
+    this.isCurrentPeriod = true,
   });
+
+  /// 解析当前服务端时区下的活跃账期锚定年月 `(year, month)`。
+  static (int year, int month) resolveCurrentBillingYearMonth({
+    required int monthStartDay,
+    String serverTimezone = 'Asia/Shanghai',
+    DateTime? utcInstantOverride,
+    (int year, int month, int day)? serverLocalDateOverride,
+  }) {
+    final CustomBillingPeriodWindow cur = CustomBillingPeriodWindow.compute(
+      monthStartDay: monthStartDay,
+      serverTimezone: serverTimezone,
+      utcInstantOverride: utcInstantOverride,
+      serverLocalDateOverride: serverLocalDateOverride,
+    );
+    return (cur.anchorYear, cur.anchorMonth);
+  }
+
+  /// 按指定锚定年月 `(year, month)` 与 `monthStartDay` 计算历史或当前月账期 `[startDate, endDate]`。
+  factory CustomBillingPeriodWindow.computeForYearMonth({
+    required int year,
+    required int month,
+    required int monthStartDay,
+    String serverTimezone = 'Asia/Shanghai',
+    bool isCurrentPeriod = false,
+  }) {
+    final int clampedStartDay = monthStartDay.clamp(1, 31);
+    final int clampedMonth = month.clamp(1, 12);
+    final int startAnchor =
+        _clampedAnchorDay(year, clampedMonth, clampedStartDay);
+    final DateTime cycleStartUtc =
+        DateTime.utc(year, clampedMonth, startAnchor);
+    final (int nextY, int nextM) = _nextMonth(year, clampedMonth);
+    final int nextAnchor = _clampedAnchorDay(nextY, nextM, clampedStartDay);
+    final DateTime cycleEndUtc =
+        DateTime.utc(nextY, nextM, nextAnchor).subtract(const Duration(days: 1));
+    return CustomBillingPeriodWindow(
+      monthStartDay: clampedStartDay,
+      serverTimezone: serverTimezone,
+      startDate: _formatYyyyMmDd(cycleStartUtc),
+      endDate: _formatYyyyMmDd(cycleEndUtc),
+      isCurrentPeriod: isCurrentPeriod,
+    );
+  }
 
   /// 按 `serverTimezone` 当前时刻（或显式注入的参考日期）计算当前所属月账期 `[startDate, endDate]`。
   factory CustomBillingPeriodWindow.compute({
@@ -75,16 +119,29 @@ class CustomBillingPeriodWindow extends Equatable {
   /// 账期结束自然日（`YYYY-MM-DD`）。
   final String endDate;
 
+  /// 是否为当前实时所属账期（历史月份恒为 `false`，发包强制走 `periodType = 3` 精确起止日期）。
+  final bool isCurrentPeriod;
+
+  int get anchorYear =>
+      startDate.length >= 4 ? (int.tryParse(startDate.substring(0, 4)) ?? 1970) : 1970;
+
+  int get anchorMonth =>
+      startDate.length >= 7 ? (int.tryParse(startDate.substring(5, 7)) ?? 1) : 1;
+
   /// 是否启用自定义账期（`monthStartDay != 1` 时必传 `periodType = 3`）。
   bool get usesCustomPeriodType3 => monthStartDay != 1;
 
-  int get wirePeriodType => usesCustomPeriodType3 ? 3 : 1;
+  /// 历史月份或非 1 号起始日均需发送 `periodType = 3` + 精确 `startDate / endDate`。
+  bool get requiresExplicitDateRangeQuery =>
+      usesCustomPeriodType3 || !isCurrentPeriod;
+
+  int get wirePeriodType => requiresExplicitDateRangeQuery ? 3 : 1;
 
   Map<String, Object?> toDashboardQueryParameters({
     required int bookId,
     int? groupId,
   }) {
-    if (usesCustomPeriodType3) {
+    if (requiresExplicitDateRangeQuery) {
       return <String, Object?>{
         'bookId': bookId,
         if (groupId != null && groupId > 0) 'groupId': groupId,
@@ -131,8 +188,13 @@ class CustomBillingPeriodWindow extends Equatable {
   }
 
   @override
-  List<Object?> get props =>
-      <Object?>[monthStartDay, serverTimezone, startDate, endDate];
+  List<Object?> get props => <Object?>[
+        monthStartDay,
+        serverTimezone,
+        startDate,
+        endDate,
+        isCurrentPeriod,
+      ];
 }
 
 /// 账期收支结余汇总 DTO（对齐服务端 `BillStatisticsVo.java`）。

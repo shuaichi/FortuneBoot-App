@@ -5,9 +5,9 @@ import 'package:meta/meta.dart';
 
 /// 单据 V2 业务类型（服务端 Java Wire 类型为 `Integer type`: `1/2/3`）。
 enum FinanceOrderType {
-  reimbursement(1, '报销', '报销', 'Expense Claim', 'Expense Claim'),
-  loanOut(2, '借出（别人欠我）', '借出', 'Lent (Owed to Me)', 'Lent'),
-  loanIn(3, '借入（我欠别人）', '借入', 'Borrowed (I Owe)', 'Borrowed');
+  reimbursement(1, '报销单', '报销单', 'Expense Claim', 'Expense Claim'),
+  loanOut(2, '债权单', '债权单', 'Receivable Order', 'Receivable'),
+  loanIn(3, '债务单', '债务单', 'Payable Order', 'Payable');
 
   const FinanceOrderType(
     this.code,
@@ -409,6 +409,42 @@ class OrderActionCapability extends Equatable {
       requiresSecondaryConfirmAndRemark: true,
     ),
   ];
+
+  /// 极速记账台「款项性质」单行对称选择器展示的核心动作序列（报销单 2 项、债权单 3 项、债务单 3 项）。
+  static List<OrderActionCapability> quickAddNatureActionsForOrderType(
+    int orderType, {
+    String? currentActionCode,
+  }) {
+    final List<String> baseCodes = switch (orderType) {
+      1 => const <String>['ADVANCE', 'REIMBURSE'],
+      2 => const <String>['LOAN_OUT', 'LOAN_RECOVER', 'INTEREST_IN'],
+      3 => const <String>['LOAN_IN', 'LOAN_REPAY', 'INTEREST_OUT'],
+      _ => const <String>[],
+    };
+    final List<OrderActionCapability> items = <OrderActionCapability>[];
+    for (final String code in baseCodes) {
+      final OrderActionCapability? cap = lookup(
+        orderType: orderType,
+        actionCode: code,
+      );
+      if (cap != null) {
+        items.add(cap);
+      }
+    }
+    if (currentActionCode != null && currentActionCode.trim().isNotEmpty) {
+      final String upper = currentActionCode.trim().toUpperCase();
+      if (!items.any((OrderActionCapability c) => c.actionCode == upper)) {
+        final OrderActionCapability? extra = lookup(
+          orderType: orderType,
+          actionCode: upper,
+        );
+        if (extra != null) {
+          items.add(extra);
+        }
+      }
+    }
+    return List<OrderActionCapability>.unmodifiable(items);
+  }
 
   /// 各单据类型（`1 / 2 / 3`）对应的标准 `4 / 5 / 5` 动作顺序（严格对齐服务端 `FinanceOrderTypeEnum.usingEntryActions()`）。
   static List<OrderActionCapability> canonicalActionsForOrderType(

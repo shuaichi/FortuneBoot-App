@@ -161,6 +161,8 @@ class DiagnosticsLogsCubit extends Cubit<DiagnosticsLogsState> {
 
   Timer? _loginDebounceTimer;
   Timer? _operationDebounceTimer;
+  int _lastLoadedLoginSessionEpoch = -1;
+  int _lastLoadedLoginUserId = -1;
 
   OrthogonalRbacAuthorizer get authorizer => _activeScopeCubit.authorizer;
 
@@ -184,6 +186,51 @@ class DiagnosticsLogsCubit extends Cubit<DiagnosticsLogsState> {
       await loadLoginLogs();
     }
     if (allowOper) {
+      await loadOperationLogs();
+    }
+  }
+
+  /// 首屏挂载或会话就绪时确保默认激活页签（如 Tab 0「登录日志」）自动发起首次加载，
+  /// 严格遵守独立 RBAC 授权门禁（无权限时切换安全页签且 0 网络请求；已预加载过当前会话时不重复请求）。
+  Future<void> ensureInitialActiveTabLoaded() async {
+    refreshLocalRingSnapshot();
+    final bool allowLogin = canReadLoginLogs;
+    final bool allowOper = canReadOperationLogs;
+
+    if (!allowLogin &&
+        allowOper &&
+        state.activeTab == DiagnosticsCenterTab.loginLogs) {
+      emit(state.copyWith(activeTab: DiagnosticsCenterTab.operationLogs));
+      if (state.operationLogs.isEmpty && !state.isLoadingOperationLogs) {
+        await loadOperationLogs();
+      }
+      return;
+    }
+    if (!allowLogin && !allowOper) {
+      if (state.activeTab != DiagnosticsCenterTab.localSanitizedLogs) {
+        emit(
+          state.copyWith(activeTab: DiagnosticsCenterTab.localSanitizedLogs),
+        );
+      }
+      return;
+    }
+
+    if (state.activeTab == DiagnosticsCenterTab.loginLogs && allowLogin) {
+      final RequestScopeSnapshot snap = _activeScopeCubit.state.snapshot;
+      final int epoch = snap.sessionEpoch;
+      final int uid = snap.userId ?? -1;
+      final bool alreadyFetchedForSession =
+          _lastLoadedLoginSessionEpoch == epoch &&
+              _lastLoadedLoginUserId == uid;
+      if (!alreadyFetchedForSession &&
+          state.loginLogs.isEmpty &&
+          !state.isLoadingLoginLogs) {
+        await loadLoginLogs();
+      }
+    } else if (state.activeTab == DiagnosticsCenterTab.operationLogs &&
+        allowOper &&
+        state.operationLogs.isEmpty &&
+        !state.isLoadingOperationLogs) {
       await loadOperationLogs();
     }
   }
@@ -276,6 +323,9 @@ class DiagnosticsLogsCubit extends Cubit<DiagnosticsLogsState> {
       );
       return;
     }
+    final RequestScopeSnapshot snap = _activeScopeCubit.state.snapshot;
+    _lastLoadedLoginSessionEpoch = snap.sessionEpoch;
+    _lastLoadedLoginUserId = snap.userId ?? -1;
     final LoginLogQuery effectiveQuery = pageNum == null
         ? state.loginQuery
         : state.loginQuery.copyWith(pageNum: pageNum);

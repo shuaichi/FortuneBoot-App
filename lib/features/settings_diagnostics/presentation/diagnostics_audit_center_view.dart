@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/storage/sanitized_ring_logger.dart';
@@ -55,6 +57,15 @@ class _DiagnosticsAuditCenterViewState
         TextEditingController(text: s.operationQuery.username);
     _operModuleFilterCtrl =
         TextEditingController(text: s.operationQuery.requestModule);
+    unawaited(widget.cubit.ensureInitialActiveTabLoaded());
+  }
+
+  @override
+  void didUpdateWidget(covariant DiagnosticsAuditCenterView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cubit != widget.cubit) {
+      unawaited(widget.cubit.ensureInitialActiveTabLoaded());
+    }
   }
 
   static String _friendlyRoleLabel({
@@ -112,7 +123,14 @@ class _DiagnosticsAuditCenterViewState
     final FortuneSurfacePalette surfaces = semantic.surfaces;
     const HigTextStyles textStyles = HigTextStyles();
 
-    return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
+    return BlocConsumer<ActiveScopeCubit, ActiveScopeState>(
+      listenWhen: (ActiveScopeState prev, ActiveScopeState curr) =>
+          prev.snapshot.sessionEpoch != curr.snapshot.sessionEpoch ||
+          prev.snapshot.userId != curr.snapshot.userId ||
+          prev.authorizer != curr.authorizer,
+      listener: (BuildContext context, ActiveScopeState scopeState) {
+        unawaited(widget.cubit.ensureInitialActiveTabLoaded());
+      },
       builder: (BuildContext context, ActiveScopeState scopeState) {
         final OrthogonalRbacAuthorizer authorizer = scopeState.authorizer;
         final bool canLoginLogs = authorizer.canReadLoginLogs;

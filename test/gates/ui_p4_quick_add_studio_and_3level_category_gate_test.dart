@@ -106,6 +106,18 @@ class _UiP4FakeFilePicker implements FilePickerPort {
       const <PickedAttachmentDescriptor>[];
 
   @override
+  Future<List<PickedAttachmentDescriptor>> pickImageFromGallery({
+    int maxImages = 1,
+  }) =>
+      pickReceiptAttachments(remainingQuota: maxImages);
+
+  @override
+  Future<List<PickedAttachmentDescriptor>> pickDocumentFile({
+    int remainingQuota = AttachmentConstraints.maxAttachmentsPerOwner,
+  }) =>
+      pickReceiptAttachments(remainingQuota: remainingQuota);
+
+  @override
   Future<List<PickedAttachmentDescriptor>> pickReceiptAttachments({
     int remainingQuota = AttachmentConstraints.maxAttachmentsPerOwner,
   }) async =>
@@ -1117,9 +1129,9 @@ void main() {
           find.byKey(const ValueKey<String>('quick_add_order_binding_sheet')),
           findsOneWidget,
         );
-        expect(find.text('报销'), findsOneWidget);
-        expect(find.text('借出（别人欠我）'), findsOneWidget);
-        expect(find.text('借入（我欠别人）'), findsOneWidget);
+        expect(find.text('报销单'), findsOneWidget);
+        expect(find.text('债权单'), findsOneWidget);
+        expect(find.text('债务单'), findsOneWidget);
         expect(find.text('12月差旅报销单 (#701)'), findsOneWidget);
 
         // 点选 READY 状态单据 -> 自动绑定首个合法动作 ADVANCE (billType=7)、关闭面板并在记账台回填单据名

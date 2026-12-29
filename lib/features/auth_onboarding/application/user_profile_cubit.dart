@@ -242,7 +242,7 @@ class UserProfileCubit extends Cubit<UserProfileState> {
         return false;
       }
       final List<PickedAttachmentDescriptor> picked =
-          await picker.pickReceiptAttachments(remainingQuota: 1);
+          await picker.pickImageFromGallery();
       if (picked.isEmpty) {
         return false;
       }

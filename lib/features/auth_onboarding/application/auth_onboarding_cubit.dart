@@ -2006,7 +2006,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       return const QrScanResult.unsupportedCameraFallback();
     }
     final List<PickedAttachmentDescriptor> picked =
-        await picker.pickReceiptAttachments(remainingQuota: 1);
+        await picker.pickImageFromGallery();
     if (picked.isEmpty) {
       return const QrScanResult.cancelled();
     }

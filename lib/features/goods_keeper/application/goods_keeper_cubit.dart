@@ -1100,6 +1100,56 @@ class GoodsKeeperCubit extends Cubit<GoodsKeeperState> {
     }
   }
 
+  /// 从手机系统相册直接选取归物照片或截图。
+  Future<void> pickNewGalleryImagesFromPlatform() async {
+    if (isVisitorReadOnly || _filePickerPort == null) {
+      return;
+    }
+    final int remaining = AttachmentConstraints.maxAttachmentsPerOwner -
+        state.form.totalEffectiveAttachmentCount;
+    if (remaining <= 0) {
+      emit(
+        state.copyWith(
+          form: state.form.copyWith(
+            validationError:
+                '单个归物最多绑定 ${AttachmentConstraints.maxAttachmentsPerOwner} 件附件',
+          ),
+        ),
+      );
+      return;
+    }
+    final List<PickedAttachmentDescriptor> picked =
+        await _filePickerPort.pickImageFromGallery(maxImages: remaining);
+    if (picked.isNotEmpty) {
+      addNewAttachments(picked);
+    }
+  }
+
+  /// 从本地文件管理器选取 PDF 保修卡、电子发票或文档附件。
+  Future<void> pickNewDocumentFilesFromPlatform() async {
+    if (isVisitorReadOnly || _filePickerPort == null) {
+      return;
+    }
+    final int remaining = AttachmentConstraints.maxAttachmentsPerOwner -
+        state.form.totalEffectiveAttachmentCount;
+    if (remaining <= 0) {
+      emit(
+        state.copyWith(
+          form: state.form.copyWith(
+            validationError:
+                '单个归物最多绑定 ${AttachmentConstraints.maxAttachmentsPerOwner} 件附件',
+          ),
+        ),
+      );
+      return;
+    }
+    final List<PickedAttachmentDescriptor> picked =
+        await _filePickerPort.pickDocumentFile(remainingQuota: remaining);
+    if (picked.isNotEmpty) {
+      addNewAttachments(picked);
+    }
+  }
+
   void addNewAttachments(List<PickedAttachmentDescriptor> incoming) {
     if (isVisitorReadOnly || incoming.isEmpty) {
       return;

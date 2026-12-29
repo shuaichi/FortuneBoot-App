@@ -148,6 +148,18 @@ class _FakeP8FilePickerPort implements FilePickerPort {
       const <PickedAttachmentDescriptor>[];
 
   @override
+  Future<List<PickedAttachmentDescriptor>> pickImageFromGallery({
+    int maxImages = 1,
+  }) =>
+      pickReceiptAttachments(remainingQuota: maxImages);
+
+  @override
+  Future<List<PickedAttachmentDescriptor>> pickDocumentFile({
+    int remainingQuota = AttachmentConstraints.maxAttachmentsPerOwner,
+  }) =>
+      pickReceiptAttachments(remainingQuota: remainingQuota);
+
+  @override
   Future<List<PickedAttachmentDescriptor>> pickReceiptAttachments({
     int remainingQuota = AttachmentConstraints.maxAttachmentsPerOwner,
   }) async {

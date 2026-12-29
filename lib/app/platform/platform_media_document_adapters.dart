@@ -20,10 +20,14 @@ typedef NativeGalleryImageSaver = Future<Map<Object?, Object?>?> Function(
   String name,
 );
 
-/// L1 三端零宽泛存储权限文件选取适配器（对接 `file_selector` / `file_picker` / `image_picker` 并前置执行五重附件门禁）。
+/// L1 三端零宽泛存储权限相册与文档分流选取适配器：
+/// - 优先通过原生 `com.fortuneboot/media_picker` 通道直达 iOS `PHPickerViewController` / `UIDocumentPickerViewController`、
+///   Android 系统图像选择器 / `ACTION_OPEN_DOCUMENT`、HarmonyOS `PhotoViewPicker` / `DocumentViewPicker`；
+/// - 桌面或无原生通道环境自动无损回退至 `image_picker` / `file_selector` / `file_picker`，并统一执行五重附件门禁校验。
 class PlatformFilePickerAdapter implements FilePickerPort {
   PlatformFilePickerAdapter({
     AttachmentConstraints constraints = const AttachmentConstraints(),
+    MethodChannel? mediaChannel,
     ImagePicker? imagePicker,
     FilePicker? filePicker,
     String? operatingSystemOverride,
@@ -32,6 +36,8 @@ class PlatformFilePickerAdapter implements FilePickerPort {
     Future<fs.XFile?> Function(List<fs.XTypeGroup> groups)?
         openSingleFileOverride,
   })  : _constraints = constraints,
+        _mediaChannel =
+            mediaChannel ?? const MethodChannel(kMediaPickerChannelName),
         _imagePicker = imagePicker,
         _filePicker = filePicker,
         _operatingSystemOverride = operatingSystemOverride,
@@ -39,6 +45,7 @@ class PlatformFilePickerAdapter implements FilePickerPort {
         _openSingleFileOverride = openSingleFileOverride;
 
   final AttachmentConstraints _constraints;
+  final MethodChannel _mediaChannel;
   final ImagePicker? _imagePicker;
   final FilePicker? _filePicker;
   final String? _operatingSystemOverride;
@@ -47,39 +54,59 @@ class PlatformFilePickerAdapter implements FilePickerPort {
   final Future<fs.XFile?> Function(List<fs.XTypeGroup> groups)?
       _openSingleFileOverride;
 
-  bool get _isOhos {
-    if (_operatingSystemOverride != null) {
-      return _operatingSystemOverride == 'ohos';
+  String get _effectiveOs {
+    final String? osOverride = _operatingSystemOverride;
+    if (osOverride != null) {
+      return osOverride;
     }
-    return !kIsWeb && Platform.operatingSystem == 'ohos';
+    return kIsWeb ? 'web' : Platform.operatingSystem;
   }
 
-  /// 从系统相机或无权限 Photo Picker 采集单张票据照片并执行五重附件门禁校验。
-  Future<PickedAttachmentDescriptor?> pickSingleReceiptImage({
-    ImageSource source = ImageSource.gallery,
-  }) async {
-    final ImagePicker picker = _imagePicker ?? ImagePicker();
-    final XFile? picked = await picker.pickImage(source: source);
-    if (picked == null) {
-      return null;
+  bool get _isOhos => _effectiveOs == 'ohos';
+
+  bool get _supportsNativeMediaChannel {
+    if (_openMultipleFilesOverride != null) {
+      return false;
     }
-    final Uint8List bytes = await picked.readAsBytes();
-    final PickedAttachmentDescriptor descriptor = PickedAttachmentDescriptor(
-      fileName: picked.name,
-      sizeBytes: bytes.length,
-      bytes: bytes,
-      mimeType: picked.mimeType ?? lookupMimeType(picked.name),
-    );
-    final AttachmentValidationResult validation =
-        _constraints.validateBatch(<PickedAttachmentDescriptor>[descriptor]);
-    if (!validation.isValid) {
-      throw FormatException(validation.errorMessage ?? '票据附件校验未通过');
-    }
-    return descriptor;
+    final String os = _effectiveOs;
+    return os == 'ios' || os == 'android' || os == 'ohos';
   }
 
   @override
-  Future<List<PickedAttachmentDescriptor>> pickReceiptAttachments({
+  Future<List<PickedAttachmentDescriptor>> pickImageFromGallery({
+    int maxImages = 1,
+  }) async {
+    final int safeQuota = maxImages.clamp(
+      0,
+      AttachmentConstraints.maxAttachmentsPerOwner,
+    );
+    if (safeQuota <= 0) {
+      throw const FormatException('当前单据附件数量已达 10 件上限');
+    }
+
+    List<PickedAttachmentDescriptor>? nativePicked;
+    if (_supportsNativeMediaChannel) {
+      nativePicked = await _tryInvokeNativeMediaChannel(
+        method: 'pickImageFromGallery',
+        arguments: <String, Object?>{'maxImages': safeQuota},
+      );
+    }
+
+    List<PickedAttachmentDescriptor> descriptors;
+    if (nativePicked != null) {
+      descriptors = nativePicked;
+    } else {
+      descriptors = await _fallbackPickGalleryImages(safeQuota: safeQuota);
+    }
+
+    if (descriptors.isEmpty) {
+      return const <PickedAttachmentDescriptor>[];
+    }
+    return _validatePickedBatch(descriptors: descriptors, safeQuota: safeQuota);
+  }
+
+  @override
+  Future<List<PickedAttachmentDescriptor>> pickDocumentFile({
     int remainingQuota = AttachmentConstraints.maxAttachmentsPerOwner,
   }) async {
     final int safeQuota = remainingQuota.clamp(
@@ -90,6 +117,168 @@ class PlatformFilePickerAdapter implements FilePickerPort {
       throw const FormatException('当前单据附件数量已达 10 件上限');
     }
 
+    List<PickedAttachmentDescriptor>? nativePicked;
+    if (_supportsNativeMediaChannel) {
+      nativePicked = await _tryInvokeNativeMediaChannel(
+        method: 'pickDocumentFile',
+        arguments: <String, Object?>{'maxFiles': safeQuota},
+      );
+    }
+
+    final List<PickedAttachmentDescriptor> descriptors = nativePicked ??
+        await _fallbackPickDocumentFiles(safeQuota: safeQuota);
+
+    if (descriptors.isEmpty) {
+      return const <PickedAttachmentDescriptor>[];
+    }
+    return _validatePickedBatch(descriptors: descriptors, safeQuota: safeQuota);
+  }
+
+  @override
+  Future<List<PickedAttachmentDescriptor>> pickReceiptAttachments({
+    int remainingQuota = AttachmentConstraints.maxAttachmentsPerOwner,
+  }) {
+    return pickDocumentFile(remainingQuota: remainingQuota);
+  }
+
+  Future<List<PickedAttachmentDescriptor>?> _tryInvokeNativeMediaChannel({
+    required String method,
+    required Map<String, Object?> arguments,
+  }) async {
+    try {
+      final List<Object?>? rawList =
+          await _mediaChannel.invokeListMethod<Object?>(method, arguments);
+      if (rawList == null) {
+        return const <PickedAttachmentDescriptor>[];
+      }
+      final List<PickedAttachmentDescriptor> parsed =
+          <PickedAttachmentDescriptor>[];
+      for (final Object? entry in rawList) {
+        if (entry is! Map<Object?, Object?>) {
+          continue;
+        }
+        final Object? rawBytes = entry['bytes'];
+        if (rawBytes is! Uint8List || rawBytes.isEmpty) {
+          continue;
+        }
+        final String fileName =
+            (entry['fileName']?.toString() ?? '').trim().isNotEmpty
+                ? entry['fileName']!.toString().trim()
+                : 'picked_attachment.jpg';
+        final int sizeBytes = (entry['sizeBytes'] is int)
+            ? entry['sizeBytes']! as int
+            : rawBytes.length;
+        final String? mimeType = entry['mimeType']?.toString() ??
+            lookupMimeType(fileName);
+        parsed.add(
+          PickedAttachmentDescriptor(
+            fileName: fileName,
+            sizeBytes: sizeBytes,
+            bytes: rawBytes,
+            mimeType: mimeType,
+          ),
+        );
+      }
+      return parsed;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (e) {
+      if (e.code == 'UNSUPPORTED') {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<PickedAttachmentDescriptor>> _fallbackPickGalleryImages({
+    required int safeQuota,
+  }) async {
+    final List<String> imageExts =
+        AttachmentConstraints.rasterImageExtensions.toList(growable: false);
+    final Future<List<fs.XFile>> Function(List<fs.XTypeGroup>)? multiOverride =
+        _openMultipleFilesOverride;
+    if (multiOverride != null || _isOhos || kIsWeb || Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
+      final fs.XTypeGroup imageGroup = fs.XTypeGroup(
+        label: 'GalleryImages',
+        extensions: imageExts,
+      );
+      final Future<fs.XFile?> Function(List<fs.XTypeGroup>)? singleOverride = _openSingleFileOverride;
+      if (safeQuota == 1 && singleOverride != null) {
+        final fs.XFile? one =
+            await singleOverride(<fs.XTypeGroup>[imageGroup]);
+        if (one == null) {
+          return const <PickedAttachmentDescriptor>[];
+        }
+        final Uint8List bytes = await one.readAsBytes();
+        final String name =
+            one.name.isNotEmpty ? one.name : p.basename(one.path);
+        return <PickedAttachmentDescriptor>[
+          PickedAttachmentDescriptor(
+            fileName: name,
+            sizeBytes: bytes.length,
+            bytes: bytes,
+            mimeType: one.mimeType ?? lookupMimeType(name),
+          ),
+        ];
+      }
+      final List<fs.XFile> files = multiOverride != null
+          ? await multiOverride(<fs.XTypeGroup>[imageGroup])
+          : await fs.openFiles(acceptedTypeGroups: <fs.XTypeGroup>[imageGroup]);
+      final List<PickedAttachmentDescriptor> out =
+          <PickedAttachmentDescriptor>[];
+      for (final fs.XFile xfile in files.take(safeQuota)) {
+        final String resolvedName =
+            xfile.name.isNotEmpty ? xfile.name : p.basename(xfile.path);
+        final Uint8List data = await xfile.readAsBytes();
+        out.add(
+          PickedAttachmentDescriptor(
+            fileName: resolvedName,
+            sizeBytes: data.length,
+            bytes: data,
+            mimeType: xfile.mimeType ?? lookupMimeType(resolvedName),
+          ),
+        );
+      }
+      return out;
+    }
+
+    final ImagePicker picker = _imagePicker ?? ImagePicker();
+    if (safeQuota > 1) {
+      final List<XFile> pickedList = await picker.pickMultiImage();
+      final List<PickedAttachmentDescriptor> out =
+          <PickedAttachmentDescriptor>[];
+      for (final XFile picked in pickedList.take(safeQuota)) {
+        final Uint8List bytes = await picked.readAsBytes();
+        out.add(
+          PickedAttachmentDescriptor(
+            fileName: picked.name,
+            sizeBytes: bytes.length,
+            bytes: bytes,
+            mimeType: picked.mimeType ?? lookupMimeType(picked.name),
+          ),
+        );
+      }
+      return out;
+    }
+
+    final XFile? picked = await picker.pickImage(source: ImageSource.gallery);
+    if (picked == null) {
+      return const <PickedAttachmentDescriptor>[];
+    }
+    final Uint8List bytes = await picked.readAsBytes();
+    return <PickedAttachmentDescriptor>[
+      PickedAttachmentDescriptor(
+        fileName: picked.name,
+        sizeBytes: bytes.length,
+        bytes: bytes,
+        mimeType: picked.mimeType ?? lookupMimeType(picked.name),
+      ),
+    ];
+  }
+
+  Future<List<PickedAttachmentDescriptor>> _fallbackPickDocumentFiles({
+    required int safeQuota,
+  }) async {
     final List<String> allowedExts =
         AttachmentConstraints.allowedReceiptExtensions.toList(growable: false);
     final List<PickedAttachmentDescriptor> descriptors =
@@ -131,7 +320,9 @@ class PlatformFilePickerAdapter implements FilePickerPort {
       }
       for (final PlatformFile pf in result.files) {
         final Uint8List data = pf.bytes ??
-            (pf.path != null ? await File(pf.path!).readAsBytes() : Uint8List(0));
+            (pf.path != null
+                ? await File(pf.path!).readAsBytes()
+                : Uint8List(0));
         descriptors.add(
           PickedAttachmentDescriptor(
             fileName: pf.name,
@@ -142,10 +333,13 @@ class PlatformFilePickerAdapter implements FilePickerPort {
         );
       }
     }
+    return descriptors;
+  }
 
-    if (descriptors.isEmpty) {
-      return const <PickedAttachmentDescriptor>[];
-    }
+  List<PickedAttachmentDescriptor> _validatePickedBatch({
+    required List<PickedAttachmentDescriptor> descriptors,
+    required int safeQuota,
+  }) {
     if (descriptors.length > safeQuota) {
       throw FormatException(
         '所选附件数 (${descriptors.length}) 超出当前剩余配额 ($safeQuota)',
@@ -157,6 +351,35 @@ class PlatformFilePickerAdapter implements FilePickerPort {
       throw FormatException(validation.errorMessage ?? '票据附件五重门禁校验未通过');
     }
     return descriptors;
+  }
+
+  /// 从系统相机或无权限 Photo Picker 采集单张票据照片并执行五重附件门禁校验。
+  Future<PickedAttachmentDescriptor?> pickSingleReceiptImage({
+    ImageSource source = ImageSource.gallery,
+  }) async {
+    if (source == ImageSource.gallery) {
+      final List<PickedAttachmentDescriptor> list =
+          await pickImageFromGallery();
+      return list.isEmpty ? null : list.first;
+    }
+    final ImagePicker picker = _imagePicker ?? ImagePicker();
+    final XFile? picked = await picker.pickImage(source: source);
+    if (picked == null) {
+      return null;
+    }
+    final Uint8List bytes = await picked.readAsBytes();
+    final PickedAttachmentDescriptor descriptor = PickedAttachmentDescriptor(
+      fileName: picked.name,
+      sizeBytes: bytes.length,
+      bytes: bytes,
+      mimeType: picked.mimeType ?? lookupMimeType(picked.name),
+    );
+    final AttachmentValidationResult validation =
+        _constraints.validateBatch(<PickedAttachmentDescriptor>[descriptor]);
+    if (!validation.isValid) {
+      throw FormatException(validation.errorMessage ?? '票据附件校验未通过');
+    }
+    return descriptor;
   }
 
   @override

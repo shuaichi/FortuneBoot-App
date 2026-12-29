@@ -404,14 +404,14 @@ class FinanceOrderDetailDto extends Equatable {
   FinanceOrderLifecycleStatus get lifecycleStatusEnum =>
       FinanceOrderLifecycleStatus.fromWireCode(status);
 
-  /// 日常人话单据类型全称（自动将服务端旧法务词面清洗为日常口语：`报销` / `借出（别人欠我）` / `借入（我欠别人）`）。
+  /// 全平台统一单据类型标准名称（`报销单` / `债权单` / `债务单`）。
   String get displayTypeLabel {
     final String raw = typeDesc?.trim() ?? '';
     return switch (raw) {
-      '' || '费用报销单' || '报销单' => orderTypeEnum.labelZh,
-      '借出债权单' => FinanceOrderType.loanOut.labelZh,
-      '借入债务单' => FinanceOrderType.loanIn.labelZh,
-      _ => raw,
+      '' || '费用报销单' || '报销单' || '报销' => orderTypeEnum.labelZh,
+      '借出债权单' || '借出' => FinanceOrderType.loanOut.labelZh,
+      '借入债务单' || '借入' => FinanceOrderType.loanIn.labelZh,
+      _ => orderTypeEnum.labelZh,
     };
   }
 

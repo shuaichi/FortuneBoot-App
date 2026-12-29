@@ -146,6 +146,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   UserProfileCubit? _ownedUserProfileCubit;
   AppPreferencesCubit? _ownedAppPreferencesCubit;
 
+  final GlobalKey _primaryTabsPageViewKey =
+      GlobalKey(debugLabel: 'shell_primary_tabs_page_view');
+  late PageController _primaryPageController;
+  bool _isProgrammaticPageJump = false;
   late int _selectedNavIndex;
   late bool _isModalEditorOpen;
   late bool _isAdaptiveDialogOpen;
@@ -211,6 +215,14 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   BusinessModalHostCubit? _tryReadModalHost(BuildContext context) {
     try {
       return context.read<BusinessModalHostCubit>();
+    } on Object {
+      return null;
+    }
+  }
+
+  AppLockController? _tryReadAppLock(BuildContext context) {
+    try {
+      return context.read<AppLockController>();
     } on Object {
       return null;
     }
@@ -525,12 +537,16 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         currentBookBalance: DecimalMoney.parse('3200.00'),
       );
     _selectedNavIndex = widget.initialNavIndex;
+    _primaryPageController = PageController(
+      initialPage: _selectedNavIndex.clamp(0, 3),
+    );
     _isModalEditorOpen = widget.initialEditorOpen;
     _isAdaptiveDialogOpen = widget.initialModalOpen;
   }
 
   @override
   void dispose() {
+    _primaryPageController.dispose();
     if (widget.editorRegistry == null) {
       _internalRegistry.dispose();
     }
@@ -802,6 +818,38 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     context.read<BusinessModalHostCubit>().openModal(kind, payload: payload);
   }
 
+  void _syncPrimaryPageControllerToIndex(int index) {
+    if (_primaryPageController.positions.length != 1 ||
+        !_primaryPageController.position.haveDimensions ||
+        index < 0 ||
+        index > 3) {
+      return;
+    }
+    final double current =
+        _primaryPageController.page ?? _selectedNavIndex.toDouble();
+    if ((current - index).abs() < 0.001) {
+      return;
+    }
+    _isProgrammaticPageJump = true;
+    try {
+      _primaryPageController.jumpToPage(index);
+    } finally {
+      _isProgrammaticPageJump = false;
+    }
+  }
+
+  void _handlePrimaryPageSwiped(int nextIndex) {
+    if (_isProgrammaticPageJump || nextIndex == _selectedNavIndex) {
+      return;
+    }
+    _dismissActiveReceiptBanner();
+    setState(() {
+      _selectedNavIndex = nextIndex;
+      _isQuickActionMenuOpen = false;
+    });
+    widget.onNavigateIndex?.call(nextIndex);
+  }
+
   void _selectNav(int index) {
     _dismissActiveReceiptBanner();
     setState(() {
@@ -810,6 +858,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       _activeSubView = ShellSecondarySubView.none;
       _isQuickActionMenuOpen = false;
     });
+    _syncPrimaryPageControllerToIndex(index);
     widget.onNavigateIndex?.call(index);
   }
 
@@ -1219,6 +1268,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 _selectedNavIndex = 2;
                 _assetsTabSegmentIndex = 1;
               });
+              _syncPrimaryPageControllerToIndex(2);
             }
           }
           final QuickAddLaunchIntent? launchIntent =
@@ -1809,6 +1859,15 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
             : HigColorTokens.sheetNeutralLight)
         .withValues(alpha: 0.88);
 
+    final bool isPrimarySwipeBlockedByShell = _isAdaptiveDialogOpen ||
+        _isBookSwitcherOpen ||
+        _isSettingsHubOpen ||
+        _isAccountSwitcherOpen ||
+        _isQuickActionMenuOpen ||
+        (!posture.isEditorAlwaysResident && _isModalEditorOpen) ||
+        isAssetsModalSheetOpen ||
+        (_selectedNavIndex == 1 && billsState.isFilterPanelExpanded);
+
     switch (posture.layoutProfile) {
       case LayoutProfile.phoneCompact:
         return Stack(
@@ -1821,6 +1880,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                 semantic: semantic,
                 surfaces: surfaces,
                 l10n: l10n,
+                enablePrimaryTabPageView: true,
+                isPrimarySwipeBlockedByShell: isPrimarySwipeBlockedByShell,
               ),
             ),
             if (topSafe > 0.0 && _activeSubView == ShellSecondarySubView.none)
@@ -1961,6 +2022,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     semantic: semantic,
                     surfaces: surfaces,
                     l10n: l10n,
+                    enablePrimaryTabPageView: true,
+                    isPrimarySwipeBlockedByShell: isPrimarySwipeBlockedByShell,
                   ),
                 ),
                 if (showBottomFloatingDock)
@@ -2286,7 +2349,44 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     );
   }
 
-  /// 二级子视图与资产分栏共享顶栏容器（二级子视图直接贴顶渲染单层毛玻璃 Cupertino 导航顶栏，内置 3.0x 安全纵滚保护）。
+  /// 构建锁屏与弹窗联动感知的布尔回调（锁屏或业务模态窗开启时自动禁用主 Tab 滑动与二级页手势返回）。
+  Widget _buildGestureEnabledGuard({
+    required BuildContext context,
+    required bool blockedByShellOverlay,
+    required Widget Function(bool gestureEnabled) builder,
+  }) {
+    final AppLockController? lockCtrl = _tryReadAppLock(context);
+    final BusinessModalHostCubit? modalHost = _tryReadModalHost(context);
+
+    Widget wrapModal(bool isAppLocked) {
+      if (modalHost == null) {
+        return builder(!isAppLocked && !blockedByShellOverlay);
+      }
+      return BlocBuilder<BusinessModalHostCubit, BusinessModalHostState>(
+        bloc: modalHost,
+        buildWhen: (BusinessModalHostState p, BusinessModalHostState c) =>
+            p.isOpen != c.isOpen,
+        builder: (BuildContext context, BusinessModalHostState mState) {
+          return builder(
+            !isAppLocked && !blockedByShellOverlay && !mState.isOpen,
+          );
+        },
+      );
+    }
+
+    if (lockCtrl == null) {
+      return wrapModal(false);
+    }
+    return BlocBuilder<AppLockController, AppLockViewState>(
+      bloc: lockCtrl,
+      buildWhen: (AppLockViewState p, AppLockViewState c) => p.isLocked != c.isLocked,
+      builder: (BuildContext context, AppLockViewState lockState) {
+        return wrapModal(lockState.isLocked);
+      },
+    );
+  }
+
+  /// 二级子视图与资产分栏共享顶栏容器（二级子视图直接贴顶渲染单层毛玻璃 Cupertino 导航顶栏，内置 3.0x 安全纵滚保护与右滑返回手势）。
   Widget _buildSubViewWithTopHeader({
     required BuildContext context,
     required PostureMetrics posture,
@@ -2297,7 +2397,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     Widget? subViewTrailingAction,
     Widget? insightsTrailingTools,
   }) {
-    return LayoutBuilder(
+    final Widget body = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double topSafe = HigSafeAreaMetrics.topInsetOf(context);
         final double maxHeaderHeight = constraints.maxHeight.isFinite
@@ -2331,6 +2431,30 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         );
       },
     );
+
+    if (!isSecondarySubView) {
+      return body;
+    }
+
+    final bool shellSheetBlocked = _isAdaptiveDialogOpen ||
+        _isBookSwitcherOpen ||
+        _isSettingsHubOpen ||
+        _isAccountSwitcherOpen ||
+        (!posture.isEditorAlwaysResident && _isModalEditorOpen);
+
+    return _buildGestureEnabledGuard(
+      context: context,
+      blockedByShellOverlay: shellSheetBlocked,
+      builder: (bool gestureEnabled) {
+        return HigSecondarySwipeBackWrapper(
+          enabled: gestureEnabled,
+          onSwipeBack: () {
+            handleSystemBack();
+          },
+          child: body,
+        );
+      },
+    );
   }
 
   Widget _buildActiveStageContent({
@@ -2339,227 +2463,58 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
     required AppLocalizations l10n,
+    bool enablePrimaryTabPageView = false,
+    bool isPrimarySwipeBlockedByShell = false,
   }) {
     switch (_activeSubView) {
       case ShellSecondarySubView.none:
-        if (_selectedNavIndex == 0) {
-          final AccountsCubit accCubit = _resolveAccountsCubit(context);
-          final QuickAddCubit qaCubit = _resolveQuickAddCubit(context);
-          return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
-            builder: (BuildContext context, ActiveScopeState scopeState) {
-              return BlocBuilder<AccountsCubit, AccountsCenterState>(
-                bloc: accCubit,
-                builder: (BuildContext context, AccountsCenterState accState) {
-                  return BlocBuilder<QuickAddCubit, QuickAddState>(
-                    bloc: qaCubit,
-                    buildWhen: (QuickAddState p, QuickAddState c) =>
-                        p.accountsLoaded != c.accountsLoaded ||
-                        p.isLoadingMetadata != c.isLoadingMetadata ||
-                        p.accountsSnapshot != c.accountsSnapshot ||
-                        p.groupId != c.groupId,
-                    builder: (BuildContext context, QuickAddState qaState) {
-                      final int? scopeGroupId = scopeState.snapshot.groupId;
-                      final bool hasAuthBook =
-                          scopeState.snapshot.hasAuthenticatedSession &&
-                              (scopeState.snapshot.bookId ?? 0) > 0 &&
-                              scopeState
-                                  .groupCapabilities.groupActorPermission;
-                      final bool accCubitConfirmedEmpty =
-                          scopeGroupId != null &&
-                              accState.activeGroupId == scopeGroupId &&
-                              !accState.isLoading &&
-                              accState.activeAccounts.isEmpty;
-                      final bool qaConfirmedEmpty = qaState.accountsLoaded &&
-                          !qaState.isLoadingMetadata &&
-                          (scopeGroupId == null ||
-                              qaState.groupId == scopeGroupId) &&
-                          qaState.accountsSnapshot.enabledAccounts.isEmpty &&
-                          accState.activeAccounts.isEmpty;
-                      final bool showZeroAccountGuide = hasAuthBook &&
-                          (accCubitConfirmedEmpty || qaConfirmedEmpty);
-
-                      return DashboardScreen(
-                        cubit: _resolveDashboardCubit(context),
-                        topHeaderSlot: _buildMinimalHigHeader(
-                          context: context,
-                          posture: posture,
-                          l10n: l10n,
-                          largeTitle: l10n.navDashboard,
-                        ),
-                        showZeroAccountOnboardingCard: showZeroAccountGuide,
-                        onCreateFirstAccountTap: () =>
-                            _handleCreateFirstAccountFromStage(context),
-                        onNavigateToBillsTab: () => _selectNav(1),
-                        onOpenQuickAddSheet: openEditorSheet,
-                      );
-                    },
+        if (enablePrimaryTabPageView &&
+            _selectedNavIndex >= 0 &&
+            _selectedNavIndex <= 3) {
+          if (!_primaryPageController.hasClients &&
+              _primaryPageController.initialPage != _selectedNavIndex) {
+            _primaryPageController.dispose();
+            _primaryPageController = PageController(
+              initialPage: _selectedNavIndex,
+            );
+          }
+          return _buildGestureEnabledGuard(
+            context: context,
+            blockedByShellOverlay: isPrimarySwipeBlockedByShell,
+            builder: (bool swipeEnabled) {
+              return PageView.builder(
+                key: _primaryTabsPageViewKey,
+                controller: _primaryPageController,
+                itemCount: 4,
+                physics: swipeEnabled
+                    ? const PageScrollPhysics()
+                    : const NeverScrollableScrollPhysics(),
+                onPageChanged: _handlePrimaryPageSwiped,
+                itemBuilder: (BuildContext pageCtx, int tabIndex) {
+                  return _PrimaryTabKeepAlivePage(
+                    key: ValueKey<String>(
+                      'shell_primary_tab_keepalive_$tabIndex',
+                    ),
+                    tabIndex: tabIndex,
+                    pageController: _primaryPageController,
+                    selectedIndexResolver: () => _selectedNavIndex,
+                    child: _buildPrimaryTabPageByIndex(
+                      context: pageCtx,
+                      navIndex: tabIndex,
+                      posture: posture,
+                      semantic: semantic,
+                      surfaces: surfaces,
+                      l10n: l10n,
+                    ),
                   );
                 },
               );
             },
           );
         }
-        if (_selectedNavIndex == 1) {
-          final BillsStreamCubit billsCubit = _resolveBillsStreamCubit(context);
-          return BillsStreamScreen(
-            cubit: billsCubit,
-            showInlineTopMoreButton: false,
-            topHeaderSlot: _buildMinimalHigHeader(
-              context: context,
-              posture: posture,
-              l10n: l10n,
-              largeTitle: l10n.navBills,
-              insightsTrailingTools: BillsStreamScreen.buildTopMoreMenuButton(
-                context: context,
-                cubit: billsCubit,
-                onOpenImportExportCenter: () =>
-                    openBillImportExportCenter(context),
-                onOpenRecurringBillsCenter: () => showSecondarySubView(
-                  ShellSecondarySubView.recurringBillsCenter,
-                ),
-              ),
-            ),
-            onOpenQuickAddSheet: openEditorSheet,
-            onOpenImportExportCenter: () =>
-                openBillImportExportCenter(context),
-            onOpenRecurringBillsCenter: () => showSecondarySubView(
-              ShellSecondarySubView.recurringBillsCenter,
-            ),
-          );
-        }
-        if (_selectedNavIndex == 2) {
-          final AccountsCubit accCubit = _resolveAccountsCubit(context);
-          final FinanceOrdersCubit ordCubit =
-              _resolveFinanceOrdersCubit(context);
-          final GoodsKeeperCubit goodsCubit =
-              _resolveGoodsKeeperCubit(context);
-
-          return _buildSubViewWithTopHeader(
-            context: context,
-            posture: posture,
-            l10n: l10n,
-            largeTitle: l10n.navAssets,
-            isSecondarySubView: false,
-            insightsTrailingTools: switch (_assetsTabSegmentIndex) {
-              0 => AccountsCenterView.buildTopBarActions(
-                  context: context,
-                  cubit: accCubit,
-                ),
-              1 => FinanceOrdersScreen.buildTopBarActions(
-                  context: context,
-                  cubit: ordCubit,
-                ),
-              2 => GoodsKeeperScreen.buildTopBarActions(
-                  context: context,
-                  cubit: goodsCubit,
-                ),
-              _ => null,
-            },
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16.0, 6.0, 16.0, 6.0),
-                  child: BlocBuilder<AccountsCubit, AccountsCenterState>(
-                    bloc: accCubit,
-                    builder: (
-                      BuildContext context,
-                      AccountsCenterState accState,
-                    ) {
-                      return BlocBuilder<FinanceOrdersCubit,
-                          FinanceOrdersState>(
-                        bloc: ordCubit,
-                        builder: (
-                          BuildContext context,
-                          FinanceOrdersState ordState,
-                        ) {
-                          return BlocBuilder<GoodsKeeperCubit,
-                              GoodsKeeperState>(
-                            bloc: goodsCubit,
-                            builder: (
-                              BuildContext context,
-                              GoodsKeeperState gState,
-                            ) {
-                              return HigSegmentedControl<int>(
-                                key: const ValueKey<String>(
-                                  'assets_tab_segmented_control',
-                                ),
-                                selectedValue: _assetsTabSegmentIndex,
-                                onChanged: (int next) {
-                                  _dismissActiveReceiptBanner();
-                                  setState(() => _assetsTabSegmentIndex = next);
-                                },
-                                items: <HigSegmentItem<int>>[
-                                  HigSegmentItem<int>(
-                                    value: 0,
-                                    label:
-                                        context.t('app.s_bc399f24', <String, Object?>{'p0': accState.activeAccounts.length}),
-                                    itemKey: const ValueKey<String>(
-                                      'assets_tab_segment_accounts',
-                                    ),
-                                  ),
-                                  HigSegmentItem<int>(
-                                    value: 1,
-                                    label:
-                                        context.t('app.s_c7654a34', <String, Object?>{'p0': ordState.orders.length}),
-                                    itemKey: const ValueKey<String>(
-                                      'assets_tab_segment_orders',
-                                    ),
-                                  ),
-                                  HigSegmentItem<int>(
-                                    value: 2,
-                                    label:
-                                        context.t('app.s_810dcd88', <String, Object?>{'p0': gState.items.length}),
-                                    itemKey: const ValueKey<String>(
-                                      'assets_tab_segment_goods',
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-                Expanded(
-                  child: switch (_assetsTabSegmentIndex) {
-                    1 => BlocProvider<FinanceOrdersCubit>.value(
-                        value: ordCubit,
-                        child: const FinanceOrdersScreen(
-                          showInlineTopActionBar: false,
-                        ),
-                      ),
-                    2 => GoodsKeeperScreen(
-                        cubit: goodsCubit,
-                        showInlineTopActionBar: false,
-                      ),
-                    _ => AccountsCenterView(
-                        cubit: accCubit,
-                        showInlineTopActionBar: false,
-                      ),
-                  },
-                ),
-              ],
-            ),
-          );
-        }
-        if (_selectedNavIndex == 3) {
-          final StatsInsightsCubit statsCubit =
-              _resolveStatsInsightsCubit(context);
-          return StatsInsightsScreen(
-            cubit: statsCubit,
-            topHeaderSlot: _buildMinimalHigHeader(
-              context: context,
-              posture: posture,
-              l10n: l10n,
-              largeTitle: l10n.navInsights,
-            ),
-          );
-        }
-        return _buildMainDashboardStage(
+                return _buildPrimaryTabPageByIndex(
           context: context,
+          navIndex: _selectedNavIndex,
           posture: posture,
           semantic: semantic,
           surfaces: surfaces,
@@ -3096,6 +3051,290 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           },
         );
       },
+    );
+  }
+  Widget _buildPrimaryTabPageByIndex({
+    required BuildContext context,
+    required int navIndex,
+    required PostureMetrics posture,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AppLocalizations l10n,
+  }) {
+    if (navIndex == 0) {
+      final AccountsCubit accCubit = _resolveAccountsCubit(context);
+          final QuickAddCubit qaCubit = _resolveQuickAddCubit(context);
+          return BlocBuilder<ActiveScopeCubit, ActiveScopeState>(
+            builder: (BuildContext context, ActiveScopeState scopeState) {
+              return BlocBuilder<AccountsCubit, AccountsCenterState>(
+                bloc: accCubit,
+                builder: (BuildContext context, AccountsCenterState accState) {
+                  return BlocBuilder<QuickAddCubit, QuickAddState>(
+                    bloc: qaCubit,
+                    buildWhen: (QuickAddState p, QuickAddState c) =>
+                        p.accountsLoaded != c.accountsLoaded ||
+                        p.isLoadingMetadata != c.isLoadingMetadata ||
+                        p.accountsSnapshot != c.accountsSnapshot ||
+                        p.groupId != c.groupId,
+                    builder: (BuildContext context, QuickAddState qaState) {
+                      final int? scopeGroupId = scopeState.snapshot.groupId;
+                      final bool hasAuthBook =
+                          scopeState.snapshot.hasAuthenticatedSession &&
+                              (scopeState.snapshot.bookId ?? 0) > 0 &&
+                              scopeState
+                                  .groupCapabilities.groupActorPermission;
+                      final bool accCubitConfirmedEmpty =
+                          scopeGroupId != null &&
+                              accState.activeGroupId == scopeGroupId &&
+                              !accState.isLoading &&
+                              accState.activeAccounts.isEmpty;
+                      final bool qaConfirmedEmpty = qaState.accountsLoaded &&
+                          !qaState.isLoadingMetadata &&
+                          (scopeGroupId == null ||
+                              qaState.groupId == scopeGroupId) &&
+                          qaState.accountsSnapshot.enabledAccounts.isEmpty &&
+                          accState.activeAccounts.isEmpty;
+                      final bool showZeroAccountGuide = hasAuthBook &&
+                          (accCubitConfirmedEmpty || qaConfirmedEmpty);
+
+                      return DashboardScreen(
+                        cubit: _resolveDashboardCubit(context),
+                        topHeaderSlot: _buildMinimalHigHeader(
+                          context: context,
+                          posture: posture,
+                          l10n: l10n,
+                          largeTitle: l10n.navDashboard,
+                        ),
+                        showZeroAccountOnboardingCard: showZeroAccountGuide,
+                        onCreateFirstAccountTap: () =>
+                            _handleCreateFirstAccountFromStage(context),
+                        onNavigateToBillsTab: () => _selectNav(1),
+                        onOpenQuickAddSheet: openEditorSheet,
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          );
+        }
+        if (navIndex == 1) {
+          final BillsStreamCubit billsCubit = _resolveBillsStreamCubit(context);
+          return BillsStreamScreen(
+            cubit: billsCubit,
+            showInlineTopMoreButton: false,
+            topHeaderSlot: _buildMinimalHigHeader(
+              context: context,
+              posture: posture,
+              l10n: l10n,
+              largeTitle: l10n.navBills,
+              insightsTrailingTools: BillsStreamScreen.buildTopMoreMenuButton(
+                context: context,
+                cubit: billsCubit,
+                onOpenImportExportCenter: () =>
+                    openBillImportExportCenter(context),
+                onOpenRecurringBillsCenter: () => showSecondarySubView(
+                  ShellSecondarySubView.recurringBillsCenter,
+                ),
+              ),
+            ),
+            onOpenQuickAddSheet: openEditorSheet,
+            onOpenImportExportCenter: () =>
+                openBillImportExportCenter(context),
+            onOpenRecurringBillsCenter: () => showSecondarySubView(
+              ShellSecondarySubView.recurringBillsCenter,
+            ),
+          );
+        }
+        if (navIndex == 2) {
+          final AccountsCubit accCubit = _resolveAccountsCubit(context);
+          final FinanceOrdersCubit ordCubit =
+              _resolveFinanceOrdersCubit(context);
+          final GoodsKeeperCubit goodsCubit =
+              _resolveGoodsKeeperCubit(context);
+
+          return _buildSubViewWithTopHeader(
+            context: context,
+            posture: posture,
+            l10n: l10n,
+            largeTitle: l10n.navAssets,
+            isSecondarySubView: false,
+            insightsTrailingTools: switch (_assetsTabSegmentIndex) {
+              0 => AccountsCenterView.buildTopBarActions(
+                  context: context,
+                  cubit: accCubit,
+                ),
+              1 => FinanceOrdersScreen.buildTopBarActions(
+                  context: context,
+                  cubit: ordCubit,
+                ),
+              2 => GoodsKeeperScreen.buildTopBarActions(
+                  context: context,
+                  cubit: goodsCubit,
+                ),
+              _ => null,
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16.0, 6.0, 16.0, 6.0),
+                  child: BlocBuilder<AccountsCubit, AccountsCenterState>(
+                    bloc: accCubit,
+                    builder: (
+                      BuildContext context,
+                      AccountsCenterState accState,
+                    ) {
+                      return BlocBuilder<FinanceOrdersCubit,
+                          FinanceOrdersState>(
+                        bloc: ordCubit,
+                        builder: (
+                          BuildContext context,
+                          FinanceOrdersState ordState,
+                        ) {
+                          return BlocBuilder<GoodsKeeperCubit,
+                              GoodsKeeperState>(
+                            bloc: goodsCubit,
+                            builder: (
+                              BuildContext context,
+                              GoodsKeeperState gState,
+                            ) {
+                              return HigSegmentedControl<int>(
+                                key: const ValueKey<String>(
+                                  'assets_tab_segmented_control',
+                                ),
+                                selectedValue: _assetsTabSegmentIndex,
+                                onChanged: (int next) {
+                                  _dismissActiveReceiptBanner();
+                                  setState(() => _assetsTabSegmentIndex = next);
+                                },
+                                items: <HigSegmentItem<int>>[
+                                  HigSegmentItem<int>(
+                                    value: 0,
+                                    label:
+                                        context.t('app.s_bc399f24', <String, Object?>{'p0': accState.activeAccounts.length}),
+                                    itemKey: const ValueKey<String>(
+                                      'assets_tab_segment_accounts',
+                                    ),
+                                  ),
+                                  HigSegmentItem<int>(
+                                    value: 1,
+                                    label:
+                                        context.t('app.s_c7654a34', <String, Object?>{'p0': ordState.orders.length}),
+                                    itemKey: const ValueKey<String>(
+                                      'assets_tab_segment_orders',
+                                    ),
+                                  ),
+                                  HigSegmentItem<int>(
+                                    value: 2,
+                                    label:
+                                        context.t('app.s_810dcd88', <String, Object?>{'p0': gState.items.length}),
+                                    itemKey: const ValueKey<String>(
+                                      'assets_tab_segment_goods',
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+                Expanded(
+                  child: switch (_assetsTabSegmentIndex) {
+                    1 => BlocProvider<FinanceOrdersCubit>.value(
+                        value: ordCubit,
+                        child: const FinanceOrdersScreen(
+                          showInlineTopActionBar: false,
+                        ),
+                      ),
+                    2 => GoodsKeeperScreen(
+                        cubit: goodsCubit,
+                        showInlineTopActionBar: false,
+                      ),
+                    _ => AccountsCenterView(
+                        cubit: accCubit,
+                        showInlineTopActionBar: false,
+                      ),
+                  },
+                ),
+              ],
+            ),
+          );
+        }
+        if (navIndex == 3) {
+          final StatsInsightsCubit statsCubit =
+              _resolveStatsInsightsCubit(context);
+          return StatsInsightsScreen(
+            cubit: statsCubit,
+            topHeaderSlot: _buildMinimalHigHeader(
+              context: context,
+              posture: posture,
+              l10n: l10n,
+              largeTitle: l10n.navInsights,
+            ),
+          );
+        }
+        return _buildMainDashboardStage(
+          context: context,
+          posture: posture,
+          semantic: semantic,
+          surfaces: surfaces,
+          l10n: l10n,
+        );
+
+  }
+}
+
+/// 底部主导航四页签状态保活容器（结合 `AutomaticKeepAliveClientMixin` 与静止态 `Offstage` 隔离，
+/// 既保留已访问页签的滚动偏移与局部状态，又确保静止态仅当前活跃页签参与语义树与 `ValueKey` 命中测试）。
+class _PrimaryTabKeepAlivePage extends StatefulWidget {
+  const _PrimaryTabKeepAlivePage({
+    required this.tabIndex,
+    required this.pageController,
+    required this.selectedIndexResolver,
+    required this.child,
+    super.key,
+  });
+
+  final int tabIndex;
+  final PageController pageController;
+  final int Function() selectedIndexResolver;
+  final Widget child;
+
+  @override
+  State<_PrimaryTabKeepAlivePage> createState() =>
+      _PrimaryTabKeepAlivePageState();
+}
+
+class _PrimaryTabKeepAlivePageState extends State<_PrimaryTabKeepAlivePage>
+    with AutomaticKeepAliveClientMixin<_PrimaryTabKeepAlivePage> {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return ListenableBuilder(
+      listenable: widget.pageController,
+      builder: (BuildContext context, Widget? keptChild) {
+        final double currentPage = (widget.pageController.positions.length == 1 &&
+                widget.pageController.position.haveDimensions)
+            ? (widget.pageController.page ??
+                widget.selectedIndexResolver().toDouble())
+            : widget.selectedIndexResolver().toDouble();
+        final bool isOnstage = (currentPage - widget.tabIndex).abs() < 0.995;
+        return Offstage(
+          offstage: !isOnstage,
+          child: ExcludeSemantics(
+            excluding: !isOnstage,
+            child: keptChild,
+          ),
+        );
+      },
+      child: widget.child,
     );
   }
 }

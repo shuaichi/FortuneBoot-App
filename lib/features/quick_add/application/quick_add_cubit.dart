@@ -1733,7 +1733,65 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       return false;
     }
     if (state.isOrderV2Mode) {
-      _emitBlockedToast('单据分录模式下由单据动作决定流水类型');
+      if (state.isCopyMode || state.orderContext == null) {
+        _emitBlockedToast('单据分录模式下由单据动作决定流水类型');
+        return false;
+      }
+      if (nextBillType == 3) {
+        // 切到「转账」主动解绑关联单据并进入普通转账新建态
+        final String priorExpr = state.mainExpression;
+        final String priorRem = state.remark;
+        final bool ok = await enterCleanCreate(billType: 3);
+        if (ok && (priorExpr.trim().isNotEmpty || priorRem.trim().isNotEmpty)) {
+          emit(
+            state.copyWith(
+              mainExpression:
+                  priorExpr.trim().isNotEmpty ? priorExpr : state.mainExpression,
+              remark: priorRem.trim().isNotEmpty ? priorRem : state.remark,
+              controllerSyncNonce: state.controllerSyncNonce + 1,
+            ),
+          );
+        }
+        return ok;
+      }
+      if (nextBillType == 1 || nextBillType == 2) {
+        final CategoryTreeDomain targetDomain = nextBillType == 2
+            ? CategoryTreeDomain.income
+            : CategoryTreeDomain.expense;
+        if (state.capability.categoryTreeDomain == targetDomain) {
+          return true;
+        }
+        final FinanceOrderQuickAddContextDto ord = state.orderContext!;
+        final List<OrderActionCapability> activeActions =
+            OrderActionCapability.enrichAllowedActions(
+          orderType: ord.orderType,
+          allowedEntryActions: ord.allowedEntryActions,
+          reconciliationStatus: ord.reconciliationStatus,
+          pendingAmount: ord.pendingAmount,
+        );
+        OrderActionCapability? matched;
+        for (final OrderActionCapability cap in activeActions) {
+          if (cap.categoryTreeDomain == targetDomain &&
+              !cap.forbidsAccountSelection) {
+            matched = cap;
+            break;
+          }
+        }
+        matched ??= activeActions
+            .where((OrderActionCapability c) => c.categoryTreeDomain == targetDomain)
+            .firstOrNull;
+        if (matched == null) {
+          _emitBlockedToast(
+            CompiledLocaleCatalog.t(
+              'zh_CN',
+              'quick_add.order_action_locked_zero_pending',
+            ),
+          );
+          return false;
+        }
+        return await switchBoundOrderEntryAction(matched.actionCode);
+      }
+      _emitBlockedToast('单据分录模式下不支持该流水类型');
       return false;
     }
     final BillTypeCapability? cap = BillTypeCapability.registry[nextBillType];
@@ -3106,6 +3164,52 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     return tryAddPickedAttachments(picked);
   }
 
+  /// 从手机系统相册直接选取图片附件（`PHPickerViewController` / Android Image Picker / HarmonyOS `PhotoViewPicker`）。
+  Future<bool> pickAndAddGalleryImages() async {
+    final FilePickerPort? picker = filePickerPort;
+    if (picker == null) {
+      _emitBlockedToast('当前环境未装配文件选取端口');
+      return false;
+    }
+    final int remaining =
+        AttachmentConstraints.maxAttachmentsPerOwner - state.activeAttachmentCount;
+    if (remaining <= 0) {
+      _emitBlockedToast(
+        '单笔最多上传 ${AttachmentConstraints.maxAttachmentsPerOwner} 个票据附件',
+      );
+      return false;
+    }
+    final List<PickedAttachmentDescriptor> picked =
+        await picker.pickImageFromGallery(maxImages: remaining);
+    if (picked.isEmpty) {
+      return true;
+    }
+    return tryAddPickedAttachments(picked);
+  }
+
+  /// 从本地文件管理器选取 PDF、电子发票或文档附件（`UIDocumentPicker` / Android SAF / HarmonyOS `DocumentViewPicker`）。
+  Future<bool> pickAndAddDocumentFiles() async {
+    final FilePickerPort? picker = filePickerPort;
+    if (picker == null) {
+      _emitBlockedToast('当前环境未装配文件选取端口');
+      return false;
+    }
+    final int remaining =
+        AttachmentConstraints.maxAttachmentsPerOwner - state.activeAttachmentCount;
+    if (remaining <= 0) {
+      _emitBlockedToast(
+        '单笔最多上传 ${AttachmentConstraints.maxAttachmentsPerOwner} 个票据附件',
+      );
+      return false;
+    }
+    final List<PickedAttachmentDescriptor> picked =
+        await picker.pickDocumentFile(remainingQuota: remaining);
+    if (picked.isEmpty) {
+      return true;
+    }
+    return tryAddPickedAttachments(picked);
+  }
+
   /// 向草稿追加新选附件并即时运行五重前置门禁（违例则整批拒绝并弹脱敏 Toast，不污染已选合法列表）。
   bool tryAddPickedAttachments(List<PickedAttachmentDescriptor> candidates) {
     final List<PickedAttachmentDescriptor> combinedNew =
@@ -3672,11 +3776,25 @@ class QuickAddCubit extends Cubit<QuickAddState> {
           break;
         }
       }
+    } else if (state.capability.categoryTreeDomain ==
+        CategoryTreeDomain.income) {
+      for (final OrderActionCapability cap in activeActions) {
+        if (cap.categoryTreeDomain == CategoryTreeDomain.income &&
+            !cap.forbidsAccountSelection) {
+          chosen = cap;
+          break;
+        }
+      }
     }
     final String priorMainExpr = state.mainExpression;
     final String priorRemark = state.remark;
     final String priorCustomTitle = state.customTitle;
     final bool priorHasExplicitTitle = state.hasExplicitCustomTitle;
+    final int? priorPayeeId = state.selectedPayeeId;
+    final List<int> priorTagIds = state.selectedTagIds;
+    final List<int> priorMemberIds = state.selectedMemberIds;
+    final List<PickedAttachmentDescriptor> priorNewAttachments =
+        state.newAttachments;
     emit(state.copyWith(isOrderPickerExpanded: false));
     final bool entered = await enterCleanCreate(
       billType: chosen.mappedBillType,
@@ -3686,7 +3804,11 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     if (entered &&
         (priorMainExpr.trim().isNotEmpty ||
             priorRemark.trim().isNotEmpty ||
-            priorHasExplicitTitle)) {
+            priorHasExplicitTitle ||
+            priorPayeeId != null ||
+            priorTagIds.isNotEmpty ||
+            priorMemberIds.isNotEmpty ||
+            priorNewAttachments.isNotEmpty)) {
       emit(
         state.copyWith(
           mainExpression: priorMainExpr.trim().isNotEmpty
@@ -3698,11 +3820,55 @@ class QuickAddCubit extends Cubit<QuickAddState> {
               : state.customTitle,
           hasExplicitCustomTitle:
               priorHasExplicitTitle || state.hasExplicitCustomTitle,
+          selectedPayeeId: priorPayeeId ?? state.selectedPayeeId,
+          selectedTagIds:
+              priorTagIds.isNotEmpty ? priorTagIds : state.selectedTagIds,
+          selectedMemberIds: priorMemberIds.isNotEmpty
+              ? priorMemberIds
+              : state.selectedMemberIds,
+          newAttachments: priorNewAttachments.isNotEmpty
+              ? priorNewAttachments
+              : state.newAttachments,
           controllerSyncNonce: state.controllerSyncNonce + 1,
         ),
       );
     }
     return entered;
+  }
+
+  /// 在已绑定关联单据状态下切换「款项性质」（自动联动顶栏支出/收入高亮与分类树方向，绝不丢失已关联单据与草稿内容）。
+  Future<bool> switchBoundOrderEntryAction(String nextActionCode) async {
+    final FinanceOrderQuickAddContextDto? ord = state.orderContext;
+    if (ord == null || state.isEditMode || state.isCopyMode) {
+      return false;
+    }
+    final String normalized = nextActionCode.trim().toUpperCase();
+    if (state.orderAction?.actionCode == normalized) {
+      return true;
+    }
+    final List<OrderActionCapability> activeActions =
+        OrderActionCapability.enrichAllowedActions(
+      orderType: ord.orderType,
+      allowedEntryActions: ord.allowedEntryActions,
+      reconciliationStatus: ord.reconciliationStatus,
+      pendingAmount: ord.pendingAmount,
+    );
+    final bool isAllowed = activeActions.any(
+      (OrderActionCapability c) => c.actionCode == normalized,
+    );
+    if (!isAllowed) {
+      _emitBlockedToast(
+        CompiledLocaleCatalog.t(
+          'zh_CN',
+          'quick_add.order_action_locked_zero_pending',
+        ),
+      );
+      return false;
+    }
+    return await bindSelectedOrderOption(
+      ord,
+      preferredActionCode: normalized,
+    );
   }
 
   /// 在极速记账台内原位快捷新建单据并立即绑定记首笔本金（严格禁止携带 `expectedVersion`，往来方仅限 `FortunePayee`！）。

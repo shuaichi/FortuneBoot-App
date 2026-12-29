@@ -15,6 +15,8 @@ class DashboardState extends Equatable {
     this.isOfflinePreview = false,
     this.isNetworkDisconnected = false,
     this.monthStartDay = 1,
+    this.selectedBillingYear,
+    this.selectedBillingMonth,
     this.periodWindow,
     DashboardOverviewDto? overview,
     this.overviewError,
@@ -39,6 +41,8 @@ class DashboardState extends Equatable {
   final bool isOfflinePreview;
   final bool isNetworkDisconnected;
   final int monthStartDay;
+  final int? selectedBillingYear;
+  final int? selectedBillingMonth;
   final CustomBillingPeriodWindow? periodWindow;
 
   final DashboardOverviewDto overview;
@@ -78,6 +82,9 @@ class DashboardState extends Equatable {
     bool? isOfflinePreview,
     bool? isNetworkDisconnected,
     int? monthStartDay,
+    int? selectedBillingYear,
+    int? selectedBillingMonth,
+    bool clearSelectedBillingPeriod = false,
     CustomBillingPeriodWindow? periodWindow,
     DashboardOverviewDto? overview,
     String? overviewError,
@@ -104,6 +111,12 @@ class DashboardState extends Equatable {
       isNetworkDisconnected:
           isNetworkDisconnected ?? this.isNetworkDisconnected,
       monthStartDay: monthStartDay ?? this.monthStartDay,
+      selectedBillingYear: clearSelectedBillingPeriod
+          ? null
+          : (selectedBillingYear ?? this.selectedBillingYear),
+      selectedBillingMonth: clearSelectedBillingPeriod
+          ? null
+          : (selectedBillingMonth ?? this.selectedBillingMonth),
       periodWindow: periodWindow ?? this.periodWindow,
       overview: overview ?? this.overview,
       overviewError:
@@ -137,6 +150,8 @@ class DashboardState extends Equatable {
         isOfflinePreview,
         isNetworkDisconnected,
         monthStartDay,
+        selectedBillingYear,
+        selectedBillingMonth,
         periodWindow,
         overview,
         overviewError,
@@ -235,6 +250,49 @@ class DashboardCubit extends Cubit<DashboardState>
     await refreshAllParallel();
   }
 
+  /// 解析当前服务端时区下的真实当前账期年月 `(year, month)`。
+  (int year, int month) resolveCurrentActiveYearMonth({int? monthStartDay}) {
+    return CustomBillingPeriodWindow.resolveCurrentBillingYearMonth(
+      monthStartDay: monthStartDay ?? state.monthStartDay,
+      serverTimezone: _activeScopeCubit.state.snapshot.serverTimezone,
+      serverLocalDateOverride: _serverLocalDateOverrideProvider?.call(),
+    );
+  }
+
+  /// 选择指定历史或当前账期月份（未来月份自动拒绝，选择当前月自动复位至实时账期）并并行重拉总览/预算/排行。
+  Future<bool> selectBillingYearMonth({
+    required int year,
+    required int month,
+  }) async {
+    final int clampedMonth = month.clamp(1, 12);
+    final (int curY, int curM) = resolveCurrentActiveYearMonth();
+    if (year > curY || (year == curY && clampedMonth > curM)) {
+      return false;
+    }
+    if (year == curY && clampedMonth == curM) {
+      emit(state.copyWith(clearSelectedBillingPeriod: true));
+    } else {
+      emit(
+        state.copyWith(
+          selectedBillingYear: year,
+          selectedBillingMonth: clampedMonth,
+        ),
+      );
+    }
+    await refreshAllParallel();
+    return true;
+  }
+
+  /// 一键回到当前所属账期月份并重拉总览数据。
+  Future<void> resetToCurrentBillingMonth() async {
+    if (state.selectedBillingYear == null &&
+        state.selectedBillingMonth == null) {
+      return;
+    }
+    emit(state.copyWith(clearSelectedBillingPeriod: true));
+    await refreshAllParallel();
+  }
+
   /// 更新自定义月账期起始日（`1..31`）并持久化重拉看板。
   Future<void> updateBillingMonthStartDay(int nextStartDay) async {
     final int clamped = nextStartDay.clamp(1, 31);
@@ -253,11 +311,29 @@ class DashboardCubit extends Cubit<DashboardState>
     _lastObservedScopeRevision = snap.scopeRevision;
 
     final int monthStart = await _preferencesStore.readBillingMonthStartDay();
-    final CustomBillingPeriodWindow window = CustomBillingPeriodWindow.compute(
+    final (int curY, int curM) =
+        CustomBillingPeriodWindow.resolveCurrentBillingYearMonth(
       monthStartDay: monthStart,
       serverTimezone: snap.serverTimezone,
       serverLocalDateOverride: _serverLocalDateOverrideProvider?.call(),
     );
+    final int? selY = state.selectedBillingYear;
+    final int? selM = state.selectedBillingMonth;
+    final bool hasValidHistoricalSelection = selY != null &&
+        selM != null &&
+        (selY < curY || (selY == curY && selM < curM));
+    final CustomBillingPeriodWindow window = hasValidHistoricalSelection
+        ? CustomBillingPeriodWindow.computeForYearMonth(
+            year: selY,
+            month: selM,
+            monthStartDay: monthStart,
+            serverTimezone: snap.serverTimezone,
+          )
+        : CustomBillingPeriodWindow.compute(
+            monthStartDay: monthStart,
+            serverTimezone: snap.serverTimezone,
+            serverLocalDateOverride: _serverLocalDateOverrideProvider?.call(),
+          );
 
     if (!snap.hasAuthenticatedSession ||
         snap.bookId == null ||

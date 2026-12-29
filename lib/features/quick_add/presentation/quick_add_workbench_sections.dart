@@ -582,6 +582,9 @@ class _QuickAddStructuredFormSectionsState
   void initState() {
     super.initState();
     _syncAutoExpandForEditSession();
+    if (state.orderContext != null && !state.isEditMode && !state.isCopyMode) {
+      _isMoreOptionsExpanded = true;
+    }
   }
 
   @override
@@ -590,6 +593,12 @@ class _QuickAddStructuredFormSectionsState
     if (oldWidget.state.editingBillId != widget.state.editingBillId ||
         oldWidget.state.sessionMode != widget.state.sessionMode) {
       _syncAutoExpandForEditSession();
+    }
+    if (widget.state.orderContext != null &&
+        oldWidget.state.orderContext == null &&
+        !widget.state.isEditMode &&
+        !widget.state.isCopyMode) {
+      _isMoreOptionsExpanded = true;
     }
     if ((widget.state.discountEnabled || widget.state.feeEnabled) &&
         !(oldWidget.state.discountEnabled || oldWidget.state.feeEnabled)) {
@@ -1810,10 +1819,7 @@ class _QuickAddStructuredFormSectionsState
           ? context.t('quick_add.s_5e421b1d', <String, Object?>{'p0': count})
           : context.t('quick_add.s_6a2353bf'),
       borderRadius: BorderRadius.circular(12.0),
-      onTap: () {
-        widget.onNonAmountControlInteract?.call();
-        cubit.pickAndAddAttachments();
-      },
+      onTap: () => _openAttachmentSourceSheet(context),
       child: Center(
         child: Stack(
           clipBehavior: Clip.none,
@@ -1996,19 +2002,36 @@ class _QuickAddStructuredFormSectionsState
       );
     }
 
-    // 6. 关联报销 / 借贷单行（点击弹出干净毛玻璃底部面板）
+    // 6. 关联单据行 + 动态滑出的「款项性质」单行对称选择器
     if (!state.isEditMode && !state.isCopyMode) {
-      addRow(
-        _buildGroupedDisclosureRow(
-          rowKey: const ValueKey<String>('quick_add_bind_order_row'),
-          surfaces: surfaces,
-          expandedScale: expandedScale,
-          icon: Icons.receipt_long_rounded,
-          badgeTone: HigBadgeTone.orderIndigo,
-          label: context.t('quick_add.s_168cca9c'),
-          valueText: _formatOrderRowValue(context),
-          isPlaceholder: state.orderContext == null,
-          onTap: () => _openOrderBindingBottomSheet(context),
+      final Widget bindRow = _buildGroupedDisclosureRow(
+        rowKey: const ValueKey<String>('quick_add_bind_order_row'),
+        surfaces: surfaces,
+        expandedScale: expandedScale,
+        icon: Icons.receipt_long_rounded,
+        badgeTone: HigBadgeTone.orderIndigo,
+        label: context.t('quick_add.s_168cca9c'),
+        valueText: _formatOrderRowValue(context),
+        isPlaceholder: state.orderContext == null,
+        onTap: () => _openOrderBindingBottomSheet(context),
+      );
+      addRow(bindRow);
+      rows.add(
+        ClipRect(
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutQuart,
+            alignment: Alignment.topCenter,
+            child: state.orderContext == null
+                ? const SizedBox.shrink()
+                : _buildInlineOrderEntryNatureRow(
+                    context: context,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    isDark: isDark,
+                    expandedScale: expandedScale,
+                  ),
+          ),
         ),
       );
     }
@@ -2056,6 +2079,180 @@ class _QuickAddStructuredFormSectionsState
     );
 
     return rows;
+  }
+
+  Future<void> _openAttachmentSourceSheet(BuildContext context) async {
+    widget.onNonAmountControlInteract?.call();
+    final HigAttachmentSourceChoice? choice =
+        await HigAttachmentSourceSheet.show(
+      context: context,
+      title: context.t('media_picker.sheet_title'),
+      galleryTitle: context.t('media_picker.pick_from_gallery'),
+      gallerySubtitle: context.t('media_picker.pick_from_gallery_sub'),
+      documentTitle: context.t('media_picker.pick_from_documents'),
+      documentSubtitle: context.t('media_picker.pick_from_documents_sub'),
+      cancelLabel: context.t('media_picker.cancel'),
+    );
+    if (choice == HigAttachmentSourceChoice.galleryImages) {
+      await cubit.pickAndAddGalleryImages();
+    } else if (choice == HigAttachmentSourceChoice.localDocuments) {
+      await cubit.pickAndAddDocumentFiles();
+    }
+  }
+
+  Widget _buildInlineOrderEntryNatureRow({
+    required BuildContext context,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool isDark,
+    required bool expandedScale,
+  }) {
+    final FinanceOrderQuickAddContextDto ord = state.orderContext!;
+    final List<OrderActionCapability> natureItems =
+        OrderActionCapability.quickAddNatureActionsForOrderType(
+      ord.orderType,
+      currentActionCode: state.orderAction?.actionCode,
+    );
+    if (natureItems.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final Set<String> unlockedCodes = OrderActionCapability.enrichAllowedActions(
+      orderType: ord.orderType,
+      allowedEntryActions: ord.allowedEntryActions,
+      reconciliationStatus: ord.reconciliationStatus,
+      pendingAmount: ord.pendingAmount,
+    ).map((OrderActionCapability c) => c.actionCode).toSet();
+
+    final String activeCode =
+        state.orderAction?.actionCode ?? natureItems.first.actionCode;
+
+    final Widget segmentedRow = DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces.insetSurface,
+        borderRadius: BorderRadius.circular(12.0),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3.0),
+        child: Row(
+          children: <Widget>[
+            for (int i = 0; i < natureItems.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: 4.0),
+              Expanded(
+                child: Builder(
+                  builder: (BuildContext context) {
+                    final OrderActionCapability cap = natureItems[i];
+                    final bool isSelected = cap.actionCode == activeCode;
+                    final bool isUnlocked =
+                        unlockedCodes.contains(cap.actionCode);
+                    final String label =
+                        cap.labelForLocale(context.languageCode);
+                    return HigTouchTarget(
+                      key: ValueKey<String>(
+                        'quick_add_order_action_${cap.actionCode}',
+                      ),
+                      semanticsLabel: label,
+                      onTap: () {
+                        widget.onNonAmountControlInteract?.call();
+                        cubit.switchBoundOrderEntryAction(cap.actionCode);
+                      },
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? surfaces.cardPrimary
+                              : const Color(0x00000000),
+                          borderRadius: BorderRadius.circular(9.5),
+                          border: isSelected
+                              ? Border.all(color: surfaces.cardDivider)
+                              : null,
+                        ),
+                        child: SizedBox(
+                          height: 40.0,
+                          child: Center(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6.0),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? semantic.focusBlue.foreground
+                                        : (isUnlocked
+                                            ? surfaces.primaryInk
+                                            : surfaces.disabledForeground),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    return DecoratedBox(
+      key: const ValueKey<String>('quick_add_order_entry_action_row'),
+      decoration: BoxDecoration(
+        color: isDark
+            ? HigColorTokens.insetSecondaryDark.withValues(alpha: 0.45)
+            : HigColorTokens.subtleRowLight,
+        border: Border(
+          top: BorderSide(
+            color: isDark
+                ? HigColorTokens.insetSecondaryDark
+                : HigColorTokens.cardDividerLight,
+            width: HigCupertinoMetrics.hairlineThickness,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 10.0),
+        child: expandedScale
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    context.t('quick_add.order_entry_nature_label'),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: surfaces.secondaryInk,
+                    ),
+                  ),
+                  const SizedBox(height: 8.0),
+                  segmentedRow,
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  Text(
+                    context.t('quick_add.order_entry_nature_label'),
+                    style: TextStyle(
+                      fontSize: 13.0,
+                      fontWeight: FontWeight.w600,
+                      color: surfaces.secondaryInk,
+                    ),
+                  ),
+                  const SizedBox(width: 12.0),
+                  Expanded(child: segmentedRow),
+                ],
+              ),
+      ),
+    );
   }
 
   Widget _buildInlineMonochromeExtrasPanel({

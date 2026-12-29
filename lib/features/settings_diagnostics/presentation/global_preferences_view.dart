@@ -559,69 +559,279 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
               context.t('settings_diagnostics.s_7873dc58'),
               style: TextStyle(fontSize: 12.0, color: surfaces.secondaryInk),
             ),
-            const SizedBox(height: 6.0),
-            Wrap(
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                HigActionChip(
-                  key: const ValueKey<String>('pref_finance_color_modeA'),
-                  label: context.t('settings_diagnostics.s_4e3aa32e'),
-                  selected:
-                      prefs.financeColorMode == ConvergedFinanceColorMode.modeA,
-                  onTap: () => widget.cubit.setFinanceColorMode(
-                    ConvergedFinanceColorMode.modeA,
+            const SizedBox(height: 8.0),
+            Builder(
+              builder: (BuildContext context) {
+                final TextScaler scaler = MediaQuery.textScalerOf(context);
+                final bool isExpandedColorScale = scaler is HigTypographyScale
+                    ? scaler.isExpandedAccessibilityLayout
+                    : (scaler.scale(10.0) / 10.0) >= 1.35;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    DecoratedBox(
+                      key: const ValueKey<String>(
+                        'pref_finance_color_grouped_list',
+                      ),
+              decoration: BoxDecoration(
+                color: surfaces.insetSurface,
+                borderRadius: BorderRadius.circular(16.0),
+                border: Border.all(color: surfaces.cardDivider),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _buildAlignedFinanceColorOptionRow(
+                    rowKeyName: 'pref_finance_color_modeA',
+                    mode: ConvergedFinanceColorMode.modeA,
+                    label: context.t('settings_diagnostics.s_4e3aa32e'),
+                    selected: prefs.financeColorMode ==
+                        ConvergedFinanceColorMode.modeA,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    expandedScale: isExpandedColorScale,
                   ),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('pref_finance_color_modeB'),
-                  label: context.t('settings_diagnostics.s_0eff22e1'),
-                  selected:
-                      prefs.financeColorMode == ConvergedFinanceColorMode.modeB,
-                  onTap: () => widget.cubit.setFinanceColorMode(
-                    ConvergedFinanceColorMode.modeB,
+                  const HigInsetHairline(indent: 42.0),
+                  _buildAlignedFinanceColorOptionRow(
+                    rowKeyName: 'pref_finance_color_modeB',
+                    mode: ConvergedFinanceColorMode.modeB,
+                    label: context.t('settings_diagnostics.s_0eff22e1'),
+                    selected: prefs.financeColorMode ==
+                        ConvergedFinanceColorMode.modeB,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    expandedScale: isExpandedColorScale,
                   ),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('pref_finance_color_modeC'),
-                  label: context.t('settings_diagnostics.s_fc183820'),
-                  selected:
-                      prefs.financeColorMode == ConvergedFinanceColorMode.modeC,
-                  onTap: () => widget.cubit.setFinanceColorMode(
-                    ConvergedFinanceColorMode.modeC,
+                  const HigInsetHairline(indent: 42.0),
+                  _buildAlignedFinanceColorOptionRow(
+                    rowKeyName: 'pref_finance_color_modeC',
+                    mode: ConvergedFinanceColorMode.modeC,
+                    label: context.t('settings_diagnostics.s_fc183820'),
+                    selected: prefs.financeColorMode ==
+                        ConvergedFinanceColorMode.modeC,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    expandedScale: isExpandedColorScale,
                   ),
-                ),
-                HigActionChip(
-                  key: const ValueKey<String>('pref_finance_color_modeD'),
-                  label: context.t('settings_diagnostics.s_449799a2'),
-                  selected:
-                      prefs.financeColorMode == ConvergedFinanceColorMode.modeD,
-                  onTap: () => widget.cubit.setFinanceColorMode(
-                    ConvergedFinanceColorMode.modeD,
+                  const HigInsetHairline(indent: 42.0),
+                  _buildAlignedFinanceColorOptionRow(
+                    rowKeyName: 'pref_finance_color_modeD',
+                    mode: ConvergedFinanceColorMode.modeD,
+                    label: context.t('settings_diagnostics.s_449799a2'),
+                    selected: prefs.financeColorMode ==
+                        ConvergedFinanceColorMode.modeD,
+                    semantic: semantic,
+                    surfaces: surfaces,
+                    expandedScale: isExpandedColorScale,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 10.0),
-            Wrap(
-              key: const ValueKey<String>('finance_color_live_preview_strip'),
-              spacing: 8.0,
-              runSpacing: 8.0,
-              children: <Widget>[
-                _buildSemanticPreviewBadge(
-                  keyName: 'preview_income_badge',
-                  label: context.t('settings_diagnostics.s_59ba2f12'),
-                  card: semantic.positiveInflow,
+            if (isExpandedColorScale)
+              Column(
+                key: const ValueKey<String>(
+                  'finance_color_live_preview_strip',
                 ),
-                _buildSemanticPreviewBadge(
-                  keyName: 'preview_expense_badge',
-                  label: context.t('settings_diagnostics.s_903eec0c'),
-                  card: semantic.negativeOutflow,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _buildSemanticPreviewBadge(
+                    keyName: 'preview_income_badge',
+                    label: context.t('settings_diagnostics.s_59ba2f12'),
+                    card: semantic.positiveInflow,
+                  ),
+                  const SizedBox(height: 8.0),
+                  _buildSemanticPreviewBadge(
+                    keyName: 'preview_expense_badge',
+                    label: context.t('settings_diagnostics.s_903eec0c'),
+                    card: semantic.negativeOutflow,
+                  ),
+                ],
+              )
+            else
+              IntrinsicHeight(
+                key: const ValueKey<String>(
+                  'finance_color_live_preview_strip',
                 ),
-              ],
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(
+                      child: _buildSemanticPreviewBadge(
+                        keyName: 'preview_income_badge',
+                        label: context.t('settings_diagnostics.s_59ba2f12'),
+                        card: semantic.positiveInflow,
+                      ),
+                    ),
+                    const SizedBox(width: 8.0),
+                    Expanded(
+                      child: _buildSemanticPreviewBadge(
+                        keyName: 'preview_expense_badge',
+                        label: context.t('settings_diagnostics.s_903eec0c'),
+                        card: semantic.negativeOutflow,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+                  ],
+                );
+              },
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildAlignedFinanceColorOptionRow({
+    required String rowKeyName,
+    required ConvergedFinanceColorMode mode,
+    required String label,
+    required bool selected,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required bool expandedScale,
+  }) {
+    final FortuneSemanticTheme modeTheme = FortuneSemanticTheme.resolve(
+      brightness: semantic.brightness,
+      financeColorMode: FinanceColorMode.fromConverged(mode),
+    );
+    final String inflowSample =
+        context.t('settings_diagnostics.color_sample_inflow');
+    final String outflowSample =
+        context.t('settings_diagnostics.color_sample_outflow');
+
+    Widget buildFixedTabularPill(SemanticColorCard card, String text) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: card.tintSurface,
+          borderRadius: BorderRadius.circular(9.0),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 66.0, minHeight: 28.0),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w700,
+                    color: card.foreground,
+                    fontFeatures: HigTextStyles.tabularFigureFeatures,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return HigCupertinoPressableRow(
+      rowKey: ValueKey<String>(rowKeyName),
+      minHeight: 52.0,
+      selected: selected,
+      semanticsLabel: label,
+      onTap: () => widget.cubit.setFinanceColorMode(mode),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+        child: expandedScale
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Icon(
+                        selected
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        size: 20.0,
+                        color: selected
+                            ? semantic.focusBlue.foreground
+                            : surfaces.mutedInk,
+                      ),
+                      const SizedBox(width: 10.0),
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          label,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: selected
+                                ? semantic.focusBlue.foreground
+                                : surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8.0),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 30.0),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: buildFixedTabularPill(
+                            modeTheme.positiveInflow,
+                            inflowSample,
+                          ),
+                        ),
+                        const SizedBox(width: 8.0),
+                        Expanded(
+                          child: buildFixedTabularPill(
+                            modeTheme.negativeOutflow,
+                            outflowSample,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  Icon(
+                    selected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 20.0,
+                    color: selected
+                        ? semantic.focusBlue.foreground
+                        : surfaces.mutedInk,
+                  ),
+                  const SizedBox(width: 10.0),
+                  Expanded(
+                    child: BalancedCjkLabel(
+                      label,
+                      maxLines: 2,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color: selected
+                            ? semantic.focusBlue.foreground
+                            : surfaces.primaryInk,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8.0),
+                  buildFixedTabularPill(modeTheme.positiveInflow, inflowSample),
+                  const SizedBox(width: 6.0),
+                  buildFixedTabularPill(
+                    modeTheme.negativeOutflow,
+                    outflowSample,
+                  ),
+                ],
+              ),
       ),
     );
   }
@@ -641,12 +851,16 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.0,
-            fontWeight: FontWeight.w700,
-            color: card.foreground,
+        child: Center(
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.0,
+              fontWeight: FontWeight.w700,
+              color: card.foreground,
+              fontFeatures: HigTextStyles.tabularFigureFeatures,
+            ),
           ),
         ),
       ),

@@ -17,5 +17,10 @@ import UIKit
     ) {
       FortuneQrScannerPlugin.register(with: qrRegistrar)
     }
+    if let mediaRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "FortuneMediaPickerPlugin"
+    ) {
+      FortuneMediaPickerPlugin.register(with: mediaRegistrar)
+    }
   }
 }
