@@ -31,6 +31,8 @@ class SysProfileApiService implements UserProfileLifecyclePort {
     this.draftAndPendingStore,
     this.draftKeyringStore,
     this.secureVault,
+    MultiSessionVaultStore? multiSessionVaultStore,
+    SavedLoginCredentialVault? savedLoginCredentialVault,
     this.ohosSnapshotBridge,
     this.rsaEncryptor = const RsaPasswordEncryptor(),
     this.endpointGuard = const HttpsOnlyEndpointGuard(),
@@ -39,7 +41,14 @@ class SysProfileApiService implements UserProfileLifecyclePort {
     this.onReloginRequiredWithUsername,
     this.onAccountDeletedRoutedToLogin,
     this.logger,
-  });
+  })  : multiSessionVaultStore = multiSessionVaultStore ??
+            (secureVault == null
+                ? null
+                : MultiSessionVaultStore(secureVault: secureVault)),
+        savedLoginCredentialVault = savedLoginCredentialVault ??
+            (secureVault == null
+                ? null
+                : SavedLoginCredentialVault(secureVault: secureVault));
 
   final FortuneApiClient? Function() apiClientProvider;
   final ActiveSessionVault activeSessionVault;
@@ -49,6 +58,8 @@ class SysProfileApiService implements UserProfileLifecyclePort {
   final EncryptedDraftAndPendingStore? draftAndPendingStore;
   final DraftKeyringStore? draftKeyringStore;
   final SecureVaultPort? secureVault;
+  final MultiSessionVaultStore? multiSessionVaultStore;
+  final SavedLoginCredentialVault? savedLoginCredentialVault;
   final OhosDesktopSnapshotBridge? ohosSnapshotBridge;
   final RsaPasswordEncryptor rsaEncryptor;
   final HttpsOnlyEndpointGuard endpointGuard;
@@ -243,7 +254,25 @@ class SysProfileApiService implements UserProfileLifecyclePort {
       rethrow;
     }
 
-    // 改密成功闭环：sessionEpoch++、清空当前活跃 JWT 与应用锁会话锚点、保留设备级 PIN fortune.v3.app_lock.verifier、触发鸿蒙图 7F 场景 C
+    // 改密成功闭环：sessionEpoch++、清空当前活跃 JWT 与多会话旧票/旧记住密码、保留设备级 PIN fortune.v3.app_lock.verifier、触发鸿蒙图 7F 场景 C
+    final ActiveSessionRecord preEvictRec = activeSessionVault.currentRecord;
+    final int preEvictUserId = preEvictRec.userId ??
+        activeScopeCubit.state.snapshot.userId ??
+        activeScopeCubit.state.currentUser?.userInfo.userId ??
+        0;
+    if (multiSessionVaultStore != null && preEvictUserId > 0) {
+      await multiSessionVaultStore!.purgeForUserScopeAndVerifyEmpty(
+        serverOriginId: client.origin.originId,
+        userId: preEvictUserId,
+        username: currentUsername,
+      );
+    }
+    if (savedLoginCredentialVault != null) {
+      await savedLoginCredentialVault!.purgeForUserScopeAndVerifyEmpty(
+        serverOriginId: client.origin.originId,
+        username: currentUsername,
+      );
+    }
     await activeSessionVault.evictActiveSessionAndBumpEpoch();
     await secureVault?.delete(
       namespace: VaultNamespace.activeSession,
@@ -295,6 +324,9 @@ class SysProfileApiService implements UserProfileLifecyclePort {
         activeScopeCubit.state.currentUser?.userInfo.userId ??
         0;
     final String? retiringJwt = preDeleteSession.jwtToken;
+    final String targetUsername = activeScopeCubit.state.username.trim().isNotEmpty
+        ? activeScopeCubit.state.username.trim()
+        : (activeScopeCubit.state.currentUser?.userInfo.username.trim() ?? '');
 
     // 全基线（含 db214a9 / 839f0b2 / v1.8.2-freeze）统一拉取 /getRsaPublicKey 执行 PKCS#1 加密
     final String rsaPublicKey = await _resolveRsaPublicKey(client);
@@ -360,6 +392,21 @@ class SysProfileApiService implements UserProfileLifecyclePort {
       }
     }
 
+    // 3b. 物理擦除 MultiSessionVaultStore 与 SavedLoginCredentialVault 中当前 (serverId, userId/username) 全部密文记录（G-M5-04）
+    if (multiSessionVaultStore != null) {
+      await multiSessionVaultStore!.purgeForUserScopeAndVerifyEmpty(
+        serverOriginId: targetServerId,
+        userId: targetUserId,
+        username: targetUsername,
+      );
+    }
+    if (savedLoginCredentialVault != null) {
+      await savedLoginCredentialVault!.purgeForUserScopeAndVerifyEmpty(
+        serverOriginId: targetServerId,
+        username: targetUsername,
+      );
+    }
+
     // 4. 触发鸿蒙桌面卡片图 7F 场景 C（先落盘 clearRequired = true 墓碑再清扫 23 键与 EL2 RdbStore）
     final OhosPurgeResult ohosResult = ohosSnapshotBridge != null
         ? await ohosSnapshotBridge!.purgeLegacyAndEnsureEmpty()
@@ -395,6 +442,20 @@ class SysProfileApiService implements UserProfileLifecyclePort {
           userId: targetUserId,
         );
 
+    final int multiSessionRemaining = multiSessionVaultStore != null
+        ? await multiSessionVaultStore!.countRemainingForUserScope(
+            serverOriginId: targetServerId,
+            userId: targetUserId,
+            username: targetUsername,
+          )
+        : 0;
+    final int savedCredsRemaining = savedLoginCredentialVault != null
+        ? await savedLoginCredentialVault!.countRemainingForUserScope(
+            serverOriginId: targetServerId,
+            username: targetUsername,
+          )
+        : 0;
+
     final String? preservedPinVerifier = await secureVault?.read(
       namespace: VaultNamespace.appLockVerifier,
       key: LegacyStorageKeys.v3AppLockVerifier,
@@ -413,13 +474,16 @@ class SysProfileApiService implements UserProfileLifecyclePort {
       deviceAppLockVerifierPreserved:
           preservedPinVerifier != null && preservedPinVerifier.isNotEmpty,
       ohosPurgeResult: ohosResult,
+      multiSessionRemainingCountForScope: multiSessionRemaining,
+      savedCredentialsRemainingCountForScope: savedCredsRemaining,
     );
 
     if (!report.isZeroResidualVerified) {
       throw StateError(
         '账号自助注销作用域密码学粉碎回读校验未归零: '
         'jwt=$activeJwtRemaining, outbox=$outboxRemaining, '
-        'drafts=$draftsRemaining, pending=$pendingRemaining, hasDek=$hasDek',
+        'drafts=$draftsRemaining, pending=$pendingRemaining, '
+        'multiSession=$multiSessionRemaining, savedCreds=$savedCredsRemaining, hasDek=$hasDek',
       );
     }
 
@@ -461,14 +525,32 @@ class SysProfileApiService implements UserProfileLifecyclePort {
 
   Future<void> _persistUpdatedCachedUserInfo() async {
     final CurrentLoginUserDto? cur = activeScopeCubit.state.currentUser;
-    if (cur == null || secureVault == null) {
+    if (cur == null) {
       return;
     }
-    await secureVault!.write(
-      namespace: VaultNamespace.activeSession,
-      key: LegacyStorageKeys.v3CachedUserInfo,
-      value: cur.toJsonString(),
-    );
+    final String encoded = cur.toJsonString();
+    if (secureVault != null) {
+      await secureVault!.write(
+        namespace: VaultNamespace.activeSession,
+        key: LegacyStorageKeys.v3CachedUserInfo,
+        value: encoded,
+      );
+    }
+    final String activeServerId = activeSessionVault.currentRecord.serverId.isNotEmpty
+        ? activeSessionVault.currentRecord.serverId
+        : activeScopeCubit.state.snapshot.serverId;
+    if (multiSessionVaultStore != null &&
+        activeServerId.isNotEmpty &&
+        cur.userInfo.userId > 0) {
+      await multiSessionVaultStore!.updateUserProfileSnapshot(
+        serverId: activeServerId,
+        userId: cur.userInfo.userId,
+        username: cur.userInfo.username,
+        nickname: cur.userInfo.nickname,
+        avatar: cur.userInfo.avatar,
+        cachedUserInfoJson: encoded,
+      );
+    }
   }
 
   static String _extractAvatarImgUrl(Object? data) {

@@ -183,11 +183,20 @@ class AuthOnboardingApiService {
     required this.activeScopeCubit,
     this.appLockController,
     this.secureVault,
+    MultiSessionVaultStore? multiSessionVaultStore,
+    SavedLoginCredentialVault? savedLoginCredentialVault,
     this.ohosSnapshotBridge,
     this.rsaEncryptor = const RsaPasswordEncryptor(),
     this.endpointGuard = const HttpsOnlyEndpointGuard(),
     this.logger,
-  });
+  })  : multiSessionVaultStore = multiSessionVaultStore ??
+            (secureVault == null
+                ? null
+                : MultiSessionVaultStore(secureVault: secureVault)),
+        savedLoginCredentialVault = savedLoginCredentialVault ??
+            (secureVault == null
+                ? null
+                : SavedLoginCredentialVault(secureVault: secureVault));
 
   final FortuneApiClient Function(ServerOriginKey origin) apiClientResolver;
   final TofuTlsHttpClientFactory tlsClientFactory;
@@ -196,6 +205,8 @@ class AuthOnboardingApiService {
   final ActiveScopeCubit activeScopeCubit;
   AppLockController? appLockController;
   final SecureVaultPort? secureVault;
+  final MultiSessionVaultStore? multiSessionVaultStore;
+  final SavedLoginCredentialVault? savedLoginCredentialVault;
   final OhosDesktopSnapshotBridge? ohosSnapshotBridge;
   final RsaPasswordEncryptor rsaEncryptor;
   final HttpsOnlyEndpointGuard endpointGuard;
@@ -523,6 +534,7 @@ class AuthOnboardingApiService {
     required String rsaPublicKeyBase64,
     required bool isCaptchaOn,
     String serverTimezone = kDefaultServerTimezone,
+    String apiVersion = '',
     String captchaCode = '',
     String captchaCodeKey = '',
   }) async {
@@ -569,7 +581,9 @@ class AuthOnboardingApiService {
       userId: loggedInUserId,
     );
 
-    await activeSessionVault.establishSession(
+    await _syncCurrentActiveScopeToMultiSessionIfPresent();
+    final ActiveSessionRecord establishedRecord =
+        await activeSessionVault.establishSession(
       serverId: origin.originId,
       serverBaseUrl: origin.originUrl,
       userId: loggedInUserId,
@@ -607,6 +621,40 @@ class AuthOnboardingApiService {
       username: tokenDto.currentUser.userInfo.username,
       userId: loggedInUserId,
     );
+    if (multiSessionVaultStore != null) {
+      await multiSessionVaultStore!.upsertSession(
+        MultiSessionEntry(
+          profileId: MultiSessionEntry.buildProfileId(
+            serverOriginUrl: origin.originUrl,
+            apiPathPrefix: origin.apiPrefix,
+            userId: loggedInUserId,
+          ),
+          serverOrigin: origin.originUrl,
+          serverId: origin.originId,
+          apiPathPrefix: origin.apiPrefix,
+          apiVersion: apiVersion,
+          serverTimezone: serverTimezone,
+          userId: loggedInUserId,
+          username: tokenDto.currentUser.userInfo.username,
+          nickname: tokenDto.currentUser.userInfo.nickname,
+          avatar: tokenDto.currentUser.userInfo.avatar,
+          jwtToken: tokenDto.token,
+          jwtExpiresAtEpochSeconds:
+              establishedRecord.jwtExpiresAtEpochSeconds ??
+                  ActiveSessionVault.extractJwtExpOrConservativeFallback(
+                    tokenDto.token,
+                  ),
+          groupId: persistedScope?.groupId,
+          groupRoleCode: persistedScope?.groupRole.numericCode,
+          groupName: persistedScope?.groupName ?? '',
+          bookId: persistedScope?.bookId,
+          bookName: persistedScope?.bookName ?? '',
+          baseCurrency: persistedScope?.baseCurrency ?? 'CNY',
+          cachedUserInfoJson: tokenDto.currentUser.toJsonString(),
+          lastActiveAt: DateTime.now().toUtc().toIso8601String(),
+        ),
+      );
+    }
 
     logger?.info(
       'auth_login',
@@ -822,6 +870,22 @@ class AuthOnboardingApiService {
     final FortuneApiClient client = apiClientResolver(origin);
     await client.putJson('/system/user/profile/password', body: body);
 
+    final int? pwdUserId = activeSessionVault.currentRecord.userId ??
+        activeScopeCubit.state.snapshot.userId;
+    final String pwdUsername = activeScopeCubit.state.username;
+    if (multiSessionVaultStore != null && pwdUserId != null && pwdUserId > 0) {
+      await multiSessionVaultStore!.purgeForUserScopeAndVerifyEmpty(
+        serverOriginId: origin.originId,
+        userId: pwdUserId,
+        username: pwdUsername,
+      );
+    }
+    if (savedLoginCredentialVault != null && pwdUsername.trim().isNotEmpty) {
+      await savedLoginCredentialVault!.purgeForUserScopeAndVerifyEmpty(
+        serverOriginId: origin.originId,
+        username: pwdUsername,
+      );
+    }
     await activeSessionVault.evictActiveSessionAndBumpEpoch();
     await secureVault?.delete(
       namespace: VaultNamespace.activeSession,
@@ -847,21 +911,21 @@ class AuthOnboardingApiService {
   /// 安全主动退出登录（`POST /logout` + `ServerRevocationOutboxStore` 离线防丢队列 + 鸿蒙卡片墓碑清零 + 保留本机 PIN）。
   Future<void> logoutSafely({ServerOriginKey? explicitOrigin}) async {
     final ActiveSessionRecord currentRec = activeSessionVault.currentRecord;
-    ServerOriginKey? resolvedOrigin = explicitOrigin;
-    if (resolvedOrigin == null && currentRec.serverBaseUrl.trim().isNotEmpty) {
+    ServerOriginKey? resolvedOrigin;
+    if (currentRec.serverBaseUrl.trim().isNotEmpty) {
       try {
-        final Uri baseUri = endpointGuard.parseAndValidateUrl(
+        resolvedOrigin = validateAndNormalizeOrigin(
           currentRec.serverBaseUrl,
-        );
-        resolvedOrigin = ServerOriginKey.fromValidatedUri(
-          baseUri,
-          apiPrefix: currentRec.apiPrefix,
+          explicitApiPrefix: currentRec.apiPrefix,
         );
       } on Object {
         resolvedOrigin = null;
       }
     }
+    resolvedOrigin ??= explicitOrigin;
 
+    final int? logoutUserId =
+        currentRec.userId ?? activeScopeCubit.state.snapshot.userId;
     if (currentRec.hasActiveJwt && resolvedOrigin != null) {
       await outboxStore.enqueueDeduplicatedAndVerifyReadback(
         serverOriginKey: resolvedOrigin.originId,
@@ -871,8 +935,17 @@ class AuthOnboardingApiService {
             ActiveSessionVault.extractJwtExpOrConservativeFallback(
               currentRec.jwtToken!,
             ),
-        userId: currentRec.userId ?? activeScopeCubit.state.snapshot.userId,
+        userId: logoutUserId,
       );
+    }
+    if (multiSessionVaultStore != null && logoutUserId != null && logoutUserId > 0) {
+      final String targetOriginId = resolvedOrigin?.originId ?? currentRec.serverId;
+      if (targetOriginId.isNotEmpty) {
+        await multiSessionVaultStore!.purgeForUserScopeAndVerifyEmpty(
+          serverOriginId: targetOriginId,
+          userId: logoutUserId,
+        );
+      }
     }
 
     await activeSessionVault.evictActiveSessionAndBumpEpoch();
@@ -896,6 +969,164 @@ class AuthOnboardingApiService {
       logger?.warning(
         'auth_logout',
         '主动登出时在线 POST /logout 暂未可达，旧票已安全留存于 ServerRevocationOutboxStore 待联网补发: $e',
+      );
+    }
+  }
+
+  /// 将当前活跃账本作用域同步回 `MultiSessionVaultStore`，保证切走后再切回能精准恢复上次浏览的分组与账本。
+  Future<void> _syncCurrentActiveScopeToMultiSessionIfPresent() async {
+    if (multiSessionVaultStore == null) {
+      return;
+    }
+    final ActiveSessionRecord curRec = activeSessionVault.currentRecord;
+    final ActiveScopeState scopeState = activeScopeCubit.state;
+    final int? curUid = curRec.userId ?? scopeState.snapshot.userId;
+    if (!curRec.hasActiveJwt || curUid == null || curUid <= 0) {
+      return;
+    }
+    await multiSessionVaultStore!.updateScopeSnapshot(
+      serverId: curRec.serverId,
+      userId: curUid,
+      groupId: scopeState.snapshot.groupId,
+      groupRoleCode: scopeState.groupRole?.numericCode,
+      groupName: scopeState.activeGroupName,
+      bookId: scopeState.snapshot.bookId,
+      bookName: scopeState.activeBookName,
+      baseCurrency: scopeState.snapshot.baseCurrency,
+    );
+  }
+
+  /// 多服务器 / 多账号无感免密秒切：
+  /// **铁律：切换 != 退出！绝不对原会话调用 `/logout`，原会话 Token 完好保留在 `MultiSessionVaultStore` 中；**
+  /// 原子切换 `ActiveSessionVault`、`ActiveScopeCubit` 与 `AppLockController` 锚点。
+  Future<ServerOriginKey> activateSavedMultiSession(
+    MultiSessionEntry target,
+  ) async {
+    await _syncCurrentActiveScopeToMultiSessionIfPresent();
+    final ServerOriginKey targetOrigin = validateAndNormalizeOrigin(
+      target.serverOrigin,
+      explicitApiPrefix: target.apiPathPrefix,
+    );
+
+    await activeSessionVault.establishSession(
+      serverId: targetOrigin.originId,
+      serverBaseUrl: targetOrigin.originUrl,
+      userId: target.userId,
+      jwtToken: target.jwtToken,
+      apiPrefix: targetOrigin.apiPrefix,
+      serverTimezone: target.serverTimezone,
+    );
+
+    CurrentLoginUserDto? restoredUser;
+    if (target.cachedUserInfoJson != null &&
+        target.cachedUserInfoJson!.trim().isNotEmpty) {
+      try {
+        restoredUser = CurrentLoginUserDto.fromJson(
+          _asJsonMap(target.cachedUserInfoJson),
+        );
+      } on Object {
+        restoredUser = null;
+      }
+      await secureVault?.write(
+        namespace: VaultNamespace.activeSession,
+        key: LegacyStorageKeys.v3CachedUserInfo,
+        value: target.cachedUserInfoJson!,
+      );
+    } else {
+      restoredUser = CurrentLoginUserDto(
+        userInfo: UserDto(
+          userId: target.userId,
+          username: target.username,
+          nickname: target.nickname,
+          avatar: target.avatar ?? '',
+        ),
+        roleKey: '',
+        permissions: const <String>{},
+      );
+      await secureVault?.write(
+        namespace: VaultNamespace.activeSession,
+        key: LegacyStorageKeys.v3CachedUserInfo,
+        value: restoredUser.toJsonString(),
+      );
+    }
+
+    final PersistedActiveScopeRecord? persistedScope =
+        await activeScopeCubit.readPersistedScopeForAccount(
+      serverId: targetOrigin.originId,
+      userId: target.userId,
+    );
+
+    final int? effectiveGroupId = target.groupId ?? persistedScope?.groupId;
+    final GroupRole? effectiveRole =
+        GroupRole.tryParseWire(target.groupRoleCode) ??
+            persistedScope?.groupRole;
+    final int? effectiveBookId = target.bookId ?? persistedScope?.bookId;
+    final String effectiveGroupName = target.groupName.trim().isNotEmpty
+        ? target.groupName.trim()
+        : (persistedScope?.groupName ?? '');
+    final String effectiveBookName = target.bookName.trim().isNotEmpty
+        ? target.bookName.trim()
+        : (persistedScope?.bookName ?? '');
+    final String effectiveCurrency = target.baseCurrency.trim().isNotEmpty
+        ? target.baseCurrency.trim()
+        : (persistedScope?.baseCurrency ?? 'CNY');
+
+    activeScopeCubit.establishAuthenticatedSession(
+      serverId: targetOrigin.originId,
+      userId: target.userId,
+      username: target.username,
+      currentUser: restoredUser,
+      apiPrefix: targetOrigin.apiPrefix,
+      serverTimezone: target.serverTimezone,
+      roleKey: restoredUser?.roleKey ?? '',
+      permissions: restoredUser?.permissions ?? const <String>{},
+      groupId: effectiveGroupId,
+      groupRole: effectiveRole,
+      bookId: effectiveBookId,
+      baseCurrency: effectiveCurrency,
+      activeGroupName: effectiveGroupName,
+      activeBookName: effectiveBookName,
+    );
+    appLockController?.bindLockedSessionAnchor(
+      serverOrigin: targetOrigin,
+      username: target.username,
+      userId: target.userId,
+    );
+
+    if (multiSessionVaultStore != null) {
+      await multiSessionVaultStore!.upsertSession(
+        target.copyWith(
+          lastActiveAt: DateTime.now().toUtc().toIso8601String(),
+        ),
+      );
+    }
+    return targetOrigin;
+  }
+
+  /// 在切换抽屉中显式移除某个非当前活跃会话：从 `MultiSessionVaultStore` 删除并送入 `ServerRevocationOutboxStore` 吊销其 Token。
+  Future<void> removeInactiveSavedSession(MultiSessionEntry target) async {
+    await multiSessionVaultStore?.removeSession(target.profileId);
+    try {
+      final ServerOriginKey targetOrigin = validateAndNormalizeOrigin(
+        target.serverOrigin,
+        explicitApiPrefix: target.apiPathPrefix,
+      );
+      if (target.jwtToken.trim().isNotEmpty) {
+        await outboxStore.enqueueDeduplicatedAndVerifyReadback(
+          serverOriginKey: targetOrigin.originId,
+          logoutUrl: targetOrigin.logoutUrl,
+          oldJwt: target.jwtToken,
+          jwtExpEpochSeconds: target.jwtExpiresAtEpochSeconds,
+          userId: target.userId,
+        );
+        await outboxStore.flushOutbox(
+          filterServerOriginKey: targetOrigin.originId,
+        );
+      }
+    } on Object catch (e) {
+      logger?.warning(
+        'multi_session_remove',
+        '移除非当前会话时在线 /logout 暂未可达，已保留在 ServerRevocationOutboxStore 待补发: $e',
       );
     }
   }

@@ -59,6 +59,8 @@ class AdaptivePostureShell extends StatefulWidget {
     super.key,
     this.editorRegistry,
     this.toastController,
+    this.multiSessionVaultStore,
+    this.authOnboardingCubit,
     this.userProfileCubit,
     this.appPreferencesCubit,
     this.dashboardCubit,
@@ -85,6 +87,8 @@ class AdaptivePostureShell extends StatefulWidget {
 
   final EditorControllerRegistry? editorRegistry;
   final MaskedToastController? toastController;
+  final MultiSessionVaultStore? multiSessionVaultStore;
+  final AuthOnboardingCubit? authOnboardingCubit;
   final UserProfileCubit? userProfileCubit;
   final AppPreferencesCubit? appPreferencesCubit;
   final DashboardCubit? dashboardCubit;
@@ -147,6 +151,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   late bool _isAdaptiveDialogOpen;
   bool _isBookSwitcherOpen = false;
   bool _isSettingsHubOpen = false;
+  bool _isAccountSwitcherOpen = false;
   bool _isQuickActionMenuOpen = false;
   bool _isThreeColumnRightCollapsed = false;
   final bool _isSheetExpanded93 = false;
@@ -171,6 +176,37 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   bool get isThreeColumnRightCollapsed => _isThreeColumnRightCollapsed;
 
   bool get isQuickActionMenuOpen => _isQuickActionMenuOpen;
+
+  AuthOnboardingCubit? _tryResolveAuthOnboardingCubit(BuildContext context) {
+    if (widget.authOnboardingCubit != null) {
+      return widget.authOnboardingCubit;
+    }
+    try {
+      return context.read<AuthOnboardingCubit>();
+    } on Object {
+      return null;
+    }
+  }
+
+  static String _formatServerHostForAccountCard(String rawServerId) {
+    final String clean = rawServerId.trim();
+    if (clean.isEmpty) {
+      return '';
+    }
+    if (clean.contains('://')) {
+      final Uri? uri = Uri.tryParse(clean);
+      if (uri != null && uri.host.isNotEmpty) {
+        final bool defaultPort = !uri.hasPort ||
+            (uri.scheme == 'https' && uri.port == 443) ||
+            (uri.scheme == 'http' && uri.port == 80);
+        return defaultPort ? uri.host : '${uri.host}:${uri.port}';
+      }
+    }
+    if (clean.endsWith(':443')) {
+      return clean.substring(0, clean.length - 4);
+    }
+    return clean;
+  }
 
   BusinessModalHostCubit? _tryReadModalHost(BuildContext context) {
     try {
@@ -557,6 +593,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       _isQuickActionMenuOpen = false;
       _isBookSwitcherOpen = false;
       _isSettingsHubOpen = false;
+      _isAccountSwitcherOpen = false;
       _isAdaptiveDialogOpen = true;
     });
   }
@@ -572,6 +609,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     setState(() {
       _isQuickActionMenuOpen = false;
       _isSettingsHubOpen = false;
+      _isAccountSwitcherOpen = false;
       _isAdaptiveDialogOpen = false;
       _isBookSwitcherOpen = true;
     });
@@ -591,6 +629,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     setState(() {
       _isQuickActionMenuOpen = false;
       _isBookSwitcherOpen = false;
+      _isAccountSwitcherOpen = false;
       _isAdaptiveDialogOpen = false;
       _isSettingsHubOpen = true;
     });
@@ -599,6 +638,23 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   void closeSettingsHubSheet() {
     if (_isSettingsHubOpen) {
       setState(() => _isSettingsHubOpen = false);
+    }
+  }
+
+  void openAccountSwitcherSheet() {
+    _dismissActiveReceiptBanner();
+    setState(() {
+      _isQuickActionMenuOpen = false;
+      _isBookSwitcherOpen = false;
+      _isSettingsHubOpen = false;
+      _isAdaptiveDialogOpen = false;
+      _isAccountSwitcherOpen = true;
+    });
+  }
+
+  void closeAccountSwitcherSheet() {
+    if (_isAccountSwitcherOpen) {
+      setState(() => _isAccountSwitcherOpen = false);
     }
   }
 
@@ -779,6 +835,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
     if (_isBookSwitcherOpen) {
       closeBookSwitcherSheet();
+      return true;
+    }
+    if (_isAccountSwitcherOpen) {
+      closeAccountSwitcherSheet();
       return true;
     }
     if (_isSettingsHubOpen) {
@@ -1114,8 +1174,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       groupsState,
       l10n,
     );
-    final bool hasAnyShellSheetOpen =
-        _isAdaptiveDialogOpen || _isBookSwitcherOpen || _isSettingsHubOpen;
+    final bool hasAnyShellSheetOpen = _isAdaptiveDialogOpen ||
+        _isBookSwitcherOpen ||
+        _isSettingsHubOpen ||
+        _isAccountSwitcherOpen;
 
     final BusinessModalHostCubit? activeModalHost = _tryReadModalHost(context);
     final Widget shellScaffold = BlocListener<BillStreamCoordinationCubit,
@@ -1361,45 +1423,230 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     },
                   )
                 else if (_isSettingsHubOpen)
-                  HigAdaptiveModal(
-                    posture: posture,
-                    title: context.t('app.s_8342c4bf'),
-                    onClose: closeSettingsHubSheet,
-                    child: HigSettingsHubModalBody(
-                      userDisplayName: _resolveUserDisplayName(scopeState, AppLocalizations.of(context)),
-                      roleSummaryLabel:
-                          _resolveRoleSummaryLabel(scopeState.groupRole, AppLocalizations.of(context)),
-                      onOpenGroupsBooks: () => showSecondarySubView(
-                        ShellSecondarySubView.groupsBooksGovernance,
-                      ),
-                      onOpenDictionaries: () => showSecondarySubView(
-                        ShellSecondarySubView.dictionariesGovernance,
-                      ),
-                      onOpenCurrencies: () => showSecondarySubView(
-                        ShellSecondarySubView.currenciesCenter,
-                      ),
-                      onOpenRecurringBills: () => showSecondarySubView(
-                        ShellSecondarySubView.recurringBillsCenter,
-                      ),
-                      onOpenImportExport: () =>
-                          openBillImportExportCenter(context),
-                      onOpenUserProfile: () => showSecondarySubView(
-                        ShellSecondarySubView.userProfileCenter,
-                      ),
-                      onOpenGlobalPreferences: () => showSecondarySubView(
-                        ShellSecondarySubView.globalPreferencesCenter,
-                      ),
-                      onOpenPasswordChange: () => openBusinessModal(
-                        context,
-                        BusinessModalKind.pwdChange,
-                        payload: widget.defaultPasswordChangePayload,
-                      ),
-                      onOpenDiagnosticsAudit: () => showSecondarySubView(
-                        ShellSecondarySubView.diagnosticsAuditCenter,
-                      ),
-                      onSafeLogout: () =>
-                          _handleSettingsHubConfirmedSafeLogout(context),
-                    ),
+                  Builder(
+                    builder: (BuildContext hubCtx) {
+                      final AuthOnboardingCubit? authCubit =
+                          _tryResolveAuthOnboardingCubit(hubCtx);
+                      Widget buildHubModal(int sessionCount) =>
+                          HigAdaptiveModal(
+                                posture: posture,
+                                title: hubCtx.t('app.s_8342c4bf'),
+                                onClose: closeSettingsHubSheet,
+                                child: HigSettingsHubModalBody(
+                                  userDisplayName: _resolveUserDisplayName(
+                                    scopeState,
+                                    AppLocalizations.of(hubCtx),
+                                  ),
+                                  roleSummaryLabel: _resolveRoleSummaryLabel(
+                                    scopeState.groupRole,
+                                    AppLocalizations.of(hubCtx),
+                                  ),
+                                  currentServerHostLabel:
+                                      _formatServerHostForAccountCard(
+                                    scopeState.snapshot.serverId,
+                                  ),
+                                  activeSessionCount:
+                                      sessionCount < 1 ? 1 : sessionCount,
+                                  onTapAccountSwitcher: authCubit == null
+                                      ? null
+                                      : openAccountSwitcherSheet,
+                                  onOpenGroupsBooks: () => showSecondarySubView(
+                                    ShellSecondarySubView.groupsBooksGovernance,
+                                  ),
+                                  onOpenDictionaries: () => showSecondarySubView(
+                                    ShellSecondarySubView.dictionariesGovernance,
+                                  ),
+                                  onOpenCurrencies: () => showSecondarySubView(
+                                    ShellSecondarySubView.currenciesCenter,
+                                  ),
+                                  onOpenRecurringBills: () =>
+                                      showSecondarySubView(
+                                    ShellSecondarySubView.recurringBillsCenter,
+                                  ),
+                                  onOpenImportExport: () =>
+                                      openBillImportExportCenter(hubCtx),
+                                  onOpenUserProfile: () => showSecondarySubView(
+                                    ShellSecondarySubView.userProfileCenter,
+                                  ),
+                                  onOpenGlobalPreferences: () =>
+                                      showSecondarySubView(
+                                    ShellSecondarySubView
+                                        .globalPreferencesCenter,
+                                  ),
+                                  onOpenPasswordChange: () => openBusinessModal(
+                                    hubCtx,
+                                    BusinessModalKind.pwdChange,
+                                    payload:
+                                        widget.defaultPasswordChangePayload,
+                                  ),
+                                  onOpenDiagnosticsAudit: () =>
+                                      showSecondarySubView(
+                                    ShellSecondarySubView
+                                        .diagnosticsAuditCenter,
+                                  ),
+                                  onSafeLogout: () =>
+                                      _handleSettingsHubConfirmedSafeLogout(
+                                    hubCtx,
+                                  ),
+                                ),
+                              );
+                      if (authCubit == null) {
+                        final int fallbackCount =
+                            widget.multiSessionVaultStore?.cachedSessions.length ??
+                                1;
+                        return buildHubModal(
+                          fallbackCount > 0 ? fallbackCount : 1,
+                        );
+                      }
+                      return BlocBuilder<AuthOnboardingCubit,
+                          AuthOnboardingState>(
+                        bloc: authCubit,
+                        buildWhen: (
+                          AuthOnboardingState p,
+                          AuthOnboardingState c,
+                        ) =>
+                            p.savedMultiSessions != c.savedMultiSessions,
+                        builder: (
+                          BuildContext ctx2,
+                          AuthOnboardingState authState,
+                        ) {
+                          final int resolvedCount =
+                              authState.savedMultiSessions.isNotEmpty
+                                  ? authState.savedMultiSessions.length
+                                  : (widget.multiSessionVaultStore
+                                          ?.cachedSessions.length ??
+                                      0);
+                          return buildHubModal(resolvedCount);
+                        },
+                      );
+                    },
+                  )
+                else if (_isAccountSwitcherOpen)
+                  Builder(
+                    builder: (BuildContext swCtx) {
+                      final AuthOnboardingCubit? authCubit =
+                          _tryResolveAuthOnboardingCubit(swCtx);
+                      if (authCubit == null) {
+                        return const SizedBox.shrink();
+                      }
+                      return BlocBuilder<AuthOnboardingCubit,
+                          AuthOnboardingState>(
+                        bloc: authCubit,
+                        builder: (
+                          BuildContext ctx2,
+                          AuthOnboardingState authState,
+                        ) {
+                          List<MultiSessionEntry> entries =
+                              authState.savedMultiSessions.isNotEmpty
+                                  ? authState.savedMultiSessions
+                                  : (widget.multiSessionVaultStore
+                                          ?.cachedSessions ??
+                                      const <MultiSessionEntry>[]);
+                          if (entries.isEmpty &&
+                              scopeState.snapshot.hasAuthenticatedSession) {
+                            final String hostOnly =
+                                _formatServerHostForAccountCard(
+                              scopeState.snapshot.serverId,
+                            );
+                            final String fallbackOrigin = hostOnly.isEmpty
+                                ? 'https://localhost'
+                                : 'https://$hostOnly';
+                            final int uid = scopeState.snapshot.userId ?? 1;
+                            entries = <MultiSessionEntry>[
+                              MultiSessionEntry(
+                                profileId: MultiSessionEntry.buildProfileId(
+                                  serverOriginUrl: fallbackOrigin,
+                                  apiPathPrefix: scopeState.snapshot.apiPrefix,
+                                  userId: uid,
+                                ),
+                                serverOrigin: fallbackOrigin,
+                                serverId: scopeState.snapshot.serverId,
+                                apiPathPrefix: scopeState.snapshot.apiPrefix,
+                                userId: uid,
+                                username: scopeState.username,
+                                nickname: scopeState.currentUser?.userInfo
+                                        .nickname ??
+                                    '',
+                                jwtToken: 'active',
+                                jwtExpiresAtEpochSeconds: 0,
+                                groupId: scopeState.snapshot.groupId,
+                                groupName: scopeState.activeGroupName,
+                                bookId: scopeState.snapshot.bookId,
+                                bookName: scopeState.activeBookName,
+                                baseCurrency: scopeState.snapshot.baseCurrency,
+                                lastActiveAt: '',
+                              ),
+                            ];
+                          }
+                          return HigAdaptiveModal(
+                            posture: posture,
+                            title: ctx2.t('app.account_switcher_sheet_title'),
+                            onClose: closeAccountSwitcherSheet,
+                            child: HigMultiSessionSwitcherModalBody(
+                              sessions: entries,
+                              activeServerId: scopeState.snapshot.serverId,
+                              activeUserId: scopeState.snapshot.userId,
+                              onSelectSession: (MultiSessionEntry target) async {
+                                final bool isAlreadyCurrent =
+                                    target.serverId.trim().toLowerCase() ==
+                                            scopeState.snapshot.serverId
+                                                .trim()
+                                                .toLowerCase() &&
+                                        target.userId ==
+                                            scopeState.snapshot.userId;
+                                closeAccountSwitcherSheet();
+                                if (isAlreadyCurrent) {
+                                  return;
+                                }
+                                final String toastText = ctx2.t(
+                                  'app.account_switcher_switched_toast',
+                                  <String, Object?>{
+                                    'p0': target.displayName,
+                                    'p1': target.serverHostDisplay,
+                                  },
+                                );
+                                final bool switched =
+                                    await authCubit.switchActiveSession(target);
+                                if (!mounted) {
+                                  return;
+                                }
+                                if (switched) {
+                                  setState(() {
+                                    _subViewHistory.clear();
+                                    _activeSubView = ShellSecondarySubView.none;
+                                  });
+                                  toastController.show(
+                                    toastText,
+                                    severity: MaskedToastSeverity.success,
+                                  );
+                                }
+                              },
+                              onRemoveInactiveSession:
+                                  (MultiSessionEntry target) async {
+                                final String removedMsg = ctx2.t(
+                                  'app.account_switcher_removed_toast',
+                                  <String, Object?>{
+                                    'p0': target.displayName,
+                                    'p1': target.serverHostDisplay,
+                                  },
+                                );
+                                await authCubit
+                                    .removeSavedInactiveSession(target);
+                                if (mounted) {
+                                  toastController.show(removedMsg);
+                                }
+                              },
+                              onAddNewServerOrAccount: () {
+                                closeAccountSwitcherSheet();
+                                unawaited(
+                                  authCubit.beginAddAdditionalAccountFlow(),
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      );
+                    },
                   ),
 
                 // Slot 4B: 16 类专属业务模态弹窗统一调度层（16/16 严格 1:1 双射）

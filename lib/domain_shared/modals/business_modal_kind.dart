@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/core/network/https_only_endpoint_guard.dart';
 import 'package:fortuneboot/core/network/tofu_tls_http_client_factory.dart';
+import 'package:fortuneboot/core/platform/qr_scanner_port.dart';
 import 'package:fortuneboot/domain_shared/auth/auth_models.dart';
 import 'package:fortuneboot/domain_shared/master_data/dictionaries_and_insights_contracts.dart';
 import 'package:fortuneboot/domain_shared/master_data/master_data_shared_contracts.dart';
@@ -210,6 +211,8 @@ class HandshakeDetailModalPayload extends Equatable {
     this.pendingRevocationCount = 0,
     this.lastRevocationStatusNote,
     this.onCommit64HexPin,
+    this.onScanQrCode,
+    this.onPickQrImageFallback,
     this.onFlushRevocationOutbox,
   });
 
@@ -231,6 +234,12 @@ class HandshakeDetailModalPayload extends Equatable {
 
   /// 提交用户粘贴的 64-hex 或 `fortuneboot-pin://` 配对码回调。
   final Future<void> Function(String rawPinOrUri)? onCommit64HexPin;
+
+  /// 拉起原生内置相机扫码（含相册选码入口）回调。
+  final Future<QrScanResult> Function()? onScanQrCode;
+
+  /// 桌面端/无摄像头回退时从文件选择器选二维码截图解码回调。
+  final Future<QrScanResult> Function()? onPickQrImageFallback;
 
   /// 手动触发待注销旧票队列重放回调。
   final Future<int> Function()? onFlushRevocationOutbox;

@@ -67,6 +67,7 @@ class FortuneApp extends StatefulWidget {
     this.defaultPasswordChangePayload,
     this.editorRegistry,
     this.toastController,
+    this.multiSessionVaultStore,
     this.legacyHttpUpgradeState,
     this.onForegroundResumedAsync,
     this.routeUnauthenticatedToOnboarding = false,
@@ -145,6 +146,7 @@ class FortuneApp extends StatefulWidget {
       defaultPasswordChangePayload: pwdPayload,
       editorRegistry: bootstrap.editorRegistry,
       toastController: bootstrap.toastController,
+      multiSessionVaultStore: bootstrap.multiSessionVaultStore,
       legacyHttpUpgradeState: bootstrap.legacyHttpUpgradeState,
       onForegroundResumedAsync: bootstrap.onAppForegroundResumed,
       routeUnauthenticatedToOnboarding: routeUnauthenticatedToOnboarding,
@@ -217,6 +219,7 @@ class FortuneApp extends StatefulWidget {
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
   final EditorControllerRegistry? editorRegistry;
   final MaskedToastController? toastController;
+  final MultiSessionVaultStore? multiSessionVaultStore;
   final LegacyHttpUpgradeRequiredState? legacyHttpUpgradeState;
   final Future<void> Function()? onForegroundResumedAsync;
   final bool routeUnauthenticatedToOnboarding;
@@ -286,6 +289,7 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
     _routerDelegate = FortuneRouterDelegate(
       editorRegistry: _effectiveEditorRegistry,
       toastController: _effectiveToastController,
+      multiSessionVaultStore: widget.multiSessionVaultStore,
       initialNavIndex: widget.initialNavIndex,
       initialEditorOpen: widget.initialEditorOpen,
       initialModalOpen: widget.initialModalOpen,
@@ -371,6 +375,7 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
     _routerDelegate.updateHostBindings(
       editorRegistry: _effectiveEditorRegistry,
       toastController: _effectiveToastController,
+      multiSessionVaultStore: widget.multiSessionVaultStore,
       initialNavIndex: widget.initialNavIndex,
       initialEditorOpen: widget.initialEditorOpen,
       initialModalOpen: widget.initialModalOpen,

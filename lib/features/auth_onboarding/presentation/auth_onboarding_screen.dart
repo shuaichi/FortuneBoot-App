@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
@@ -46,6 +47,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
   late final FocusNode _regUserFocusNode;
   Timer? _usernameCheckDebounce;
   int _selectedSex = 0;
+  bool _obscureLoginPassword = true;
+  int _lastAppliedCredentialRevision = -1;
 
   AuthOnboardingCubit _resolveCubit(BuildContext context) =>
       widget.cubit ?? context.read<AuthOnboardingCubit>();
@@ -80,6 +83,11 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
     }
     if (_loginUserCtrl.text.isEmpty && s.prefilledLoginUsername.isNotEmpty) {
       _loginUserCtrl.text = s.prefilledLoginUsername;
+    }
+    if (_lastAppliedCredentialRevision != s.savedCredentialRevision) {
+      _lastAppliedCredentialRevision = s.savedCredentialRevision;
+      _loginUserCtrl.text = s.prefilledLoginUsername;
+      _loginPwdCtrl.text = s.prefilledLoginPassword;
     }
   }
 
@@ -160,6 +168,8 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           prev.endpointUrlInput != curr.endpointUrlInput ||
           prev.apiPrefixInput != curr.apiPrefixInput ||
           prev.prefilledLoginUsername != curr.prefilledLoginUsername ||
+          prev.prefilledLoginPassword != curr.prefilledLoginPassword ||
+          prev.savedCredentialRevision != curr.savedCredentialRevision ||
           prev.viewStep != curr.viewStep,
       listener: (BuildContext context, AuthOnboardingState state) {
         if (_urlCtrl.text != state.endpointUrlInput) {
@@ -168,9 +178,19 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
         if (_prefixCtrl.text != state.apiPrefixInput) {
           _prefixCtrl.text = state.apiPrefixInput;
         }
-        if (state.prefilledLoginUsername.isNotEmpty &&
+        if (_lastAppliedCredentialRevision != state.savedCredentialRevision) {
+          _lastAppliedCredentialRevision = state.savedCredentialRevision;
+          if (_loginUserCtrl.text != state.prefilledLoginUsername) {
+            _loginUserCtrl.text = state.prefilledLoginUsername;
+          }
+          if (_loginPwdCtrl.text != state.prefilledLoginPassword) {
+            _loginPwdCtrl.text = state.prefilledLoginPassword;
+          }
+          setState(() {});
+        } else if (state.prefilledLoginUsername.isNotEmpty &&
             _loginUserCtrl.text != state.prefilledLoginUsername) {
           _loginUserCtrl.text = state.prefilledLoginUsername;
+          setState(() {});
         }
         if (state.viewStep == AuthOnboardingViewStep.login) {
           _loginCaptchaCtrl.clear();
@@ -204,6 +224,70 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
+                      if (state.isAddingAdditionalAccount) ...<Widget>[
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: HigTouchTarget(
+                            key: const ValueKey<String>(
+                              'auth_return_to_active_book_btn',
+                            ),
+                            semanticsLabel: context.t(
+                              'auth_onboarding.return_to_active_book_btn',
+                            ),
+                            onTap: cubit.cancelAddAdditionalAccountFlow,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4.0,
+                                vertical: 8.0,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.chevron_left_rounded,
+                                    size: 22.0,
+                                    color: semantic.focusBlue.foreground,
+                                  ),
+                                  const SizedBox(width: 2.0),
+                                  BalancedCjkLabel(
+                                    context.t(
+                                      'auth_onboarding.return_to_active_book_btn',
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 15.0,
+                                      fontWeight: FontWeight.w600,
+                                      color: semantic.focusBlue.foreground,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6.0),
+                        DecoratedBox(
+                          key: const ValueKey<String>('auth_adding_account_banner'),
+                          decoration: BoxDecoration(
+                            color: semantic.focusBlue.tintSurface,
+                            borderRadius: BorderRadius.circular(12.0),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12.0,
+                              vertical: 9.0,
+                            ),
+                            child: Text(
+                              context.t('auth_onboarding.adding_account_banner'),
+                              style: TextStyle(
+                                fontSize: 12.0,
+                                height: 1.35,
+                                color: semantic.focusBlue.foreground,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12.0),
+                      ],
                       _buildStageHeader(
                         state: state,
                         cubit: cubit,
@@ -400,6 +484,19 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
                 keyboardType: TextInputType.url,
                 autocorrect: false,
                 enableSuggestions: false,
+                trailing: HigTouchTarget(
+                  key: const ValueKey<String>('auth_endpoint_qr_scan_icon_btn'),
+                  semanticsLabel:
+                      context.t('auth_onboarding.qr_scan_icon_tooltip'),
+                  onTap: (state.isProbingServer || state.isScanningQr)
+                      ? null
+                      : () => unawaited(cubit.scanAndPairServerFromQr()),
+                  child: Icon(
+                    Icons.qr_code_scanner_rounded,
+                    size: 20.0,
+                    color: semantic.focusBlue.foreground,
+                  ),
+                ),
                 onChanged: (String val) =>
                     cubit.updateEndpointInput(val, apiPrefix: _prefixCtrl.text),
               ),
@@ -502,13 +599,37 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               : context.t('auth_onboarding.s_341be784'),
           isBlindHighFrequency: true,
           expandFullWidth: true,
-          onPressed: state.isProbingServer
+          onPressed: (state.isProbingServer || state.isScanningQr)
               ? null
               : () => cubit.connectAndProbeServer(
                     overrideUrl: _urlCtrl.text,
                     overrideApiPrefix: _prefixCtrl.text,
                   ),
         ),
+        const SizedBox(height: 10.0),
+        HigButton(
+          key: const ValueKey<String>('auth_qr_pair_server_btn'),
+          label: context.t('auth_onboarding.qr_scan_pair_server_btn'),
+          leadingIcon: Icons.qr_code_scanner_rounded,
+          variant: HigButtonVariant.secondary,
+          expandFullWidth: true,
+          onPressed: (state.isProbingServer || state.isScanningQr)
+              ? null
+              : () => unawaited(cubit.scanAndPairServerFromQr()),
+        ),
+        if (state.showQrImageFallbackAction) ...<Widget>[
+          const SizedBox(height: 8.0),
+          HigButton(
+            key: const ValueKey<String>('auth_qr_pick_image_fallback_btn'),
+            label: context.t('auth_onboarding.qr_scan_pick_image_fallback_btn'),
+            leadingIcon: Icons.photo_library_outlined,
+            variant: HigButtonVariant.secondary,
+            expandFullWidth: true,
+            onPressed: (state.isProbingServer || state.isScanningQr)
+                ? null
+                : () => unawaited(cubit.pickQrImageAndPairServer()),
+          ),
+        ],
         const SizedBox(height: 6.0),
         Center(
           child: HigTouchTarget(
@@ -641,36 +762,99 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           ),
           const SizedBox(height: 14.0),
         ],
-        HigGroupedSectionCard(
-          child: Column(
-            children: <Widget>[
-              HigCupertinoTextFieldRow(
-                textFieldKey:
-                    const ValueKey<String>('auth_login_username_field'),
-                controller: _loginUserCtrl,
-                label: context.t('auth_onboarding.s_a95b352e'),
-                hintText: context.t('auth_onboarding.s_e0841594'),
-                autocorrect: false,
-                enableSuggestions: false,
-                enabled: !state.isLoggingIn,
-                onChanged: (_) => setState(() {}),
-              ),
-              const HigInsetHairline(
-                indent: HigCupertinoMetrics.plainRowHairlineIndent,
-              ),
-              HigCupertinoTextFieldRow(
-                textFieldKey:
-                    const ValueKey<String>('auth_login_password_field'),
-                controller: _loginPwdCtrl,
-                label: context.t('auth_onboarding.s_d723ac38'),
-                hintText: context.t('auth_onboarding.s_cb237e41'),
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                enabled: !state.isLoggingIn,
-                onChanged: (_) => setState(() {}),
-              ),
-            ],
+        AutofillGroup(
+          child: HigGroupedSectionCard(
+            child: Column(
+              children: <Widget>[
+                HigCupertinoTextFieldRow(
+                  textFieldKey:
+                      const ValueKey<String>('auth_login_username_field'),
+                  controller: _loginUserCtrl,
+                  label: context.t('auth_onboarding.s_a95b352e'),
+                  hintText: context.t('auth_onboarding.s_e0841594'),
+                  autofillHints: const <String>[AutofillHints.username],
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enabled: !state.isLoggingIn,
+                  onChanged: (_) => setState(() {}),
+                ),
+                const HigInsetHairline(
+                  indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                ),
+                HigCupertinoTextFieldRow(
+                  textFieldKey:
+                      const ValueKey<String>('auth_login_password_field'),
+                  controller: _loginPwdCtrl,
+                  label: context.t('auth_onboarding.s_d723ac38'),
+                  hintText: context.t('auth_onboarding.s_cb237e41'),
+                  obscureText: _obscureLoginPassword,
+                  autofillHints: const <String>[AutofillHints.password],
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enabled: !state.isLoggingIn,
+                  trailing: HigTouchTarget(
+                    key: const ValueKey<String>(
+                      'auth_login_password_visibility_btn',
+                    ),
+                    semanticsLabel: _obscureLoginPassword
+                        ? context.t('auth_onboarding.login_password_show_tooltip')
+                        : context.t('auth_onboarding.login_password_hide_tooltip'),
+                    onTap: state.isLoggingIn
+                        ? null
+                        : () => setState(
+                              () => _obscureLoginPassword = !_obscureLoginPassword,
+                            ),
+                    child: Icon(
+                      _obscureLoginPassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 20.0,
+                      color: surfaces.secondaryInk,
+                    ),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const HigInsetHairline(
+                  indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14.0,
+                    vertical: 6.0,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: BalancedCjkLabel(
+                          context.t(
+                            'auth_onboarding.login_remember_credentials_label',
+                          ),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                      ),
+                      HigCupertinoSwitch(
+                        key: const ValueKey<String>(
+                          'auth_remember_credentials_switch',
+                        ),
+                        value: state.rememberLoginCredentials,
+                        semanticsLabel: context.t(
+                          'auth_onboarding.login_remember_credentials_label',
+                        ),
+                        onChanged: state.isLoggingIn
+                            ? null
+                            : (bool next) => unawaited(
+                                  cubit.setRememberLoginCredentials(next),
+                                ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         if (state.isCaptchaRequired) ...<Widget>[
@@ -694,11 +878,17 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
           isBlindHighFrequency: true,
           expandFullWidth: true,
           onPressed: (_canSubmitLogin(state))
-              ? () => cubit.submitRsaLogin(
+              ? () async {
+                  final bool ok = await cubit.submitRsaLogin(
                     username: _loginUserCtrl.text,
                     plainPassword: _loginPwdCtrl.text,
                     captchaCode: _loginCaptchaCtrl.text,
-                  )
+                    rememberCredentials: state.rememberLoginCredentials,
+                  );
+                  if (ok) {
+                    TextInput.finishAutofillContext();
+                  }
+                }
               : null,
         ),
         const SizedBox(height: 10.0),
@@ -744,6 +934,84 @@ class _AuthOnboardingScreenState extends State<AuthOnboardingScreen> {
               ),
             ),
           ),
+        if (!state.isAddingAdditionalAccount &&
+            state.savedMultiSessions.isNotEmpty) ...<Widget>[
+          HigGroupedSectionHeader(
+            context.t('auth_onboarding.quick_switch_saved_sessions_header'),
+          ),
+          HigGroupedSectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int i = 0;
+                    i < state.savedMultiSessions.length;
+                    i++) ...<Widget>[
+                  if (i > 0)
+                    const HigInsetHairline(
+                      indent: HigCupertinoMetrics.plainRowHairlineIndent,
+                    ),
+                  HigCupertinoPressableRow(
+                    rowKey: ValueKey<String>(
+                      'login_quick_switch_session_${state.savedMultiSessions[i].profileId}',
+                    ),
+                    semanticsLabel:
+                        '${state.savedMultiSessions[i].displayName} · ${state.savedMultiSessions[i].serverHostDisplay}',
+                    onTap: state.isLoggingIn
+                        ? null
+                        : () => unawaited(
+                              cubit.switchActiveSession(
+                                state.savedMultiSessions[i],
+                              ),
+                            ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14.0,
+                        vertical: 11.0,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          const HigSquircleIconBadge(
+                            icon: Icons.switch_account_rounded,
+                          ),
+                          const SizedBox(width: 10.0),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                BalancedCjkLabel(
+                                  '${state.savedMultiSessions[i].displayName} · ${state.savedMultiSessions[i].serverHostDisplay}',
+                                  style: TextStyle(
+                                    fontSize: 13.0,
+                                    fontWeight: FontWeight.w600,
+                                    color: surfaces.primaryInk,
+                                  ),
+                                ),
+                                if (state.savedMultiSessions[i]
+                                        .groupName
+                                        .isNotEmpty ||
+                                    state.savedMultiSessions[i]
+                                        .bookName
+                                        .isNotEmpty)
+                                  Text(
+                                    '${state.savedMultiSessions[i].groupName}${state.savedMultiSessions[i].bookName.isNotEmpty ? " · ${state.savedMultiSessions[i].bookName}" : ""}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: surfaces.mutedInk,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const HigCupertinoChevron(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

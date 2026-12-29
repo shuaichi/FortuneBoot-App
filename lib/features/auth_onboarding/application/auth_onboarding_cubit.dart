@@ -64,6 +64,13 @@ class AuthOnboardingState extends Equatable {
     this.isLoadingCaptcha = false,
     this.captchaCooldownSeconds = 0,
     this.prefilledLoginUsername = '',
+    this.prefilledLoginPassword = '',
+    this.rememberLoginCredentials = true,
+    this.savedCredentialRevision = 0,
+    this.isScanningQr = false,
+    this.showQrImageFallbackAction = false,
+    this.isAddingAdditionalAccount = false,
+    this.savedMultiSessions = const <MultiSessionEntry>[],
     this.isLoggingIn = false,
     this.allowRegisterRoles = const <RoleDto>[],
     this.selectedRegisterRoleId,
@@ -100,6 +107,13 @@ class AuthOnboardingState extends Equatable {
   final bool isLoadingCaptcha;
   final int captchaCooldownSeconds;
   final String prefilledLoginUsername;
+  final String prefilledLoginPassword;
+  final bool rememberLoginCredentials;
+  final int savedCredentialRevision;
+  final bool isScanningQr;
+  final bool showQrImageFallbackAction;
+  final bool isAddingAdditionalAccount;
+  final List<MultiSessionEntry> savedMultiSessions;
   final bool isLoggingIn;
 
   final List<RoleDto> allowRegisterRoles;
@@ -151,6 +165,13 @@ class AuthOnboardingState extends Equatable {
     bool? isLoadingCaptcha,
     int? captchaCooldownSeconds,
     String? prefilledLoginUsername,
+    String? prefilledLoginPassword,
+    bool? rememberLoginCredentials,
+    int? savedCredentialRevision,
+    bool? isScanningQr,
+    bool? showQrImageFallbackAction,
+    bool? isAddingAdditionalAccount,
+    List<MultiSessionEntry>? savedMultiSessions,
     bool? isLoggingIn,
     List<RoleDto>? allowRegisterRoles,
     int? selectedRegisterRoleId,
@@ -205,6 +226,18 @@ class AuthOnboardingState extends Equatable {
       captchaCooldownSeconds ?? this.captchaCooldownSeconds,
       prefilledLoginUsername:
       prefilledLoginUsername ?? this.prefilledLoginUsername,
+      prefilledLoginPassword:
+      prefilledLoginPassword ?? this.prefilledLoginPassword,
+      rememberLoginCredentials:
+      rememberLoginCredentials ?? this.rememberLoginCredentials,
+      savedCredentialRevision:
+      savedCredentialRevision ?? this.savedCredentialRevision,
+      isScanningQr: isScanningQr ?? this.isScanningQr,
+      showQrImageFallbackAction:
+      showQrImageFallbackAction ?? this.showQrImageFallbackAction,
+      isAddingAdditionalAccount:
+      isAddingAdditionalAccount ?? this.isAddingAdditionalAccount,
+      savedMultiSessions: savedMultiSessions ?? this.savedMultiSessions,
       isLoggingIn: isLoggingIn ?? this.isLoggingIn,
       allowRegisterRoles: allowRegisterRoles ?? this.allowRegisterRoles,
       selectedRegisterRoleId: clearSelectedRoleId
@@ -257,6 +290,13 @@ class AuthOnboardingState extends Equatable {
     isLoadingCaptcha,
     captchaCooldownSeconds,
     prefilledLoginUsername,
+    prefilledLoginPassword,
+    rememberLoginCredentials,
+    savedCredentialRevision,
+    isScanningQr,
+    showQrImageFallbackAction,
+    isAddingAdditionalAccount,
+    savedMultiSessions,
     isLoggingIn,
     allowRegisterRoles,
     selectedRegisterRoleId,
@@ -284,6 +324,10 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     required ActiveScopeCubit activeScopeCubit,
     AppLockController? appLockController,
     BusinessModalHostCubit? modalHostCubit,
+    QrScannerPort? qrScannerPort,
+    FilePickerPort? filePickerPort,
+    SavedLoginCredentialVault? savedLoginCredentialVault,
+    MultiSessionVaultStore? multiSessionVaultStore,
     LegacyHttpUpgradeRequiredState? initialHttpUpgradeState,
     TimerFactory? timerFactory,
   })  : _apiService = apiService,
@@ -293,6 +337,12 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         _activeScopeCubit = activeScopeCubit,
         _appLockController = appLockController,
         _modalHostCubit = modalHostCubit,
+        _qrScannerPort = qrScannerPort ?? const MethodChannelQrScannerAdapter(),
+        _filePickerPort = filePickerPort,
+        _savedCredentialVault =
+            savedLoginCredentialVault ?? apiService.savedLoginCredentialVault,
+        _multiSessionVault =
+            multiSessionVaultStore ?? apiService.multiSessionVaultStore,
         _timerFactory = timerFactory ?? Timer.new,
         super(
         AuthOnboardingState(
@@ -308,8 +358,14 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           prefilledLoginUsername:
           initialHttpUpgradeState?.cachedUsername ?? '',
           legacyHttpUpgradeBannerState: initialHttpUpgradeState,
+          savedMultiSessions:
+              (multiSessionVaultStore ?? apiService.multiSessionVaultStore)
+                      ?.cachedSessions ??
+                  const <MultiSessionEntry>[],
         ),
-      );
+      ) {
+    _bindMultiSessionAndScopeListeners();
+  }
 
   /// 官方公共演示站 HTTPS 地址（支持前缀留空自动发现 `/prod-api`）。
   static const String officialDemoServerUrl = 'https://demo.fortuneboot.com';
@@ -338,6 +394,18 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   final ActiveScopeCubit _activeScopeCubit;
   AppLockController? _appLockController;
   final BusinessModalHostCubit? _modalHostCubit;
+  final QrScannerPort _qrScannerPort;
+  final FilePickerPort? _filePickerPort;
+  final SavedLoginCredentialVault? _savedCredentialVault;
+  final MultiSessionVaultStore? _multiSessionVault;
+  StreamSubscription<List<MultiSessionEntry>>? _multiSessionsSub;
+  StreamSubscription<ActiveScopeState>? _scopeSyncSub;
+  bool _isPerformingExplicitSessionReset = false;
+  String _lastAuthedServerId = '';
+  String _lastAuthedServerUrl = '';
+  String _lastAuthedApiPrefix = '';
+  int? _lastAuthedUserId;
+  String _lastAuthedUsername = '';
 
   /// 绑定顶层 `AppLockController`，确保登录、注册自动登录、退登及凭证生命周期变更时实时同步会话锚点。
   void bindAppLockController(AppLockController? controller) {
@@ -357,6 +425,11 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     await _historyStore.loadVerifiedHttpsNodes();
     final List<ServerRevocationOutboxRecord> outbox =
     await _outboxStore.loadAllRecords();
+    final List<MultiSessionEntry> savedSessions =
+        await (_multiSessionVault?.loadAllSessions() ??
+            Future<List<MultiSessionEntry>>.value(
+              const <MultiSessionEntry>[],
+            ));
     if (isClosed) {
       return;
     }
@@ -372,6 +445,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         endpointUrlInput: nextUrl,
         apiPrefixInput: nextPrefix,
         pendingRevocationCount: outbox.length,
+        savedMultiSessions: savedSessions,
       ),
     );
   }
@@ -704,6 +778,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         ),
       );
 
+      await hydrateSavedLoginCredentialsForServer(
+        origin: report.resolvedOrigin,
+      );
       if (report.config.isCaptchaOn) {
         await refreshCaptcha(forceIgnoreCooldown: true);
       }
@@ -863,6 +940,10 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         rsaKeyProbeStatus: state.rsaKeyProbeStatus,
         pendingRevocationCount: state.pendingRevocationCount,
         onCommit64HexPin: commitOutOfBandPinAndRunStage1,
+        onScanQrCode: () => _qrScannerPort.scanQrFromCamera(),
+        onPickQrImageFallback: _filePickerPort == null
+            ? null
+            : _pickAndDecodeQrImageResult,
         onFlushRevocationOutbox: () async {
           final OutboxFlushSummary summary = await _outboxStore.flushOutbox();
           if (!isClosed) {
@@ -892,6 +973,11 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         navigateToServerConnection();
         return true;
       case AuthOnboardingViewStep.serverConnection:
+        if (state.isAddingAdditionalAccount &&
+            _activeScopeCubit.state.snapshot.hasAuthenticatedSession) {
+          cancelAddAdditionalAccountFlow();
+          return true;
+        }
         return false;
     }
   }
@@ -924,6 +1010,12 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         clearStatusNotice: statusNotice == null,
       ),
     );
+    if (state.connectedOrigin != null) {
+      await hydrateSavedLoginCredentialsForServer(
+        origin: state.connectedOrigin!,
+        explicitUsernameOverride: prefillUsername,
+      );
+    }
     if (refreshNewCaptcha && state.isCaptchaRequired) {
       await refreshCaptcha(forceIgnoreCooldown: true);
     }
@@ -1073,6 +1165,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     required String username,
     required String plainPassword,
     String captchaCode = '',
+    bool? rememberCredentials,
   }) async {
     final ServerOriginKey? origin = state.connectedOrigin;
     final Stage1FourStepProbeReport? report = state.stage1Report;
@@ -1100,6 +1193,8 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     );
 
     try {
+      final bool effectiveRemember =
+          rememberCredentials ?? state.rememberLoginCredentials;
       final TokenDto loginToken = await _apiService.loginAndEstablishSession(
         origin: origin,
         username: cleanUser,
@@ -1107,8 +1202,16 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         rsaPublicKeyBase64: report.rsaPublicKeyBase64,
         isCaptchaOn: report.config.isCaptchaOn,
         serverTimezone: report.config.serverTimezone,
+        apiVersion: report.apiVersion,
         captchaCode: captchaCode.trim(),
         captchaCodeKey: state.captcha?.captchaCodeKey ?? '',
+      );
+      await _savedCredentialVault?.saveOnLoginSuccess(
+        serverOriginUrl: origin.originUrl,
+        apiPathPrefix: origin.apiPrefix,
+        username: cleanUser,
+        password: plainPassword,
+        rememberPassword: effectiveRemember,
       );
       _appLockController?.bindLockedSessionAnchor(
         serverOrigin: origin,
@@ -1128,10 +1231,23 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         );
         if (bootstrap != null) {
           _hydrateActiveBookScope(bootstrap);
+          await _multiSessionVault?.updateScopeSnapshot(
+            serverId: origin.originId,
+            userId: loginToken.currentUser.userInfo.userId,
+            groupId: bootstrap.activeGroup.groupId,
+            groupRoleCode: bootstrap.effectiveGroupRole.numericCode,
+            groupName: bootstrap.effectiveGroupName,
+            bookId: bootstrap.effectiveBookId,
+            bookName: bootstrap.effectiveBookName,
+            baseCurrency: bootstrap.effectiveBaseCurrency,
+          );
           if (!isClosed) {
             emit(
               state.copyWith(
                 isLoggingIn: false,
+                isAddingAdditionalAccount: false,
+                prefilledLoginPassword: '',
+                rememberLoginCredentials: effectiveRemember,
                 hydratedBootstrap: bootstrap,
                 clearLegacyHttpUpgradeBanner: true,
               ),
@@ -1147,6 +1263,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         emit(
           state.copyWith(
             isLoggingIn: false,
+            isAddingAdditionalAccount: false,
+            prefilledLoginPassword: '',
+            rememberLoginCredentials: effectiveRemember,
             clearLegacyHttpUpgradeBanner: true,
           ),
         );
@@ -1404,7 +1523,11 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         rsaPublicKeyBase64: report.rsaPublicKeyBase64,
         isCaptchaOn: false,
         serverTimezone: report.config.serverTimezone,
+        apiVersion: report.apiVersion,
       );
+      if (!isClosed && state.isAddingAdditionalAccount) {
+        emit(state.copyWith(isAddingAdditionalAccount: false));
+      }
       _appLockController?.bindLockedSessionAnchor(
         serverOrigin: origin,
         username: autoLoginToken.currentUser.userInfo.username,
@@ -1576,28 +1699,63 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     );
   }
 
-  /// 主动安全登出并退回 View 1.2 登录页。
+  /// 主动安全登出当前活跃会话并退回 View 1.2 登录页（自动预填该服务器已记住的账号密码，其他已存多会话保持完好）。
   Future<void> performSafeLogout() async {
     _cancelActivePolling();
-    await _apiService.logoutSafely(explicitOrigin: state.connectedOrigin);
+    _isPerformingExplicitSessionReset = true;
+    // 【安全红线】优先从 ActiveSessionVault 当前活跃记录解析权威 serverBaseUrl，严防跨服引导中途取消后 state.connectedOrigin 漂移导致将 A 站 Bearer Token 发往 B 站 /logout！
+    ServerOriginKey? activeOrigin;
+    final ActiveSessionRecord activeRec =
+        _apiService.activeSessionVault.currentRecord;
+    if (activeRec.serverBaseUrl.trim().isNotEmpty) {
+      try {
+        activeOrigin = _apiService.validateAndNormalizeOrigin(
+          activeRec.serverBaseUrl,
+          explicitApiPrefix: activeRec.apiPrefix,
+        );
+      } on Object {
+        activeOrigin = null;
+      }
+    }
+    activeOrigin ??= state.connectedOrigin;
+    try {
+      await _apiService.logoutSafely(explicitOrigin: activeOrigin);
+    } finally {
+      _isPerformingExplicitSessionReset = false;
+    }
     _appLockController?.bindLockedSessionAnchor(
       serverOrigin: null,
       username: '',
       userId: null,
     );
     final List<ServerRevocationOutboxRecord> outbox =
-    await _outboxStore.loadAllRecords();
-    if (!isClosed) {
-      emit(
-        state.copyWith(
-          viewStep: state.connectedOrigin == null
-              ? AuthOnboardingViewStep.serverConnection
-              : AuthOnboardingViewStep.login,
-          pendingRevocationCount: outbox.length,
-          clearHydratedBootstrap: true,
-          statusNotice: '已安全退出登录，本机应用锁设置已保留',
-        ),
-      );
+        await _outboxStore.loadAllRecords();
+    if (isClosed) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        isAddingAdditionalAccount: false,
+        connectedOrigin: activeOrigin ?? state.connectedOrigin,
+        endpointUrlInput: activeOrigin?.originUrl ?? state.endpointUrlInput,
+        apiPrefixInput: activeOrigin?.apiPrefix ?? state.apiPrefixInput,
+        viewStep: (activeOrigin ?? state.connectedOrigin) == null
+            ? AuthOnboardingViewStep.serverConnection
+            : AuthOnboardingViewStep.login,
+        pendingRevocationCount: outbox.length,
+        clearHydratedBootstrap: true,
+        statusNotice: '已安全退出登录，本机应用锁设置已保留',
+      ),
+    );
+    final ServerOriginKey? targetOrigin = activeOrigin ?? state.connectedOrigin;
+    if (targetOrigin != null) {
+      await hydrateSavedLoginCredentialsForServer(origin: targetOrigin);
+      if (state.stage1Report == null) {
+        await connectAndProbeServer(
+          overrideUrl: targetOrigin.originUrl,
+          overrideApiPrefix: targetOrigin.apiPrefix,
+        );
+      }
     }
   }
 
@@ -1617,10 +1775,13 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     }
     emit(
       state.copyWith(
+        isAddingAdditionalAccount: false,
         viewStep: state.connectedOrigin == null && state.historyNodes.isEmpty
             ? AuthOnboardingViewStep.serverConnection
             : AuthOnboardingViewStep.login,
         prefilledLoginUsername: prefillUsername.trim(),
+        prefilledLoginPassword: '',
+        savedCredentialRevision: state.savedCredentialRevision + 1,
         clearHydratedBootstrap: true,
         clearErrorMessage: true,
         statusNotice: notice,
@@ -1628,11 +1789,569 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     );
   }
 
+
+  void _bindMultiSessionAndScopeListeners() {
+    _multiSessionsSub = _multiSessionVault?.sessionsStream.listen(
+      (List<MultiSessionEntry> sessions) {
+        if (!isClosed) {
+          emit(state.copyWith(savedMultiSessions: sessions));
+        }
+      },
+    );
+
+    final ActiveScopeState initialScope = _activeScopeCubit.state;
+    if (initialScope.snapshot.hasAuthenticatedSession) {
+      _recordObservedAuthedScope(initialScope);
+    }
+
+    _scopeSyncSub = _activeScopeCubit.stream.listen(
+      (ActiveScopeState scopeState) {
+        if (isClosed) {
+          return;
+        }
+        if (scopeState.snapshot.hasAuthenticatedSession) {
+          _recordObservedAuthedScope(scopeState);
+          final int? uid = scopeState.snapshot.userId;
+          if (uid != null &&
+              uid > 0 &&
+              scopeState.snapshot.serverId.isNotEmpty) {
+            unawaited(
+              _multiSessionVault?.updateScopeSnapshot(
+                serverId: scopeState.snapshot.serverId,
+                userId: uid,
+                groupId: scopeState.snapshot.groupId,
+                groupRoleCode: scopeState.groupRole?.numericCode,
+                groupName: scopeState.activeGroupName,
+                bookId: scopeState.snapshot.bookId,
+                bookName: scopeState.activeBookName,
+                baseCurrency: scopeState.snapshot.baseCurrency,
+              ),
+            );
+          }
+          return;
+        }
+
+        // 会话从已认证非显式跌落为未认证（如 107 / 401 Token 过期）：移除失效多会话票据并优雅降级至预填登录页
+        if (!_isPerformingExplicitSessionReset &&
+            _lastAuthedServerId.isNotEmpty &&
+            (_lastAuthedUserId ?? 0) > 0) {
+          final String expiredServerId = _lastAuthedServerId;
+          final String expiredServerUrl = _lastAuthedServerUrl;
+          final String expiredPrefix = _lastAuthedApiPrefix;
+          final int expiredUserId = _lastAuthedUserId!;
+          final String expiredUsername = _lastAuthedUsername;
+          _lastAuthedServerId = '';
+          _lastAuthedUserId = null;
+          unawaited(
+            _handleExpiredActiveSessionFallback(
+              serverId: expiredServerId,
+              serverUrl: expiredServerUrl,
+              apiPrefix: expiredPrefix,
+              userId: expiredUserId,
+              username: expiredUsername,
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  void _recordObservedAuthedScope(ActiveScopeState scopeState) {
+    _lastAuthedServerId = scopeState.snapshot.serverId;
+    _lastAuthedApiPrefix = scopeState.snapshot.apiPrefix;
+    _lastAuthedUserId = scopeState.snapshot.userId;
+    _lastAuthedUsername = scopeState.username;
+    final String recUrl =
+        _apiService.activeSessionVault.currentRecord.serverBaseUrl.trim();
+    if (recUrl.isNotEmpty) {
+      _lastAuthedServerUrl = recUrl;
+    } else if (state.connectedOrigin != null &&
+        state.connectedOrigin!.originId == _lastAuthedServerId) {
+      _lastAuthedServerUrl = state.connectedOrigin!.originUrl;
+    }
+  }
+
+  Future<void> _handleExpiredActiveSessionFallback({
+    required String serverId,
+    required String serverUrl,
+    required String apiPrefix,
+    required int userId,
+    required String username,
+  }) async {
+    await _multiSessionVault?.purgeForUserScopeAndVerifyEmpty(
+      serverOriginId: serverId,
+      userId: userId,
+    );
+    if (isClosed) {
+      return;
+    }
+    ServerOriginKey? origin;
+    if (serverUrl.isNotEmpty) {
+      try {
+        origin = _apiService.validateAndNormalizeOrigin(
+          serverUrl,
+          explicitApiPrefix: apiPrefix,
+        );
+      } on Object {
+        origin = null;
+      }
+    }
+    origin ??= AppLockController.tryParseOriginFromServerId(
+      serverId: serverId,
+      apiPrefix: apiPrefix,
+    );
+    emit(
+      state.copyWith(
+        isAddingAdditionalAccount: false,
+        connectedOrigin: origin ?? state.connectedOrigin,
+        endpointUrlInput: origin?.originUrl ?? state.endpointUrlInput,
+        apiPrefixInput: origin?.apiPrefix ?? state.apiPrefixInput,
+        viewStep: origin == null
+            ? AuthOnboardingViewStep.serverConnection
+            : AuthOnboardingViewStep.login,
+        prefilledLoginUsername: username,
+        clearErrorMessage: true,
+        statusNotice: CompiledLocaleCatalog.t(
+          'zh_CN',
+          'dynamic.session_expired_relogin',
+        ),
+      ),
+    );
+    if (origin != null) {
+      await hydrateSavedLoginCredentialsForServer(
+        origin: origin,
+        explicitUsernameOverride: username,
+      );
+      if (state.stage1Report == null ||
+          state.stage1Report!.resolvedOrigin.originId != origin.originId) {
+        await connectAndProbeServer(
+          overrideUrl: origin.originUrl,
+          overrideApiPrefix: origin.apiPrefix,
+        );
+        if (!isClosed) {
+          emit(
+            state.copyWith(
+              statusNotice: CompiledLocaleCatalog.t(
+                'zh_CN',
+                'dynamic.session_expired_relogin',
+              ),
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  /// 【UI-P10 规格 1】连接页拉起内置原生相机扫码（自带手电筒与相册选二维码入口），一键自动填地址并完成 64-hex 指纹钉扎直达登录页。
+  Future<bool> scanAndPairServerFromQr() async {
+    if (state.isProbingServer || state.isScanningQr) {
+      return false;
+    }
+    emit(
+      state.copyWith(
+        isScanningQr: true,
+        clearErrorMessage: true,
+        clearStatusNotice: true,
+      ),
+    );
+    final QrScanResult result = await _qrScannerPort.scanQrFromCamera();
+    if (isClosed) {
+      return false;
+    }
+    emit(state.copyWith(isScanningQr: false));
+    return await _processQrScanResultOnServerConnection(
+      result,
+      fromImageFallback: false,
+    );
+  }
+
+  /// 【UI-P10 规格 1】桌面/无摄像头回退：选择本地二维码图片离线解码并自动配对连接。
+  Future<bool> pickQrImageAndPairServer() async {
+    if (state.isProbingServer || state.isScanningQr) {
+      return false;
+    }
+    if (_filePickerPort == null) {
+      emit(
+        state.copyWith(
+          showQrImageFallbackAction: true,
+          statusNotice: CompiledLocaleCatalog.t(
+            'zh_CN',
+            'auth_onboarding.qr_scan_camera_unsupported',
+          ),
+        ),
+      );
+      return false;
+    }
+    emit(
+      state.copyWith(
+        isScanningQr: true,
+        clearErrorMessage: true,
+        clearStatusNotice: true,
+      ),
+    );
+    final QrScanResult result = await _pickAndDecodeQrImageResult();
+    if (isClosed) {
+      return false;
+    }
+    emit(state.copyWith(isScanningQr: false));
+    return await _processQrScanResultOnServerConnection(
+      result,
+      fromImageFallback: true,
+    );
+  }
+
+  Future<QrScanResult> _pickAndDecodeQrImageResult() async {
+    final FilePickerPort? picker = _filePickerPort;
+    if (picker == null) {
+      return const QrScanResult.unsupportedCameraFallback();
+    }
+    final List<PickedAttachmentDescriptor> picked =
+        await picker.pickReceiptAttachments(remainingQuota: 1);
+    if (picked.isEmpty) {
+      return const QrScanResult.cancelled();
+    }
+    return await _qrScannerPort.decodeQrFromImageBytes(picked.first.bytes);
+  }
+
+  Future<bool> _processQrScanResultOnServerConnection(
+    QrScanResult result, {
+    required bool fromImageFallback,
+  }) async {
+    switch (result.status) {
+      case QrScanOutcomeStatus.cancelled:
+        return false;
+      case QrScanOutcomeStatus.unsupportedCameraFallback:
+        if (!fromImageFallback && _filePickerPort != null) {
+          emit(state.copyWith(showQrImageFallbackAction: true));
+          return await pickQrImageAndPairServer();
+        }
+        emit(
+          state.copyWith(
+            showQrImageFallbackAction: true,
+            statusNotice: CompiledLocaleCatalog.t(
+              'zh_CN',
+              'auth_onboarding.qr_scan_camera_unsupported',
+            ),
+          ),
+        );
+        return false;
+      case QrScanOutcomeStatus.permissionDenied:
+        emit(
+          state.copyWith(
+            showQrImageFallbackAction: _filePickerPort != null,
+            errorMessage: CompiledLocaleCatalog.t(
+              'zh_CN',
+              'auth_onboarding.qr_scan_permission_denied',
+            ),
+          ),
+        );
+        return false;
+      case QrScanOutcomeStatus.noQrFound:
+        emit(
+          state.copyWith(
+            errorMessage: CompiledLocaleCatalog.t(
+              'zh_CN',
+              'auth_onboarding.qr_scan_no_qr_found',
+            ),
+          ),
+        );
+        return false;
+      case QrScanOutcomeStatus.failed:
+        emit(
+          state.copyWith(
+            errorMessage: CompiledLocaleCatalog.t(
+              'zh_CN',
+              'auth_onboarding.qr_scan_failed',
+              <String, Object?>{'p0': result.errorMessage ?? ''},
+            ),
+          ),
+        );
+        return false;
+      case QrScanOutcomeStatus.decoded:
+        final String raw = (result.rawValue ?? '').trim();
+        if (raw.isEmpty) {
+          return false;
+        }
+        final String lower = raw.toLowerCase();
+        if (lower.startsWith('${TlsPinOutOfBandParser.pairingScheme}://')) {
+          return await applyPairingDeepLink(raw);
+        }
+        if (lower.startsWith('https://') || lower.startsWith('http://')) {
+          await connectAndProbeServer(
+            overrideUrl: raw,
+            overrideApiPrefix: '',
+          );
+          return state.viewStep == AuthOnboardingViewStep.login &&
+              state.errorMessage == null;
+        }
+        // 兼容用户在已输入 HTTPS 地址后直接扫纯 64 位 SHA-256 指纹二维码
+        try {
+          final ParsedTlsPinPairingCode parsedPin =
+              const TlsPinOutOfBandParser().parse(raw);
+          if (state.endpointUrlInput.trim().isNotEmpty) {
+            final ServerOriginKey candidate =
+                _apiService.validateAndNormalizeOrigin(
+              state.endpointUrlInput.trim(),
+              explicitApiPrefix: state.apiPrefixInput.trim(),
+            );
+            final Stage0TlsProbeResult stage0 =
+                await _apiService.probeStage0SelfSignedCert(candidate);
+            await _apiService.verifyAndCommit64HexPin(
+              stage0Probe: stage0,
+              userOutOfBandInput: parsedPin.sha256Fingerprint,
+            );
+            await connectAndProbeServer(
+              overrideUrl: candidate.originUrl,
+              overrideApiPrefix: candidate.apiPrefix,
+            );
+            return state.viewStep == AuthOnboardingViewStep.login &&
+                state.errorMessage == null;
+          }
+        } on Object {
+          // 非合法 64 位指纹或尚未填写地址，落入下方标准提示
+        }
+        emit(
+          state.copyWith(
+            errorMessage: CompiledLocaleCatalog.t(
+              'zh_CN',
+              'auth_onboarding.qr_scan_invalid_url_or_pin',
+            ),
+          ),
+        );
+        return false;
+    }
+  }
+
+  /// 【UI-P10 规格 2】按服务器地址异步读取硬件金库中已保存的账号与密码并预填至登录视图。
+  Future<void> hydrateSavedLoginCredentialsForServer({
+    required ServerOriginKey origin,
+    String? explicitUsernameOverride,
+  }) async {
+    final SavedLoginCredentialVault? credVault = _savedCredentialVault;
+    if (credVault == null) {
+      if (explicitUsernameOverride != null &&
+          explicitUsernameOverride.trim().isNotEmpty &&
+          !isClosed) {
+        emit(
+          state.copyWith(
+            prefilledLoginUsername: explicitUsernameOverride.trim(),
+            prefilledLoginPassword: '',
+            savedCredentialRevision: state.savedCredentialRevision + 1,
+          ),
+        );
+      }
+      return;
+    }
+    final SavedLoginCredentialRecord? saved = await credVault.readForServer(
+      serverOriginUrl: origin.originUrl,
+      apiPathPrefix: origin.apiPrefix,
+    );
+    if (isClosed) {
+      return;
+    }
+    final String cleanOverride = (explicitUsernameOverride ?? '').trim();
+    if (saved != null && saved.hasSavedPassword) {
+      final bool sameOrNoOverride = cleanOverride.isEmpty ||
+          cleanOverride.toLowerCase() == saved.username.toLowerCase();
+      emit(
+        state.copyWith(
+          prefilledLoginUsername:
+              sameOrNoOverride ? saved.username : cleanOverride,
+          prefilledLoginPassword:
+              sameOrNoOverride ? saved.encryptedOrVaultPassword : '',
+          rememberLoginCredentials: true,
+          savedCredentialRevision: state.savedCredentialRevision + 1,
+        ),
+      );
+      return;
+    }
+    emit(
+      state.copyWith(
+        prefilledLoginUsername: cleanOverride.isNotEmpty
+            ? cleanOverride
+            : (saved?.username.trim().isNotEmpty == true
+                ? saved!.username
+                : ''),
+        prefilledLoginPassword: '',
+        rememberLoginCredentials: saved?.rememberPassword ?? true,
+        savedCredentialRevision: state.savedCredentialRevision + 1,
+      ),
+    );
+  }
+
+  /// 【UI-P10 规格 2】切换登录页「记住账号与密码」开关；当切为关闭（`false`）时立即从硬件安全金库抹除该服务器已存密码！
+  Future<void> setRememberLoginCredentials(bool enabled) async {
+    emit(
+      state.copyWith(
+        rememberLoginCredentials: enabled,
+        prefilledLoginPassword: enabled ? state.prefilledLoginPassword : '',
+      ),
+    );
+    if (!enabled) {
+      final ServerOriginKey? origin = state.connectedOrigin;
+      final String targetUrl = origin?.originUrl ?? state.endpointUrlInput;
+      final String targetPrefix = origin?.apiPrefix ?? state.apiPrefixInput;
+      if (targetUrl.trim().isNotEmpty) {
+        await _savedCredentialVault?.wipeSavedPasswordForServer(
+          serverOriginUrl: targetUrl,
+          apiPathPrefix: targetPrefix,
+        );
+      }
+    }
+  }
+
+  /// 【UI-P10 规格 3】在不退出当前活跃会话的前提下进入「+ 登录其他服务器或新账号」流程（左上角提供 `‹ 返回当前账本` 无损返回）。
+  Future<void> beginAddAdditionalAccountFlow() async {
+    _cancelActivePolling();
+    _modalHostCubit?.closeModal();
+    if (isClosed) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        isAddingAdditionalAccount: true,
+        viewStep: AuthOnboardingViewStep.serverConnection,
+        endpointUrlInput: '',
+        apiPrefixInput: '',
+        clearPlainHttpSuggestion: true,
+        clearConnectedOrigin: true,
+        clearStage0Probe: true,
+        clearPinnedFingerprint: true,
+        clearStage1Report: true,
+        clearCaptcha: true,
+        prefilledLoginUsername: '',
+        prefilledLoginPassword: '',
+        rememberLoginCredentials: true,
+        savedCredentialRevision: state.savedCredentialRevision + 1,
+        clearHydratedBootstrap: true,
+        clearErrorMessage: true,
+        clearStatusNotice: true,
+      ),
+    );
+    await _multiSessionVault?.loadAllSessions();
+  }
+
+  /// 【UI-P10 规格 3】从「+ 登录其他服务器或新账号」中途点击左上角 `‹ 返回当前账本`，零丢票无损回到原账本舞台。
+  void cancelAddAdditionalAccountFlow() {
+    _cancelActivePolling();
+    _modalHostCubit?.closeModal();
+    if (isClosed) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        isAddingAdditionalAccount: false,
+        clearStage0Probe: true,
+        clearErrorMessage: true,
+        clearStatusNotice: true,
+      ),
+    );
+  }
+
+  /// 【UI-P10 规格 3】多服务器 / 多账号一键免密秒级快切（`< 0.2s`，绝不对原会话调用 `/logout`，同步更新 `AppLockController` 会话锚点且绝不绕锁）。
+  Future<bool> switchActiveSession(MultiSessionEntry target) async {
+    if (_appLockController?.state.isLocked == true) {
+      return false;
+    }
+    final RequestScopeSnapshot curSnap = _activeScopeCubit.currentScopeSnapshot;
+    if (curSnap.hasAuthenticatedSession &&
+        curSnap.serverId == target.serverId &&
+        curSnap.userId == target.userId) {
+      if (state.isAddingAdditionalAccount && !isClosed) {
+        emit(state.copyWith(isAddingAdditionalAccount: false));
+      }
+      return true;
+    }
+
+    _cancelActivePolling();
+    _modalHostCubit?.closeModal();
+    try {
+      final ServerOriginKey targetOrigin =
+          await _apiService.activateSavedMultiSession(target);
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isAddingAdditionalAccount: false,
+            connectedOrigin: targetOrigin,
+            endpointUrlInput: targetOrigin.originUrl,
+            apiPrefixInput: targetOrigin.apiPrefix,
+            clearErrorMessage: true,
+            clearStatusNotice: true,
+          ),
+        );
+      }
+      if (target.groupId == null) {
+        unawaited(_probeScopeForSwitchedSession(target, targetOrigin));
+      }
+      return true;
+    } on FortuneSessionExpiredException {
+      await _handleExpiredActiveSessionFallback(
+        serverId: target.serverId,
+        serverUrl: target.serverOrigin,
+        apiPrefix: target.apiPathPrefix,
+        userId: target.userId,
+        username: target.username,
+      );
+      return false;
+    } on Object catch (e) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            errorMessage: FortuneNetworkErrorSanitizer.toUserFriendlyMessage(e),
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _probeScopeForSwitchedSession(
+    MultiSessionEntry target,
+    ServerOriginKey targetOrigin,
+  ) async {
+    try {
+      final DefaultGroupBootstrapSnapshot? bootstrap =
+          await _apiService.probeDefaultGroupOnce(targetOrigin);
+      if (isClosed || bootstrap == null) {
+        return;
+      }
+      final RequestScopeSnapshot nowSnap =
+          _activeScopeCubit.currentScopeSnapshot;
+      if (nowSnap.hasAuthenticatedSession &&
+          nowSnap.serverId == targetOrigin.originId &&
+          nowSnap.userId == target.userId) {
+        _hydrateActiveBookScope(bootstrap);
+      }
+    } on FortuneSessionExpiredException {
+      await _handleExpiredActiveSessionFallback(
+        serverId: target.serverId,
+        serverUrl: target.serverOrigin,
+        apiPrefix: target.apiPathPrefix,
+        userId: target.userId,
+        username: target.username,
+      );
+    } on Object {
+      // 交由主舞台各特性 Cubit 自带的作用域水合与重试承接
+    }
+  }
+
+  /// 【UI-P10 规格 3】在切换抽屉中移除某个非当前活跃的已保存会话（后台补发 `/logout` 并清理多会话仓）。
+  Future<void> removeSavedInactiveSession(MultiSessionEntry target) async {
+    await _apiService.removeInactiveSavedSession(target);
+    final List<ServerRevocationOutboxRecord> outbox =
+        await _outboxStore.loadAllRecords();
+    if (!isClosed) {
+      emit(state.copyWith(pendingRevocationCount: outbox.length));
+    }
+  }
+
   @override
   Future<void> close() {
     _cancelActivePolling();
     _captchaCooldownTimer?.cancel();
     _captchaCooldownTimer = null;
+    _multiSessionsSub?.cancel();
+    _scopeSyncSub?.cancel();
     return super.close();
   }
 }

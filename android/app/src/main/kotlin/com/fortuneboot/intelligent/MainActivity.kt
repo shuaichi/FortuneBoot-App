@@ -1,12 +1,14 @@
 package com.fortuneboot.intelligent
 
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.fingerprint.FingerprintManager
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
-import android.os.Bundle
 import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -19,6 +21,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     private var pending: MethodChannel.Result? = null
     private var fingerprintCancel: CancellationSignal? = null
+    private var pendingQrScanResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,6 +70,69 @@ class MainActivity : FlutterFragmentActivity() {
                     null,
                 )
             }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            QR_SCANNER_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "scanQrFromCamera" -> launchNativeQrScanner(result)
+                "decodeQrFromImageBytes" -> decodeQrImageBytes(call, result)
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun launchNativeQrScanner(result: MethodChannel.Result) {
+        pendingQrScanResult?.success(mapOf("cancelled" to true))
+        pendingQrScanResult = result
+        val intent = Intent(this, QrScannerActivity::class.java)
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQ_NATIVE_QR_SCANNER)
+    }
+
+    private fun decodeQrImageBytes(call: MethodCall, result: MethodChannel.Result) {
+        val bytes = call.argument<ByteArray>("bytes")
+        if (bytes == null || bytes.isEmpty()) {
+            result.success(mapOf("noQrFound" to true))
+            return
+        }
+        Thread {
+            val decoded = QrZxingDecoder.decodeBitmapBytes(bytes)
+            runOnUiThread {
+                if (!decoded.isNullOrEmpty()) {
+                    result.success(mapOf("rawValue" to decoded))
+                } else {
+                    result.success(mapOf("noQrFound" to true))
+                }
+            }
+        }.start()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_NATIVE_QR_SCANNER) return
+        val reply = pendingQrScanResult ?: return
+        pendingQrScanResult = null
+
+        if (resultCode == Activity.RESULT_OK) {
+            val rawValue = data?.getStringExtra(QrScannerActivity.EXTRA_QR_RAW_VALUE)?.trim()
+            if (!rawValue.isNullOrEmpty()) {
+                reply.success(mapOf("rawValue" to rawValue))
+                return
+            }
+        }
+        val permissionDenied =
+            data?.getBooleanExtra(QrScannerActivity.EXTRA_PERMISSION_DENIED, false) == true
+        if (permissionDenied) {
+            reply.success(mapOf("permissionDenied" to true))
+        } else {
+            reply.success(mapOf("cancelled" to true))
         }
     }
 
@@ -197,6 +263,8 @@ class MainActivity : FlutterFragmentActivity() {
             "fortuneboot/screen_capture_protection"
         private const val SET_SCREEN_CAPTURE_ALLOWED =
             "setScreenCaptureAllowed"
+        private const val QR_SCANNER_CHANNEL = "com.fortuneboot/qr_scanner"
+        private const val REQ_NATIVE_QR_SCANNER = 4100
     }
 
     private fun setScreenCaptureAllowed(allowed: Boolean) {

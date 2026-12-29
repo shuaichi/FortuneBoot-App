@@ -6,6 +6,7 @@ import {
   reapplyScreenCaptureProtection,
 } from 'fortuneboot_ohos_security';
 import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant';
+import { QrScannerChannel } from '../qr/QrScannerChannel';
 import { DesktopWidgetChannel } from '../widget/DesktopWidgetChannel';
 import { DesktopWidgetEvents } from '../widget/DesktopWidgetEvents';
 import { DesktopWidgetStore } from '../widget/DesktopWidgetStore';
@@ -50,6 +51,7 @@ export default class EntryAbility extends FlutterAbility {
   configureFlutterEngine(flutterEngine: FlutterEngine): void {
     super.configureFlutterEngine(flutterEngine);
     GeneratedPluginRegistrant.registerWith(flutterEngine);
+    QrScannerChannel.register(flutterEngine, this.context);
     DesktopWidgetChannel.register(flutterEngine, this.context);
     DesktopWidgetEvents.subscribeMonthChanged((year: number, month: number) => {
       DesktopWidgetChannel.notifyMonthChanged(year, month);

@@ -673,6 +673,7 @@ class HigCupertinoTextFieldRow extends StatelessWidget {
     this.obscureText = false,
     this.autocorrect = true,
     this.enableSuggestions = true,
+    this.autofillHints,
     this.keyboardType = TextInputType.text,
     this.textInputAction,
     this.maxLines = 1,
@@ -699,6 +700,7 @@ class HigCupertinoTextFieldRow extends StatelessWidget {
   final bool obscureText;
   final bool autocorrect;
   final bool enableSuggestions;
+  final Iterable<String>? autofillHints;
   final TextInputType keyboardType;
   final TextInputAction? textInputAction;
   final int? maxLines;
@@ -748,6 +750,7 @@ class HigCupertinoTextFieldRow extends StatelessWidget {
           obscureText: obscureText,
           autocorrect: autocorrect,
           enableSuggestions: enableSuggestions,
+          autofillHints: autofillHints,
           keyboardType: keyboardType,
           textInputAction: textInputAction,
           maxLines: obscureText ? 1 : maxLines,

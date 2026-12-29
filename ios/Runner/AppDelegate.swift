@@ -12,5 +12,10 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let qrRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "FortuneQrScannerPlugin"
+    ) {
+      FortuneQrScannerPlugin.register(with: qrRegistrar)
+    }
   }
 }

@@ -37,6 +37,8 @@ class AppBootstrapResult {
     required this.clockTracker,
     required this.tlsClientFactory,
     required this.activeSessionVault,
+    required this.multiSessionVaultStore,
+    required this.savedLoginCredentialVault,
     required this.outboxStore,
     required this.pinRotationCoordinator,
     required this.activeScopeCubit,
@@ -102,6 +104,8 @@ class AppBootstrapResult {
   final TrustedServerClockTracker clockTracker;
   final TofuTlsHttpClientFactory tlsClientFactory;
   final ActiveSessionVault activeSessionVault;
+  final MultiSessionVaultStore multiSessionVaultStore;
+  final SavedLoginCredentialVault savedLoginCredentialVault;
   final ServerRevocationOutboxStore outboxStore;
   final CertPinRotationCoordinator pinRotationCoordinator;
 
@@ -192,6 +196,7 @@ class AppBootstrapResult {
     await amountMaskCubit.close();
     await receiptOwnerCubit.close();
     await activeScopeCubit.close();
+    await multiSessionVaultStore.dispose();
     await activeSessionVault.dispose();
   }
 }
@@ -270,8 +275,24 @@ class AppBootstrapCoordinator {
         endpointGuard: endpointGuard,
         dnsLookup: _dnsLookup,
       );
-      final ActiveSessionVault activeSessionVault =
-      ActiveSessionVault(secureVault: ports.secureVault);
+      final MultiSessionVaultStore multiSessionVaultStore =
+          MultiSessionVaultStore(secureVault: ports.secureVault);
+      await multiSessionVaultStore.loadAllSessions();
+      final SavedLoginCredentialVault savedLoginCredentialVault =
+          SavedLoginCredentialVault(secureVault: ports.secureVault);
+      final ActiveSessionVault activeSessionVault = ActiveSessionVault(
+        secureVault: ports.secureVault,
+        onJwtRotatedHook: (ActiveSessionRecord rotated) async {
+          if (rotated.hasActiveJwt && (rotated.userId ?? 0) > 0) {
+            await multiSessionVaultStore.updateRotatedJwt(
+              serverId: rotated.serverId,
+              userId: rotated.userId!,
+              newJwtToken: rotated.jwtToken!,
+              jwtExpiresAtEpochSeconds: rotated.jwtExpiresAtEpochSeconds,
+            );
+          }
+        },
+      );
       await activeSessionVault.loadFromVault();
 
       final ServerRevocationOutboxStore outboxStore =
@@ -287,6 +308,7 @@ class AppBootstrapCoordinator {
         activeSessionVault: activeSessionVault,
         pinStore: pinStore,
         outboxStore: outboxStore,
+        multiSessionVaultStore: multiSessionVaultStore,
         sessionWriteMutex: sharedSessionMutex,
       );
 
@@ -482,6 +504,42 @@ class AppBootstrapCoordinator {
               activeGroupName: persistedScope?.groupName ?? '',
               activeBookName: persistedScope?.bookName ?? '',
             );
+            if (resolvedColdUserId > 0 && rec.jwtToken != null) {
+              final String coldProfileId = MultiSessionEntry.buildProfileId(
+                serverOriginUrl: activeServerOrigin.originUrl,
+                apiPathPrefix: rec.apiPrefix,
+                userId: resolvedColdUserId,
+              );
+              if (multiSessionVaultStore.findByProfileId(coldProfileId) ==
+                  null) {
+                await multiSessionVaultStore.upsertSession(
+                  MultiSessionEntry(
+                    profileId: coldProfileId,
+                    serverOrigin: activeServerOrigin.originUrl,
+                    serverId: rec.serverId,
+                    apiPathPrefix: rec.apiPrefix,
+                    serverTimezone: rec.serverTimezone,
+                    userId: resolvedColdUserId,
+                    username: userSummary.username ?? '',
+                    nickname: userSummary.nickname ?? '',
+                    avatar: userSummary.avatar,
+                    jwtToken: rec.jwtToken!,
+                    jwtExpiresAtEpochSeconds: rec.jwtExpiresAtEpochSeconds ??
+                        ActiveSessionVault.extractJwtExpOrConservativeFallback(
+                          rec.jwtToken!,
+                        ),
+                    groupId: persistedScope?.groupId,
+                    groupRoleCode: persistedScope?.groupRole.numericCode,
+                    groupName: persistedScope?.groupName ?? '',
+                    bookId: persistedScope?.bookId,
+                    bookName: persistedScope?.bookName ?? '',
+                    baseCurrency: persistedScope?.baseCurrency ?? 'CNY',
+                    cachedUserInfoJson: cachedUserInfoRaw,
+                    lastActiveAt: DateTime.now().toUtc().toIso8601String(),
+                  ),
+                );
+              }
+            }
           }
         } on EndpointSecurityException catch (e) {
           _logger.security(
@@ -542,6 +600,8 @@ class AppBootstrapCoordinator {
         outboxStore: outboxStore,
         activeScopeCubit: activeScopeCubit,
         secureVault: ports.secureVault,
+        multiSessionVaultStore: multiSessionVaultStore,
+        savedLoginCredentialVault: savedLoginCredentialVault,
         ohosSnapshotBridge: ports.ohosSnapshotBridge,
         endpointGuard: endpointGuard,
         logger: _logger,
@@ -553,6 +613,10 @@ class AppBootstrapCoordinator {
         outboxStore: outboxStore,
         activeScopeCubit: activeScopeCubit,
         modalHostCubit: modalHostCubit,
+        qrScannerPort: ports.qrScanner,
+        filePickerPort: ports.filePicker,
+        savedLoginCredentialVault: savedLoginCredentialVault,
+        multiSessionVaultStore: multiSessionVaultStore,
         initialHttpUpgradeState: legacyHttpUpgradeState,
       );
       await authOnboardingCubit.loadLocalHistoryAndOutboxCount();
@@ -878,6 +942,8 @@ class AppBootstrapCoordinator {
         draftAndPendingStore: encryptedDraftStore,
         draftKeyringStore: draftKeyringStore,
         secureVault: ports.secureVault,
+        multiSessionVaultStore: multiSessionVaultStore,
+        savedLoginCredentialVault: savedLoginCredentialVault,
         ohosSnapshotBridge: ports.ohosSnapshotBridge,
         endpointGuard: endpointGuard,
         passwordRsaTransportSupportedProvider: () =>
@@ -949,6 +1015,8 @@ class AppBootstrapCoordinator {
         clockTracker: clockTracker,
         tlsClientFactory: tlsClientFactory,
         activeSessionVault: activeSessionVault,
+        multiSessionVaultStore: multiSessionVaultStore,
+        savedLoginCredentialVault: savedLoginCredentialVault,
         outboxStore: outboxStore,
         pinRotationCoordinator: pinRotationCoordinator,
         activeScopeCubit: activeScopeCubit,
@@ -1054,6 +1122,8 @@ class _CachedUserSummary {
   const _CachedUserSummary({
     this.userId,
     this.username,
+    this.nickname,
+    this.avatar,
     this.roleKey = '',
     this.permissions = const <String>{},
   });
@@ -1083,6 +1153,15 @@ class _CachedUserSummary {
           decoded['userName'])
           ?.toString()
           .trim();
+      final String? nick = (infoMap['nickname'] ??
+              infoMap['nickName'] ??
+              decoded['nickname'] ??
+              decoded['nickName'])
+          ?.toString()
+          .trim();
+      final String? av = (infoMap['avatar'] ?? decoded['avatar'])
+          ?.toString()
+          .trim();
       final String rKey = decoded['roleKey']?.toString().trim() ?? '';
       final Object? rawPerms = decoded['permissions'];
       final Set<String> perms = rawPerms is Iterable
@@ -1094,6 +1173,8 @@ class _CachedUserSummary {
       return _CachedUserSummary(
         userId: uid,
         username: (uname != null && uname.isNotEmpty) ? uname : null,
+        nickname: (nick != null && nick.isNotEmpty) ? nick : null,
+        avatar: (av != null && av.isNotEmpty) ? av : null,
         roleKey: rKey,
         permissions: perms,
       );
@@ -1104,6 +1185,8 @@ class _CachedUserSummary {
 
   final int? userId;
   final String? username;
+  final String? nickname;
+  final String? avatar;
   final String roleKey;
   final Set<String> permissions;
 }

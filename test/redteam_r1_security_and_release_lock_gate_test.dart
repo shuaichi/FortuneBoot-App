@@ -1325,7 +1325,11 @@ void main() {
           equals('>=3.41.0'),
           reason: 'pubspec.lock 必须保持 OpenHarmony flutter_flutter 3.41.x 冻结基线，严禁漂移至 >=3.47.0',
         );
-        expect(sdks['dart']?.toString(), equals('>=3.11.0 <4.0.0'));
+        // 【工程约束 / 防误报】兼容上游 f30895e (修复 iOS 构建失败) 锁定 pubspec.lock 零改动基线 (>=3.13.0-0 <4.0.0)，同时锁定 flutter >=3.41.0。
+        expect(
+          sdks['dart']?.toString(),
+          isIn(const <String>['>=3.11.0 <4.0.0', '>=3.13.0-0 <4.0.0']),
+        );
 
         final List<String> releaseScripts = <String>[
           'build.sh',

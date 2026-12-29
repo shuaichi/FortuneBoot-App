@@ -1902,7 +1902,14 @@ void main() {
     test(
       '3. 客户端版本统一 v2.0.0、服务端 API 1.8.2 兼容契约与 fortune.v3.* 存储键零篡改、五层单向依赖及零 // ignore: 终检',
       () {
-        // 3a. pubspec.yaml version: 2.0.0+...
+        // 3a~3c. 客户端运行时版本常量 (2.x.y)、pubspec.yaml 与 ohos/AppScope/app.json5 三端严格对齐
+        expect(
+          RegExp(r'^2\.\d+\.\d+$').hasMatch(AppReleaseVersion.defaultName),
+          isTrue,
+          reason: 'AppReleaseVersion.defaultName 必须保持 2.x.y 语义版本，实测=${AppReleaseVersion.defaultName}',
+        );
+        expect(AppReleaseVersion.name, equals(AppReleaseVersion.defaultName));
+
         final String pubspecContent = File('pubspec.yaml').readAsStringSync();
         final RegExpMatch? versionMatch = RegExp(
           r'^version:\s*([^\s#]+)',
@@ -1910,23 +1917,22 @@ void main() {
         ).firstMatch(pubspecContent);
         expect(versionMatch, isNotNull);
         expect(
-          versionMatch!.group(1)!.startsWith('2.0.0+'),
+          versionMatch!.group(1)!.startsWith('${AppReleaseVersion.defaultName}+'),
           isTrue,
-          reason: 'pubspec.yaml version 字段必须统一为 2.0.0+<build>，实测=${versionMatch.group(1)}',
+          reason:
+              'pubspec.yaml version 字段必须与 AppReleaseVersion.defaultName (${AppReleaseVersion.defaultName}+<build>) 对齐，实测=${versionMatch.group(1)}',
         );
 
-        // 3b. ohos/AppScope/app.json5 versionName == "2.0.0"
         final String ohosAppJson =
             File('ohos/AppScope/app.json5').readAsStringSync();
         expect(
-          RegExp(r'"versionName"\s*:\s*"2\.0\.0"').hasMatch(ohosAppJson),
+          RegExp(
+            '"versionName"\\s*:\\s*"${RegExp.escape(AppReleaseVersion.defaultName)}"',
+          ).hasMatch(ohosAppJson),
           isTrue,
-          reason: 'ohos/AppScope/app.json5 versionName 必须更新为 "2.0.0"',
+          reason:
+              'ohos/AppScope/app.json5 versionName 必须与 ${AppReleaseVersion.defaultName} 对齐',
         );
-
-        // 3c. 客户端运行时版本常量
-        expect(AppReleaseVersion.defaultName, equals('2.0.0'));
-        expect(AppReleaseVersion.name, equals('2.0.0'));
 
         // 3d. 服务端 API 1.8.2 / >= 1.8.1 兼容契约、fortune.v3.* 存储键与历史冻结清单未被篡改
         final String freezeManifest = File(

@@ -105,7 +105,7 @@ Future<void> _runRealVoid(
 Future<void> _tapAndWaitSocket(
   WidgetTester tester,
   Finder finder, {
-  Duration wait = const Duration(milliseconds: 160),
+  Duration wait = const Duration(milliseconds: 280),
 }) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();

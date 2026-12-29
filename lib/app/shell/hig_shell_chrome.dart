@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
+import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/groups_books/groups_books.dart';
@@ -2212,12 +2213,18 @@ class HigSettingsHubModalBody extends StatelessWidget {
     required this.onOpenGlobalPreferences,
     required this.onOpenPasswordChange,
     required this.onOpenDiagnosticsAudit,
+    this.currentServerHostLabel = '',
+    this.activeSessionCount = 1,
+    this.onTapAccountSwitcher,
     this.onSafeLogout,
     super.key,
   });
 
   final String userDisplayName;
   final String roleSummaryLabel;
+  final String currentServerHostLabel;
+  final int activeSessionCount;
+  final VoidCallback? onTapAccountSwitcher;
   final VoidCallback onOpenGroupsBooks;
   final VoidCallback onOpenDictionaries;
   final VoidCallback onOpenCurrencies;
@@ -2240,40 +2247,112 @@ class HigSettingsHubModalBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         HigGroupedSectionCard(
-          child: Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-            child: Row(
-              children: <Widget>[
-                const HigSquircleIconBadge(
-                  icon: Icons.verified_user_rounded,
-                ),
-                const SizedBox(width: 12.0),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      BalancedCjkLabel(
-                        context.t('app.s_2644414b', <String, Object?>{'p0': userDisplayName}),
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: surfaces.primaryInk,
-                        ),
-                      ),
-                      const SizedBox(height: 2.0),
-                      BalancedCjkLabel(
-                        context.t('app.s_9420c0fa', <String, Object?>{'p0': roleSummaryLabel}),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: surfaces.mutedInk,
-                        ),
-                      ),
-                    ],
+          key: const ValueKey<String>('settings_hub_top_account_card'),
+          child: HigCupertinoPressableRow(
+            rowKey: const ValueKey<String>(
+              'settings_hub_account_switcher_btn',
+            ),
+            minHeight: 62.0,
+            semanticsLabel:
+                '${context.t('app.s_2644414b', <String, Object?>{'p0': userDisplayName})} ${context.t('app.account_card_switch_action')}',
+            onTap: onTapAccountSwitcher,
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+              child: Row(
+                children: <Widget>[
+                  const HigSquircleIconBadge(
+                    icon: Icons.verified_user_rounded,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 12.0),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        BalancedCjkLabel(
+                          context.t(
+                            'app.s_2644414b',
+                            <String, Object?>{'p0': userDisplayName},
+                          ),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                        if (currentServerHostLabel.trim().isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 2.0),
+                          BalancedCjkLabel(
+                            currentServerHostLabel.trim(),
+                            key: const ValueKey<String>(
+                              'settings_hub_current_server_host_text',
+                            ),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: semantic.focusBlue.foreground,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 2.0),
+                        BalancedCjkLabel(
+                          context.t(
+                            'app.s_9420c0fa',
+                            <String, Object?>{'p0': roleSummaryLabel},
+                          ),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: surfaces.mutedInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (onTapAccountSwitcher != null) ...<Widget>[
+                    const SizedBox(width: 8.0),
+                    if (activeSessionCount >= 2) ...<Widget>[
+                      DecoratedBox(
+                        key: const ValueKey<String>(
+                          'settings_hub_session_count_badge',
+                        ),
+                        decoration: BoxDecoration(
+                          color: semantic.focusBlue.tintSurface,
+                          borderRadius: BorderRadius.circular(10.0),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7.0,
+                            vertical: 2.0,
+                          ),
+                          child: Text(
+                            '$activeSessionCount',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: semantic.focusBlue.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6.0),
+                    ],
+                    Flexible(
+                      flex: 0,
+                      child: BalancedCjkLabel(
+                        context.t('app.account_card_switch_action'),
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.w600,
+                          color: semantic.focusBlue.foreground,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4.0),
+                    const HigCupertinoChevron(),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -2620,6 +2699,225 @@ class HigSettingsHubModalBody extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 【UI-P10 规格 3】Apple HIG 风格多服务器 / 多账号保留登录态秒级快切抽屉面板（`切换账号与服务器`）。
+class HigMultiSessionSwitcherModalBody extends StatelessWidget {
+  const HigMultiSessionSwitcherModalBody({
+    required this.sessions,
+    required this.activeServerId,
+    required this.activeUserId,
+    required this.onSelectSession,
+    required this.onRemoveInactiveSession,
+    required this.onAddNewServerOrAccount,
+    super.key,
+  });
+
+  final List<MultiSessionEntry> sessions;
+  final String activeServerId;
+  final int? activeUserId;
+  final ValueChanged<MultiSessionEntry> onSelectSession;
+  final ValueChanged<MultiSessionEntry> onRemoveInactiveSession;
+  final VoidCallback onAddNewServerOrAccount;
+
+  @override
+  Widget build(BuildContext context) {
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+
+    return Column(
+      key: const ValueKey<String>('hig_multi_session_switcher_sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        HigGroupedSectionHeader(
+          context.t('app.account_switcher_section_active'),
+        ),
+        HigGroupedSectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (int i = 0; i < sessions.length; i++) ...<Widget>[
+                if (i > 0) const HigInsetHairline(),
+                _buildSessionRow(
+                  context: context,
+                  entry: sessions[i],
+                  isCurrent: sessions[i].serverId.trim().toLowerCase() ==
+                          activeServerId.trim().toLowerCase() &&
+                      sessions[i].userId == activeUserId,
+                  semantic: semantic,
+                  surfaces: surfaces,
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14.0),
+        HigGroupedSectionCard(
+          child: HigCupertinoPressableRow(
+            rowKey: const ValueKey<String>('multi_session_add_account_btn'),
+            minHeight: 52.0,
+            semanticsLabel: context.t('app.account_switcher_add_new_btn'),
+            onTap: onAddNewServerOrAccount,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 12.0,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(
+                    Icons.add_circle_outline_rounded,
+                    size: 19.0,
+                    color: semantic.focusBlue.foreground,
+                  ),
+                  const SizedBox(width: 8.0),
+                  Flexible(
+                    child: BalancedCjkLabel(
+                      context.t('app.account_switcher_add_new_btn'),
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: semantic.focusBlue.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSessionRow({
+    required BuildContext context,
+    required MultiSessionEntry entry,
+    required bool isCurrent,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    final String primaryTitle =
+        '${entry.displayName} · ${entry.serverHostDisplay}';
+    final List<String> subParts = <String>[
+      '${entry.serverOrigin}${entry.apiPathPrefix}',
+      if (entry.groupName.trim().isNotEmpty) entry.groupName.trim(),
+      if (entry.bookName.trim().isNotEmpty) entry.bookName.trim(),
+    ];
+    final String subtitleText = subParts.join(' · ');
+
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: HigCupertinoPressableRow(
+            rowKey: ValueKey<String>('multi_session_row_${entry.profileId}'),
+            minHeight: 60.0,
+            semanticsLabel: primaryTitle,
+            onTap: () => onSelectSession(entry),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16.0,
+                10.0,
+                isCurrent ? 12.0 : 4.0,
+                10.0,
+              ),
+              child: Row(
+                children: <Widget>[
+                  HigSquircleIconBadge(
+                    icon: isCurrent
+                        ? Icons.verified_user_rounded
+                        : Icons.account_circle_rounded,
+                    tone: isCurrent
+                        ? HigBadgeTone.successTeal
+                        : HigBadgeTone.focusBlue,
+                  ),
+                  const SizedBox(width: 12.0),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        BalancedCjkLabel(
+                          primaryTitle,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: surfaces.primaryInk,
+                          ),
+                        ),
+                        const SizedBox(height: 2.0),
+                        Text(
+                          subtitleText,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            height: 1.25,
+                            color: surfaces.mutedInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isCurrent) ...<Widget>[
+                    const SizedBox(width: 8.0),
+                    DecoratedBox(
+                      key: ValueKey<String>(
+                        'multi_session_active_badge_${entry.profileId}',
+                      ),
+                      decoration: BoxDecoration(
+                        color: semantic.systemSuccessTeal.tintSurface,
+                        borderRadius: BorderRadius.circular(10.0),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8.0,
+                          vertical: 4.0,
+                        ),
+                        child: BalancedCjkLabel(
+                          context.t('app.account_switcher_current_badge'),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: semantic.systemSuccessTeal.foreground,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (!isCurrent)
+          Padding(
+            padding: const EdgeInsets.only(right: 12.0),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                HigTouchTarget(
+                  key: ValueKey<String>(
+                    'multi_session_remove_btn_${entry.profileId}',
+                  ),
+                  semanticsLabel:
+                      context.t('app.account_switcher_remove_tooltip'),
+                  onTap: () => onRemoveInactiveSession(entry),
+                  child: Icon(
+                    Icons.remove_circle_outline_rounded,
+                    size: 20.0,
+                    color: surfaces.mutedInk,
+                  ),
+                ),
+                const HigCupertinoChevron(),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

@@ -108,7 +108,7 @@ class FortunePinDeepLinkHandler {
         return FortunePinDeepLinkOutcome.cancelledByUser;
       }
       if (authOnboardingCubit != null) {
-        await authOnboardingCubit.performSafeLogout();
+        await authOnboardingCubit.beginAddAdditionalAccountFlow();
       }
     }
 

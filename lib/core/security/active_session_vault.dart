@@ -110,6 +110,7 @@ class ActiveSessionVault implements SessionScopeReader {
   ActiveSessionVault({
     required SecureVaultPort secureVault,
     this.simulateEvictionReadbackCorruptionForTest = false,
+    this.onJwtRotatedHook,
   }) : _vault = secureVault;
 
   static const String storageKey = 'fortune.v3.active_session.record_v1';
@@ -123,6 +124,9 @@ class ActiveSessionVault implements SessionScopeReader {
 
   /// 故障注入测试开关：模拟驱逐后金库回读仍残留非空 Token 以验证换证 Step 2 硬门禁阻断。
   bool simulateEvictionReadbackCorruptionForTest;
+
+  /// 当响应头触发滑动 Token 刷新落盘后的联动回调（如同步更新 `MultiSessionVaultStore`）。
+  Future<void> Function(ActiveSessionRecord updatedRecord)? onJwtRotatedHook;
 
   ActiveSessionRecord _mirror = ActiveSessionRecord.initialEmpty;
 
@@ -165,8 +169,8 @@ class ActiveSessionVault implements SessionScopeReader {
     if (cleanJwt.isEmpty) {
       throw ArgumentError.value(jwtToken, 'jwtToken', '活跃会话 JWT 不能为空');
     }
-    final int nowEpochSec =
-        issuedAtEpochSeconds ?? (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000);
+    final int nowEpochSec = issuedAtEpochSeconds ??
+        (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000);
     final int expEpochSec = extractJwtExpOrConservativeFallback(
       cleanJwt,
       issuedAtEpochSeconds: nowEpochSec,
@@ -203,8 +207,8 @@ class ActiveSessionVault implements SessionScopeReader {
     if (cleanJwt.isEmpty || cleanJwt == _mirror.jwtToken) {
       return _mirror;
     }
-    final int nowEpochSec =
-        issuedAtEpochSeconds ?? (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000);
+    final int nowEpochSec = issuedAtEpochSeconds ??
+        (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000);
     final int expEpochSec = extractJwtExpOrConservativeFallback(
       cleanJwt,
       issuedAtEpochSeconds: nowEpochSec,
@@ -220,7 +224,9 @@ class ActiveSessionVault implements SessionScopeReader {
       jwtExpiresAtEpochSeconds: expEpochSec,
       sessionEpoch: _mirror.sessionEpoch,
     );
-    return await _writeAndVerifyReadback(next);
+    final ActiveSessionRecord saved = await _writeAndVerifyReadback(next);
+    await onJwtRotatedHook?.call(saved);
+    return saved;
   }
 
   /// 强驱逐当前本地活跃会话并推进 `sessionEpoch++`（强制回读确认 `jwtToken == null`）。
@@ -265,8 +271,8 @@ class ActiveSessionVault implements SessionScopeReader {
     String jwt, {
     int? issuedAtEpochSeconds,
   }) {
-    final int baseNow =
-        issuedAtEpochSeconds ?? (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000);
+    final int baseNow = issuedAtEpochSeconds ??
+        (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000);
     final int fallback = baseNow + conservativeFallbackTtlSeconds;
 
     final List<String> parts = jwt.trim().split('.');

@@ -444,6 +444,8 @@ class ScopedAccountWipeVerificationReport extends Equatable {
     required this.hasMasterDekForScope,
     required this.deviceAppLockVerifierPreserved,
     required this.ohosPurgeResult,
+    this.multiSessionRemainingCountForScope = 0,
+    this.savedCredentialsRemainingCountForScope = 0,
   });
 
   final String wipedServerId;
@@ -456,6 +458,8 @@ class ScopedAccountWipeVerificationReport extends Equatable {
   final bool hasMasterDekForScope;
   final bool deviceAppLockVerifierPreserved;
   final OhosPurgeResult ohosPurgeResult;
+  final int multiSessionRemainingCountForScope;
+  final int savedCredentialsRemainingCountForScope;
 
   /// 是否严格满足 `G-M5-04` 当前作用域零残留断言。
   bool get isZeroResidualVerified =>
@@ -463,6 +467,8 @@ class ScopedAccountWipeVerificationReport extends Equatable {
       outboxRemainingCountForScope == 0 &&
       encryptedDraftsRemainingCountForScope == 0 &&
       pendingSubmissionsRemainingCountForScope == 0 &&
+      multiSessionRemainingCountForScope == 0 &&
+      savedCredentialsRemainingCountForScope == 0 &&
       !hasMasterDekForScope;
 
   @override
@@ -477,6 +483,8 @@ class ScopedAccountWipeVerificationReport extends Equatable {
         hasMasterDekForScope,
         deviceAppLockVerifierPreserved,
         ohosPurgeResult,
+        multiSessionRemainingCountForScope,
+        savedCredentialsRemainingCountForScope,
       ];
 }
 

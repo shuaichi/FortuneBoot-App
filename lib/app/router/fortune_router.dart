@@ -93,6 +93,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   FortuneRouterDelegate({
     required EditorControllerRegistry editorRegistry,
     required MaskedToastController toastController,
+    MultiSessionVaultStore? multiSessionVaultStore,
     FortuneRoutePath initialPath = FortuneRoutePath.home,
     int initialNavIndex = 0,
     bool initialEditorOpen = false,
@@ -119,6 +120,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   })  : _editorRegistry = editorRegistry,
         _onIncomingPairingUri = onIncomingPairingUri,
         _toastController = toastController,
+        _multiSessionVaultStore = multiSessionVaultStore,
         _initialNavIndex = initialNavIndex,
         _initialEditorOpen = initialEditorOpen,
         _initialModalOpen = initialModalOpen,
@@ -146,6 +148,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
 
   EditorControllerRegistry _editorRegistry;
   MaskedToastController _toastController;
+  MultiSessionVaultStore? _multiSessionVaultStore;
   int _initialNavIndex;
   bool _initialEditorOpen;
   bool _initialModalOpen;
@@ -239,13 +242,19 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
       return true;
     }
 
-    // 3. 已挂载的自适应外壳 LIFO（抽屉 -> 面板 -> 子页内表单/详情 -> 二级子页返回主舞台）
+    // 3. 若当前正处于「+ 登录其他服务器或新账号」免退登引导流，优先按引导页步骤回退或返回当前账本
+    if (_authOnboardingCubit != null &&
+        _authOnboardingCubit!.state.isAddingAdditionalAccount) {
+      return _authOnboardingCubit!.handleSystemBack();
+    }
+
+    // 4. 已挂载的自适应外壳 LIFO（抽屉 -> 面板 -> 子页内表单/详情 -> 二级子页返回主舞台）
     final AdaptivePostureShellState? shell = shellKey.currentState;
     if (shell != null && shell.mounted) {
       return shell.handleSystemBack();
     }
 
-    // 4. 未登录态引导步骤回退
+    // 5. 未登录态引导步骤回退
     final bool isUnauthenticatedOnboarding = _routeUnauthenticatedToOnboarding &&
         !(scopeCubit?.state.snapshot.hasAuthenticatedSession ?? false) &&
         _authOnboardingCubit != null;
@@ -259,6 +268,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   void updateHostBindings({
     required EditorControllerRegistry editorRegistry,
     required MaskedToastController toastController,
+    MultiSessionVaultStore? multiSessionVaultStore,
     required int initialNavIndex,
     required bool initialEditorOpen,
     required bool initialModalOpen,
@@ -283,6 +293,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   }) {
     final bool changed = !identical(_editorRegistry, editorRegistry) ||
         !identical(_toastController, toastController) ||
+        !identical(_multiSessionVaultStore, multiSessionVaultStore) ||
         _initialNavIndex != initialNavIndex ||
         _initialEditorOpen != initialEditorOpen ||
         _initialModalOpen != initialModalOpen ||
@@ -309,6 +320,7 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     }
     _editorRegistry = editorRegistry;
     _toastController = toastController;
+    _multiSessionVaultStore = multiSessionVaultStore;
     _initialNavIndex = initialNavIndex;
     _initialEditorOpen = initialEditorOpen;
     _initialModalOpen = initialModalOpen;
@@ -364,41 +376,44 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
                 prev.snapshot.hasAuthenticatedSession !=
                 curr.snapshot.hasAuthenticatedSession,
             builder: (BuildContext context, ActiveScopeState scopeState) {
-              final bool showAuthOnboarding =
-                  _routeUnauthenticatedToOnboarding &&
-                  !scopeState.snapshot.hasAuthenticatedSession &&
-                  _authOnboardingCubit != null;
+              Widget buildStage({required bool isAddingAdditionalAccount}) {
+                final bool showAuthOnboarding = _authOnboardingCubit != null &&
+                    ((_routeUnauthenticatedToOnboarding &&
+                            !scopeState.snapshot.hasAuthenticatedSession) ||
+                        isAddingAdditionalAccount);
 
-              if (showAuthOnboarding) {
-                final PostureMetrics posture =
-                    PostureMetrics.fromMediaQuery(MediaQuery.of(context));
-                // 【P0-1】为未登录态顶层 Stack 显式提供透明 Material 宿主上下文，
-                // 彻底根绝 TOFU #1 handshake_detail 等覆盖弹窗缺少 Material 祖先引发的红屏崩溃与黄色双下划线。
-                return Material(
-                  type: MaterialType.transparency,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      AuthOnboardingScreen(cubit: _authOnboardingCubit),
-                      BusinessModalDispatcher(
-                        posture: posture,
-                        defaultPasswordChangePayload:
-                            _defaultPasswordChangePayload,
-                      ),
-                      MaskedToastOverlay(
-                        controller: _toastController,
-                        posture: posture,
-                      ),
-                    ],
-                  ),
-                );
-              }
+                if (showAuthOnboarding) {
+                  final PostureMetrics posture =
+                      PostureMetrics.fromMediaQuery(MediaQuery.of(context));
+                  // 【P0-1】为未登录态或「+ 登录其他服务器或新账号」顶层 Stack 显式提供透明 Material 宿主上下文，
+                  // 彻底根绝 TOFU #1 handshake_detail 等覆盖弹窗缺少 Material 祖先引发的红屏崩溃与黄色双下划线。
+                  return Material(
+                    type: MaterialType.transparency,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        AuthOnboardingScreen(cubit: _authOnboardingCubit),
+                        BusinessModalDispatcher(
+                          posture: posture,
+                          defaultPasswordChangePayload:
+                              _defaultPasswordChangePayload,
+                        ),
+                        MaskedToastOverlay(
+                          controller: _toastController,
+                          posture: posture,
+                        ),
+                      ],
+                    ),
+                  );
+                }
 
-              return AdaptivePostureShell(
-                key: shellKey,
-                editorRegistry: _editorRegistry,
-                toastController: _toastController,
-                userProfileCubit: _userProfileCubit,
+                return AdaptivePostureShell(
+                  key: shellKey,
+                  editorRegistry: _editorRegistry,
+                  toastController: _toastController,
+                  multiSessionVaultStore: _multiSessionVaultStore,
+                  authOnboardingCubit: _authOnboardingCubit,
+                  userProfileCubit: _userProfileCubit,
                 appPreferencesCubit: _appPreferencesCubit,
                 dashboardCubit: _dashboardCubit,
                 billsStreamCubit: _billsStreamCubit,
@@ -422,6 +437,28 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
                 initialNavIndex: _initialNavIndex,
                 initialEditorOpen: _initialEditorOpen,
                 initialModalOpen: _initialModalOpen,
+              );
+              }
+              if (_authOnboardingCubit == null) {
+                return buildStage(isAddingAdditionalAccount: false);
+              }
+              return BlocBuilder<AuthOnboardingCubit, AuthOnboardingState>(
+                bloc: _authOnboardingCubit,
+                buildWhen: (
+                  AuthOnboardingState prev,
+                  AuthOnboardingState curr,
+                ) =>
+                    prev.isAddingAdditionalAccount !=
+                    curr.isAddingAdditionalAccount,
+                builder: (
+                  BuildContext ctx2,
+                  AuthOnboardingState authState,
+                ) {
+                  return buildStage(
+                    isAddingAdditionalAccount:
+                        authState.isAddingAdditionalAccount,
+                  );
+                },
               );
             },
           ),

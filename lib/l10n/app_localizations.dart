@@ -271,6 +271,15 @@ class AppLocalizations {
         RegExp(r'^业务操作记录 #(\d+)$'),
         (Match m) => 'Operation #${m[1]}',
       ),
+      (
+        RegExp(r'^二维码识别未完成：(.*)$'),
+        (Match m) => 'QR code scan did not complete: ${m[1]}',
+      ),
+      (
+        RegExp(r'^服务器 TLS 证书指纹与配对二维码不一致，已中断连接以保护账号安全（([^）]+)）$'),
+        (Match m) =>
+            'Server TLS fingerprint does not match QR code. Blocked for security (${m[1]}).',
+      ),
     ];
     for (final (RegExp pattern, String Function(Match) builder) in rules) {
       final Match? m = pattern.firstMatch(out.trim());

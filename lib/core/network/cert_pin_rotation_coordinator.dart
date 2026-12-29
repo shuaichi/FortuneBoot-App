@@ -8,6 +8,7 @@ import 'package:fortuneboot/core/network/trusted_cert_fingerprint_store.dart';
 import 'package:fortuneboot/core/platform/secure_vault_port.dart';
 import 'package:fortuneboot/core/security/active_session_vault.dart';
 import 'package:fortuneboot/core/security/app_lock_controller.dart';
+import 'package:fortuneboot/core/security/multi_session_vault_store.dart';
 import 'package:fortuneboot/core/storage/legacy_storage_keys.dart';
 import 'package:meta/meta.dart';
 
@@ -115,13 +116,14 @@ class CertPinRotationResult extends Equatable {
       ];
 }
 
-/// 单飞 4 步崩溃安全自签证书轮换协调器（彻底根除 `{新证书已生效 + 旧活跃 JWT 仍驻留}` 的撕裂窗口）。
+/// 单飞 4 步崩溃安全自签证书轮换协调器（彻底根除 `{新证书已生效 + 旧活跃/多会话缓存 JWT 仍驻留}` 的撕裂窗口）。
 class CertPinRotationCoordinator {
   CertPinRotationCoordinator({
     required SecureVaultPort secureVault,
     required ActiveSessionVault activeSessionVault,
     required TrustedCertFingerprintStore pinStore,
     required ServerRevocationOutboxStore outboxStore,
+    MultiSessionVaultStore? multiSessionVaultStore,
     this.appLockController,
     AsyncMutex? sessionWriteMutex,
     TlsPinOutOfBandParser outOfBandParser = const TlsPinOutOfBandParser(),
@@ -131,6 +133,8 @@ class CertPinRotationCoordinator {
         _sessionVault = activeSessionVault,
         _pinStore = pinStore,
         _outboxStore = outboxStore,
+        _multiSessionVault = multiSessionVaultStore ??
+            MultiSessionVaultStore(secureVault: secureVault),
         _sessionWriteMutex = sessionWriteMutex ?? AsyncMutex(),
         _oobParser = outOfBandParser;
 
@@ -141,6 +145,7 @@ class CertPinRotationCoordinator {
   final ActiveSessionVault _sessionVault;
   final TrustedCertFingerprintStore _pinStore;
   final ServerRevocationOutboxStore _outboxStore;
+  final MultiSessionVaultStore _multiSessionVault;
   AppLockController? appLockController;
   final AsyncMutex _sessionWriteMutex;
   final TlsPinOutOfBandParser _oobParser;
@@ -153,9 +158,27 @@ class CertPinRotationCoordinator {
 
   AsyncMutex get sessionWriteMutex => _sessionWriteMutex;
 
+  static String _buildLogoutUrlForSession(
+    MultiSessionEntry entry,
+    String fallbackLogoutUrl,
+  ) {
+    final String cleanOrigin = entry.serverOrigin.trim();
+    if (cleanOrigin.isEmpty) {
+      return fallbackLogoutUrl;
+    }
+    String cleanPrefix = entry.apiPathPrefix.trim();
+    while (cleanPrefix.endsWith('/')) {
+      cleanPrefix = cleanPrefix.substring(0, cleanPrefix.length - 1);
+    }
+    if (cleanPrefix.isNotEmpty && !cleanPrefix.startsWith('/')) {
+      cleanPrefix = '/$cleanPrefix';
+    }
+    return '$cleanOrigin$cleanPrefix/logout';
+  }
+
   /// 执行单飞 4 步崩溃安全证书轮换：
-  /// Step 1: Write-Ahead 预写 `ServerRevocationOutboxStore` + `PinRotationTxnRecord(EVICTING_SESSION)`；
-  /// Step 2: 强驱逐 `ActiveSessionVault`（`jwtToken = null`, `sessionEpoch++`）并回读空态（非空硬阻断进 Step 3）；
+  /// Step 1: Write-Ahead 预写 `ServerRevocationOutboxStore`（含当前活跃票与 `MultiSessionVaultStore` 同源全部缓存票） + `PinRotationTxnRecord(EVICTING_SESSION)`；
+  /// Step 2: 强驱逐 `ActiveSessionVault` 与 `MultiSessionVaultStore` 中该 `originId` 下全部会话并回读空态（非空硬阻断进 Step 3）；
   /// Step 3: 持久化新 64-hex 证书指纹至 `TrustedCertFingerprintStore` 并标记 `COMMITTED`；
   /// Step 4: 走新钉扎信道立即触发一次 `outboxStore.flushOutbox()` 补发 `POST /logout`。
   Future<CertPinRotationResult> rotateCertificatePin({
@@ -174,7 +197,7 @@ class CertPinRotationCoordinator {
         );
       }
 
-      // ── Step 1: Write-Ahead 预写待吊销旧票与 EVICTING_SESSION 事务日志 ──
+      // ── Step 1: Write-Ahead 预写待吊销旧票（当前活跃会话 + 多会话仓同源缓存会话）与 EVICTING_SESSION 事务日志 ──
       final ActiveSessionRecord currentSession = _sessionVault.currentRecord;
       if (currentSession.hasActiveJwt &&
           currentSession.serverId == origin.originId) {
@@ -190,6 +213,22 @@ class CertPinRotationCoordinator {
         );
       }
 
+      final List<MultiSessionEntry> allSavedSessions =
+          await _multiSessionVault.loadAllSessions();
+      for (final MultiSessionEntry cached in allSavedSessions) {
+        if (cached.serverId.trim().toLowerCase() ==
+                origin.originId.trim().toLowerCase() &&
+            cached.jwtToken.trim().isNotEmpty) {
+          await _outboxStore.enqueueDeduplicatedAndVerifyReadback(
+            serverOriginKey: origin.originId,
+            logoutUrl: _buildLogoutUrlForSession(cached, origin.logoutUrl),
+            oldJwt: cached.jwtToken,
+            jwtExpEpochSeconds: cached.jwtExpiresAtEpochSeconds,
+            userId: cached.userId,
+          );
+        }
+      }
+
       PinRotationTxnRecord txn = PinRotationTxnRecord(
         originId: origin.originId,
         logoutUrl: origin.logoutUrl,
@@ -201,7 +240,7 @@ class CertPinRotationCoordinator {
         PinRotationStepCheckpoint.afterStep1OutboxAndEvictingTxnSaved,
       );
 
-      // ── Step 2: 强驱逐本地活跃会话并强制回读确认空态（回读非空严禁进入 Step 3！） ──
+      // ── Step 2: 强驱逐本地活跃会话与同源多会话仓并强制回读确认空态（回读非空严禁进入 Step 3！） ──
       final ActiveSessionRecord evictedRecord =
           await _sessionVault.evictActiveSessionAndBumpEpoch();
       final ActiveSessionRecord reloadedCheck =
@@ -211,6 +250,9 @@ class CertPinRotationCoordinator {
           '安全熔断：Step 2 驱逐 ActiveSessionVault 后回读仍存在活跃 Token，严禁提交新证书指纹',
         );
       }
+      await _multiSessionVault.extractAndPurgeAllForServerOrigin(
+        serverOriginId: origin.originId,
+      );
       await _vault.delete(
         namespace: VaultNamespace.activeSession,
         key: LegacyStorageKeys.v3CachedUserInfo,
@@ -261,7 +303,7 @@ class CertPinRotationCoordinator {
   }
 
   /// 冷启动崩溃自愈：若上次进程在 Step 1 ~ Step 3 中途遭遇 `SIGKILL`，
-  /// 无条件先确保旧票入重放盒并驱逐 `ActiveSessionVault` 回读为空，再完成已授信新指纹落盘与重放吊销。
+  /// 无条件先确保旧票（含 `MultiSessionVaultStore` 同源缓存票）入重放盒并驱逐回读为空，再完成已授信新指纹落盘与重放吊销。
   Future<bool> recoverPendingRotationIfNeeded({
     bool flushOutboxAfterRecovery = true,
   }) {
@@ -293,6 +335,25 @@ class CertPinRotationCoordinator {
           userId: loadedSession.userId,
         );
       }
+
+      final List<MultiSessionEntry> savedSessions =
+          await _multiSessionVault.loadAllSessions();
+      for (final MultiSessionEntry cached in savedSessions) {
+        if (cached.serverId.trim().toLowerCase() ==
+                pendingTxn.originId.trim().toLowerCase() &&
+            cached.jwtToken.trim().isNotEmpty) {
+          await _outboxStore.enqueueDeduplicatedAndVerifyReadback(
+            serverOriginKey: pendingTxn.originId,
+            logoutUrl: _buildLogoutUrlForSession(cached, pendingTxn.logoutUrl),
+            oldJwt: cached.jwtToken,
+            jwtExpEpochSeconds: cached.jwtExpiresAtEpochSeconds,
+            userId: cached.userId,
+          );
+        }
+      }
+      await _multiSessionVault.extractAndPurgeAllForServerOrigin(
+        serverOriginId: pendingTxn.originId,
+      );
 
       if (loadedSession.hasActiveJwt ||
           pendingTxn.state == PinRotationTxnState.evictingSession) {

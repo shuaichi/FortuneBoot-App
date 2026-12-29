@@ -88,6 +88,8 @@ flutter {
 
 dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
+    // 【工程约束 / 防误报】UI-P10 零 GMS 依赖纯 Java 轻量级二维码解码内核（约 350KB），100% 兼容无谷歌服务国产安卓 ROM。
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 kotlin {

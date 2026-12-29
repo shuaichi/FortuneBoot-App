@@ -50,7 +50,7 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>若不允许，你将无法使用拍照、视频、扫一扫等功能</string>
+	<string>用于扫描好记服务器安全配对二维码与拍摄票据附件</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>用于解锁好记并保护您的财务数据</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

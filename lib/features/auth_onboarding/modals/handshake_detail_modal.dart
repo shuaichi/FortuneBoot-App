@@ -5,12 +5,12 @@ import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
-/// 专属业务弹窗 `#1 handshake_detail` · 「首次连接安全确认」（`UI-P6A` 去运维黑话果味重塑 + 100% 严守 `G-M1-04` 64 位 SHA-256 强比对门禁）：
+/// 专属业务弹窗 `#1 handshake_detail` · 「首次连接安全确认」（`UI-P6A` 去运维黑话果味重塑 + `UI-P10` 内置扫码核验 + 100% 严守 `G-M1-04` 64 位 SHA-256 强比对门禁）：
 ///
 /// 【工程约束 / 防误报】
 /// 1. 严禁绕过 256-bit 64 位十六进制 SHA-256 摘要比对直接盲信或仅凭 8 位短码授信！
-///    用户输入或点击「粘贴服务器安全指纹」后，实时经 `TlsPinOutOfBandParser` 强校验完整 64-hex 或 `fortuneboot-pin://` 串，
-///    仅当 64 位指纹解析合法且与当前握手探针提取证书摘要完全一致（或离线预置钉扎态）时才点亮「信任并连接」；
+///    用户扫码、输入或点击「粘贴服务器安全指纹」后，实时经 `TlsPinOutOfBandParser` 强校验完整 64-hex 或 `fortuneboot-pin://` 串，
+///    仅当 64 位指纹解析合法且与当前握手探针提取证书摘要完全一致（且配对码 host:port 与当前弹窗一致，防跨服串绑）时才授信连接；
 /// 2. 将 `SHA-256(cert.der)`、`2048 位公钥` 与 `openssl s_client` 命令行帮助默认折叠进底部「如何查看服务器指纹 ›」手风琴中，
 ///    且命令示例动态替换为当前服务器真实 `host:port`，绝不写死 `127.0.0.1:8443`。
 class HandshakeDetailModal extends StatefulWidget {
@@ -28,6 +28,8 @@ class HandshakeDetailModal extends StatefulWidget {
 class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
   late final TextEditingController _pinInputCtrl;
   bool _isSubmittingPin = false;
+  bool _isScanningQr = false;
+  bool _showQrImageFallbackBtn = false;
   bool _isFlushingOutbox = false;
   bool _showFingerprintHelp = false;
   String? _pinError;
@@ -60,12 +62,13 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
     super.dispose();
   }
 
-  ({String hostPort, String hostOnly}) _resolveDynamicEndpointHostPort() {
+  ({String hostPort, String hostOnly, int port}) _resolveDynamicEndpointHostPort() {
     final ServerOriginKey? origin = widget.payload.origin;
     if (origin != null && origin.normalizedHost.trim().isNotEmpty) {
       return (
         hostPort: '${origin.normalizedHost}:${origin.effectivePort}',
         hostOnly: origin.normalizedHost,
+        port: origin.effectivePort,
       );
     }
     final String raw = widget.payload.rawEndpointUrl.trim();
@@ -79,13 +82,45 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         return (
           hostPort: '${uri.host}:$port',
           hostOnly: uri.host,
+          port: port,
         );
       }
     }
     return (
       hostPort: 'your-server.example.com:443',
       hostOnly: 'your-server.example.com',
+      port: 443,
     );
+  }
+
+  /// 校验配对码中若包含服务器主机/端口，是否与当前安全确认弹窗的目标主机/端口一致（严防跨服串绑）。
+  String? _validateSameServerHostOrReturnError(
+    BuildContext context,
+    ParsedTlsPinPairingCode parsed,
+  ) {
+    final String? qrHost = parsed.host?.trim().toLowerCase();
+    if (qrHost == null || qrHost.isEmpty) {
+      return null;
+    }
+    final ({String hostPort, String hostOnly, int port}) current =
+        _resolveDynamicEndpointHostPort();
+    if (current.hostOnly == 'your-server.example.com') {
+      return null;
+    }
+    final int qrPort = parsed.port ?? 443;
+    final String qrHostPort = '$qrHost:$qrPort';
+    final String currentHostPort =
+        '${current.hostOnly.toLowerCase()}:${current.port}';
+    if (qrHostPort != currentHostPort) {
+      return context.t(
+        'auth_onboarding.qr_scan_host_mismatch',
+        <String, Object?>{
+          'p0': qrHostPort,
+          'p1': currentHostPort,
+        },
+      );
+    }
+    return null;
   }
 
   ({
@@ -100,6 +135,15 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
     try {
       final ParsedTlsPinPairingCode parsed =
           const TlsPinOutOfBandParser().parse(raw);
+      final String? hostMismatchErr =
+          _validateSameServerHostOrReturnError(context, parsed);
+      if (hostMismatchErr != null) {
+        return (
+          parsed: parsed,
+          liveFormatError: hostMismatchErr,
+          matchesProbeCert: false,
+        );
+      }
       if (probeSha256 != null &&
           parsed.sha256Fingerprint.toLowerCase() !=
               probeSha256.trim().toLowerCase()) {
@@ -116,6 +160,109 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         liveFormatError: context.trMsg(e.message),
         matchesProbeCert: false,
       );
+    }
+  }
+
+  Future<void> _handleScanQrPin({bool useImageFallback = false}) async {
+    if (_isSubmittingPin || _isScanningQr) {
+      return;
+    }
+    setState(() {
+      _isScanningQr = true;
+      _pinError = null;
+      _actionNotice = null;
+    });
+
+    QrScanResult result;
+    try {
+      if (useImageFallback && widget.payload.onPickQrImageFallback != null) {
+        result = await widget.payload.onPickQrImageFallback!();
+      } else if (widget.payload.onScanQrCode != null) {
+        result = await widget.payload.onScanQrCode!();
+      } else {
+        result = await const MethodChannelQrScannerAdapter().scanQrFromCamera();
+      }
+    } on Object catch (e) {
+      result = QrScanResult.failed('$e');
+    }
+
+    if (!mounted) {
+      return;
+    }
+    setState(() => _isScanningQr = false);
+
+    switch (result.status) {
+      case QrScanOutcomeStatus.cancelled:
+        return;
+      case QrScanOutcomeStatus.unsupportedCameraFallback:
+        if (!useImageFallback && widget.payload.onPickQrImageFallback != null) {
+          setState(() => _showQrImageFallbackBtn = true);
+          await _handleScanQrPin(useImageFallback: true);
+          return;
+        }
+        setState(() {
+          _showQrImageFallbackBtn =
+              widget.payload.onPickQrImageFallback != null;
+          _pinError = context.t('auth_onboarding.qr_scan_camera_unsupported');
+        });
+        return;
+      case QrScanOutcomeStatus.permissionDenied:
+        setState(() {
+          _showQrImageFallbackBtn =
+              widget.payload.onPickQrImageFallback != null;
+          _pinError = context.t('auth_onboarding.qr_scan_permission_denied');
+        });
+        return;
+      case QrScanOutcomeStatus.noQrFound:
+        setState(() {
+          _pinError = context.t('auth_onboarding.qr_scan_no_qr_found');
+        });
+        return;
+      case QrScanOutcomeStatus.failed:
+        setState(() {
+          _pinError = context.t(
+            'auth_onboarding.qr_scan_failed',
+            <String, Object?>{'p0': result.errorMessage ?? ''},
+          );
+        });
+        return;
+      case QrScanOutcomeStatus.decoded:
+        final String scanned = (result.rawValue ?? '').trim();
+        if (scanned.isEmpty) {
+          return;
+        }
+        final ParsedTlsPinPairingCode parsed;
+        try {
+          parsed = const TlsPinOutOfBandParser().parse(scanned);
+        } on InvalidTlsPinFormatException catch (e) {
+          setState(() => _pinError = context.trMsg(e.message));
+          return;
+        }
+
+        final String? hostMismatch =
+            _validateSameServerHostOrReturnError(context, parsed);
+        if (hostMismatch != null) {
+          setState(() => _pinError = hostMismatch);
+          return;
+        }
+
+        _pinInputCtrl.text = scanned;
+        _pinInputCtrl.selection =
+            TextSelection.collapsed(offset: scanned.length);
+
+        final String? probeSha256 =
+            widget.payload.stage0Probe?.sha256Fingerprint ??
+                widget.payload.pinnedSha256Fingerprint;
+        if (probeSha256 != null &&
+            parsed.sha256Fingerprint.toLowerCase() !=
+                probeSha256.trim().toLowerCase()) {
+          setState(() {
+            _pinError = context.t('auth_onboarding.s_3990ad75');
+          });
+          return;
+        }
+
+        await _handleCommitPin();
     }
   }
 
@@ -148,6 +295,13 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
       parsed = const TlsPinOutOfBandParser().parse(rawInput);
     } on InvalidTlsPinFormatException catch (e) {
       setState(() => _pinError = context.trMsg(e.message));
+      return;
+    }
+
+    final String? hostMismatch =
+        _validateSameServerHostOrReturnError(context, parsed);
+    if (hostMismatch != null) {
+      setState(() => _pinError = hostMismatch);
       return;
     }
 
@@ -198,7 +352,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
       if (mounted) {
         setState(() {
           _isSubmittingPin = false;
-          _pinError = context.t('auth_onboarding.s_44de4912', <String, Object?>{'p0': e});
+          _pinError = context.t(
+            'auth_onboarding.s_44de4912',
+            <String, Object?>{'p0': e},
+          );
         });
       }
     }
@@ -219,14 +376,20 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
           _pendingRevocationCount = remaining;
           _actionNotice = remaining == 0
               ? context.t('auth_onboarding.s_d79a35c0')
-              : context.t('auth_onboarding.s_adccccd0', <String, Object?>{'p0': remaining});
+              : context.t(
+                  'auth_onboarding.s_adccccd0',
+                  <String, Object?>{'p0': remaining},
+                );
         });
       }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
           _isFlushingOutbox = false;
-          _pinError = context.t('auth_onboarding.s_33f3666e', <String, Object?>{'p0': e});
+          _pinError = context.t(
+            'auth_onboarding.s_33f3666e',
+            <String, Object?>{'p0': e},
+          );
         });
       }
     }
@@ -257,11 +420,12 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
             livePin.parsed!.sha256Fingerprint,
           );
     final bool canTrustAndConnect = !_isSubmittingPin &&
+        !_isScanningQr &&
         livePin.parsed != null &&
         livePin.matchesProbeCert;
     final String? displayError = _pinError ?? livePin.liveFormatError;
 
-    final ({String hostPort, String hostOnly}) dynamicHost =
+    final ({String hostPort, String hostOnly, int port}) dynamicHost =
         _resolveDynamicEndpointHostPort();
     final SemanticColorCard guardCard =
         p.guardPassed ? semantic.systemSuccessTeal : semantic.dangerCrimson;
@@ -323,7 +487,18 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 ),
                 const SizedBox(height: 6.0),
                 Text(
-                  context.t('auth_onboarding.s_01dfb7ec', <String, Object?>{'p0': p.rawEndpointUrl.isEmpty ? dynamicHost.hostPort : p.rawEndpointUrl, 'p1': p.apiPrefix.isEmpty ? "" : "（前缀 ${p.apiPrefix}）", 'p2': p.apiPrefix.isEmpty ? "" : " (prefix ${p.apiPrefix})"}),
+                  context.t(
+                    'auth_onboarding.s_01dfb7ec',
+                    <String, Object?>{
+                      'p0': p.rawEndpointUrl.isEmpty
+                          ? dynamicHost.hostPort
+                          : p.rawEndpointUrl,
+                      'p1': p.apiPrefix.isEmpty ? '' : '（前缀 ${p.apiPrefix}）',
+                      'p2': p.apiPrefix.isEmpty
+                          ? ''
+                          : ' (prefix ${p.apiPrefix})',
+                    },
+                  ),
                   style: TextStyle(
                     fontSize: 12.0,
                     color: surfaces.secondaryInk,
@@ -332,7 +507,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 if (serverOob8Suffix != null) ...<Widget>[
                   const SizedBox(height: 4.0),
                   Text(
-                    context.t('auth_onboarding.s_b78fef51', <String, Object?>{'p0': serverOob8Suffix}),
+                    context.t(
+                      'auth_onboarding.s_b78fef51',
+                      <String, Object?>{'p0': serverOob8Suffix},
+                    ),
                     key: const ValueKey<String>('handshake_detail_oob8_text'),
                     style: TextStyle(
                       fontSize: 12.0,
@@ -347,13 +525,39 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
         ),
         const SizedBox(height: 12.0),
 
-        // 2. 快捷粘贴安全指纹按钮 + 无框分组输入框 + 实时核对反馈
+        // 2. 【UI-P10 入口 B】醒目主色高亮「扫码核验安全指纹」按钮 + 「粘贴服务器安全指纹」按钮 + 无框分组输入框
+        HigButton(
+          key: const ValueKey<String>('handshake_scan_qr_pin_btn'),
+          label: context.t('auth_onboarding.qr_scan_verify_pin_btn'),
+          leadingIcon: Icons.qr_code_scanner_rounded,
+          expandFullWidth: true,
+          onPressed: (_isSubmittingPin || _isScanningQr)
+              ? null
+              : () => _handleScanQrPin(),
+        ),
+        if (_showQrImageFallbackBtn &&
+            widget.payload.onPickQrImageFallback != null) ...<Widget>[
+          const SizedBox(height: 8.0),
+          HigButton(
+            key: const ValueKey<String>('handshake_pick_qr_image_btn'),
+            label: context.t('auth_onboarding.qr_scan_pick_image_fallback_btn'),
+            leadingIcon: Icons.photo_library_outlined,
+            variant: HigButtonVariant.secondary,
+            expandFullWidth: true,
+            onPressed: (_isSubmittingPin || _isScanningQr)
+                ? null
+                : () => _handleScanQrPin(useImageFallback: true),
+          ),
+        ],
+        const SizedBox(height: 8.0),
         HigButton(
           key: const ValueKey<String>('handshake_paste_clipboard_pin_btn'),
           label: context.t('auth_onboarding.s_87cf0b92'),
           variant: HigButtonVariant.secondary,
           expandFullWidth: true,
-          onPressed: _isSubmittingPin ? null : _handlePasteFromClipboard,
+          onPressed: (_isSubmittingPin || _isScanningQr)
+              ? null
+              : _handlePasteFromClipboard,
         ),
         const SizedBox(height: 10.0),
         HigGroupedSectionCard(
@@ -366,7 +570,7 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
             hintText: context.t('auth_onboarding.s_352309c9'),
             autocorrect: false,
             enableSuggestions: false,
-            enabled: !_isSubmittingPin,
+            enabled: !_isSubmittingPin && !_isScanningQr,
           ),
         ),
         if (inputOob8Suffix != null && livePin.matchesProbeCert) ...<Widget>[
@@ -380,7 +584,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
             child: Padding(
               padding: const EdgeInsets.all(10.0),
               child: Text(
-                context.t('auth_onboarding.s_aaa6571f', <String, Object?>{'p0': inputOob8Suffix}),
+                context.t(
+                  'auth_onboarding.s_aaa6571f',
+                  <String, Object?>{'p0': inputOob8Suffix},
+                ),
                 style: TextStyle(
                   fontSize: 12.0,
                   fontWeight: FontWeight.w600,
@@ -456,7 +663,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   BalancedCjkLabel(
-                    context.t('auth_onboarding.s_a3cd4851', <String, Object?>{'p0': _pendingRevocationCount}),
+                    context.t(
+                      'auth_onboarding.s_a3cd4851',
+                      <String, Object?>{'p0': _pendingRevocationCount},
+                    ),
                     style: textStyles.bodyPrimary(
                       color: semantic.pendingAmber.foreground,
                     ),
@@ -562,7 +772,10 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                       const SizedBox(height: 8.0),
                       Text(
                         effectiveSha256 != null
-                            ? context.t('auth_onboarding.s_69aa9651', <String, Object?>{'p0': effectiveSha256})
+                            ? context.t(
+                                'auth_onboarding.s_69aa9651',
+                                <String, Object?>{'p0': effectiveSha256},
+                              )
                             : context.t('auth_onboarding.s_14c9ec46'),
                         key: const ValueKey<String>(
                           'handshake_detail_sha256_text',
@@ -588,7 +801,18 @@ class _HandshakeDetailModalState extends State<HandshakeDetailModal> {
                         status: p.configProbeStatus,
                         detail: p.stage1Snapshot == null
                             ? context.t('auth_onboarding.s_d2bf263a')
-                            : context.t('auth_onboarding.s_49012fcb', <String, Object?>{'p0': p.stage1Snapshot!.isCaptchaOn ? "开启" : "关闭", 'p1': p.stage1Snapshot!.serverTimezone, 'p2': p.stage1Snapshot!.isCaptchaOn ? "On" : "Off"}),
+                            : context.t(
+                                'auth_onboarding.s_49012fcb',
+                                <String, Object?>{
+                                  'p0': p.stage1Snapshot!.isCaptchaOn
+                                      ? '开启'
+                                      : '关闭',
+                                  'p1': p.stage1Snapshot!.serverTimezone,
+                                  'p2': p.stage1Snapshot!.isCaptchaOn
+                                      ? 'On'
+                                      : 'Off',
+                                },
+                              ),
                         semantic: semantic,
                         surfaces: surfaces,
                       ),
