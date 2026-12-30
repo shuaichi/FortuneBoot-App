@@ -69,6 +69,10 @@ class FortuneApp extends StatefulWidget {
     this.toastController,
     this.appUpdateController,
     this.enableStartupUpdateAutoCheckInTests = false,
+    this.telemetryHeartbeatService,
+    this.enableStartupTelemetryInTests = false,
+    this.startupTelemetryDelay =
+        AnonymousTelemetryHeartbeatService.defaultColdStartDelay,
     this.multiSessionVaultStore,
     this.legacyHttpUpgradeState,
     this.onForegroundResumedAsync,
@@ -84,6 +88,9 @@ class FortuneApp extends StatefulWidget {
     Key? key,
     HigTypographyScale? scaleOverride,
     bool routeUnauthenticatedToOnboarding = true,
+    bool enableStartupTelemetryInTests = false,
+    Duration startupTelemetryDelay =
+        AnonymousTelemetryHeartbeatService.defaultColdStartDelay,
     int initialNavIndex = 0,
     bool initialEditorOpen = false,
     bool initialModalOpen = false,
@@ -149,6 +156,9 @@ class FortuneApp extends StatefulWidget {
       editorRegistry: bootstrap.editorRegistry,
       toastController: bootstrap.toastController,
       appUpdateController: bootstrap.appUpdateController,
+      telemetryHeartbeatService: bootstrap.telemetryHeartbeatService,
+      enableStartupTelemetryInTests: enableStartupTelemetryInTests,
+      startupTelemetryDelay: startupTelemetryDelay,
       multiSessionVaultStore: bootstrap.multiSessionVaultStore,
       legacyHttpUpgradeState: bootstrap.legacyHttpUpgradeState,
       onForegroundResumedAsync: bootstrap.onAppForegroundResumed,
@@ -224,6 +234,9 @@ class FortuneApp extends StatefulWidget {
   final MaskedToastController? toastController;
   final AppUpdateController? appUpdateController;
   final bool enableStartupUpdateAutoCheckInTests;
+  final AnonymousTelemetryHeartbeatService? telemetryHeartbeatService;
+  final bool enableStartupTelemetryInTests;
+  final Duration startupTelemetryDelay;
   final MultiSessionVaultStore? multiSessionVaultStore;
   final LegacyHttpUpgradeRequiredState? legacyHttpUpgradeState;
   final Future<void> Function()? onForegroundResumedAsync;
@@ -248,6 +261,8 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
   EditorControllerRegistry? _ownedEditorRegistry;
   MaskedToastController? _ownedToastController;
   StreamSubscription<ActiveScopeState>? _scopeAnchorSyncSubscription;
+  Timer? _startupTelemetryTimer;
+  bool _hasTriggeredColdStartTelemetry = false;
   bool _upgradeBannerDismissed = false;
   String? _inFlightPairingUriText;
 
@@ -323,6 +338,55 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
     );
     _routeParser = const FortuneRouteInformationParser();
     _bindScopeToAppLockAnchorSubscription(initialMount: true);
+    _evaluateColdStartTelemetrySchedule();
+  }
+
+  /// 冷启动满 `2~3` 秒异步触发一次匿名日活心跳（覆盖未登录「连接好记服务器」引导页与已解锁主界面全场景）。
+  void _evaluateColdStartTelemetrySchedule() {
+    if (_hasTriggeredColdStartTelemetry || _startupTelemetryTimer != null) {
+      return;
+    }
+    final AnonymousTelemetryHeartbeatService? service =
+        widget.telemetryHeartbeatService;
+    if (service == null) {
+      return;
+    }
+    final bool inFlutterTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
+    if (inFlutterTestBinding &&
+        !widget.enableStartupTelemetryInTests &&
+        !service.hasExplicitTransport) {
+      return;
+    }
+    if (!service.shouldScheduleAutomaticTriggers &&
+        !widget.enableStartupTelemetryInTests) {
+      return;
+    }
+    _startupTelemetryTimer = Timer(
+      widget.startupTelemetryDelay,
+      () {
+        _startupTelemetryTimer = null;
+        if (!mounted) {
+          return;
+        }
+        _hasTriggeredColdStartTelemetry = true;
+        unawaited(service.triggerColdStart());
+      },
+    );
+  }
+
+  Future<void> _handleForegroundResumedAsync() async {
+    final Future<void> Function()? hostHook = widget.onForegroundResumedAsync;
+    if (hostHook != null) {
+      await hostHook();
+      return;
+    }
+    final AnonymousTelemetryHeartbeatService? telemetry =
+        widget.telemetryHeartbeatService;
+    if (telemetry != null) {
+      await telemetry.triggerOnForegroundResumed();
+    }
   }
 
   void _bindScopeToAppLockAnchorSubscription({required bool initialMount}) {
@@ -379,6 +443,20 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
     if (!identical(oldWidget.activeScopeCubit, widget.activeScopeCubit) ||
         !identical(oldWidget.appLockController, widget.appLockController)) {
       _bindScopeToAppLockAnchorSubscription(initialMount: true);
+    }
+    final bool serviceReplaced = !identical(
+      oldWidget.telemetryHeartbeatService,
+      widget.telemetryHeartbeatService,
+    );
+    if (serviceReplaced) {
+      _startupTelemetryTimer?.cancel();
+      _startupTelemetryTimer = null;
+      _hasTriggeredColdStartTelemetry = false;
+    }
+    if (serviceReplaced ||
+        oldWidget.enableStartupTelemetryInTests !=
+            widget.enableStartupTelemetryInTests) {
+      _evaluateColdStartTelemetrySchedule();
     }
     _routerDelegate.updateHostBindings(
       editorRegistry: _effectiveEditorRegistry,
@@ -446,6 +524,8 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _startupTelemetryTimer?.cancel();
+    _startupTelemetryTimer = null;
     _scopeAnchorSyncSubscription?.cancel();
     _routerDelegate.dispose();
     _ownedScopeCubit?.close();
@@ -498,7 +578,7 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
           data: mq.copyWith(textScaler: effectiveScale),
           child: PrivacyBlurObserver(
             appLockController: _effectiveAppLockController,
-            onForegroundResumedAsync: widget.onForegroundResumedAsync,
+            onForegroundResumedAsync: _handleForegroundResumedAsync,
             child: BlocBuilder<AppLockController, AppLockViewState>(
               buildWhen: (AppLockViewState prev, AppLockViewState curr) =>
                   prev.isLocked != curr.isLocked,

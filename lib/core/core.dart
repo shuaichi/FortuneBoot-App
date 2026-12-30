@@ -32,6 +32,8 @@ export 'storage/encrypted_draft_and_pending_store.dart';
 export 'storage/legacy_storage_keys.dart';
 export 'storage/legacy_storage_migrator.dart';
 export 'storage/sanitized_ring_logger.dart';
+export 'telemetry/anonymous_install_id_store.dart';
+export 'telemetry/anonymous_telemetry_heartbeat_service.dart';
 export 'version/app_release_version.dart';
 export 'version/app_version_update_models.dart';
 export 'version/in_app_update_service.dart';

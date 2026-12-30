@@ -3,7 +3,7 @@ import 'package:meta/meta.dart';
 /// 存储写操作拦截钩子签名（用于确定性故障注入如模拟第 K 次写盘后遭遇 `SIGKILL`）。
 typedef VaultWriteHook = void Function(String qualifiedKey, String? value);
 
-/// L4B 硬件安全金库物理隔离命名空间（严格对齐《卷 C-01 §4.1》与 `UI-P10` 多会话/记住密码扩展）。
+/// L4B 硬件安全金库物理隔离命名空间（严格对齐《卷 C-01 §4.1》与 `UI-P10` / `UI-P12B` 扩展）。
 enum VaultNamespace {
   /// 活跃认证会话（`ActiveSessionVault`：JWT 与服务端用户作用域）。
   activeSession('fortune.v3.vault.active_session'),
@@ -30,7 +30,10 @@ enum VaultNamespace {
   savedLoginCredentials('fortune.v3.vault.saved_login_credentials'),
 
   /// `UI-P10` 多服务器 / 多账号保留活跃登录态加密保管仓（`MultiSessionVaultStore`）。
-  multiSessionVault('fortune.v3.vault.multi_session_vault');
+  multiSessionVault('fortune.v3.vault.multi_session_vault'),
+
+  /// `UI-P12B` 设备级持久化随机匿名安装诊断标识（`AnonymousInstallIdStore` · RFC 4122 UUID v4）。
+  telemetryInstallId('fortune.v3.vault.telemetry_install_id');
 
   const VaultNamespace(this.storagePrefix);
 

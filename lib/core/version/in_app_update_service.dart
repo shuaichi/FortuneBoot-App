@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:fortuneboot/core/network/https_only_endpoint_guard.dart';
 import 'package:fortuneboot/core/platform/app_updater_port.dart';
 import 'package:fortuneboot/core/storage/legacy_storage_migrator.dart';
+import 'package:fortuneboot/core/telemetry/anonymous_install_id_store.dart';
+import 'package:fortuneboot/core/telemetry/anonymous_telemetry_heartbeat_service.dart';
 import 'package:fortuneboot/core/version/app_release_version.dart';
 import 'package:fortuneboot/core/version/app_version_update_models.dart';
 import 'package:fortuneboot/core/version/pure_dart_sha256.dart';
@@ -41,14 +43,25 @@ abstract interface class AppUpdateHttpTransport {
 /// 【隐私与安全红线】
 /// 1. 每一跳请求（含 GitHub Releases CDN 302 跳转目标）均强制通过 `HttpsOnlyEndpointGuard` 校验，
 ///    一旦遇到 `http://` 明文降级或云元数据 SSRF 地址立即熔断，发首字节前零泄露；
-/// 2. 严格清空 Cookie，绝不附带任何私有服务器地址、`Authorization` / `Bearer` Token 或用户身份字段。
+/// 2. 严格清空 Cookie，绝不附带任何私有服务器地址、`Authorization` / `Bearer` Token 或用户身份字段；
+/// 3. `UI-P12B` 通道 B 双保险联动：仅当请求目标主机精确匹配官方域名 `fortuneboot.com` 时，附带
+///    `X-Fortune-Install-Id`、`X-Fortune-Platform`、`X-Fortune-Version` 三个轻量匿名头；向 GitHub API
+///    或任何第三方 CDN 跳转目标请求时严格零附加，避免跨域或网关异常。
 class DartIoAppUpdateHttpTransport implements AppUpdateHttpTransport {
   const DartIoAppUpdateHttpTransport({
     this.endpointGuard = const HttpsOnlyEndpointGuard(),
     this.httpClientFactory,
     this.userAgentVersion = AppReleaseVersion.defaultName,
     this.maxRedirects = 4,
+    this.installIdStore,
+    this.operatingSystemOverride,
+    this.telemetryVersion,
   });
+
+  static const String officialTelemetryHost = 'fortuneboot.com';
+  static const String headerFortuneInstallId = 'X-Fortune-Install-Id';
+  static const String headerFortunePlatform = 'X-Fortune-Platform';
+  static const String headerFortuneVersion = 'X-Fortune-Version';
 
   static const Set<String> forbiddenOutboundHeaderNamesLower = <String>{
     'authorization',
@@ -64,6 +77,15 @@ class DartIoAppUpdateHttpTransport implements AppUpdateHttpTransport {
   final HttpClient Function()? httpClientFactory;
   final String userAgentVersion;
   final int maxRedirects;
+  final AnonymousInstallIdStore? installIdStore;
+  final String? operatingSystemOverride;
+  final String? telemetryVersion;
+
+  /// 严格校验目标 URI 主机是否为官方生态统计域名 `fortuneboot.com`（不含 `demo.fortuneboot.com` 或 GitHub）。
+  static bool isOfficialTelemetryHost(Uri uri) {
+    return HttpsOnlyEndpointGuard.stripBracketsAndLower(uri.host) ==
+        officialTelemetryHost;
+  }
 
   HttpClient _createClient(Duration connectionTimeout) {
     final HttpClient client =
@@ -83,6 +105,10 @@ class DartIoAppUpdateHttpTransport implements AppUpdateHttpTransport {
     for (final String forbidden in forbiddenOutboundHeaderNamesLower) {
       request.headers.removeAll(forbidden);
     }
+    request.headers
+      ..removeAll(headerFortuneInstallId)
+      ..removeAll(headerFortunePlatform)
+      ..removeAll(headerFortuneVersion);
     request.headers.set(HttpHeaders.acceptHeader, acceptHeader);
     request.headers.set(
       HttpHeaders.userAgentHeader,
@@ -90,17 +116,51 @@ class DartIoAppUpdateHttpTransport implements AppUpdateHttpTransport {
     );
   }
 
+  Future<void> _attachOfficialTelemetryHeadersIfEligible(
+    HttpClientRequest request, {
+    required Uri requestUri,
+    required bool attachOfficialTelemetryHeaders,
+  }) async {
+    if (!attachOfficialTelemetryHeaders ||
+        installIdStore == null ||
+        !isOfficialTelemetryHost(requestUri)) {
+      return;
+    }
+    try {
+      final String installId = await installIdStore!.getOrCreateInstallId();
+      request.headers.set(headerFortuneInstallId, installId);
+      request.headers.set(
+        headerFortunePlatform,
+        AnonymousTelemetryPlatform.resolve(
+          operatingSystemOverride: operatingSystemOverride,
+        ),
+      );
+      request.headers.set(
+        headerFortuneVersion,
+        telemetryVersion ?? userAgentVersion,
+      );
+    } on Object {
+      // 匿名遥测头读取异常绝不影响版本检查主流程
+    }
+  }
+
   Future<HttpClientResponse> _sendValidatedGetFollowingHttpsRedirects({
     required HttpClient client,
     required Uri initialUri,
     required String acceptHeader,
     required Duration stepTimeout,
+    bool attachOfficialTelemetryHeaders = false,
   }) async {
     Uri currentUri = endpointGuard.parseAndValidateUrl(initialUri.toString());
     for (int hop = 0; hop <= maxRedirects; hop++) {
       final HttpClientRequest request =
           await client.getUrl(currentUri).timeout(stepTimeout);
       _applyAnonymousHeaders(request, acceptHeader: acceptHeader);
+      await _attachOfficialTelemetryHeadersIfEligible(
+        request,
+        requestUri: currentUri,
+        attachOfficialTelemetryHeaders: attachOfficialTelemetryHeaders,
+      );
       final HttpClientResponse response =
           await request.close().timeout(stepTimeout);
 
@@ -156,6 +216,7 @@ class DartIoAppUpdateHttpTransport implements AppUpdateHttpTransport {
       initialUri: uri,
       acceptHeader: 'application/vnd.github+json, application/json',
       stepTimeout: timeout,
+      attachOfficialTelemetryHeaders: true,
     );
     if (response.statusCode != HttpStatus.ok) {
       await response.drain<void>();
@@ -245,13 +306,15 @@ class DartIoAppUpdateHttpTransport implements AppUpdateHttpTransport {
 
 /// 双源高可用版本检查与静默节流领域服务。
 ///
-/// - 主源：`https://fortuneboot.com/app-version.json`（5 秒超时）；
+/// - 主源：`https://fortuneboot.com/app-version.json`（5 秒超时，绑定 `AnonymousInstallIdStore` 时自动携带 `X-Fortune-*` 三项匿名头）；
 /// - 兜底源：`https://api.github.com/repos/shuaichi/FortuneBoot-App/releases/latest`
-///   （经核对 `git remote -v` 与 `docs/freeze/M0_CLIENT_HOST_FREEZE_MANIFEST.md` 真实仓库路径对齐）。
+///   （经核对 `git remote -v` 与 `docs/freeze/M0_CLIENT_HOST_FREEZE_MANIFEST.md` 真实仓库路径对齐，零附加自定义头）。
 class InAppUpdateService {
   InAppUpdateService({
     AppUpdateHttpTransport? transport,
     LegacyPreferencesDriver? preferencesDriver,
+    AnonymousInstallIdStore? installIdStore,
+    String? operatingSystemOverride,
     this.endpointGuard = const HttpsOnlyEndpointGuard(),
     this.officialManifestUrl = defaultOfficialManifestUrl,
     this.githubReleasesLatestUrl = defaultGitHubReleasesLatestUrl,
@@ -261,7 +324,13 @@ class InAppUpdateService {
     this.snoozeDuration = defaultSnoozeDuration,
     DateTime Function()? clock,
   })  : _transport = transport ??
-            DartIoAppUpdateHttpTransport(endpointGuard: endpointGuard),
+            DartIoAppUpdateHttpTransport(
+              endpointGuard: endpointGuard,
+              userAgentVersion: localVersion,
+              installIdStore: installIdStore,
+              operatingSystemOverride: operatingSystemOverride,
+              telemetryVersion: localVersion,
+            ),
         _preferences = preferencesDriver ?? InMemoryLegacyPreferencesDriver(),
         _clock = clock ?? DateTime.now;
 

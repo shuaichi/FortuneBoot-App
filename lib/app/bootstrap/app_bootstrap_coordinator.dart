@@ -39,6 +39,8 @@ class AppBootstrapResult {
     required this.activeSessionVault,
     required this.multiSessionVaultStore,
     required this.savedLoginCredentialVault,
+    required this.anonymousInstallIdStore,
+    required this.telemetryHeartbeatService,
     required this.outboxStore,
     required this.pinRotationCoordinator,
     required this.activeScopeCubit,
@@ -107,6 +109,8 @@ class AppBootstrapResult {
   final ActiveSessionVault activeSessionVault;
   final MultiSessionVaultStore multiSessionVaultStore;
   final SavedLoginCredentialVault savedLoginCredentialVault;
+  final AnonymousInstallIdStore anonymousInstallIdStore;
+  final AnonymousTelemetryHeartbeatService telemetryHeartbeatService;
   final ServerRevocationOutboxStore outboxStore;
   final CertPinRotationCoordinator pinRotationCoordinator;
 
@@ -162,7 +166,7 @@ class AppBootstrapResult {
     }
   }
 
-  /// `AppLifecycleState.resumed` 前台恢复异步补偿入口（单飞消化待注销旧票与鸿蒙墓碑重放）。
+  /// `AppLifecycleState.resumed` 前台恢复异步补偿入口（单飞消化待注销旧票、鸿蒙墓碑重放与跨自然日匿名心跳补发）。
   Future<void> onAppForegroundResumed() => _foregroundResumeTask();
 
   Future<void> dispose() async {
@@ -211,6 +215,10 @@ class AppBootstrapCoordinator {
     SanitizedRingLogger? logger,
     MonotonicElapsedSource? monotonicSource,
     DnsLookupFn? dnsLookup,
+    this.telemetryTransport,
+    this.appUpdateTransport,
+    this.operatingSystemOverride,
+    this.telemetryClock,
     this.scheduleOhosCompensationTimers = false,
     this.allowDebugLoopbackHttp = false,
     this.autoHydrateScopeOnSession = true,
@@ -222,6 +230,10 @@ class AppBootstrapCoordinator {
   final SanitizedRingLogger _logger;
   final MonotonicElapsedSource _monotonic;
   final DnsLookupFn? _dnsLookup;
+  final TelemetryTransport? telemetryTransport;
+  final AppUpdateHttpTransport? appUpdateTransport;
+  final String? operatingSystemOverride;
+  final DateTime Function()? telemetryClock;
 
   /// 生产环境可开启 `+200ms / +1s` 鸿蒙桌面卡片异步定时器补偿；测试默认关闭以免遗留未决 Timer。
   final bool scheduleOhosCompensationTimers;
@@ -263,7 +275,11 @@ class AppBootstrapCoordinator {
             'ohosCleared=${migrationReport.ohosPurgeResult.confirmedCleared}',
       );
 
-      // ── Step 2: 换证跨存储事务崩溃自愈 & 鸿蒙卡片图 7F 墓碑补偿 ──
+      // ── Step 2: 换证跨存储事务崩溃自愈、持久化匿名安装 UUID 预热 & 鸿蒙卡片图 7F 墓碑补偿 ──
+      final AnonymousInstallIdStore anonymousInstallIdStore =
+          AnonymousInstallIdStore(secureVault: ports.secureVault);
+      await anonymousInstallIdStore.getOrCreateInstallId();
+
       final TrustedCertFingerprintStore pinStore =
       TrustedCertFingerprintStore(secureVault: ports.secureVault);
       final TrustedServerClockTracker clockTracker = TrustedServerClockTracker(
@@ -745,6 +761,31 @@ class AppBootstrapCoordinator {
         apiClientProvider: resolveCurrentActiveClient,
       );
 
+      AppPreferencesCubit? latePrefsCubit;
+      final String? effectiveTelemetryOsOverride = operatingSystemOverride ??
+          (ports.ohosSnapshotBridge.isOhosPlatform ? 'ohos' : null);
+      final AnonymousTelemetryHeartbeatService telemetryHeartbeatService =
+          AnonymousTelemetryHeartbeatService(
+        installIdStore: anonymousInstallIdStore,
+        transport: telemetryTransport,
+        operatingSystemOverride: effectiveTelemetryOsOverride,
+        clock: telemetryClock,
+        localeProvider: () {
+          final AppLocalePreference? pref =
+              latePrefsCubit?.state.localePreference;
+          if (pref != null && pref != AppLocalePreference.system) {
+            final Locale mapped = FortuneApp.resolveLocaleFromPreference(pref);
+            final String cc = mapped.countryCode ?? '';
+            return cc.isNotEmpty
+                ? '${mapped.languageCode}_$cc'
+                : AnonymousTelemetryPlatform.normalizeLocaleTag(
+                    mapped.languageCode,
+                  );
+          }
+          return AnonymousTelemetryPlatform.normalizeLocaleTag(null);
+        },
+      );
+
       Future<OutboxFlushSummary?> flushPendingRevocationsSafely() {
         return _resumeFlushMutex.synchronized<OutboxFlushSummary?>(() async {
           final List<ServerRevocationOutboxRecord> pending =
@@ -768,11 +809,14 @@ class AppBootstrapCoordinator {
       }
 
       Future<void> onForegroundResumedTask() async {
+        final Future<TelemetryHeartbeatAttemptResult> heartbeatFuture =
+            telemetryHeartbeatService.triggerOnForegroundResumed();
         if (ports.ohosSnapshotBridge.isOhosPlatform &&
             await ports.ohosSnapshotBridge.isClearRequired()) {
           await ports.ohosSnapshotBridge.purgeLegacyAndEnsureEmpty();
         }
         await flushPendingRevocationsSafely();
+        await heartbeatFuture;
       }
 
       Future<OutboxFlushSummary?>? initialOutboxFlushFuture;
@@ -935,7 +979,6 @@ class AppBootstrapCoordinator {
         nodeBaselineProvider: resolveNodeBaseline,
       );
 
-      AppPreferencesCubit? latePrefsCubit;
       final SysProfileApiService sysProfileApiService = SysProfileApiService(
         apiClientProvider: resolveCurrentActiveClient,
         activeSessionVault: activeSessionVault,
@@ -1007,9 +1050,13 @@ class AppBootstrapCoordinator {
 
       final AppUpdateController appUpdateController = AppUpdateController(
         service: InAppUpdateService(
+          transport: appUpdateTransport,
           preferencesDriver: ports.legacyPreferencesDriver,
+          installIdStore: anonymousInstallIdStore,
+          operatingSystemOverride: effectiveTelemetryOsOverride,
         ),
         updaterPort: ports.appUpdater,
+        operatingSystemOverride: effectiveTelemetryOsOverride,
       );
 
       final AppBootstrapResult result = AppBootstrapResult(
@@ -1027,6 +1074,8 @@ class AppBootstrapCoordinator {
         activeSessionVault: activeSessionVault,
         multiSessionVaultStore: multiSessionVaultStore,
         savedLoginCredentialVault: savedLoginCredentialVault,
+        anonymousInstallIdStore: anonymousInstallIdStore,
+        telemetryHeartbeatService: telemetryHeartbeatService,
         outboxStore: outboxStore,
         pinRotationCoordinator: pinRotationCoordinator,
         activeScopeCubit: activeScopeCubit,
