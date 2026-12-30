@@ -75,6 +75,7 @@ class AppBootstrapResult {
     required this.statsInsightsCubit,
     required this.editorRegistry,
     required this.toastController,
+    required this.appUpdateController,
     required this.apiClientResolver,
     required Future<void> Function() foregroundResumeTask,
     this.activeApiClient,
@@ -143,6 +144,7 @@ class AppBootstrapResult {
   final StatsInsightsCubit statsInsightsCubit;
   final EditorControllerRegistry editorRegistry;
   final MaskedToastController toastController;
+  final AppUpdateController appUpdateController;
 
   final FortuneApiClient? activeApiClient;
   final FortuneApiClient? Function(ServerOriginKey origin) apiClientResolver;
@@ -172,6 +174,7 @@ class AppBootstrapResult {
     for (final FortuneApiClient c in _createdClients) {
       c.close(force: true);
     }
+    appUpdateController.dispose();
     editorRegistry.dispose();
     toastController.dispose();
     await quickAddCubit.close();
@@ -235,7 +238,7 @@ class AppBootstrapCoordinator {
 
   Future<AppBootstrapResult> bootstrap() {
     return _bootMutex.synchronized<AppBootstrapResult>(() async {
-      _logger.info('bootstrap', '开始执行好记 v2.0.0 五步确定性冷启动流水线');
+      _logger.info('bootstrap', '开始执行好记 v2.0.2 五步确定性冷启动流水线');
 
       // ── Step 0: iOS 卸载重装钥匙串（Keychain）孤儿数据自动净化（严守 G-M1-03 53 键升级兼容边界） ──
       // 根因：iOS 卸载 App 会清空 SharedPreferences (NSUserDefaults)，但保留系统 Keychain (flutter_secure_storage)。
@@ -1002,6 +1005,13 @@ class AppBootstrapCoordinator {
             .fetchDisplayConfig(authorizer: activeScopeCubit.state.authorizer),
       );
 
+      final AppUpdateController appUpdateController = AppUpdateController(
+        service: InAppUpdateService(
+          preferencesDriver: ports.legacyPreferencesDriver,
+        ),
+        updaterPort: ports.appUpdater,
+      );
+
       final AppBootstrapResult result = AppBootstrapResult(
         ports: ports,
         logger: _logger,
@@ -1053,6 +1063,7 @@ class AppBootstrapCoordinator {
         statsInsightsCubit: statsInsightsCubit,
         editorRegistry: editorRegistry,
         toastController: toastController,
+        appUpdateController: appUpdateController,
         activeApiClient: activeApiClient,
         apiClientResolver: resolveOrCreateClient,
         legacyHttpUpgradeState: legacyHttpUpgradeState,

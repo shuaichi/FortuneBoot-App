@@ -19,10 +19,8 @@ enum HigTabletDualModalStyle {
 
 /// 折痕安全五姿态自适应 Apple HIG 毛玻璃浮层容器（`UI-P5` Cupertino 光学质感升级）。
 ///
-/// - 弹窗/抽屉主体采用 Apple 系统分组浅灰画布（亮色 `#F2F2F7`，暗色 `#121214`），使内部无框 `#FFFFFF`/`#1C1C1E` 白卡自然悬浮；
-/// - 根容器显式包裹 `Material`，保障未登录引导态等任何宿主下全部 16 类业务弹窗均具备合法 `Material` 祖先；
-/// - 固定磨砂毛玻璃顶栏（`BackdropFilter sigma=24` + `92%` `#F9F9FB`/`#141416`）配备 `36×5pt` 胶囊拖拽抓手
-///   与右上角苹果原生标志性的 `30×30pt` 浅灰实心圆形 `✕` 按钮（外扩透明热区 `44×44pt`）。
+/// - 根容器显式包裹 `Material`，保障未登录引导态等任何宿主下全部业务弹窗均具备合法 `Material` 祖先；
+/// - `dismissible = false` 时隐藏右上角关闭按钮并禁用遮罩点击关闭（供重大安全强制版本升级锁定使用）。
 class HigAdaptiveModal extends StatelessWidget {
   const HigAdaptiveModal({
     required this.posture,
@@ -33,6 +31,7 @@ class HigAdaptiveModal extends StatelessWidget {
     this.tabletDualStyle = HigTabletDualModalStyle.centeredDialog360,
     this.wideDialogMaxWidth = 360.0,
     this.fullScreenLightbox = false,
+    this.dismissible = true,
   });
 
   final PostureMetrics posture;
@@ -42,6 +41,7 @@ class HigAdaptiveModal extends StatelessWidget {
   final HigTabletDualModalStyle tabletDualStyle;
   final double wideDialogMaxWidth;
   final bool fullScreenLightbox;
+  final bool dismissible;
 
   @override
   Widget build(BuildContext context) {
@@ -188,14 +188,16 @@ class HigAdaptiveModal extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 6.0),
-        HigSheetCloseButton(
-          buttonKey: const ValueKey<String>(
-            'hig_adaptive_modal_close_btn',
+        if (dismissible) ...<Widget>[
+          const SizedBox(width: 6.0),
+          HigSheetCloseButton(
+            buttonKey: const ValueKey<String>(
+              'hig_adaptive_modal_close_btn',
+            ),
+            semanticsLabel: context.t('design_system.s_dc958319'),
+            onPressed: onClose,
           ),
-          semanticsLabel: context.t('design_system.s_dc958319'),
-          onPressed: onClose,
-        ),
+        ],
       ],
     );
 
@@ -217,7 +219,7 @@ class HigAdaptiveModal extends StatelessWidget {
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: onClose,
+              onTap: dismissible ? onClose : null,
               child: ColoredBox(color: scrimColor),
             ),
           ),
@@ -262,7 +264,8 @@ class HigAdaptiveModal extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             HigVibrancySheetHeader(
-                              showGrabber: isBottomSheet && !fullScreenLightbox,
+                              showGrabber:
+                                  dismissible && isBottomSheet && !fullScreenLightbox,
                               padding: EdgeInsets.fromLTRB(
                                 18.0,
                                 (isBottomSheet ? 4.0 : 10.0) +

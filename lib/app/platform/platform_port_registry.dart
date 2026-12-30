@@ -20,6 +20,7 @@ class PlatformPortRegistry {
     required this.legacyPreferencesDriver,
     required this.legacyVerifierDriver,
     this.qrScanner = const MethodChannelQrScannerAdapter(),
+    this.appUpdater = const MethodChannelAppUpdaterAdapter(),
   });
 
   /// 创建生产环境真实三端绑定（自动按运行时 `Platform.operatingSystem` 分流 Android / iOS / HarmonyOS）。
@@ -68,6 +69,7 @@ class PlatformPortRegistry {
   final LegacyPreferencesDriver legacyPreferencesDriver;
   final LegacyVerifierDriver legacyVerifierDriver;
   final QrScannerPort qrScanner;
+  final AppUpdaterPort appUpdater;
 
   /// 构建绑定当前端口注册表的全量 53 键五阶段崩溃安全迁移器。
   LegacyStorageMigrator createLegacyStorageMigrator() {

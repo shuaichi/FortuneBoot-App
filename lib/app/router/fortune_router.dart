@@ -93,6 +93,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   FortuneRouterDelegate({
     required EditorControllerRegistry editorRegistry,
     required MaskedToastController toastController,
+    AppUpdateController? appUpdateController,
+    bool enableStartupUpdateAutoCheckInTests = false,
     MultiSessionVaultStore? multiSessionVaultStore,
     FortuneRoutePath initialPath = FortuneRoutePath.home,
     int initialNavIndex = 0,
@@ -120,6 +122,9 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   })  : _editorRegistry = editorRegistry,
         _onIncomingPairingUri = onIncomingPairingUri,
         _toastController = toastController,
+        _appUpdateController = appUpdateController,
+        _enableStartupUpdateAutoCheckInTests =
+            enableStartupUpdateAutoCheckInTests,
         _multiSessionVaultStore = multiSessionVaultStore,
         _initialNavIndex = initialNavIndex,
         _initialEditorOpen = initialEditorOpen,
@@ -148,6 +153,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
 
   EditorControllerRegistry _editorRegistry;
   MaskedToastController _toastController;
+  AppUpdateController? _appUpdateController;
+  bool _enableStartupUpdateAutoCheckInTests;
   MultiSessionVaultStore? _multiSessionVaultStore;
   int _initialNavIndex;
   bool _initialEditorOpen;
@@ -268,6 +275,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   void updateHostBindings({
     required EditorControllerRegistry editorRegistry,
     required MaskedToastController toastController,
+    AppUpdateController? appUpdateController,
+    bool enableStartupUpdateAutoCheckInTests = false,
     MultiSessionVaultStore? multiSessionVaultStore,
     required int initialNavIndex,
     required bool initialEditorOpen,
@@ -293,6 +302,9 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
   }) {
     final bool changed = !identical(_editorRegistry, editorRegistry) ||
         !identical(_toastController, toastController) ||
+        !identical(_appUpdateController, appUpdateController) ||
+        _enableStartupUpdateAutoCheckInTests !=
+            enableStartupUpdateAutoCheckInTests ||
         !identical(_multiSessionVaultStore, multiSessionVaultStore) ||
         _initialNavIndex != initialNavIndex ||
         _initialEditorOpen != initialEditorOpen ||
@@ -320,6 +332,8 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
     }
     _editorRegistry = editorRegistry;
     _toastController = toastController;
+    _appUpdateController = appUpdateController;
+    _enableStartupUpdateAutoCheckInTests = enableStartupUpdateAutoCheckInTests;
     _multiSessionVaultStore = multiSessionVaultStore;
     _initialNavIndex = initialNavIndex;
     _initialEditorOpen = initialEditorOpen;
@@ -411,6 +425,9 @@ class FortuneRouterDelegate extends RouterDelegate<FortuneRoutePath>
                   key: shellKey,
                   editorRegistry: _editorRegistry,
                   toastController: _toastController,
+                  appUpdateController: _appUpdateController,
+                  enableStartupUpdateAutoCheckInTests:
+                      _enableStartupUpdateAutoCheckInTests,
                   multiSessionVaultStore: _multiSessionVaultStore,
                   authOnboardingCubit: _authOnboardingCubit,
                   userProfileCubit: _userProfileCubit,

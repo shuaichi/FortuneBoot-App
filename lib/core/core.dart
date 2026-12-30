@@ -33,3 +33,6 @@ export 'storage/legacy_storage_keys.dart';
 export 'storage/legacy_storage_migrator.dart';
 export 'storage/sanitized_ring_logger.dart';
 export 'version/app_release_version.dart';
+export 'version/app_version_update_models.dart';
+export 'version/in_app_update_service.dart';
+export 'version/pure_dart_sha256.dart';

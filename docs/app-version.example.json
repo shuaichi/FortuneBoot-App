@@ -1,0 +1,12 @@
+{
+  "latestVersion": "2.0.2",
+  "minRequiredVersion": "2.0.0",
+  "releaseDate": "2026-12-30",
+  "releaseNotesZh": "1. 新增双源高可用在线版本检测（官网主源优先 + GitHub Releases 自动兜底）\n2. 新增 Android 应用内流式下载进度条、纯 Dart SHA-256 完整性防篡改校验与系统无缝续装\n3. 新增 iOS 一键直跳 App Store 更新与 HarmonyOS 官方安全下载引导\n4. 三端客户端版本号统一升级封版至 v2.0.2",
+  "releaseNotesEn": "1. Added dual-source high-availability version checking (Official JSON mirror + GitHub Releases fallback)\n2. Added Android in-app streaming APK downloader, pure-Dart SHA-256 integrity verification, and seamless system installer handoff\n3. Added one-tap iOS App Store jump and HarmonyOS official download guidance\n4. Unified client release version to v2.0.2 across Android, iOS, and HarmonyOS",
+  "androidApkUrl": "https://fortuneboot.com/downloads/FortuneBoot-v2.0.2-arm64-v8a.apk",
+  "androidApkSha256": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+  "androidApkSizeBytes": 28521267,
+  "iosAppStoreUrl": "itms-apps://itunes.apple.com/app/idXXXXXXXXXX",
+  "fallbackWebDownloadUrl": "https://fortuneboot.com"
+}

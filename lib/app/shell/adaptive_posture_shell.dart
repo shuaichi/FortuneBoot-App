@@ -59,6 +59,8 @@ class AdaptivePostureShell extends StatefulWidget {
     super.key,
     this.editorRegistry,
     this.toastController,
+    this.appUpdateController,
+    this.enableStartupUpdateAutoCheckInTests = false,
     this.multiSessionVaultStore,
     this.authOnboardingCubit,
     this.userProfileCubit,
@@ -87,6 +89,8 @@ class AdaptivePostureShell extends StatefulWidget {
 
   final EditorControllerRegistry? editorRegistry;
   final MaskedToastController? toastController;
+  final AppUpdateController? appUpdateController;
+  final bool enableStartupUpdateAutoCheckInTests;
   final MultiSessionVaultStore? multiSessionVaultStore;
   final AuthOnboardingCubit? authOnboardingCubit;
   final UserProfileCubit? userProfileCubit;
@@ -145,6 +149,12 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   DiagnosticsLogsCubit? _ownedDiagnosticsCubit;
   UserProfileCubit? _ownedUserProfileCubit;
   AppPreferencesCubit? _ownedAppPreferencesCubit;
+  AppUpdateController? _ownedAppUpdateController;
+  AppUpdateController? _listeningAppUpdateController;
+  StreamSubscription<ActiveScopeState>? _updateScopeSub;
+  StreamSubscription<AppLockViewState>? _updateAppLockSub;
+  Timer? _startupUpdateAutoCheckTimer;
+  bool _hasCompletedSessionSilentUpdateCheck = false;
 
   final GlobalKey _primaryTabsPageViewKey =
       GlobalKey(debugLabel: 'shell_primary_tabs_page_view');
@@ -172,6 +182,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
 
   MaskedToastController get toastController =>
       widget.toastController ?? _internalToastCtrl;
+
+  AppUpdateController get appUpdateController =>
+      widget.appUpdateController ??
+      (_ownedAppUpdateController ??= AppUpdateController());
 
   BalanceAdjustInputGuard get demoAdjustGuard => _demoAdjustGuard;
 
@@ -542,10 +556,186 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     );
     _isModalEditorOpen = widget.initialEditorOpen;
     _isAdaptiveDialogOpen = widget.initialModalOpen;
+    _bindAppUpdateControllerListener();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rebindStartupSilentUpdateWatchers();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdaptivePostureShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.appUpdateController, widget.appUpdateController)) {
+      _bindAppUpdateControllerListener();
+    }
+    if (oldWidget.enableStartupUpdateAutoCheckInTests !=
+        widget.enableStartupUpdateAutoCheckInTests) {
+      _evaluateStartupSilentUpdateSchedule();
+    }
+  }
+
+  void _bindAppUpdateControllerListener() {
+    final AppUpdateController target = appUpdateController;
+    if (identical(_listeningAppUpdateController, target)) {
+      return;
+    }
+    _listeningAppUpdateController?.removeListener(_onAppUpdateControllerChanged);
+    _listeningAppUpdateController = target;
+    target.addListener(_onAppUpdateControllerChanged);
+  }
+
+  void _onAppUpdateControllerChanged() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {});
+  }
+
+  void _rebindStartupSilentUpdateWatchers() {
+    _updateScopeSub?.cancel();
+    _updateAppLockSub?.cancel();
+    try {
+      final ActiveScopeCubit scopeCubit = context.read<ActiveScopeCubit>();
+      _updateScopeSub = scopeCubit.stream.listen((_) {
+        _evaluateStartupSilentUpdateSchedule();
+      });
+    } on Object {
+      _updateScopeSub = null;
+    }
+    final AppLockController? lockCtrl = _tryReadAppLock(context);
+    if (lockCtrl != null) {
+      _updateAppLockSub = lockCtrl.stream.listen((_) {
+        _evaluateStartupSilentUpdateSchedule();
+      });
+    }
+    _evaluateStartupSilentUpdateSchedule();
+  }
+
+  void _evaluateStartupSilentUpdateSchedule() {
+    if (!mounted) {
+      return;
+    }
+    final bool inFlutterTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
+    if (inFlutterTestBinding && !widget.enableStartupUpdateAutoCheckInTests) {
+      return;
+    }
+
+    bool isAuthenticated = false;
+    try {
+      isAuthenticated =
+          context.read<ActiveScopeCubit>().state.snapshot.hasAuthenticatedSession;
+    } on Object {
+      isAuthenticated = false;
+    }
+    if (!isAuthenticated) {
+      _startupUpdateAutoCheckTimer?.cancel();
+      _startupUpdateAutoCheckTimer = null;
+      _hasCompletedSessionSilentUpdateCheck = false;
+      return;
+    }
+
+    final AppLockController? lockCtrl = _tryReadAppLock(context);
+    final bool isUnlocked = lockCtrl == null || !lockCtrl.state.isLocked;
+    if (!isUnlocked) {
+      _startupUpdateAutoCheckTimer?.cancel();
+      _startupUpdateAutoCheckTimer = null;
+      return;
+    }
+
+    if (_hasCompletedSessionSilentUpdateCheck ||
+        _startupUpdateAutoCheckTimer != null) {
+      return;
+    }
+
+    _startupUpdateAutoCheckTimer = Timer(
+      const Duration(seconds: 3),
+      () async {
+        _startupUpdateAutoCheckTimer = null;
+        if (!mounted) {
+          return;
+        }
+        bool stillAuthed = false;
+        try {
+          stillAuthed = context
+              .read<ActiveScopeCubit>()
+              .state
+              .snapshot
+              .hasAuthenticatedSession;
+        } on Object {
+          stillAuthed = false;
+        }
+        final AppLockController? currentLock = _tryReadAppLock(context);
+        final bool stillUnlocked =
+            currentLock == null || !currentLock.state.isLocked;
+        if (!stillAuthed || !stillUnlocked) {
+          return;
+        }
+        _hasCompletedSessionSilentUpdateCheck = true;
+        final AppUpdateCheckDecision decision =
+            await appUpdateController.checkForUpdate(manual: false);
+        if (!mounted) {
+          return;
+        }
+        if (decision.hasUpdate && decision.shouldPresentModal) {
+          setState(() {
+            _isQuickActionMenuOpen = false;
+            _isBookSwitcherOpen = false;
+            _isSettingsHubOpen = false;
+            _isAccountSwitcherOpen = false;
+          });
+        }
+      },
+    );
+  }
+
+  /// 设置中心手动实时检查更新入口（永远绕过节流，已是最新版时 Toast 提示 v2.0.2，有新版立即拉起面板）。
+  Future<void> triggerManualUpdateCheck(BuildContext context) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppUpdateCheckDecision decision =
+        await appUpdateController.checkForUpdate(manual: true);
+    if (!mounted) {
+      return;
+    }
+    if (!decision.isSucceeded) {
+      toastController.show(
+        l10n.t('app.updater_check_failed_toast'),
+        severity: MaskedToastSeverity.warning,
+      );
+      return;
+    }
+    if (!decision.hasUpdate) {
+      toastController.show(
+        l10n.t(
+          'app.updater_already_latest_toast',
+          <String, Object?>{'version': decision.localVersion},
+        ),
+        severity: MaskedToastSeverity.success,
+      );
+      return;
+    }
+    setState(() {
+      _isSettingsHubOpen = false;
+      _isBookSwitcherOpen = false;
+      _isAccountSwitcherOpen = false;
+      _isQuickActionMenuOpen = false;
+    });
+    appUpdateController.presentUpdateModal();
   }
 
   @override
   void dispose() {
+    _startupUpdateAutoCheckTimer?.cancel();
+    _startupUpdateAutoCheckTimer = null;
+    _updateScopeSub?.cancel();
+    _updateAppLockSub?.cancel();
+    _listeningAppUpdateController?.removeListener(_onAppUpdateControllerChanged);
+    _listeningAppUpdateController = null;
+    _ownedAppUpdateController?.dispose();
     _primaryPageController.dispose();
     if (widget.editorRegistry == null) {
       _internalRegistry.dispose();
@@ -876,6 +1066,12 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     final BusinessModalHostCubit? modalHost = _tryReadModalHost(context);
     if (modalHost != null && modalHost.state.isOpen) {
       modalHost.closeModal();
+      return true;
+    }
+    if (appUpdateController.isModalVisible) {
+      if (!appUpdateController.isForceUpdate) {
+        unawaited(appUpdateController.closeUpdateModal());
+      }
       return true;
     }
     if (_isAdaptiveDialogOpen) {
@@ -1223,7 +1419,11 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       groupsState,
       l10n,
     );
-    final bool hasAnyShellSheetOpen = _isAdaptiveDialogOpen ||
+    final bool isAppUpdateSheetOpen =
+        appUpdateController.isModalVisible &&
+        appUpdateController.manifest != null;
+    final bool hasAnyShellSheetOpen = isAppUpdateSheetOpen ||
+        _isAdaptiveDialogOpen ||
         _isBookSwitcherOpen ||
         _isSettingsHubOpen ||
         _isAccountSwitcherOpen;
@@ -1534,6 +1734,15 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                                     ShellSecondarySubView
                                         .diagnosticsAuditCenter,
                                   ),
+                                  currentClientVersionLabel:
+                                      appUpdateController.localVersion,
+                                  availableUpdateVersionLabel:
+                                      appUpdateController.availableVersion,
+                                  isCheckingForUpdate:
+                                      appUpdateController.isChecking,
+                                  onCheckForUpdate: () => unawaited(
+                                    triggerManualUpdateCheck(hubCtx),
+                                  ),
                                   onSafeLogout: () =>
                                       _handleSettingsHubConfirmedSafeLogout(
                                     hubCtx,
@@ -1697,6 +1906,12 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                         },
                       );
                     },
+                  ),
+
+                if (isAppUpdateSheetOpen)
+                  HigAppUpdateModalSheet(
+                    posture: posture,
+                    controller: appUpdateController,
                   ),
 
                 // Slot 4B: 16 类专属业务模态弹窗统一调度层（16/16 严格 1:1 双射）

@@ -1,3 +1,4 @@
+export 'app_updater_port.dart';
 export 'biometric_port.dart';
 export 'document_export_port.dart';
 export 'file_picker_port.dart';

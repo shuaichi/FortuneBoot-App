@@ -67,6 +67,8 @@ class FortuneApp extends StatefulWidget {
     this.defaultPasswordChangePayload,
     this.editorRegistry,
     this.toastController,
+    this.appUpdateController,
+    this.enableStartupUpdateAutoCheckInTests = false,
     this.multiSessionVaultStore,
     this.legacyHttpUpgradeState,
     this.onForegroundResumedAsync,
@@ -146,6 +148,7 @@ class FortuneApp extends StatefulWidget {
       defaultPasswordChangePayload: pwdPayload,
       editorRegistry: bootstrap.editorRegistry,
       toastController: bootstrap.toastController,
+      appUpdateController: bootstrap.appUpdateController,
       multiSessionVaultStore: bootstrap.multiSessionVaultStore,
       legacyHttpUpgradeState: bootstrap.legacyHttpUpgradeState,
       onForegroundResumedAsync: bootstrap.onAppForegroundResumed,
@@ -219,6 +222,8 @@ class FortuneApp extends StatefulWidget {
   final PasswordChangeModalPayload? defaultPasswordChangePayload;
   final EditorControllerRegistry? editorRegistry;
   final MaskedToastController? toastController;
+  final AppUpdateController? appUpdateController;
+  final bool enableStartupUpdateAutoCheckInTests;
   final MultiSessionVaultStore? multiSessionVaultStore;
   final LegacyHttpUpgradeRequiredState? legacyHttpUpgradeState;
   final Future<void> Function()? onForegroundResumedAsync;
@@ -289,6 +294,9 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
     _routerDelegate = FortuneRouterDelegate(
       editorRegistry: _effectiveEditorRegistry,
       toastController: _effectiveToastController,
+      appUpdateController: widget.appUpdateController,
+      enableStartupUpdateAutoCheckInTests:
+          widget.enableStartupUpdateAutoCheckInTests,
       multiSessionVaultStore: widget.multiSessionVaultStore,
       initialNavIndex: widget.initialNavIndex,
       initialEditorOpen: widget.initialEditorOpen,
@@ -375,6 +383,9 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
     _routerDelegate.updateHostBindings(
       editorRegistry: _effectiveEditorRegistry,
       toastController: _effectiveToastController,
+      appUpdateController: widget.appUpdateController,
+      enableStartupUpdateAutoCheckInTests:
+          widget.enableStartupUpdateAutoCheckInTests,
       multiSessionVaultStore: widget.multiSessionVaultStore,
       initialNavIndex: widget.initialNavIndex,
       initialEditorOpen: widget.initialEditorOpen,

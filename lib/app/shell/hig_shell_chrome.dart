@@ -2215,6 +2215,10 @@ class HigSettingsHubModalBody extends StatelessWidget {
     required this.onOpenDiagnosticsAudit,
     this.currentServerHostLabel = '',
     this.activeSessionCount = 1,
+    this.currentClientVersionLabel = AppReleaseVersion.defaultName,
+    this.availableUpdateVersionLabel,
+    this.isCheckingForUpdate = false,
+    this.onCheckForUpdate,
     this.onTapAccountSwitcher,
     this.onSafeLogout,
     super.key,
@@ -2224,6 +2228,10 @@ class HigSettingsHubModalBody extends StatelessWidget {
   final String roleSummaryLabel;
   final String currentServerHostLabel;
   final int activeSessionCount;
+  final String currentClientVersionLabel;
+  final String? availableUpdateVersionLabel;
+  final bool isCheckingForUpdate;
+  final VoidCallback? onCheckForUpdate;
   final VoidCallback? onTapAccountSwitcher;
   final VoidCallback onOpenGroupsBooks;
   final VoidCallback onOpenDictionaries;
@@ -2449,6 +2457,16 @@ class HigSettingsHubModalBody extends StatelessWidget {
               subtitle: context.t('app.s_38229dd5'),
               surfaces: surfaces,
               onTap: onOpenDiagnosticsAudit,
+            ),
+          ],
+        ),
+        HigGroupedSectionHeader(context.t('app.updater_section_header')),
+        _buildGroupedCard(
+          tiles: <Widget>[
+            _buildVersionUpdateTile(
+              context: context,
+              semantic: semantic,
+              surfaces: surfaces,
             ),
           ],
         ),
@@ -2695,6 +2713,150 @@ class HigSettingsHubModalBody extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6.0),
+            const HigCupertinoChevron(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVersionUpdateTile({
+    required BuildContext context,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    final String cleanCurrent = currentClientVersionLabel.trim().isEmpty
+        ? AppReleaseVersion.defaultName
+        : currentClientVersionLabel.trim();
+    final String currentDisplay = cleanCurrent.startsWith('v')
+        ? cleanCurrent
+        : 'v$cleanCurrent';
+    final String rawAvailable = (availableUpdateVersionLabel ?? '').trim();
+    final String cleanAvailable = rawAvailable.startsWith('v')
+        ? rawAvailable.substring(1)
+        : rawAvailable;
+    final bool hasNewVersion = cleanAvailable.isNotEmpty;
+    final String titleText = context.t('app.updater_check_row_title');
+
+    return HigCupertinoPressableRow(
+      rowKey: const ValueKey<String>('settings_hub_check_update_row'),
+      minHeight: 54.0,
+      semanticsLabel: '$titleText $currentDisplay',
+      onTap: isCheckingForUpdate ? null : onCheckForUpdate,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16.0, 10.0, 14.0, 10.0),
+        child: Row(
+          children: <Widget>[
+            HigSquircleIconBadge(
+              icon: Icons.system_update_rounded,
+              tone: hasNewVersion
+                  ? HigBadgeTone.focusBlue
+                  : HigBadgeTone.successTeal,
+            ),
+            const SizedBox(width: 12.0),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  BalancedCjkLabel(
+                    titleText,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                      color: surfaces.primaryInk,
+                    ),
+                  ),
+                  const SizedBox(height: 2.0),
+                  BalancedCjkLabel(
+                    context.t('app.updater_check_row_subtitle'),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w400,
+                      height: 1.22,
+                      color: surfaces.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8.0),
+            Flexible(
+              flex: 0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 144.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (hasNewVersion) ...<Widget>[
+                      DecoratedBox(
+                        key: const ValueKey<String>(
+                          'settings_hub_new_version_badge',
+                        ),
+                        decoration: BoxDecoration(
+                          color: semantic.focusBlue.tintSurface,
+                          borderRadius: BorderRadius.circular(10.0),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7.5,
+                            vertical: 2.0,
+                          ),
+                          child: Text(
+                            context.t(
+                              'app.updater_new_version_badge',
+                              <String, Object?>{'version': cleanAvailable},
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.0,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: semantic.focusBlue.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 2.0),
+                    ] else if (isCheckingForUpdate) ...<Widget>[
+                      Text(
+                        context.t('app.updater_checking_badge'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.0,
+                          fontWeight: FontWeight.w600,
+                          color: semantic.focusBlue.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 2.0),
+                    ],
+                    Text(
+                      currentDisplay,
+                      key: const ValueKey<String>(
+                        'settings_hub_current_version_text',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.0,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                        color: surfaces.mutedInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 4.0),
             const HigCupertinoChevron(),
           ],
         ),
