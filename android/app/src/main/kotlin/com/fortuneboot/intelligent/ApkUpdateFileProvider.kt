@@ -13,7 +13,7 @@ import java.io.FileNotFoundException
 
 /**
  * 【工程约束 / 防误报】UI-P12 零外部依赖只读 APK 安装包共享 Provider：
- * 严格限定仅暴露应用私有缓存目录 `cacheDir/updates/*.apk`，以 `MODE_READ_ONLY` 向系统安装器授权，
+ * 严格限定仅暴露应用私有缓存目录 `cacheDir/updates/<name>.apk`，以 `MODE_READ_ONLY` 向系统安装器授权，
  * 避免引入额外 Gradle AndroidX 依赖且杜绝任何目录穿越或写入风险。
  */
 class ApkUpdateFileProvider : ContentProvider() {

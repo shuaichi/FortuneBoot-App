@@ -13,6 +13,7 @@ print_help() {
     echo ""
     echo "可选参数:"
     echo "  --skip-gen      跳过代码生成步骤"
+    echo "  --no-pub        跳过 flutter pub get 并在构建时透传 --no-pub"
     echo "  --yes           跳过版本确认，沿用 pubspec.yaml 当前值"
     echo "  --version x.y.z 指定版本号"
     echo "  --build N       指定构建号（整数）"
@@ -38,6 +39,7 @@ buildPlatform="$1"
 shift
 
 skipGen=false
+noPub=false
 assumeYes=false
 cliVersion=""
 cliBuild=""
@@ -47,6 +49,9 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --skip-gen)
             skipGen=true
+            ;;
+        --no-pub)
+            noPub=true
             ;;
         --yes|-y)
             assumeYes=true
@@ -343,8 +348,12 @@ EOF
 confirm_and_write_version
 
 # 安装依赖
-echo "📦 安装依赖..."
-run_flutter pub get
+if [ "$noPub" = false ]; then
+    echo "📦 安装依赖..."
+    run_flutter pub get
+else
+    echo "⏭️  跳过 flutter pub get（保护 pubspec.lock）"
+fi
 
 # 代码生成（可跳过；v3.0 已停用 flutter_intl / lib/generated，严禁调用已淘汰的 l10n 生成脚本）
 if [ "$skipGen" = false ]; then
@@ -362,17 +371,29 @@ fi
 case "$buildPlatform" in
     android)
         echo "🤖 构建 Android 版本..."
-        run_flutter build apk --release --target-platform android-arm64 -v
+        if [ "$noPub" = true ]; then
+            run_flutter build apk --release --target-platform android-arm64 --no-pub -v
+        else
+            run_flutter build apk --release --target-platform android-arm64 -v
+        fi
         echo "✅ Android 构建完成: build/app/outputs/flutter-apk/app-release.apk"
         ;;
     ios)
         echo "🍎 构建 iOS 版本..."
-        run_flutter build ipa --release
+        if [ "$noPub" = true ]; then
+            run_flutter build ipa --release --no-pub
+        else
+            run_flutter build ipa --release
+        fi
         echo "✅ iOS 构建完成，IPA 输出目录: build/ios/ipa"
         ;;
     harmony)
         echo "🔶 构建鸿蒙版本..."
-        run_flutter build app --release
+        if [ "$noPub" = true ]; then
+            run_flutter build app --release --no-pub
+        else
+            run_flutter build app --release
+        fi
         echo "✅ 鸿蒙构建完成"
         ;;
 esac
