@@ -132,6 +132,7 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
     required AccountsApiService apiService,
     required ActiveScopeCubit activeScopeCubit,
     this.modalHostCubit,
+    this.coordinationCubit,
   })  : _apiService = apiService,
         _activeScopeCubit = activeScopeCubit,
         super(AccountsCenterState()) {
@@ -141,6 +142,17 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
   final AccountsApiService _apiService;
   final ActiveScopeCubit _activeScopeCubit;
   final BusinessModalHostCubit? modalHostCubit;
+  final BillStreamCoordinationCubit? coordinationCubit;
+
+  void _notifyAccountMasterDataMutated({
+    required int? groupId,
+    required String action,
+  }) {
+    coordinationCubit?.notifyMasterDataMutated(
+      groupId: groupId ?? currentGroupId,
+      mutationAction: action,
+    );
+  }
   StreamSubscription<ActiveScopeState>? _scopeSubscription;
   int _lastObservedGroupId = -1;
 
@@ -348,6 +360,10 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
           ),
         );
       }
+      _notifyAccountMasterDataMutated(
+        groupId: command.groupId,
+        action: 'account_created',
+      );
       return newlyCreated;
     } on Object catch (e) {
       if (!isClosed) {
@@ -377,6 +393,10 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
           ),
         );
       }
+      _notifyAccountMasterDataMutated(
+        groupId: command.groupId,
+        action: 'account_modified',
+      );
     } on Object catch (e) {
       if (!isClosed) {
         emit(state.copyWith(isMutating: false, errorMessage: '$e'));
@@ -406,6 +426,10 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
       if (!isClosed) {
         emit(state.copyWith(isMutating: false));
       }
+      _notifyAccountMasterDataMutated(
+        groupId: account.groupId,
+        action: 'account_switch_toggled',
+      );
     } on Object catch (e) {
       if (!isClosed) {
         emit(state.copyWith(isMutating: false, errorMessage: '$e'));
@@ -433,6 +457,10 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
           ),
         );
       }
+      _notifyAccountMasterDataMutated(
+        groupId: account.groupId,
+        action: 'account_recycled',
+      );
     } on Object catch (e) {
       if (!isClosed) {
         emit(state.copyWith(isMutating: false, errorMessage: '$e'));
@@ -466,6 +494,10 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
           ),
         );
       }
+      _notifyAccountMasterDataMutated(
+        groupId: account.groupId,
+        action: 'account_restored',
+      );
     } on Object catch (e) {
       if (!isClosed) {
         emit(state.copyWith(isMutating: false, errorMessage: '$e'));
@@ -496,6 +528,10 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
           ),
         );
       }
+      _notifyAccountMasterDataMutated(
+        groupId: account.groupId,
+        action: 'account_hard_deleted',
+      );
     } on Object catch (e) {
       if (!isClosed) {
         emit(state.copyWith(isMutating: false, errorMessage: '$e'));
@@ -566,6 +602,10 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
           ),
         );
       }
+      _notifyAccountMasterDataMutated(
+        groupId: currentGroupId,
+        action: 'account_balance_adjusted',
+      );
     } on Object catch (e) {
       if (!isClosed) {
         emit(state.copyWith(isMutating: false, errorMessage: '$e'));

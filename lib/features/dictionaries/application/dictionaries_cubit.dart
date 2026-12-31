@@ -234,9 +234,11 @@ class DictionariesCubit extends Cubit<DictionariesState> {
     required DictionariesApiService apiService,
     required ActiveScopeCubit activeScopeCubit,
     BusinessModalHostCubit? modalHostCubit,
+    BillStreamCoordinationCubit? coordinationCubit,
   })  : _apiService = apiService,
         _activeScopeCubit = activeScopeCubit,
         _modalHostCubit = modalHostCubit,
+        _coordinationCubit = coordinationCubit,
         super(const DictionariesState()) {
     _scopeSubscription = _activeScopeCubit.stream.listen(_onActiveScopeChanged);
   }
@@ -244,6 +246,7 @@ class DictionariesCubit extends Cubit<DictionariesState> {
   final DictionariesApiService _apiService;
   final ActiveScopeCubit _activeScopeCubit;
   final BusinessModalHostCubit? _modalHostCubit;
+  final BillStreamCoordinationCubit? _coordinationCubit;
   StreamSubscription<ActiveScopeState>? _scopeSubscription;
 
   int? _lastLoadedBookId;
@@ -858,6 +861,10 @@ class DictionariesCubit extends Cubit<DictionariesState> {
         ),
       );
       await loadAllForActiveBook(explicitBookId: bookId);
+      _coordinationCubit?.notifyMasterDataMutated(
+        bookId: bookId,
+        mutationAction: 'dictionary_saved',
+      );
     } on Object {
       emit(state.copyWith(isMutating: false));
       rethrow;
@@ -911,6 +918,10 @@ class DictionariesCubit extends Cubit<DictionariesState> {
           isErrorFeedback: false,
         ),
       );
+      _coordinationCubit?.notifyMasterDataMutated(
+        bookId: bookId,
+        mutationAction: 'dictionary_recycled',
+      );
     } on Object catch (e) {
       emit(
         state.copyWith(
@@ -949,6 +960,10 @@ class DictionariesCubit extends Cubit<DictionariesState> {
         isErrorFeedback: !report.allSucceeded,
       ),
     );
+    _coordinationCubit?.notifyMasterDataMutated(
+      bookId: entry.bookId,
+      mutationAction: 'dictionary_tree_restored',
+    );
     return report;
   }
 
@@ -983,6 +998,10 @@ class DictionariesCubit extends Cubit<DictionariesState> {
           feedbackMessage: '已恢复${domain.labelZh}「$displayName」',
           isErrorFeedback: false,
         ),
+      );
+      _coordinationCubit?.notifyMasterDataMutated(
+        bookId: bookId,
+        mutationAction: 'dictionary_flat_restored',
       );
     } on Object catch (e) {
       emit(
@@ -1040,6 +1059,10 @@ class DictionariesCubit extends Cubit<DictionariesState> {
           feedbackMessage: '已从回收站彻底删除该${domain.labelZh}',
           isErrorFeedback: false,
         ),
+      );
+      _coordinationCubit?.notifyMasterDataMutated(
+        bookId: bookId,
+        mutationAction: 'dictionary_hard_deleted',
       );
     } on Object {
       emit(state.copyWith(isMutating: false));
@@ -1100,6 +1123,10 @@ class DictionariesCubit extends Cubit<DictionariesState> {
       }
       await loadAllForActiveBook(explicitBookId: bookId);
       emit(state.copyWith(isMutating: false));
+      _coordinationCubit?.notifyMasterDataMutated(
+        bookId: bookId,
+        mutationAction: 'dictionary_enable_toggled',
+      );
     } on Object catch (e) {
       emit(
         state.copyWith(
@@ -1170,6 +1197,10 @@ class DictionariesCubit extends Cubit<DictionariesState> {
       }
       await loadAllForActiveBook(explicitBookId: bookId);
       emit(state.copyWith(isMutating: false));
+      _coordinationCubit?.notifyMasterDataMutated(
+        bookId: bookId,
+        mutationAction: 'dictionary_direction_toggled',
+      );
     } on Object catch (e) {
       emit(
         state.copyWith(

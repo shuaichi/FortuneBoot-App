@@ -1968,8 +1968,11 @@ class BillStreamCoordinationState extends Equatable {
     this.activeWeakNetPending,
     this.pendingWeakNetResolutionCommand,
     this.lastMutatedBookId,
+    this.lastMasterDataGroupId,
+    this.lastMasterDataBookId,
     this.lastMutationAction = '',
     this.bookMutationCounter = 0,
+    this.masterDataMutationCounter = 0,
     this.nextNonce = 1,
   });
 
@@ -1983,8 +1986,11 @@ class BillStreamCoordinationState extends Equatable {
   final WeakNetPendingSummaryDto? activeWeakNetPending;
   final WeakNetManualResolutionCommand? pendingWeakNetResolutionCommand;
   final int? lastMutatedBookId;
+  final int? lastMasterDataGroupId;
+  final int? lastMasterDataBookId;
   final String lastMutationAction;
   final int bookMutationCounter;
+  final int masterDataMutationCounter;
   final int nextNonce;
 
   BillStreamCoordinationState copyWith({
@@ -2000,8 +2006,13 @@ class BillStreamCoordinationState extends Equatable {
     WeakNetManualResolutionCommand? pendingWeakNetResolutionCommand,
     bool clearWeakNetResolutionCommand = false,
     int? lastMutatedBookId,
+    int? lastMasterDataGroupId,
+    bool clearLastMasterDataGroupId = false,
+    int? lastMasterDataBookId,
+    bool clearLastMasterDataBookId = false,
     String? lastMutationAction,
     int? bookMutationCounter,
+    int? masterDataMutationCounter,
     int? nextNonce,
   }) {
     return BillStreamCoordinationState(
@@ -2024,8 +2035,16 @@ class BillStreamCoordinationState extends Equatable {
           : (pendingWeakNetResolutionCommand ??
               this.pendingWeakNetResolutionCommand),
       lastMutatedBookId: lastMutatedBookId ?? this.lastMutatedBookId,
+      lastMasterDataGroupId: clearLastMasterDataGroupId
+          ? null
+          : (lastMasterDataGroupId ?? this.lastMasterDataGroupId),
+      lastMasterDataBookId: clearLastMasterDataBookId
+          ? null
+          : (lastMasterDataBookId ?? this.lastMasterDataBookId),
       lastMutationAction: lastMutationAction ?? this.lastMutationAction,
       bookMutationCounter: bookMutationCounter ?? this.bookMutationCounter,
+      masterDataMutationCounter:
+          masterDataMutationCounter ?? this.masterDataMutationCounter,
       nextNonce: nextNonce ?? this.nextNonce,
     );
   }
@@ -2039,8 +2058,11 @@ class BillStreamCoordinationState extends Equatable {
         activeWeakNetPending,
         pendingWeakNetResolutionCommand,
         lastMutatedBookId,
+        lastMasterDataGroupId,
+        lastMasterDataBookId,
         lastMutationAction,
         bookMutationCounter,
+        masterDataMutationCounter,
         nextNonce,
       ];
 }
@@ -2220,6 +2242,27 @@ class BillStreamCoordinationCubit extends Cubit<BillStreamCoordinationState> {
         lastMutatedBookId: bookId,
         lastMutationAction: mutationAction,
         bookMutationCounter: state.bookMutationCounter + 1,
+        nextNonce: nonce + 1,
+      ),
+    );
+  }
+
+  /// 资金账户或账本字典（分类 / 标签 / 交易对象 / 成员）新增、编辑、启停、四向权限切换或回收站恢复后广播主数据变更，
+  /// 驱动极速记账台在严守 `L2` 零横向导入的前提下实时热刷新可用账户与字典快照。
+  void notifyMasterDataMutated({
+    int? groupId,
+    int? bookId,
+    String mutationAction = 'master_data_mutated',
+  }) {
+    final int nonce = state.nextNonce;
+    emit(
+      state.copyWith(
+        lastMasterDataGroupId: groupId,
+        clearLastMasterDataGroupId: groupId == null,
+        lastMasterDataBookId: bookId,
+        clearLastMasterDataBookId: bookId == null,
+        lastMutationAction: mutationAction,
+        masterDataMutationCounter: state.masterDataMutationCounter + 1,
         nextNonce: nonce + 1,
       ),
     );

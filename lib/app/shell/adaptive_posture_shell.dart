@@ -344,6 +344,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         apiService: AccountsApiService(apiClientProvider: () => null),
         activeScopeCubit: context.read<ActiveScopeCubit>(),
         modalHostCubit: _tryReadModalHost(context),
+        coordinationCubit: _resolveCoordinationCubit(context),
       );
     }
   }
@@ -413,6 +414,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         apiService: DictionariesApiService(apiClientProvider: () => null),
         activeScopeCubit: context.read<ActiveScopeCubit>(),
         modalHostCubit: _tryReadModalHost(context),
+        coordinationCubit: _resolveCoordinationCubit(context),
       );
     }
   }
@@ -777,6 +779,19 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         controllers.stableEditorHostKey.currentState;
     if (hostState is StableEditorHostState) {
       hostState.resetKeypadExpandedForSession();
+    }
+    if (mounted) {
+      // 【工程约束 / 防误报】仅在已认证非访客且尚未完成账户快照加载（!accountsLoaded && !isLoadingMetadata）时触发自愈拉取：
+      // 既能兜底冷启动弱网超时后的再次唤起，又严格保护 0 账户账本（accountsLoaded == true）与访客只读态（G-M3-05）零多余发包。
+      final QuickAddCubit qa = _resolveQuickAddCubit(context);
+      final RequestScopeSnapshot snap = qa.activeScopeCubit.state.snapshot;
+      if (snap.hasAuthenticatedSession &&
+          qa.activeScopeCubit.state.groupRole != GroupRole.visitor &&
+          (snap.bookId ?? 0) > 0 &&
+          !qa.state.accountsLoaded &&
+          !qa.state.isLoadingMetadata) {
+        unawaited(qa.refreshBookAndGroupMetadata());
+      }
     }
     setState(() {
       _isQuickActionMenuOpen = false;

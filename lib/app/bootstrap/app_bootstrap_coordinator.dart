@@ -655,23 +655,24 @@ class AppBootstrapCoordinator {
         modalHostCubit: modalHostCubit,
         autoHydrateOnSession: autoHydrateScopeOnSession,
       );
+      final BillStreamCoordinationCubit billStreamCoordinationCubit =
+          BillStreamCoordinationCubit();
       final AccountsCubit accountsCubit = AccountsCubit(
         apiService: accountsApiService,
         activeScopeCubit: activeScopeCubit,
         modalHostCubit: modalHostCubit,
+        coordinationCubit: billStreamCoordinationCubit,
       );
       final DictionariesApiService dictionariesApiService =
-      DictionariesApiService(
+          DictionariesApiService(
         apiClientProvider: resolveCurrentActiveClient,
       );
       final DictionariesCubit dictionariesCubit = DictionariesCubit(
         apiService: dictionariesApiService,
         activeScopeCubit: activeScopeCubit,
         modalHostCubit: modalHostCubit,
+        coordinationCubit: billStreamCoordinationCubit,
       );
-
-      final BillStreamCoordinationCubit billStreamCoordinationCubit =
-      BillStreamCoordinationCubit();
       ServerNodeBaselineInfo resolveNodeBaseline() {
         final Stage1FourStepProbeReport? probe =
             authOnboardingCubit.state.stage1Report;

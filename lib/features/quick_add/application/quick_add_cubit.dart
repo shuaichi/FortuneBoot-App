@@ -1229,6 +1229,10 @@ class QuickAddCubit extends Cubit<QuickAddState> {
                     keyringStore: DraftKeyringStore(secureVault: secureVault),
                   )
                 : null),
+        _lastObservedSessionEpoch =
+            activeScopeCubit.state.snapshot.sessionEpoch,
+        _lastObservedMasterDataMutationCounter =
+            coordinationCubit?.state.masterDataMutationCounter ?? 0,
         super(
           QuickAddState(
             bookId: activeScopeCubit.state.snapshot.bookId ?? 0,
@@ -1290,20 +1294,28 @@ class QuickAddCubit extends Cubit<QuickAddState> {
   StreamSubscription<ActiveScopeState>? _scopeSubscription;
   StreamSubscription<BillStreamCoordinationState>? _coordSubscription;
   bool _suppressScopeResetDuringHoming = false;
+  int _lastObservedSessionEpoch;
+  int _lastObservedMasterDataMutationCounter;
+  int _metadataRefreshSeq = 0;
   int _splitRowSeed = 1;
 
   void _onActiveScopeChanged(ActiveScopeState nextScope) {
     final RequestScopeSnapshot snap = nextScope.snapshot;
     receiptOwnerCubit?.clearOnScopeChanged(snap);
+    final bool sessionChanged = !snap.hasAuthenticatedSession ||
+        snap.sessionEpoch != _lastObservedSessionEpoch;
+    _lastObservedSessionEpoch = snap.sessionEpoch;
     if (_suppressScopeResetDuringHoming) {
       return;
     }
     final int nextBookId = snap.bookId ?? 0;
     final int nextGroupId = snap.groupId ?? 0;
     final bool nextVisitor = nextScope.groupRole == GroupRole.visitor;
-    if (nextBookId != state.bookId || nextGroupId != state.groupId) {
+    if (sessionChanged ||
+        nextBookId != state.bookId ||
+        nextGroupId != state.groupId) {
       final QuickAddStickyMemory keptSticky =
-          state.stickyMemory.bookId == nextBookId
+          !sessionChanged && state.stickyMemory.bookId == nextBookId
               ? state.stickyMemory
               : QuickAddStickyMemory.empty;
       emit(
@@ -1323,19 +1335,24 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       }
       return;
     }
-    if (nextVisitor != state.isVisitorDraftFrozen) {
+    if (nextVisitor != state.isVisitorDraftFrozen ||
+        snap.baseCurrency != state.bookBaseCurrency) {
       final bool hasStoredDraft = state.currentBookCreateDraft != null ||
           state.currentBookEditDraft != null ||
           state.allUserDrafts.isNotEmpty;
-      final DraftSlotLifecycleState nextDraftLife = nextVisitor
-          ? (hasStoredDraft
-              ? DraftSlotLifecycleState.visitorFrozenReadOnly
-              : DraftSlotLifecycleState.slotEmpty)
-          : (hasStoredDraft
-              ? DraftSlotLifecycleState.slotStoredActive
-              : DraftSlotLifecycleState.slotEmpty);
+      final DraftSlotLifecycleState nextDraftLife =
+          nextVisitor != state.isVisitorDraftFrozen
+              ? (nextVisitor
+                  ? (hasStoredDraft
+                      ? DraftSlotLifecycleState.visitorFrozenReadOnly
+                      : DraftSlotLifecycleState.slotEmpty)
+                  : (hasStoredDraft
+                      ? DraftSlotLifecycleState.slotStoredActive
+                      : DraftSlotLifecycleState.slotEmpty))
+              : state.draftLifecycleState;
       emit(
         state.copyWith(
+          bookBaseCurrency: snap.baseCurrency,
           isVisitorDraftFrozen: nextVisitor,
           draftLifecycleState: nextDraftLife,
           overwriteArbitration:
@@ -1343,9 +1360,45 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         ),
       );
     }
+    // 【工程约束 / 防误报】同 (sessionEpoch, groupId, bookId) 下的作用域广播：
+    // 1. 切入 visitor 只读态时严禁发起后台元数据网络请求，严格保护 G-M3-03 冻结草稿与 G-M3-05 零发包门禁；
+    // 2. 若初始会话阶段 groupRole 尚未水合（null -> owner/actor）或首轮拉取失败导致 !accountsLoaded，立即补拉元数据。
+    if (snap.hasAuthenticatedSession &&
+        nextBookId > 0 &&
+        nextScope.groupRole != null &&
+        !nextVisitor &&
+        !state.accountsLoaded &&
+        !state.isLoadingMetadata) {
+      unawaited(refreshBookAndGroupMetadata());
+    }
   }
 
   void _onCoordinationStateChanged(BillStreamCoordinationState coord) {
+    if (coord.masterDataMutationCounter !=
+        _lastObservedMasterDataMutationCounter) {
+      _lastObservedMasterDataMutationCounter = coord.masterDataMutationCounter;
+      final RequestScopeSnapshot snap = activeScopeCubit.state.snapshot;
+      final int currentBookId = snap.bookId ?? state.bookId;
+      final int currentGroupId = snap.groupId ?? state.groupId;
+      final bool matchesGroup = coord.lastMasterDataGroupId == null ||
+          coord.lastMasterDataGroupId == currentGroupId;
+      final bool matchesBook = coord.lastMasterDataBookId == null ||
+          coord.lastMasterDataBookId == currentBookId;
+      if (snap.hasAuthenticatedSession &&
+          activeScopeCubit.state.groupRole != GroupRole.visitor &&
+          currentBookId > 0 &&
+          matchesGroup &&
+          matchesBook) {
+        final Set<int> inspectIds = <int>{
+          if (state.selectedAccountId != null && state.selectedAccountId! > 0)
+            state.selectedAccountId!,
+          if (state.selectedToAccountId != null &&
+              state.selectedToAccountId! > 0)
+            state.selectedToAccountId!,
+        };
+        unawaited(refreshBookAndGroupMetadata(inspectAccountIds: inspectIds));
+      }
+    }
     final WeakNetManualResolutionCommand? cmd =
         coord.pendingWeakNetResolutionCommand;
     if (cmd == null) {
@@ -1393,6 +1446,13 @@ class QuickAddCubit extends Cubit<QuickAddState> {
   }
 
   /// 预热/刷新当前账本四类字典与同分组账户快照（含指定存量 `inspectAccountIds` 的撤权/停用/回收站原位诊断）。
+  ///
+  /// 【工程约束 / 防误报】
+  /// 冷启动（`AppBootstrapCoordinator`）与登录水合期间，`GroupsBooksCubit.reloadAll()` 的
+  /// `needsInitialSessionBroadcast` 会对**同一 `(sessionEpoch, groupId, bookId)`** 再次调用
+  /// `switchActiveBookScope` 递增 `scopeRevision`（用于驱动 `AccountsCubit` / `DictionariesCubit` 首轮加载）。
+  /// 因此完成态校验必须锚定 `(sessionEpoch, targetGroupId, targetBookId)` 业务作用域等价性与本机单调序号
+  /// `_metadataRefreshSeq`，绝不能因同账本 `scopeRevision` 递增而静默丢弃已返回的账户与字典快照。
   Future<void> refreshBookAndGroupMetadata({
     Set<int> inspectAccountIds = const <int>{},
   }) async {
@@ -1404,7 +1464,8 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       return;
     }
     final int expectedEpoch = snap.sessionEpoch;
-    final int expectedRev = snap.scopeRevision;
+    final GroupRole? initialGroupRole = scopeState.groupRole;
+    final int refreshSeq = ++_metadataRefreshSeq;
 
     emit(
       state.copyWith(
@@ -1430,11 +1491,18 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     }
 
     if (targetGroupId > 0) {
+      final ActiveScopeState currentScope = activeScopeCubit.state;
+      final RequestScopeSnapshot currentSnap = currentScope.snapshot;
+      final bool stillSameGroupInEpoch = currentSnap.hasAuthenticatedSession &&
+          activeScopeCubit.isCurrentSessionEpoch(expectedEpoch) &&
+          (currentSnap.groupId ?? 0) == targetGroupId;
+      final ActiveScopeState effectiveAccScope =
+          stillSameGroupInEpoch ? currentScope : scopeState;
       try {
         loadedAccs = await accountsLookupPort.fetchQuickAddAccountsSnapshot(
           groupId: targetGroupId,
-          authorizer: scopeState.authorizer,
-          targetGroupRole: scopeState.groupRole,
+          authorizer: effectiveAccScope.authorizer,
+          targetGroupRole: effectiveAccScope.groupRole,
           inspectAccountIds: inspectAccountIds,
         );
         didLoadAccs = true;
@@ -1443,28 +1511,101 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       }
     }
 
-    if (!isClosed &&
-        activeScopeCubit.isCurrentScopeGeneration(
-          expectedEpoch: expectedEpoch,
-          expectedRevision: expectedRev,
-        )) {
-      QuickAddState updated = state.copyWith(
-        dictionaries: loadedDicts,
-        accountsSnapshot: loadedAccs,
-        accountsLoaded: didLoadAccs,
-        isLoadingMetadata: false,
-      );
-
-      // 仅在纯净新建态且尚未手动选定分类/账户时自动补齐粘性默认值或首个合规项；
-      // 编辑态与复制态严禁静默改写原绑定账户（确保撤权账户 100% 原位绯红保留！）。
-      if (updated.sessionMode == QuickAddSessionMode.cleanCreate &&
-          updated.restoredFromDraftSlotKey == null &&
-          updated.homingPrecheckFailures.isEmpty) {
-        updated = _applyDefaultSelectionsForCleanCreate(updated);
-      }
-      emit(updated);
-      await _refreshFxRateIfNeeded();
+    if (isClosed || refreshSeq != _metadataRefreshSeq) {
+      return;
     }
+
+    final ActiveScopeState latestScope = activeScopeCubit.state;
+    final RequestScopeSnapshot latestSnap = latestScope.snapshot;
+    final bool sameActiveBookScope = latestSnap.hasAuthenticatedSession &&
+        activeScopeCubit.isCurrentSessionEpoch(expectedEpoch) &&
+        (latestSnap.bookId ?? 0) == targetBookId &&
+        (latestSnap.groupId ?? 0) == targetGroupId;
+
+    if (!sameActiveBookScope) {
+      if (state.isLoadingMetadata &&
+          state.bookId == targetBookId &&
+          state.groupId == targetGroupId) {
+        emit(state.copyWith(isLoadingMetadata: false));
+      }
+      return;
+    }
+
+    // 若本次拉取启动时 groupRole 尚未水合（null 导致前置 RBAC 拦截），而完成时同作用域已水合为非访客角色，立即补拉一次。
+    if (!didLoadAccs &&
+        initialGroupRole == null &&
+        latestScope.groupRole != null &&
+        latestScope.groupRole != GroupRole.visitor) {
+      await refreshBookAndGroupMetadata(inspectAccountIds: inspectAccountIds);
+      return;
+    }
+
+    QuickAddState updated = state.copyWith(
+      bookBaseCurrency: latestSnap.baseCurrency,
+      dictionaries: loadedDicts,
+      accountsSnapshot: loadedAccs,
+      accountsLoaded: didLoadAccs,
+      isLoadingMetadata: false,
+    );
+
+    // 仅在纯净新建态且尚未落笔编辑/恢复草稿时自动对齐合规默认项；
+    // 若用户在资产中心停用或关闭了当前未落笔表单的默认预选账户/分类，自动轮转至剩余首个合规项；
+    // 已输入金额/备注、编辑态与复制态严禁静默改写原绑定账户（确保撤权账户 100% 原位绯红保留！）。
+    if (updated.sessionMode == QuickAddSessionMode.cleanCreate &&
+        updated.restoredFromDraftSlotKey == null &&
+        updated.homingPrecheckFailures.isEmpty) {
+      final bool isUntouchedCompose = updated.mainExpression.trim().isEmpty &&
+          updated.remark.trim().isEmpty &&
+          updated.customTitle.trim().isEmpty &&
+          !updated.isMultiSplitMode;
+      if (isUntouchedCompose) {
+        final bool primaryAccIneligible = updated.selectedAccountId != null &&
+            !updated.eligiblePrimaryAccounts.any(
+              (EnabledAccountOptionDto a) =>
+                  a.accountId == updated.selectedAccountId,
+            );
+        final bool targetAccIneligible = updated.billType == 3 &&
+            updated.selectedToAccountId != null &&
+            !updated.eligibleTransferTargetAccounts.any(
+              (EnabledAccountOptionDto a) =>
+                  a.accountId == updated.selectedToAccountId,
+            );
+        final bool primaryCatIneligible =
+            !updated.capability.requiresEmptyCategoryPair &&
+                updated.selectedPrimaryCategoryId != null &&
+                !updated.eligibleCategories.any(
+                  (FilterDictionaryOptionDto c) =>
+                      c.id == updated.selectedPrimaryCategoryId,
+                );
+        if (primaryAccIneligible ||
+            targetAccIneligible ||
+            primaryCatIneligible) {
+          updated = updated.copyWith(
+            selectedAccountId:
+                primaryAccIneligible ? null : updated.selectedAccountId,
+            fallbackAccountName:
+                primaryAccIneligible ? '' : updated.fallbackAccountName,
+            fallbackAccountCurrency:
+                primaryAccIneligible ? '' : updated.fallbackAccountCurrency,
+            selectedToAccountId:
+                targetAccIneligible ? null : updated.selectedToAccountId,
+            fallbackToAccountName:
+                targetAccIneligible ? '' : updated.fallbackToAccountName,
+            fallbackToAccountCurrency:
+                targetAccIneligible ? '' : updated.fallbackToAccountCurrency,
+            selectedPrimaryCategoryId: primaryCatIneligible
+                ? null
+                : updated.selectedPrimaryCategoryId,
+            selectedPrimaryCategoryName: primaryCatIneligible
+                ? ''
+                : updated.selectedPrimaryCategoryName,
+          );
+        }
+      }
+      updated = _applyDefaultSelectionsForCleanCreate(updated);
+    }
+    emit(updated);
+    await _refreshFxRateIfNeeded();
   }
 
   /// 【UI-P6A 规格 1.1】记账台 0 账户直通新建资金账户成功后，刷新当前分组可用账户快照并将新账户自动选中回填至当前记账单。

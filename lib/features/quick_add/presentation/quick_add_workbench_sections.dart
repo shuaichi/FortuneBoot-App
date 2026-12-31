@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
@@ -641,6 +642,12 @@ class _QuickAddStructuredFormSectionsState
 
   Future<void> _openCategoryTreePicker(BuildContext context) async {
     widget.onNonAmountControlInteract?.call();
+    if (state.dictionaries.categories.isEmpty &&
+        !state.isLoadingMetadata &&
+        cubit.activeScopeCubit.state.snapshot.hasAuthenticatedSession &&
+        cubit.activeScopeCubit.state.groupRole != GroupRole.visitor) {
+      unawaited(cubit.refreshBookAndGroupMetadata());
+    }
     final List<FbTreePickerNode<int>> roots =
         QuickAddStructuredFormSections.buildDictionaryTreeNodes(
       state.eligibleCategories,
@@ -1424,12 +1431,13 @@ class _QuickAddStructuredFormSectionsState
           children: <Widget>[
             Builder(
               builder: (BuildContext context) {
-                final bool canDirectCreateSource =
+                final bool canDirectCreateSource = state.accountsLoaded &&
+                    !state.isLoadingMetadata &&
                     state.eligiblePrimaryAccounts.isEmpty &&
-                        !primaryDiag.isRevokedOrInvalidLocked &&
-                        state.selectedAccountId == null &&
-                        !state.isVisitorDraftFrozen &&
-                        widget.onCreateFirstAccountRequested != null;
+                    !primaryDiag.isRevokedOrInvalidLocked &&
+                    state.selectedAccountId == null &&
+                    !state.isVisitorDraftFrozen &&
+                    widget.onCreateFirstAccountRequested != null;
                 return _buildGroupedDisclosureRow(
                   rowKey: const ValueKey<String>(
                     'quick_add_primary_account_picker_row',
@@ -1468,7 +1476,17 @@ class _QuickAddStructuredFormSectionsState
                           );
                         }
                       : (state.eligiblePrimaryAccounts.isEmpty
-                          ? () => widget.onNonAmountControlInteract?.call()
+                          ? () {
+                              widget.onNonAmountControlInteract?.call();
+                              if (!state.accountsLoaded &&
+                                  !state.isLoadingMetadata &&
+                                  cubit.activeScopeCubit.state.snapshot
+                                      .hasAuthenticatedSession &&
+                                  cubit.activeScopeCubit.state.groupRole !=
+                                      GroupRole.visitor) {
+                                unawaited(cubit.refreshBookAndGroupMetadata());
+                              }
+                            }
                           : () => _openAccountPickerSheet(
                                 context: context,
                                 title: context.t('quick_add.s_93371b66'),
@@ -1534,12 +1552,13 @@ class _QuickAddStructuredFormSectionsState
             ),
             Builder(
               builder: (BuildContext context) {
-                final bool canDirectCreateTarget =
+                final bool canDirectCreateTarget = state.accountsLoaded &&
+                    !state.isLoadingMetadata &&
                     state.eligibleTransferTargetAccounts.isEmpty &&
-                        !toDiag.isRevokedOrInvalidLocked &&
-                        state.selectedToAccountId == null &&
-                        !state.isVisitorDraftFrozen &&
-                        widget.onCreateFirstAccountRequested != null;
+                    !toDiag.isRevokedOrInvalidLocked &&
+                    state.selectedToAccountId == null &&
+                    !state.isVisitorDraftFrozen &&
+                    widget.onCreateFirstAccountRequested != null;
                 return _buildGroupedDisclosureRow(
                   rowKey: const ValueKey<String>(
                     'quick_add_target_account_picker_row',
@@ -1580,7 +1599,17 @@ class _QuickAddStructuredFormSectionsState
                           );
                         }
                       : (state.eligibleTransferTargetAccounts.isEmpty
-                          ? () => widget.onNonAmountControlInteract?.call()
+                          ? () {
+                              widget.onNonAmountControlInteract?.call();
+                              if (!state.accountsLoaded &&
+                                  !state.isLoadingMetadata &&
+                                  cubit.activeScopeCubit.state.snapshot
+                                      .hasAuthenticatedSession &&
+                                  cubit.activeScopeCubit.state.groupRole !=
+                                      GroupRole.visitor) {
+                                unawaited(cubit.refreshBookAndGroupMetadata());
+                              }
+                            }
                           : () => _openAccountPickerSheet(
                                 context: context,
                                 title: context.t('quick_add.s_6e47cd41'),
@@ -1687,12 +1716,13 @@ class _QuickAddStructuredFormSectionsState
           ),
         );
       } else {
-        final bool canDirectCreatePrimary =
+        final bool canDirectCreatePrimary = state.accountsLoaded &&
+            !state.isLoadingMetadata &&
             state.eligiblePrimaryAccounts.isEmpty &&
-                !primaryDiag.isRevokedOrInvalidLocked &&
-                state.selectedAccountId == null &&
-                !state.isVisitorDraftFrozen &&
-                widget.onCreateFirstAccountRequested != null;
+            !primaryDiag.isRevokedOrInvalidLocked &&
+            state.selectedAccountId == null &&
+            !state.isVisitorDraftFrozen &&
+            widget.onCreateFirstAccountRequested != null;
         children.add(
           _buildGroupedDisclosureRow(
             rowKey: const ValueKey<String>(
@@ -1734,7 +1764,17 @@ class _QuickAddStructuredFormSectionsState
                     );
                   }
                 : (state.eligiblePrimaryAccounts.isEmpty
-                    ? () => widget.onNonAmountControlInteract?.call()
+                    ? () {
+                        widget.onNonAmountControlInteract?.call();
+                        if (!state.accountsLoaded &&
+                            !state.isLoadingMetadata &&
+                            cubit.activeScopeCubit.state.snapshot
+                                .hasAuthenticatedSession &&
+                            cubit.activeScopeCubit.state.groupRole !=
+                                GroupRole.visitor) {
+                          unawaited(cubit.refreshBookAndGroupMetadata());
+                        }
+                      }
                     : () => _openAccountPickerSheet(
                           context: context,
                           title: context.t('quick_add.s_2f4116da'),
