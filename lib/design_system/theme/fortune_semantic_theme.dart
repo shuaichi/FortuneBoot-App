@@ -1,9 +1,11 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
+import 'package:fortuneboot/core/theme/fortune_theme_pack_spec.dart';
+import 'package:fortuneboot/design_system/theme/brand_theme_mode.dart';
 import 'package:fortuneboot/design_system/theme/finance_color_mode.dart';
 import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 
-/// 单张独立语义色卡（前景文本色、不透明语义浅底、实心胶囊填充底与实心反白前景色）。
+/// 单张独立语义色卡（前景文本色、不透明语义浅底、实心胶囊填充底、按压深色填充与实心反白前景色）。
 @immutable
 class SemanticColorCard extends Equatable {
   const SemanticColorCard({
@@ -12,6 +14,7 @@ class SemanticColorCard extends Equatable {
     required this.foreground,
     required this.tintSurface,
     required this.solidFill,
+    this.pressedSolidFill,
     this.onSolidForeground = HigColorTokens.cardPrimaryLight,
   });
 
@@ -20,16 +23,26 @@ class SemanticColorCard extends Equatable {
   final Color foreground;
   final Color tintSurface;
   final Color solidFill;
+  final Color? pressedSolidFill;
   final Color onSolidForeground;
+
+  Color get effectivePressedSolidFill => pressedSolidFill ?? solidFill;
 
   SemanticColorCard lerpTo(SemanticColorCard other, double t) {
     return SemanticColorCard(
       cardIndex: other.cardIndex,
       roleName: other.roleName,
-      foreground: Color.lerp(foreground, other.foreground, t) ?? other.foreground,
+      foreground:
+          Color.lerp(foreground, other.foreground, t) ?? other.foreground,
       tintSurface:
           Color.lerp(tintSurface, other.tintSurface, t) ?? other.tintSurface,
       solidFill: Color.lerp(solidFill, other.solidFill, t) ?? other.solidFill,
+      pressedSolidFill: Color.lerp(
+            effectivePressedSolidFill,
+            other.effectivePressedSolidFill,
+            t,
+          ) ??
+          other.effectivePressedSolidFill,
       onSolidForeground:
           Color.lerp(onSolidForeground, other.onSolidForeground, t) ??
               other.onSolidForeground,
@@ -43,11 +56,12 @@ class SemanticColorCard extends Equatable {
         foreground,
         tintSurface,
         solidFill,
+        effectivePressedSolidFill,
         onSolidForeground,
       ];
 }
 
-/// 四级注册表面与中性墨色矩阵（100% 取自 58 色白名单，对齐《卷 A-02 §3.1》）。
+/// 四级注册表面与中性墨色矩阵（100% 取自 90 色注册白名单或经 WCAG AA 核验的声明式主题包令牌）。
 @immutable
 class FortuneSurfacePalette extends Equatable {
   const FortuneSurfacePalette({
@@ -73,7 +87,189 @@ class FortuneSurfacePalette extends Equatable {
     required this.heroNavyGradientStops,
   });
 
-  static const FortuneSurfacePalette light = FortuneSurfacePalette(
+  factory FortuneSurfacePalette.fromPolarityTokens(
+    FortuneThemePolarityTokens tokens,
+  ) {
+    return FortuneSurfacePalette(
+      groupedCanvas: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.groupedCanvasHex,
+      ),
+      studioBackdrop: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.studioBackdropHex,
+      ),
+      cardPrimary: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.cardPrimaryHex,
+      ),
+      sheetNeutral: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.sheetNeutralHex,
+      ),
+      insetSurface: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.insetSurfaceHex,
+      ),
+      subtleRowSurface: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.subtleRowSurfaceHex,
+      ),
+      elevatedBarSurface: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.elevatedBarSurfaceHex,
+      ),
+      keypadKeySurface: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.keypadKeySurfaceHex,
+      ),
+      glassWorstCaseSurface: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.glassWorstCaseHex,
+      ),
+      selectedRowSurface: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.selectedRowHex,
+      ),
+      disabledContainer: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.disabledContainerHex,
+      ),
+      disabledForeground: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.disabledForegroundHex,
+      ),
+      primaryInk: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.primaryInkHex,
+      ),
+      headlineInk: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.headlineInkHex,
+      ),
+      secondaryInk: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.secondaryInkHex,
+      ),
+      mutedInk: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.mutedInkHex,
+      ),
+      placeholderInk: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.placeholderInkHex,
+      ),
+      cardDivider: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.cardDividerHex,
+      ),
+      inputBorder: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.inputBorderHex,
+      ),
+      heroNavyGradientStops: List<Color>.unmodifiable(<Color>[
+        for (final String stopHex in tokens.heroGradientStopHexes)
+          HigColorTokens.resolveHexOrValidatedPluginColor(stopHex),
+      ]),
+    );
+  }
+
+  /// 官方默认主题「好记多彩」浅色暖白账纸表面矩阵。
+  static const FortuneSurfacePalette vibrantCoralLight = FortuneSurfacePalette(
+    groupedCanvas: HigColorTokens.coralCanvasLight,
+    studioBackdrop: HigColorTokens.coralStudioBackdropLight,
+    cardPrimary: HigColorTokens.cardPrimaryLight,
+    sheetNeutral: HigColorTokens.coralSheetNeutralLight,
+    insetSurface: HigColorTokens.coralInsetLight,
+    subtleRowSurface: HigColorTokens.coralSubtleRowLight,
+    elevatedBarSurface: HigColorTokens.coralSheetNeutralLight,
+    keypadKeySurface: HigColorTokens.cardPrimaryLight,
+    glassWorstCaseSurface: HigColorTokens.coralGlassWorstCaseLight,
+    selectedRowSurface: HigColorTokens.coralBrandTintLight,
+    disabledContainer: HigColorTokens.coralDividerLight,
+    disabledForeground: HigColorTokens.mutedSlateLight,
+    primaryInk: HigColorTokens.cardPrimaryDark,
+    headlineInk: HigColorTokens.primaryInkSlate,
+    secondaryInk: HigColorTokens.secondarySlateLight,
+    mutedInk: HigColorTokens.mutedSlateLight,
+    placeholderInk: HigColorTokens.captionCoolGrayLight,
+    cardDivider: HigColorTokens.coralDividerLight,
+    inputBorder: HigColorTokens.coralInputBorderLight,
+    heroNavyGradientStops: <Color>[
+      HigColorTokens.brandCoralLight,
+      HigColorTokens.coralStop4,
+      HigColorTokens.coralStop2Dark,
+    ],
+  );
+
+  /// 官方默认主题「好记多彩」OLED 纯黑暗色表面矩阵（共享硬件级 OLED 黑曜画布以保全像素断电对比度）。
+  static const FortuneSurfacePalette vibrantCoralDark = FortuneSurfacePalette(
+    groupedCanvas: HigColorTokens.oledCanvasDark,
+    studioBackdrop: HigColorTokens.oledCanvasDark,
+    cardPrimary: HigColorTokens.cardPrimaryDark,
+    sheetNeutral: HigColorTokens.sheetNeutralDark,
+    insetSurface: HigColorTokens.insetSecondaryDark,
+    subtleRowSurface: HigColorTokens.insetSecondaryDark,
+    elevatedBarSurface: HigColorTokens.elevatedBarDark,
+    keypadKeySurface: HigColorTokens.keypadKeyDark,
+    glassWorstCaseSurface: HigColorTokens.keypadKeyDark,
+    selectedRowSurface: HigColorTokens.selectedCoralDark,
+    disabledContainer: HigColorTokens.disabledZincDark,
+    disabledForeground: HigColorTokens.mutedZincDark,
+    primaryInk: HigColorTokens.primaryOffWhiteDark,
+    headlineInk: HigColorTokens.subtleRowLight,
+    secondaryInk: HigColorTokens.inputSlateLight,
+    mutedInk: HigColorTokens.mutedZincDark,
+    placeholderInk: HigColorTokens.captionCoolGrayDark,
+    cardDivider: HigColorTokens.borderSubtleDark,
+    inputBorder: HigColorTokens.borderSubtleDark,
+    heroNavyGradientStops: <Color>[
+      HigColorTokens.coralStop5Dark,
+      HigColorTokens.coralStop3Dark,
+      HigColorTokens.coralStop1Dark,
+    ],
+  );
+
+  /// 官方主题「翡翠经典」浅色青瓷薄荷纸面矩阵。
+  static const FortuneSurfacePalette emeraldClassicLight =
+      FortuneSurfacePalette(
+    groupedCanvas: HigColorTokens.emeraldCanvasLight,
+    studioBackdrop: HigColorTokens.emeraldStudioBackdropLight,
+    cardPrimary: HigColorTokens.cardPrimaryLight,
+    sheetNeutral: HigColorTokens.emeraldSheetNeutralLight,
+    insetSurface: HigColorTokens.emeraldInsetLight,
+    subtleRowSurface: HigColorTokens.emeraldSubtleRowLight,
+    elevatedBarSurface: HigColorTokens.emeraldSheetNeutralLight,
+    keypadKeySurface: HigColorTokens.cardPrimaryLight,
+    glassWorstCaseSurface: HigColorTokens.emeraldGlassWorstCaseLight,
+    selectedRowSurface: HigColorTokens.emeraldBrandTintLight,
+    disabledContainer: HigColorTokens.emeraldDividerLight,
+    disabledForeground: HigColorTokens.mutedSlateLight,
+    primaryInk: HigColorTokens.cardPrimaryDark,
+    headlineInk: HigColorTokens.primaryInkSlate,
+    secondaryInk: HigColorTokens.secondarySlateLight,
+    mutedInk: HigColorTokens.mutedSlateLight,
+    placeholderInk: HigColorTokens.captionCoolGrayLight,
+    cardDivider: HigColorTokens.emeraldDividerLight,
+    inputBorder: HigColorTokens.emeraldInputBorderLight,
+    heroNavyGradientStops: <Color>[
+      HigColorTokens.brandEmeraldLight,
+      HigColorTokens.emeraldStop2,
+      HigColorTokens.emeraldStop1Dark,
+    ],
+  );
+
+  /// 官方主题「翡翠经典」OLED 纯黑暗色表面矩阵。
+  static const FortuneSurfacePalette emeraldClassicDark = FortuneSurfacePalette(
+    groupedCanvas: HigColorTokens.oledCanvasDark,
+    studioBackdrop: HigColorTokens.oledCanvasDark,
+    cardPrimary: HigColorTokens.cardPrimaryDark,
+    sheetNeutral: HigColorTokens.sheetNeutralDark,
+    insetSurface: HigColorTokens.insetSecondaryDark,
+    subtleRowSurface: HigColorTokens.insetSecondaryDark,
+    elevatedBarSurface: HigColorTokens.elevatedBarDark,
+    keypadKeySurface: HigColorTokens.keypadKeyDark,
+    glassWorstCaseSurface: HigColorTokens.keypadKeyDark,
+    selectedRowSurface: HigColorTokens.selectedEmeraldDark,
+    disabledContainer: HigColorTokens.disabledZincDark,
+    disabledForeground: HigColorTokens.mutedZincDark,
+    primaryInk: HigColorTokens.primaryOffWhiteDark,
+    headlineInk: HigColorTokens.subtleRowLight,
+    secondaryInk: HigColorTokens.inputSlateLight,
+    mutedInk: HigColorTokens.mutedZincDark,
+    placeholderInk: HigColorTokens.captionCoolGrayDark,
+    cardDivider: HigColorTokens.borderSubtleDark,
+    inputBorder: HigColorTokens.borderSubtleDark,
+    heroNavyGradientStops: <Color>[
+      HigColorTokens.emeraldStop3,
+      HigColorTokens.emeraldStop2,
+      HigColorTokens.emeraldStop1Dark,
+    ],
+  );
+
+  /// 官方主题「深海经典」浅色冷灰表面矩阵（100% 保留 v2.0.2 原版色值）。
+  static const FortuneSurfacePalette classicNavyLight = FortuneSurfacePalette(
     groupedCanvas: HigColorTokens.groupedCanvasLight,
     studioBackdrop: HigColorTokens.studioBackdropLight,
     cardPrimary: HigColorTokens.cardPrimaryLight,
@@ -100,7 +296,8 @@ class FortuneSurfacePalette extends Equatable {
     ],
   );
 
-  static const FortuneSurfacePalette dark = FortuneSurfacePalette(
+  /// 官方主题「深海经典」OLED 暗色表面矩阵（100% 保留 v2.0.2 原版色值）。
+  static const FortuneSurfacePalette classicNavyDark = FortuneSurfacePalette(
     groupedCanvas: HigColorTokens.oledCanvasDark,
     studioBackdrop: HigColorTokens.oledCanvasDark,
     cardPrimary: HigColorTokens.cardPrimaryDark,
@@ -127,6 +324,31 @@ class FortuneSurfacePalette extends Equatable {
     ],
   );
 
+  /// 默认明暗静态别名指向新装默认主题「好记多彩」（与 `buildFortuneThemeData()` 默认态严格一致）。
+  static const FortuneSurfacePalette light = vibrantCoralLight;
+  static const FortuneSurfacePalette dark = vibrantCoralDark;
+
+  static FortuneSurfacePalette resolveFor({
+    required Brightness brightness,
+    FortuneBrandTheme brandTheme = FortuneBrandTheme.vibrantCoral,
+    FortuneThemePackSpec? customThemePack,
+  }) {
+    final bool isDark = brightness == Brightness.dark;
+    if (customThemePack != null) {
+      return FortuneSurfacePalette.fromPolarityTokens(
+        isDark ? customThemePack.dark : customThemePack.light,
+      );
+    }
+    return switch (brandTheme) {
+      FortuneBrandTheme.vibrantCoral =>
+        isDark ? vibrantCoralDark : vibrantCoralLight,
+      FortuneBrandTheme.emeraldClassic =>
+        isDark ? emeraldClassicDark : emeraldClassicLight,
+      FortuneBrandTheme.classicNavy =>
+        isDark ? classicNavyDark : classicNavyLight,
+    };
+  }
+
   final Color groupedCanvas;
   final Color studioBackdrop;
   final Color cardPrimary;
@@ -151,13 +373,19 @@ class FortuneSurfacePalette extends Equatable {
   @override
   List<Object?> get props => <Object?>[
         groupedCanvas,
+        studioBackdrop,
         cardPrimary,
         sheetNeutral,
         insetSurface,
+        subtleRowSurface,
+        selectedRowSurface,
         disabledContainer,
         primaryInk,
         mutedInk,
         placeholderInk,
+        cardDivider,
+        inputBorder,
+        heroNavyGradientStops,
       ];
 }
 
@@ -180,7 +408,7 @@ class AuditedContrastPair {
       );
 }
 
-/// 好记 v3.0 十色零交叉双主题扩展（`Mode A~D × Light/Dark`，对齐《卷 A-02 §3.1~§3.2》）。
+/// 好记多品牌主题 × 四档财务色觉语义 × 明暗双极零交叉主题扩展（`3 Brand × Mode A~D × Light/Dark`）。
 @immutable
 class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
   const FortuneSemanticTheme({
@@ -197,6 +425,8 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
     required this.editingSlate,
     required this.neutralGraphite,
     required this.dangerCrimson,
+    this.brandTheme = FortuneBrandTheme.vibrantCoral,
+    this.customThemePack,
   });
 
   factory FortuneSemanticTheme.of(BuildContext context) {
@@ -213,25 +443,46 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
   factory FortuneSemanticTheme.resolve({
     required Brightness brightness,
     FinanceColorMode financeColorMode = FinanceColorMode.modeA,
+    FortuneBrandTheme brandTheme = FortuneBrandTheme.vibrantCoral,
+    FortuneThemePackSpec? customThemePack,
   }) {
     final bool isDark = brightness == Brightness.dark;
-    final FortuneSurfacePalette surfaces =
-        isDark ? FortuneSurfacePalette.dark : FortuneSurfacePalette.light;
+    final FortuneSurfacePalette surfaces = FortuneSurfacePalette.resolveFor(
+      brightness: brightness,
+      brandTheme: brandTheme,
+      customThemePack: customThemePack,
+    );
 
-    final SemanticColorCard focusBlue = isDark
+    final SemanticColorCard focusBlue = customThemePack != null
+        ? _resolveCustomPackBrandAccent(
+            isDark ? customThemePack.dark : customThemePack.light,
+          )
+        : _resolveOfficialBrandAccent(
+            brandTheme: brandTheme,
+            isDark: isDark,
+          );
+
+    // 【无障碍与品牌正交约束 / 防误报】
+    // `focusBlue` 承载当前激活品牌主色（好记多彩为珊瑚红、翡翠经典为翡翠绿、深海经典为深海蓝）。
+    // 但 `FinanceColorMode.modeC`（琥珀收蓝支 · 红绿色觉友好）与 `modeD`（蓝收绯红支 · 蓝黄色觉友好）属于医学色觉无障碍档位，
+    // 必须固定绑定独立的高对比度无障碍蓝卡 `accessibleBluePair`（#0059D6 / #60A5FA），
+    // 严禁随 `vibrantCoral` 变成红收红支或随 `emeraldClassic` 退化回琥珀绿支！
+    final SemanticColorCard accessibleBluePair = isDark
         ? const SemanticColorCard(
             cardIndex: 1,
-            roleName: 'focusBlue',
+            roleName: 'accessibleFinanceBlue',
             foreground: HigColorTokens.focusBlueDark,
             tintSurface: HigColorTokens.selectedNavyDark,
             solidFill: HigColorTokens.focusBlueHover,
+            pressedSolidFill: HigColorTokens.focusBlueLight,
           )
         : const SemanticColorCard(
             cardIndex: 1,
-            roleName: 'focusBlue',
+            roleName: 'accessibleFinanceBlue',
             foreground: HigColorTokens.focusBlueLight,
             tintSurface: HigColorTokens.focusBlueTintLight,
             solidFill: HigColorTokens.focusBlueLight,
+            pressedSolidFill: HigColorTokens.navyStop5Light,
           );
 
     final SemanticColorCard vermilionPair = isDark
@@ -342,17 +593,17 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
         outflowCard = SemanticColorCard(
           cardIndex: 3,
           roleName: 'negativeOutflow',
-          foreground: focusBlue.foreground,
-          tintSurface: focusBlue.tintSurface,
-          solidFill: focusBlue.solidFill,
+          foreground: accessibleBluePair.foreground,
+          tintSurface: accessibleBluePair.tintSurface,
+          solidFill: accessibleBluePair.solidFill,
         );
       case FinanceColorMode.modeD:
         inflowCard = SemanticColorCard(
           cardIndex: 2,
           roleName: 'positiveInflow',
-          foreground: focusBlue.foreground,
-          tintSurface: focusBlue.tintSurface,
-          solidFill: focusBlue.solidFill,
+          foreground: accessibleBluePair.foreground,
+          tintSurface: accessibleBluePair.tintSurface,
+          solidFill: accessibleBluePair.solidFill,
         );
         outflowCard = SemanticColorCard(
           cardIndex: 3,
@@ -366,6 +617,8 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
     return FortuneSemanticTheme(
       brightness: brightness,
       financeColorMode: financeColorMode,
+      brandTheme: brandTheme,
+      customThemePack: customThemePack,
       surfaces: surfaces,
       focusBlue: focusBlue,
       positiveInflow: inflowCard,
@@ -426,11 +679,11 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
               tintSurface: HigColorTokens.insetSecondaryDark,
               solidFill: HigColorTokens.slateInkLight,
             )
-          : const SemanticColorCard(
+          : SemanticColorCard(
               cardIndex: 8,
               roleName: 'editingSlate',
               foreground: HigColorTokens.slateInkLight,
-              tintSurface: HigColorTokens.insetSlateLight,
+              tintSurface: surfaces.insetSurface,
               solidFill: HigColorTokens.slateInkLight,
             ),
       neutralGraphite: isDark
@@ -441,19 +694,104 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
               tintSurface: HigColorTokens.insetSecondaryDark,
               solidFill: HigColorTokens.secondarySlateLight,
             )
-          : const SemanticColorCard(
+          : SemanticColorCard(
               cardIndex: 9,
               roleName: 'neutralGraphite',
               foreground: HigColorTokens.secondarySlateLight,
-              tintSurface: HigColorTokens.insetSlateLight,
+              tintSurface: surfaces.insetSurface,
               solidFill: HigColorTokens.secondarySlateLight,
             ),
       dangerCrimson: crimsonCard,
     );
   }
 
+  static SemanticColorCard _resolveOfficialBrandAccent({
+    required FortuneBrandTheme brandTheme,
+    required bool isDark,
+  }) {
+    return switch (brandTheme) {
+      FortuneBrandTheme.vibrantCoral => isDark
+          ? const SemanticColorCard(
+              cardIndex: 1,
+              roleName: 'focusBlue',
+              foreground: HigColorTokens.brandCoralDark,
+              tintSurface: HigColorTokens.selectedCoralDark,
+              solidFill: HigColorTokens.brandCoralLight,
+              pressedSolidFill: HigColorTokens.coralStop5Dark,
+            )
+          : const SemanticColorCard(
+              cardIndex: 1,
+              roleName: 'focusBlue',
+              foreground: HigColorTokens.brandCoralLight,
+              tintSurface: HigColorTokens.coralBrandTintLight,
+              solidFill: HigColorTokens.brandCoralLight,
+              pressedSolidFill: HigColorTokens.coralStop4,
+            ),
+      FortuneBrandTheme.emeraldClassic => isDark
+          ? const SemanticColorCard(
+              cardIndex: 1,
+              roleName: 'focusBlue',
+              foreground: HigColorTokens.brandEmeraldDark,
+              tintSurface: HigColorTokens.selectedEmeraldDark,
+              solidFill: HigColorTokens.brandEmeraldLight,
+              pressedSolidFill: HigColorTokens.emeraldStop3,
+            )
+          : const SemanticColorCard(
+              cardIndex: 1,
+              roleName: 'focusBlue',
+              foreground: HigColorTokens.brandEmeraldLight,
+              tintSurface: HigColorTokens.emeraldBrandTintLight,
+              solidFill: HigColorTokens.brandEmeraldLight,
+              pressedSolidFill: HigColorTokens.emeraldStop3,
+            ),
+      FortuneBrandTheme.classicNavy => isDark
+          ? const SemanticColorCard(
+              cardIndex: 1,
+              roleName: 'focusBlue',
+              foreground: HigColorTokens.focusBlueDark,
+              tintSurface: HigColorTokens.selectedNavyDark,
+              solidFill: HigColorTokens.focusBlueHover,
+              pressedSolidFill: HigColorTokens.focusBlueLight,
+            )
+          : const SemanticColorCard(
+              cardIndex: 1,
+              roleName: 'focusBlue',
+              foreground: HigColorTokens.focusBlueLight,
+              tintSurface: HigColorTokens.focusBlueTintLight,
+              solidFill: HigColorTokens.focusBlueLight,
+              pressedSolidFill: HigColorTokens.navyStop5Light,
+            ),
+    };
+  }
+
+  static SemanticColorCard _resolveCustomPackBrandAccent(
+    FortuneThemePolarityTokens tokens,
+  ) {
+    return SemanticColorCard(
+      cardIndex: 1,
+      roleName: 'focusBlue',
+      foreground: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.brandForegroundHex,
+      ),
+      tintSurface: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.brandTintHex,
+      ),
+      solidFill: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.brandSolidFillHex,
+      ),
+      pressedSolidFill: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.brandPressedFillHex,
+      ),
+      onSolidForeground: HigColorTokens.resolveHexOrValidatedPluginColor(
+        tokens.brandOnSolidHex,
+      ),
+    );
+  }
+
   final Brightness brightness;
   final FinanceColorMode financeColorMode;
+  final FortuneBrandTheme brandTheme;
+  final FortuneThemePackSpec? customThemePack;
   final FortuneSurfacePalette surfaces;
 
   final SemanticColorCard focusBlue;
@@ -552,6 +890,11 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
         foreground: pendingAmber.foreground,
         background: dangerCrimson.tintSurface,
       ),
+      AuditedContrastPair(
+        label: 'focusBlue.onSolidForeground on effectivePressedSolidFill',
+        foreground: focusBlue.onSolidForeground,
+        background: focusBlue.effectivePressedSolidFill,
+      ),
     ];
 
     for (int i = 0; i < surfaces.heroNavyGradientStops.length; i++) {
@@ -602,6 +945,8 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
   FortuneSemanticTheme copyWith({
     Brightness? brightness,
     FinanceColorMode? financeColorMode,
+    FortuneBrandTheme? brandTheme,
+    FortuneThemePackSpec? customThemePack,
     FortuneSurfacePalette? surfaces,
     SemanticColorCard? focusBlue,
     SemanticColorCard? positiveInflow,
@@ -617,6 +962,8 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
     return FortuneSemanticTheme(
       brightness: brightness ?? this.brightness,
       financeColorMode: financeColorMode ?? this.financeColorMode,
+      brandTheme: brandTheme ?? this.brandTheme,
+      customThemePack: customThemePack ?? this.customThemePack,
       surfaces: surfaces ?? this.surfaces,
       focusBlue: focusBlue ?? this.focusBlue,
       positiveInflow: positiveInflow ?? this.positiveInflow,
@@ -642,6 +989,8 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
     return FortuneSemanticTheme(
       brightness: t < 0.5 ? brightness : other.brightness,
       financeColorMode: t < 0.5 ? financeColorMode : other.financeColorMode,
+      brandTheme: t < 0.5 ? brandTheme : other.brandTheme,
+      customThemePack: t < 0.5 ? customThemePack : other.customThemePack,
       surfaces: t < 0.5 ? surfaces : other.surfaces,
       focusBlue: focusBlue.lerpTo(other.focusBlue, t),
       positiveInflow: positiveInflow.lerpTo(other.positiveInflow, t),
@@ -657,14 +1006,25 @@ class FortuneSemanticTheme extends ThemeExtension<FortuneSemanticTheme> {
   }
 }
 
-/// 构建 100% 收敛于 58 色注册白名单的 Flutter `ThemeData`（彻底屏蔽 Material 默认派生野生紫色与生硬水波纹）。
+/// 构建 100% 收敛于注册白名单（或已核验主题插件契约）的 Flutter `ThemeData`（彻底屏蔽 Material 默认派生野生紫色与生硬水波纹）。
 ThemeData buildFortuneThemeData({
   required Brightness brightness,
   FinanceColorMode financeColorMode = FinanceColorMode.modeA,
+  FortuneBrandTheme brandTheme = FortuneBrandTheme.vibrantCoral,
+  FortuneThemePackSpec? customThemePack,
 }) {
   final FortuneSemanticTheme semantic = FortuneSemanticTheme.resolve(
     brightness: brightness,
     financeColorMode: financeColorMode,
+    brandTheme: brandTheme,
+    customThemePack: customThemePack,
+  );
+  final FortuneSemanticTheme inverseSemantic = FortuneSemanticTheme.resolve(
+    brightness:
+        brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+    financeColorMode: financeColorMode,
+    brandTheme: brandTheme,
+    customThemePack: customThemePack,
   );
   final FortuneSurfacePalette s = semantic.surfaces;
 
@@ -700,9 +1060,7 @@ ThemeData buildFortuneThemeData({
     onInverseSurface: brightness == Brightness.dark
         ? HigColorTokens.cardPrimaryDark
         : HigColorTokens.primaryOffWhiteDark,
-    inversePrimary: brightness == Brightness.dark
-        ? HigColorTokens.focusBlueLight
-        : HigColorTokens.focusBlueDark,
+    inversePrimary: inverseSemantic.focusBlue.foreground,
   );
 
   return ThemeData(

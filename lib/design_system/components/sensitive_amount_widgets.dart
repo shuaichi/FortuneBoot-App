@@ -308,7 +308,6 @@ class _SensitiveAmountFieldState extends State<SensitiveAmountField> {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final bool isDark = semantic.brightness == Brightness.dark;
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     final bool expandedScale = scaler is HigTypographyScale
         ? scaler.isExpandedAccessibilityLayout
@@ -443,9 +442,7 @@ class _SensitiveAmountFieldState extends State<SensitiveAmountField> {
             ? rowContent
             : DecoratedBox(
                 decoration: ShapeDecoration(
-                  color: isDark
-                      ? HigColorTokens.insetSecondaryDark
-                      : HigColorTokens.insetSlateLight,
+                  color: surfaces.insetSurface,
                   shape: ContinuousRectangleBorder(
                     borderRadius: BorderRadius.circular(22.0),
                   ),

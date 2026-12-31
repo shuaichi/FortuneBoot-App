@@ -17,6 +17,7 @@ export 'components/hig_touch_targets.dart';
 export 'components/masked_toast_overlay.dart';
 export 'components/sensitive_amount_widgets.dart';
 export 'layout/posture_metrics.dart';
+export 'theme/brand_theme_mode.dart';
 export 'theme/finance_color_mode.dart';
 export 'theme/fortune_semantic_theme.dart';
 export 'tokens/registered_hex_whitelist.dart';

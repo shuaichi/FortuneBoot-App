@@ -393,24 +393,20 @@ class StableEditorHostState extends State<StableEditorHost> {
         ? 0.0
         : HigSafeAreaMetrics.bottomInsetFrom(mq);
 
-    // Apple System Grouped 分组画布底色：亮色 #F2F2F7，暗色驻留栏 #000000 / 抽屉 #121214
+    // 响应式分组画布底色：跟随当前激活主题 surfaces.groupedCanvas（暗色抽屉态采用 surfaces.sheetNeutral）
     final Color studioCanvasBg = isDark
         ? (widget.posture.isEditorAlwaysResident
-            ? HigColorTokens.oledCanvasDark
-            : HigColorTokens.sheetNeutralDark)
-        : HigColorTokens.groupedCanvasLight;
+            ? surfaces.groupedCanvas
+            : surfaces.sheetNeutral)
+        : surfaces.groupedCanvas;
 
     final BorderRadius hostRadius = widget.posture.isEditorAlwaysResident
         ? BorderRadius.zero
         : const BorderRadius.vertical(top: Radius.circular(26.0));
 
-    final Color headerGlassFill = (isDark
-            ? HigColorTokens.elevatedBarDark
-            : HigColorTokens.sheetNeutralLight)
-        .withValues(alpha: 0.92);
-    final Color headerBottomLine = isDark
-        ? HigColorTokens.borderSubtleDark
-        : HigColorTokens.cardDividerLight;
+    final Color headerGlassFill =
+        surfaces.elevatedBarSurface.withValues(alpha: 0.92);
+    final Color headerBottomLine = surfaces.cardDivider;
 
     return BlocListener<QuickAddCubit, QuickAddState>(
       bloc: cubit,
@@ -427,9 +423,7 @@ class StableEditorHostState extends State<StableEditorHost> {
           border: widget.posture.isEditorAlwaysResident
               ? Border(
                   left: BorderSide(
-                    color: isDark
-                        ? HigColorTokens.borderSubtleDark
-                        : HigColorTokens.cardDividerLight,
+                    color: surfaces.cardDivider,
                     width: HigCupertinoMetrics.hairlineThickness,
                   ),
                 )

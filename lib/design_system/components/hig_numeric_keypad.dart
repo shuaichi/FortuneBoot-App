@@ -105,8 +105,8 @@ class HigNumericKeypad extends StatelessWidget {
         : (commitEnabled ? onCommitTap : null);
 
     final Color trayBg = isDark
-        ? HigColorTokens.elevatedBarDark
-        : HigColorTokens.studioBackdropLight;
+        ? surfaces.elevatedBarSurface
+        : surfaces.studioBackdrop;
 
     return DecoratedBox(
       key: const ValueKey<String>('hig_numeric_keypad_tray'),
@@ -303,20 +303,12 @@ class _SpringKeycapCellButtonState extends State<_SpringKeycapCellButton> {
     // - 数字键：亮色 #FFFFFF (cardPrimaryLight)，暗色 #2C2C30 (keypadKeyDark)
     // - 运算符与退格键：亮色 #E2E8F0 (cardDividerLight)，暗色 #27272A (disabledZincDark)
     final Color restingFill = widget.isSecondaryKey
-        ? (isDark
-            ? HigColorTokens.disabledZincDark
-            : HigColorTokens.cardDividerLight)
-        : (isDark
-            ? HigColorTokens.keypadKeyDark
-            : HigColorTokens.cardPrimaryLight);
+        ? surfaces.disabledContainer
+        : surfaces.keypadKeySurface;
 
     final Color pressedFill = widget.isSecondaryKey
-        ? (isDark
-            ? HigColorTokens.cardPrimaryDark
-            : HigColorTokens.inputSlateLight)
-        : (isDark
-            ? HigColorTokens.insetSecondaryDark
-            : HigColorTokens.insetSlateLight);
+        ? (isDark ? surfaces.cardPrimary : surfaces.inputBorder)
+        : surfaces.insetSurface;
 
     final double digitFontSize = widget.expandedScale ? 19.0 : 22.0;
 
@@ -422,7 +414,7 @@ class _SpringCommitKeycapButtonState extends State<_SpringCommitKeycapButton> {
     final Color restingBg =
         enabled ? semantic.focusBlue.solidFill : surfaces.disabledContainer;
     final Color pressedBg = enabled
-        ? (isDark ? HigColorTokens.focusBlueLight : HigColorTokens.navyStop5Light)
+        ? semantic.focusBlue.effectivePressedSolidFill
         : surfaces.disabledContainer;
     final Color fg = enabled
         ? semantic.focusBlue.onSolidForeground
@@ -456,7 +448,10 @@ class _SpringCommitKeycapButtonState extends State<_SpringCommitKeycapButton> {
               shadows: enabled
                   ? <BoxShadow>[
                       BoxShadow(
-                        color: HigColorTokens.navyStop3.withValues(
+                        color: (surfaces.heroNavyGradientStops.length > 1
+                                ? surfaces.heroNavyGradientStops[1]
+                                : semantic.focusBlue.effectivePressedSolidFill)
+                            .withValues(
                           alpha: isDark ? 0.42 : 0.24,
                         ),
                         offset: Offset(0.0, _pressed ? 0.5 : 1.5),

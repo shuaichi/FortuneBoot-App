@@ -436,7 +436,7 @@ class HigPrimaryNavItem extends StatelessWidget {
               key: badgeKey,
               decoration: BoxDecoration(
                 color: selected
-                    ? HigColorTokens.cardPrimaryLight
+                    ? semantic.focusBlue.onSolidForeground
                     : surfaces.cardPrimary,
                 borderRadius: BorderRadius.circular(999.0),
                 border: selected
@@ -453,7 +453,7 @@ class HigPrimaryNavItem extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                     height: 1.2,
                     color: selected
-                        ? HigColorTokens.focusBlueLight
+                        ? semantic.focusBlue.solidFill
                         : semantic.pendingAmber.foreground,
                     fontFeatures: HigTextStyles.tabularFigureFeatures,
                   ),
@@ -689,12 +689,13 @@ class _HigThumbFabState extends State<HigThumbFab> {
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
     final bool isDark = semantic.brightness == Brightness.dark;
 
     if (widget.isReadOnlyLocked) {
       final Color glassFill = isDark
-          ? HigColorTokens.cardPrimaryDark.withValues(alpha: 0.93)
-          : HigColorTokens.sheetNeutralLight.withValues(alpha: 0.93);
+          ? surfaces.cardPrimary.withValues(alpha: 0.93)
+          : surfaces.sheetNeutral.withValues(alpha: 0.93);
       final Color glassBorder = isDark
           ? HigColorTokens.cardPrimaryLight.withValues(alpha: 0.15)
           : HigColorTokens.mutedSlateLight.withValues(alpha: 0.26);
@@ -775,24 +776,28 @@ class _HigThumbFabState extends State<HigThumbFab> {
           height: HigTouchTargets.mobileThumbFabDimension,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: HigColorTokens.focusBlueLight,
+              color: semantic.focusBlue.solidFill,
               shape: BoxShape.circle,
               border: Border.all(
-                color: HigColorTokens.cardPrimaryLight.withValues(alpha: 0.25),
+                color: semantic.focusBlue.onSolidForeground
+                    .withValues(alpha: 0.25),
               ),
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: HigColorTokens.navyStop3.withValues(alpha: 0.35),
+                  color: (surfaces.heroNavyGradientStops.length > 1
+                          ? surfaces.heroNavyGradientStops[1]
+                          : semantic.focusBlue.effectivePressedSolidFill)
+                      .withValues(alpha: 0.35),
                   blurRadius: 16.0,
                   offset: const Offset(0.0, 6.0),
                 ),
               ],
             ),
-            child: const Center(
+            child: Center(
               child: Icon(
                 Icons.add_rounded,
                 size: 26.0,
-                color: HigColorTokens.cardPrimaryLight,
+                color: semantic.focusBlue.onSolidForeground,
               ),
             ),
           ),

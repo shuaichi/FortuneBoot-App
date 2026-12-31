@@ -55,8 +55,8 @@ class HigAdaptiveModal extends StatelessWidget {
     final Color scrimColor =
         HigColorTokens.oledCanvasDark.withValues(alpha: 0.42);
     final Color modalCanvasColor = isDark
-        ? HigColorTokens.sheetNeutralDark
-        : HigColorTokens.groupedCanvasLight;
+        ? surfaces.sheetNeutral
+        : surfaces.groupedCanvas;
 
     late final Rect hostBounds;
     late final Alignment alignment;

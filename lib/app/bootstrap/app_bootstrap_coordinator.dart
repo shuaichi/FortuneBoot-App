@@ -32,6 +32,8 @@ class AppBootstrapResult {
     required this.themeMode,
     required this.financeColorMode,
     required this.locale,
+    this.brandTheme = FortuneBrandTheme.vibrantCoral,
+    this.customThemePack,
     required this.screenProtectionEnabled,
     required this.pinStore,
     required this.clockTracker,
@@ -100,6 +102,8 @@ class AppBootstrapResult {
 
   final ThemeMode themeMode;
   final FinanceColorMode financeColorMode;
+  final FortuneBrandTheme brandTheme;
+  final FortuneThemePackSpec? customThemePack;
   final Locale? locale;
   final bool screenProtectionEnabled;
 
@@ -1067,6 +1071,8 @@ class AppBootstrapCoordinator {
         recoveredPendingPinRotation: recoveredPendingPinRotation,
         themeMode: themeMode,
         financeColorMode: financeColorMode,
+        brandTheme: FortuneBrandTheme.fromConverged(initialPrefsState.brandTheme),
+        customThemePack: initialPrefsState.customThemePack,
         locale: resolvedLocale,
         screenProtectionEnabled: screenProtectionEnabled,
         pinStore: pinStore,

@@ -70,11 +70,9 @@ class HigSegmentedControl<T> extends StatelessWidget {
         : scaleFactor >= 1.75;
 
     final Color trackBg = isDark
-        ? HigColorTokens.disabledZincDark
-        : HigColorTokens.studioBackdropLight;
-    final Color thumbFill = isDark
-        ? HigColorTokens.keypadKeyDark
-        : HigColorTokens.cardPrimaryLight;
+        ? surfaces.disabledContainer
+        : surfaces.studioBackdrop;
+    final Color thumbFill = surfaces.keypadKeySurface;
     final List<BoxShadow> thumbShadows = <BoxShadow>[
       BoxShadow(
         color:
@@ -154,7 +152,7 @@ class HigSegmentedControl<T> extends StatelessWidget {
               : 0.0;
           final Color dividerColor = isDark
               ? HigColorTokens.mutedSlateLight.withValues(alpha: 0.45)
-              : HigColorTokens.inputSlateLight.withValues(alpha: 0.65);
+              : surfaces.inputBorder.withValues(alpha: 0.65);
 
           content = Stack(
             alignment: Alignment.center,

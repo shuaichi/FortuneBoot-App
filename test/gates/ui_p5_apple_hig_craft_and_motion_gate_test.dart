@@ -526,11 +526,13 @@ class _UiP5QuickAddHarness {
 
   Widget buildApp({
     ThemeMode themeMode = ThemeMode.light,
+    FortuneBrandTheme brandTheme = FortuneBrandTheme.vibrantCoral,
     HigTypographyScale? scaleOverride,
     bool initialEditorOpen = true,
   }) {
     return FortuneApp(
       themeMode: themeMode,
+      brandTheme: brandTheme,
       scaleOverride: scaleOverride,
       activeScopeCubit: activeScopeCubit,
       receiptOwnerCubit: receiptOwnerCubit,
@@ -677,8 +679,8 @@ void main() {
             sheetRootBox.decoration as BoxDecoration;
         expect(
           sheetRootDeco.color,
-          equals(HigColorTokens.groupedCanvasLight),
-          reason: '亮色记账台抽屉底色必须采用 #F2F2F7 Apple System Grouped 浅灰画布',
+          equals(HigColorTokens.coralCanvasLight),
+          reason: '新装默认「好记多彩」亮色记账台抽屉底色采用 #F7F3EF 暖白账纸分组画布',
         );
 
         final Finder sectionCards = find.descendant(

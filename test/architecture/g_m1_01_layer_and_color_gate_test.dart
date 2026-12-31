@@ -577,10 +577,10 @@ void main() {
     });
   });
 
-  group('G-M1-01 (2) 58 色机器可读白名单、零野生色静态门禁与 W3C WCAG 2.1 全矩阵对比度', () {
-    test('REGISTERED_HEX_WHITELIST 精确包含 58 项标准 6 位大写 HEX 且与 HigColorTokens 1:1 双射', () {
-      expect(kRegisteredHexWhitelist.length, equals(58));
-      expect(HigColorTokens.entries.length, equals(58));
+  group('G-M1-01 (2) 90 色机器可读白名单、零野生色静态门禁与 W3C WCAG 2.1 全 24 套主题矩阵对比度', () {
+    test('REGISTERED_HEX_WHITELIST 精确包含 90 项标准 6 位大写 HEX 且与 HigColorTokens 1:1 双射', () {
+      expect(kRegisteredHexWhitelist.length, equals(90));
+      expect(HigColorTokens.entries.length, equals(90));
 
       final RegExp hex6Format = RegExp(r'^#[0-9A-F]{6}$');
       final Set<String> seenHex = <String>{};
@@ -595,7 +595,7 @@ void main() {
         expect(kRegisteredHexWhitelist.contains(entry.hex), isTrue);
         seenHex.add(entry.hex);
       }
-      expect(seenHex.length, equals(58));
+      expect(seenHex.length, equals(90));
       expect(seenHex, equals(kRegisteredHexWhitelist));
     });
 
@@ -689,65 +689,68 @@ void main() {
         closeTo(5.8116, 0.001),
       );
 
-      for (final FinanceColorMode mode in FinanceColorMode.values) {
-        for (final Brightness brightness in Brightness.values) {
-          final ThemeData themeData = buildFortuneThemeData(
-            brightness: brightness,
-            financeColorMode: mode,
-          );
-          final FortuneSemanticTheme semantic =
-              themeData.extension<FortuneSemanticTheme>()!;
-
-          final ColorScheme cs = themeData.colorScheme;
-          final List<Color> themeColors = <Color>[
-            themeData.scaffoldBackgroundColor,
-            themeData.cardColor,
-            themeData.dividerColor,
-            themeData.disabledColor,
-            themeData.hintColor,
-            cs.primary,
-            cs.onPrimary,
-            cs.primaryContainer,
-            cs.onPrimaryContainer,
-            cs.secondary,
-            cs.onSecondary,
-            cs.secondaryContainer,
-            cs.onSecondaryContainer,
-            cs.tertiary,
-            cs.onTertiary,
-            cs.tertiaryContainer,
-            cs.onTertiaryContainer,
-            cs.error,
-            cs.onError,
-            cs.errorContainer,
-            cs.onErrorContainer,
-            cs.surface,
-            cs.onSurface,
-            cs.surfaceContainerHighest,
-            cs.onSurfaceVariant,
-            cs.outline,
-            cs.outlineVariant,
-          ];
-          for (final Color c in themeColors) {
-            expect(
-              colorAudit.isRegisteredColor(c),
-              isTrue,
-              reason:
-                  '($mode, $brightness) 出现非白名单颜色 ${colorAudit.normalizeColorToHex6(c)}',
+      for (final FortuneBrandTheme brand in FortuneBrandTheme.values) {
+        for (final FinanceColorMode mode in FinanceColorMode.values) {
+          for (final Brightness brightness in Brightness.values) {
+            final ThemeData themeData = buildFortuneThemeData(
+              brightness: brightness,
+              financeColorMode: mode,
+              brandTheme: brand,
             );
-          }
+            final FortuneSemanticTheme semantic =
+                themeData.extension<FortuneSemanticTheme>()!;
 
-          for (final AuditedContrastPair pair
-              in semantic.buildAuditedContrastMatrix()) {
-            expect(colorAudit.isRegisteredColor(pair.foreground), isTrue);
-            expect(colorAudit.isRegisteredColor(pair.background), isTrue);
-            final double ratio = pair.contrastRatio;
-            expect(
-              ratio,
-              greaterThanOrEqualTo(WcagColorAudit.minimumSystemContrastFloor),
-              reason:
-                  '($mode, $brightness) ${pair.label} 对比度 $ratio 低于 4.94:1 底线',
-            );
+            final ColorScheme cs = themeData.colorScheme;
+            final List<Color> themeColors = <Color>[
+              themeData.scaffoldBackgroundColor,
+              themeData.cardColor,
+              themeData.dividerColor,
+              themeData.disabledColor,
+              themeData.hintColor,
+              cs.primary,
+              cs.onPrimary,
+              cs.primaryContainer,
+              cs.onPrimaryContainer,
+              cs.secondary,
+              cs.onSecondary,
+              cs.secondaryContainer,
+              cs.onSecondaryContainer,
+              cs.tertiary,
+              cs.onTertiary,
+              cs.tertiaryContainer,
+              cs.onTertiaryContainer,
+              cs.error,
+              cs.onError,
+              cs.errorContainer,
+              cs.onErrorContainer,
+              cs.surface,
+              cs.onSurface,
+              cs.surfaceContainerHighest,
+              cs.onSurfaceVariant,
+              cs.outline,
+              cs.outlineVariant,
+            ];
+            for (final Color c in themeColors) {
+              expect(
+                colorAudit.isRegisteredColor(c),
+                isTrue,
+                reason:
+                    '($brand, $mode, $brightness) 出现非白名单颜色 ${colorAudit.normalizeColorToHex6(c)}',
+              );
+            }
+
+            for (final AuditedContrastPair pair
+                in semantic.buildAuditedContrastMatrix()) {
+              expect(colorAudit.isRegisteredColor(pair.foreground), isTrue);
+              expect(colorAudit.isRegisteredColor(pair.background), isTrue);
+              final double ratio = pair.contrastRatio;
+              expect(
+                ratio,
+                greaterThanOrEqualTo(WcagColorAudit.minimumSystemContrastFloor),
+                reason:
+                    '($brand, $mode, $brightness) ${pair.label} 对比度 $ratio 低于 4.94:1 底线',
+              );
+            }
           }
         }
       }

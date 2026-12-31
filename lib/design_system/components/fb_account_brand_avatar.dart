@@ -356,13 +356,13 @@ class FbAccountBrandAvatar extends StatelessWidget {
         decoration: ShapeDecoration(
           color: isDark
               ? HigColorTokens.cardPrimaryLight
-              : HigColorTokens.subtleRowLight,
+              : semantic.surfaces.subtleRowSurface,
           shape: ContinuousRectangleBorder(
             borderRadius: BorderRadius.circular(squircleRadius * 1.45),
             side: BorderSide(
               color: isDark
-                  ? HigColorTokens.insetSecondaryDark
-                  : HigColorTokens.cardDividerLight,
+                  ? semantic.surfaces.insetSurface
+                  : semantic.surfaces.cardDivider,
               width: HigCupertinoMetrics.hairlineThickness,
             ),
           ),

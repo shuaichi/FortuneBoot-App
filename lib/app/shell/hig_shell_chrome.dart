@@ -55,14 +55,15 @@ class HigFloatingGlassDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
     final bool isDark = semantic.brightness == Brightness.dark;
 
     final Color glassFill = isDark
-        ? HigColorTokens.cardPrimaryDark.withValues(alpha: 0.90)
-        : HigColorTokens.sheetNeutralLight.withValues(alpha: 0.92);
+        ? surfaces.cardPrimary.withValues(alpha: 0.90)
+        : surfaces.sheetNeutral.withValues(alpha: 0.92);
     final Color glassBorder = isDark
         ? HigColorTokens.cardPrimaryLight.withValues(alpha: 0.14)
-        : HigColorTokens.inputSlateLight.withValues(alpha: 0.72);
+        : surfaces.inputBorder.withValues(alpha: 0.72);
 
     final Widget tabCapsule = Expanded(
       child: ClipRRect(
@@ -174,11 +175,11 @@ class HigQuickActionMenuOverlay extends StatelessWidget {
     final bool isDark = semantic.brightness == Brightness.dark;
 
     final Color glassFill = isDark
-        ? HigColorTokens.cardPrimaryDark.withValues(alpha: 0.95)
-        : HigColorTokens.sheetNeutralLight.withValues(alpha: 0.96);
+        ? surfaces.cardPrimary.withValues(alpha: 0.95)
+        : surfaces.sheetNeutral.withValues(alpha: 0.96);
     final Color glassBorder = isDark
         ? HigColorTokens.cardPrimaryLight.withValues(alpha: 0.16)
-        : HigColorTokens.inputSlateLight.withValues(alpha: 0.75);
+        : surfaces.inputBorder.withValues(alpha: 0.75);
 
     final List<({
       Key key,
@@ -1148,13 +1149,9 @@ class HigPageHeader extends StatelessWidget {
     // 隐藏主舞台顶栏 [分组·账本 ⌄] [👁️] [头像]（杜绝双层叠罗汉与设置内再点头像无限套娃），
     // 仅渲染 左侧 >=44×44pt 「‹ 返回」+ 居中页面标题 + 右侧按需单个主操作或 ⋯。
     if (isSecondarySubView && onBackFromSubView != null) {
-      final Color navGlassFill = (isDark
-              ? HigColorTokens.elevatedBarDark
-              : HigColorTokens.sheetNeutralLight)
-          .withValues(alpha: 0.92);
-      final Color navHairline = isDark
-          ? HigColorTokens.borderSubtleDark
-          : HigColorTokens.cardDividerLight;
+      final Color navGlassFill =
+          surfaces.elevatedBarSurface.withValues(alpha: 0.92);
+      final Color navHairline = surfaces.cardDivider;
 
       final Widget backBtn = HigTouchTarget(
         key: const ValueKey<String>('hig_header_subview_back_btn'),
@@ -1253,12 +1250,10 @@ class HigPageHeader extends StatelessWidget {
       );
     }
 
-    final Color pillBg = isDark
-        ? HigColorTokens.cardPrimaryDark
-        : HigColorTokens.cardPrimaryLight;
+    final Color pillBg = surfaces.cardPrimary;
     final Color pillBorder = isDark
         ? HigColorTokens.cardPrimaryLight.withValues(alpha: 0.15)
-        : HigColorTokens.inputSlateLight.withValues(alpha: 0.75);
+        : surfaces.inputBorder.withValues(alpha: 0.75);
 
     final Widget? roleBadge = _buildRoleBadge(
       context: context,
@@ -1454,19 +1449,19 @@ class HigPageHeader extends StatelessWidget {
             width: HigTouchTargets.minInteractiveDimension,
             height: HigTouchTargets.minInteractiveDimension,
             child: DecoratedBox(
-              decoration: const BoxDecoration(
-                color: HigColorTokens.focusBlueLight,
+              decoration: BoxDecoration(
+                color: semantic.focusBlue.solidFill,
                 shape: BoxShape.circle,
               ),
               child: avatarUrl.isEmpty
                   ? Center(
                       child: Text(
                         avatarInitial,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.0,
                           fontWeight: FontWeight.w700,
                           height: 1.0,
-                          color: HigColorTokens.cardPrimaryLight,
+                          color: semantic.focusBlue.onSolidForeground,
                         ),
                       ),
                     )
@@ -1487,11 +1482,11 @@ class HigPageHeader extends StatelessWidget {
                           return Center(
                             child: Text(
                               avatarInitial,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.0,
                                 fontWeight: FontWeight.w700,
                                 height: 1.0,
-                                color: HigColorTokens.cardPrimaryLight,
+                                color: semantic.focusBlue.onSolidForeground,
                               ),
                             ),
                           );
@@ -1667,9 +1662,7 @@ class HigPageHeader extends StatelessWidget {
     if (role == GroupRole.actor) {
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: isDark
-              ? HigColorTokens.sheetNeutralDark
-              : HigColorTokens.cardPrimaryLight,
+          color: isDark ? surfaces.sheetNeutral : surfaces.cardPrimary,
           borderRadius: BorderRadius.circular(999.0),
           border: Border.all(color: semantic.focusBlue.foreground),
         ),

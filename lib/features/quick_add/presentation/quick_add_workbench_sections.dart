@@ -1509,8 +1509,8 @@ class _QuickAddStructuredFormSectionsState
                   Expanded(
                     child: ColoredBox(
                       color: isDark
-                          ? HigColorTokens.insetSecondaryDark
-                          : HigColorTokens.cardDividerLight,
+                          ? surfaces.insetSurface
+                          : surfaces.cardDivider,
                       child: const SizedBox(
                         height: HigCupertinoMetrics.hairlineThickness,
                       ),
@@ -2247,13 +2247,11 @@ class _QuickAddStructuredFormSectionsState
       key: const ValueKey<String>('quick_add_order_entry_action_row'),
       decoration: BoxDecoration(
         color: isDark
-            ? HigColorTokens.insetSecondaryDark.withValues(alpha: 0.45)
-            : HigColorTokens.subtleRowLight,
+            ? surfaces.insetSurface.withValues(alpha: 0.45)
+            : surfaces.subtleRowSurface,
         border: Border(
           top: BorderSide(
-            color: isDark
-                ? HigColorTokens.insetSecondaryDark
-                : HigColorTokens.cardDividerLight,
+            color: isDark ? surfaces.insetSurface : surfaces.cardDivider,
             width: HigCupertinoMetrics.hairlineThickness,
           ),
         ),
@@ -2339,13 +2337,11 @@ class _QuickAddStructuredFormSectionsState
     return DecoratedBox(
       decoration: BoxDecoration(
         color: isDark
-            ? HigColorTokens.insetSecondaryDark.withValues(alpha: 0.45)
-            : HigColorTokens.subtleRowLight,
+            ? surfaces.insetSurface.withValues(alpha: 0.45)
+            : surfaces.subtleRowSurface,
         border: Border(
           top: BorderSide(
-            color: isDark
-                ? HigColorTokens.insetSecondaryDark
-                : HigColorTokens.cardDividerLight,
+            color: isDark ? surfaces.insetSurface : surfaces.cardDivider,
             width: HigCupertinoMetrics.hairlineThickness,
           ),
         ),
@@ -2727,8 +2723,8 @@ class _QuickAddStructuredFormSectionsState
                           width: HigCupertinoMetrics.hairlineThickness,
                           height: 22.0,
                           color: isDark
-                              ? HigColorTokens.insetSecondaryDark
-                              : HigColorTokens.cardDividerLight,
+                              ? surfaces.insetSurface
+                              : surfaces.cardDivider,
                         ),
                         Expanded(
                           flex: 4,

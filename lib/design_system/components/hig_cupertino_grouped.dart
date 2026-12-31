@@ -249,8 +249,8 @@ class HigInsetHairline extends StatelessWidget {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final bool isDark = semantic.brightness == Brightness.dark;
     final Color lineColor = isDark
-        ? HigColorTokens.insetSecondaryDark
-        : HigColorTokens.cardDividerLight;
+        ? semantic.surfaces.insetSurface
+        : semantic.surfaces.cardDivider;
 
     return Padding(
       padding: EdgeInsets.only(left: indent, right: endIndent),
@@ -378,12 +378,9 @@ class _HigCupertinoPressableRowState extends State<HigCupertinoPressableRow> {
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
-    final bool isDark = semantic.brightness == Brightness.dark;
     final bool interactive = widget.onTap != null;
 
-    final Color pressedHighlight = isDark
-        ? HigColorTokens.insetSecondaryDark
-        : HigColorTokens.insetSlateLight;
+    final Color pressedHighlight = semantic.surfaces.insetSurface;
 
     return Listener(
       onPointerDown: interactive
@@ -445,8 +442,8 @@ class HigCupertinoSwitch extends StatelessWidget {
     final Color resolvedActive =
         activeTrackColor ?? semantic.focusBlue.solidFill;
     final Color resolvedInactive = isDark
-        ? HigColorTokens.insetSecondaryDark
-        : HigColorTokens.cardDividerLight;
+        ? semantic.surfaces.insetSurface
+        : semantic.surfaces.cardDivider;
 
     return GestureDetector(
       key: switchKey,
@@ -489,8 +486,8 @@ class HigSheetGrabber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDark =
-        FortuneSemanticTheme.of(context).brightness == Brightness.dark;
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final bool isDark = semantic.brightness == Brightness.dark;
     return Center(
       child: SizedBox(
         width: 36.0,
@@ -499,7 +496,7 @@ class HigSheetGrabber extends StatelessWidget {
           decoration: BoxDecoration(
             color: isDark
                 ? HigColorTokens.mutedSlateLight
-                : HigColorTokens.inputSlateLight,
+                : semantic.surfaces.inputBorder,
             borderRadius: BorderRadius.circular(999.0),
           ),
         ),
@@ -535,11 +532,11 @@ class _HigSheetCloseButtonState extends State<HigSheetCloseButton> {
 
     final Color circleBg = isDark
         ? (_pressed
-            ? HigColorTokens.disabledZincDark
-            : HigColorTokens.insetSecondaryDark)
+            ? semantic.surfaces.disabledContainer
+            : semantic.surfaces.insetSurface)
         : (_pressed
-            ? HigColorTokens.inputSlateLight
-            : HigColorTokens.cardDividerLight);
+            ? semantic.surfaces.inputBorder
+            : semantic.surfaces.cardDivider);
     final Color iconFg = isDark
         ? HigColorTokens.captionCoolGrayDark
         : HigColorTokens.mutedSlateLight;
@@ -607,15 +604,10 @@ class HigVibrancySheetHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
-    final bool isDark = semantic.brightness == Brightness.dark;
 
-    final Color glassFill = (isDark
-            ? HigColorTokens.elevatedBarDark
-            : HigColorTokens.sheetNeutralLight)
-        .withValues(alpha: 0.92);
-    final Color bottomHairlineColor = isDark
-        ? HigColorTokens.borderSubtleDark
-        : HigColorTokens.cardDividerLight;
+    final Color glassFill =
+        semantic.surfaces.elevatedBarSurface.withValues(alpha: 0.92);
+    final Color bottomHairlineColor = semantic.surfaces.cardDivider;
 
     return ClipRect(
       child: BackdropFilter(
@@ -720,7 +712,6 @@ class HigCupertinoTextFieldRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final bool isDark = semantic.brightness == Brightness.dark;
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     final bool expandedScale = scaler is HigTypographyScale
         ? scaler.isExpandedAccessibilityLayout
@@ -843,11 +834,7 @@ class HigCupertinoTextFieldRow extends StatelessWidget {
     if (wrapInGroupedCard) {
       return HigGroupedSectionCard(
         squircleRadius: 22.0,
-        backgroundColor: useInsetBackground
-            ? (isDark
-                ? HigColorTokens.insetSecondaryDark
-                : HigColorTokens.insetSlateLight)
-            : null,
+        backgroundColor: useInsetBackground ? surfaces.insetSurface : null,
         child: rowBody,
       );
     }
@@ -855,9 +842,7 @@ class HigCupertinoTextFieldRow extends StatelessWidget {
     if (useInsetBackground) {
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: isDark
-              ? HigColorTokens.insetSecondaryDark
-              : HigColorTokens.insetSlateLight,
+          color: surfaces.insetSurface,
           borderRadius: BorderRadius.circular(12.0),
         ),
         child: rowBody,
@@ -895,11 +880,8 @@ class HigCupertinoSearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final FortuneSurfacePalette surfaces = semantic.surfaces;
-    final bool isDark = semantic.brightness == Brightness.dark;
 
-    final Color capsuleFill = isDark
-        ? HigColorTokens.insetSecondaryDark
-        : HigColorTokens.insetSlateLight;
+    final Color capsuleFill = surfaces.insetSurface;
 
     return DecoratedBox(
       decoration: BoxDecoration(

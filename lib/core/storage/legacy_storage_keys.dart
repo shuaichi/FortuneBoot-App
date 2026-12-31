@@ -25,6 +25,38 @@ enum ConvergedFinanceColorMode {
   }
 }
 
+/// 三套官方内置品牌主题枚举（L4B 纯无 UI 值定义，新装默认 `vibrantCoral`「好记多彩」对齐新版官网与 App 图标视觉体系）。
+enum ConvergedBrandThemeId {
+  vibrantCoral('vibrant_coral'),
+  emeraldClassic('emerald_classic'),
+  classicNavy('classic_navy');
+
+  const ConvergedBrandThemeId(this.storageKey);
+
+  final String storageKey;
+
+  static ConvergedBrandThemeId fromStorageKey(String? raw) {
+    final String normalized = (raw ?? '').trim().toLowerCase();
+    return switch (normalized) {
+      'emerald_classic' ||
+      'emeraldclassic' ||
+      'emerald' =>
+        ConvergedBrandThemeId.emeraldClassic,
+      'classic_navy' ||
+      'classicnavy' ||
+      'navy' ||
+      'classic' =>
+        ConvergedBrandThemeId.classicNavy,
+      'vibrant_coral' ||
+      'vibrantcoral' ||
+      'coral' ||
+      'default' ||
+      _ =>
+        ConvergedBrandThemeId.vibrantCoral,
+    };
+  }
+}
+
 /// 旧版 9 项财务与日历颜色角色枚举（对应 `fortune.preferences.financeColors.<role>`）。
 enum LegacyColorRole {
   income,
@@ -215,6 +247,9 @@ abstract final class LegacyStorageKeys {
   static const String v3AllowScreenCapture =
       'fortune.v3.preferences.security.allowScreenCapture';
   static const String v3ColorMode = 'fortune.v3.preferences.colorMode';
+  static const String v3BrandTheme = 'fortune.v3.preferences.theme.brand';
+  static const String v3CustomThemePackJson =
+      'fortune.v3.preferences.theme.customPackJson';
 
   static const String v3BooksLastTab = 'fortune.v3.books.last_tab';
   static const String v3ActiveBookScopePrefix =
@@ -240,6 +275,7 @@ abstract final class LegacyStorageKeys {
     v3LocaleCode,
     v3DashboardHideAmounts,
     v3ColorMode,
+    v3BrandTheme,
     v3BooksLastTab,
   ];
 

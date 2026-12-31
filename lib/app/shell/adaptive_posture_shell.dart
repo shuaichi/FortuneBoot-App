@@ -2084,10 +2084,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         _activeSubView == ShellSecondarySubView.none &&
             !(_selectedNavIndex == 1 && billsState.isFilterPanelExpanded) &&
             !isAssetsModalSheetOpen;
-    final Color topFrostedFill = (semantic.brightness == Brightness.dark
-            ? HigColorTokens.elevatedBarDark
-            : HigColorTokens.sheetNeutralLight)
-        .withValues(alpha: 0.88);
+    final Color topFrostedFill =
+        surfaces.elevatedBarSurface.withValues(alpha: 0.88);
 
     final bool isPrimarySwipeBlockedByShell = _isAdaptiveDialogOpen ||
         _isBookSwitcherOpen ||

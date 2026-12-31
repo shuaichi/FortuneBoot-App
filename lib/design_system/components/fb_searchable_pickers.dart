@@ -192,9 +192,7 @@ class FbPickerSummaryRow extends StatelessWidget {
         semanticAccent ?? (isHighlighted ? semantic.focusBlue : null);
 
     final Color bg = effectiveDisabled
-        ? (isDark
-            ? HigColorTokens.disabledZincDark
-            : HigColorTokens.insetSlateLight)
+        ? (isDark ? surfaces.disabledContainer : surfaces.insetSurface)
         : (effectiveAccent != null
             ? effectiveAccent.tintSurface
             : surfaces.insetSurface);
@@ -447,8 +445,8 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
       final bool isDark = semantic.brightness == Brightness.dark;
       final Size vp = posture.viewportSize;
       final Color sheetCanvas = isDark
-          ? HigColorTokens.sheetNeutralDark
-          : HigColorTokens.groupedCanvasLight;
+          ? semantic.surfaces.sheetNeutral
+          : semantic.surfaces.groupedCanvas;
 
       late final Rect hostBounds;
       late final Alignment alignment;
@@ -1984,9 +1982,7 @@ class _FbHierarchicalPickerSheetState<T>
                         decoration: ShapeDecoration(
                           color: isL2Selected
                               ? semantic.focusBlue.solidFill
-                              : (isDark
-                                  ? HigColorTokens.insetSecondaryDark
-                                  : HigColorTokens.insetSlateLight),
+                              : surfaces.insetSurface,
                           shape: ContinuousRectangleBorder(
                             borderRadius: BorderRadius.circular(14.0),
                           ),
@@ -1999,7 +1995,7 @@ class _FbHierarchicalPickerSheetState<T>
                                 ? semantic.focusBlue.onSolidForeground
                                 : (isDark
                                     ? HigColorTokens.mutedSlateLight
-                                    : HigColorTokens.inputSlateLight),
+                                    : surfaces.inputBorder),
                           ),
                         ),
                       ),
@@ -2018,14 +2014,13 @@ class _FbHierarchicalPickerSheetState<T>
                       : DecoratedBox(
                           decoration: BoxDecoration(
                             color: isDark
-                                ? HigColorTokens.insetSecondaryDark
-                                    .withValues(alpha: 0.55)
-                                : HigColorTokens.subtleRowLight,
+                                ? surfaces.insetSurface.withValues(alpha: 0.55)
+                                : surfaces.subtleRowSurface,
                             border: Border(
                               top: BorderSide(
                                 color: isDark
-                                    ? HigColorTokens.insetSecondaryDark
-                                    : HigColorTokens.cardDividerLight,
+                                    ? surfaces.insetSurface
+                                    : surfaces.cardDivider,
                                 width: HigCupertinoMetrics.hairlineThickness,
                               ),
                             ),
@@ -2040,7 +2035,7 @@ class _FbHierarchicalPickerSheetState<T>
                                   left: BorderSide(
                                     color: isDark
                                         ? HigColorTokens.mutedSlateLight
-                                        : HigColorTokens.cardDividerLight,
+                                        : surfaces.cardDivider,
                                   ),
                                 ),
                               ),
@@ -2142,9 +2137,7 @@ class _FbHierarchicalPickerSheetState<T>
                 itemBuilder: (BuildContext context, int i) {
                   final FbTreePickerNode<T> root = widget.roots[i];
                   final bool active = i == safeIndex;
-                  final Color activePillBg = isDark
-                      ? HigColorTokens.keypadKeyDark
-                      : HigColorTokens.cardPrimaryLight;
+                  final Color activePillBg = surfaces.keypadKeySurface;
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 4.0),
@@ -2217,9 +2210,7 @@ class _FbHierarchicalPickerSheetState<T>
     required FortuneSemanticTheme semantic,
     required FortuneSurfacePalette surfaces,
   }) {
-    final Color activeBg = isDark
-        ? HigColorTokens.keypadKeyDark
-        : HigColorTokens.cardPrimaryLight;
+    final Color activeBg = surfaces.keypadKeySurface;
 
     return HigTouchTarget(
       key: ValueKey<String>('fb_tree_l1_rail_${root.value}'),
@@ -2523,9 +2514,7 @@ class _FbHierarchicalPickerSheetState<T>
                         decoration: ShapeDecoration(
                           color: isSelected
                               ? semantic.focusBlue.solidFill
-                              : (isDark
-                                  ? HigColorTokens.insetSecondaryDark
-                                  : HigColorTokens.insetSlateLight),
+                              : surfaces.insetSurface,
                           shape: ContinuousRectangleBorder(
                             borderRadius: BorderRadius.circular(14.0),
                           ),
@@ -2538,7 +2527,7 @@ class _FbHierarchicalPickerSheetState<T>
                                 ? semantic.focusBlue.onSolidForeground
                                 : (isDark
                                     ? HigColorTokens.mutedSlateLight
-                                    : HigColorTokens.inputSlateLight),
+                                    : surfaces.inputBorder),
                           ),
                         ),
                       ),
