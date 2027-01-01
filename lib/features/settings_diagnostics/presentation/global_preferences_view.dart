@@ -1492,7 +1492,12 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      context.t('settings_diagnostics.s_2a9987f8'),
+                      context
+                          .t('settings_diagnostics.s_2a9987f8')
+                          .replaceAll(
+                            RegExp(r'v2\.\d+\.\d+'),
+                            'v${AppReleaseVersion.name}',
+                          ),
                       style: TextStyle(
                         fontSize: 13.0,
                         fontWeight: FontWeight.w700,

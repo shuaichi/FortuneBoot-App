@@ -2957,16 +2957,19 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
         ),
         Align(
           alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680.0),
-            child: FractionallySizedBox(
-              heightFactor: 0.90,
-              child: Material(
-                key: ValueKey<String>(
-                  isEditMode
-                      ? 'finance_order_edit_panel'
-                      : 'finance_order_create_panel',
-                ),
+          child: HigDismissibleSheetSurface(
+            enabled: !state.isSubmittingMutation,
+            onDismiss: cubit.closeOrderFormSheet,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680.0),
+              child: FractionallySizedBox(
+                heightFactor: 0.90,
+                child: Material(
+                  key: ValueKey<String>(
+                    isEditMode
+                        ? 'finance_order_edit_panel'
+                        : 'finance_order_create_panel',
+                  ),
                 color: surfaces.groupedCanvas,
                 shape: RoundedRectangleBorder(
                   borderRadius: const BorderRadius.vertical(
@@ -3321,6 +3324,7 @@ class _FinanceOrdersScreenState extends State<FinanceOrdersScreen> {
                   ),
                 ),
               ),
+            ),
             ),
           ),
         ),

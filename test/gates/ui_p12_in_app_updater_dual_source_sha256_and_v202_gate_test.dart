@@ -193,7 +193,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group(
-    'UI-P12 Gate #37: 零第三方 Pub 依赖双源在线版本检测、纯 Dart 流式 SHA-256 防篡改安装、iOS/鸿蒙商店跳转与 v2.0.3 三端封版门禁',
+    'UI-P12 Gate #37: 零第三方 Pub 依赖双源在线版本检测、纯 Dart 流式 SHA-256 防篡改安装、iOS/鸿蒙商店跳转与 v2.0.4 三端封版门禁',
     () {
       test(
         '1. 双源高可用切换（官网 JSON 5s 优先 -> GitHub Releases 自动兜底）、100% HTTPS 强制校验与零隐私头泄露',
@@ -232,7 +232,7 @@ void main() {
 
           final String baseHttps = 'https://127.0.0.1:${tlsServer.port}';
           final Uint8List sampleApkBytes =
-              Uint8List.fromList(utf8.encode('fortuneboot-arm64-apk-v2.0.4'));
+              Uint8List.fromList(utf8.encode('fortuneboot-arm64-apk-v2.0.5'));
           final String sampleApkSha256 =
               PureDartSha256.hashBytesHex(sampleApkBytes);
 
@@ -263,12 +263,12 @@ void main() {
               req.response.headers.contentType = ContentType.json;
               req.response.write(
                 jsonEncode(<String, Object?>{
-                  'latestVersion': '2.0.4',
+                  'latestVersion': '2.0.5',
                   'minRequiredVersion': '2.0.0',
                   'releaseDate': '2026-12-30',
                   'releaseNotesZh': '主源秒开更新说明',
                   'releaseNotesEn': 'Official mirror release notes',
-                  'androidApkUrl': '$baseHttps/downloads/app-v2.0.4.apk',
+                  'androidApkUrl': '$baseHttps/downloads/app-v2.0.5.apk',
                   'androidApkSha256': sampleApkSha256,
                   'androidApkSizeBytes': sampleApkBytes.length,
                   'iosAppStoreUrl':
@@ -286,24 +286,24 @@ void main() {
               req.response.headers.contentType = ContentType.json;
               req.response.write(
                 jsonEncode(<String, Object?>{
-                  'tag_name': 'v2.0.4',
+                  'tag_name': 'v2.0.5',
                   'published_at': '2026-12-30T08:00:00Z',
                   'html_url':
-                      'https://github.com/shuaichi/FortuneBoot-App/releases/tag/v2.0.4',
+                      'https://github.com/shuaichi/FortuneBoot-App/releases/tag/v2.0.5',
                   'body': 'GitHub 兜底发行说明\n修复若干问题',
                   'assets': <Map<String, Object?>>[
                     <String, Object?>{
-                      'name': 'FortuneBoot-v2.0.4-x86_64.apk',
+                      'name': 'FortuneBoot-v2.0.5-x86_64.apk',
                       'size': 31000000,
                       'browser_download_url':
-                          '$baseHttps/releases/download/v2.0.4/x86_64.apk',
+                          '$baseHttps/releases/download/v2.0.5/x86_64.apk',
                     },
                     <String, Object?>{
-                      'name': 'FortuneBoot-v2.0.4-arm64-v8a.apk',
+                      'name': 'FortuneBoot-v2.0.5-arm64-v8a.apk',
                       'size': sampleApkBytes.length,
                       'digest': 'sha256:$sampleApkSha256',
                       'browser_download_url':
-                          '$baseHttps/releases/download/v2.0.4/arm64-v8a.apk',
+                          '$baseHttps/releases/download/v2.0.5/arm64-v8a.apk',
                     },
                   ],
                 }),
@@ -336,7 +336,7 @@ void main() {
             primaryDecision.manifest?.source,
             equals(AppUpdateSourceKind.officialJson),
           );
-          expect(primaryDecision.manifest?.latestVersion, equals('2.0.4'));
+          expect(primaryDecision.manifest?.latestVersion, equals('2.0.5'));
           expect(observedPaths, equals(<String>['/app-version.json']));
           expect(observedHeaders, hasLength(1));
           final Map<String, List<String>> sentHeaders = observedHeaders.single;
@@ -346,7 +346,7 @@ void main() {
           expect(sentHeaders.containsKey('x-user-id'), isFalse);
           expect(
             sentHeaders['user-agent']?.single,
-            equals('FortuneBoot-App/2.0.3'),
+            equals('FortuneBoot-App/2.0.4'),
           );
 
           // 1B) 主源 404/异常：无感自动切换 GitHub Releases 兜底，去前导 v 并优先匹配 arm64-v8a APK 与 sha256 digest
@@ -359,11 +359,11 @@ void main() {
             fallbackDecision.manifest?.source,
             equals(AppUpdateSourceKind.githubReleasesFallback),
           );
-          expect(fallbackDecision.manifest?.latestVersion, equals('2.0.4'));
+          expect(fallbackDecision.manifest?.latestVersion, equals('2.0.5'));
           expect(fallbackDecision.manifest?.releaseDate, equals('2026-12-30'));
           expect(
             fallbackDecision.manifest?.androidApkUrl,
-            equals('$baseHttps/releases/download/v2.0.4/arm64-v8a.apk'),
+            equals('$baseHttps/releases/download/v2.0.5/arm64-v8a.apk'),
           );
           expect(
             fallbackDecision.manifest?.androidApkSha256,
@@ -408,7 +408,7 @@ void main() {
           expect(
             () => AppReleaseManifest.fromOfficialJson(
               const <String, Object?>{
-                'latestVersion': '2.0.5',
+                'latestVersion': '2.0.6',
                 'androidApkUrl': 'http://fortuneboot.com/insecure.apk',
               },
             ),
@@ -443,21 +443,21 @@ void main() {
             ),
           );
 
-          final SemVerTriplet v202 = SemVerTriplet.parse('2.0.3');
+          final SemVerTriplet v202 = SemVerTriplet.parse('2.0.4');
           expect(
             SemVerTriplet.parse('2.0.1').isStrictlyGreaterThan(v202),
             isFalse,
           );
           expect(
-            SemVerTriplet.parse('v2.0.3').isStrictlyGreaterThan(v202),
-            isFalse,
-          );
-          expect(
-            SemVerTriplet.parse('2.0.3-rc.1').isStrictlyGreaterThan(v202),
-            isFalse,
-          );
-          expect(
             SemVerTriplet.parse('v2.0.4').isStrictlyGreaterThan(v202),
+            isFalse,
+          );
+          expect(
+            SemVerTriplet.parse('2.0.4-rc.1').isStrictlyGreaterThan(v202),
+            isFalse,
+          );
+          expect(
+            SemVerTriplet.parse('v2.0.5').isStrictlyGreaterThan(v202),
             isTrue,
           );
           expect(
@@ -468,7 +468,7 @@ void main() {
           );
 
           DateTime fakeNow = DateTime.utc(2026, 12, 30, 8);
-          String activeRemoteVersion = '2.0.4';
+          String activeRemoteVersion = '2.0.5';
           String? activeMinRequired;
 
           final InMemoryLegacyPreferencesDriver prefs =
@@ -493,13 +493,13 @@ void main() {
             clock: () => fakeNow,
           );
 
-          activeRemoteVersion = '2.0.3';
+          activeRemoteVersion = '2.0.4';
           final AppUpdateCheckDecision sameVer =
               await svc.checkVersion(manual: true);
           expect(sameVer.hasUpdate, isFalse);
           expect(sameVer.shouldPresentModal, isFalse);
 
-          activeRemoteVersion = '2.0.4';
+          activeRemoteVersion = '2.0.5';
           final AppUpdateCheckDecision firstAuto =
               await svc.checkVersion(manual: false);
           expect(firstAuto.hasUpdate, isTrue);
@@ -522,7 +522,7 @@ void main() {
               await svc.checkVersion(manual: false);
           expect(after24hAuto.shouldPresentModal, isTrue);
 
-          await svc.recordSkippedVersion('2.0.4');
+          await svc.recordSkippedVersion('2.0.5');
           final AppUpdateCheckDecision skipped203Auto =
               await svc.checkVersion(manual: false);
           expect(skipped203Auto.isSuppressedBySkipVersion, isTrue);
@@ -532,14 +532,14 @@ void main() {
               await svc.checkVersion(manual: true);
           expect(manualOnSkipped.shouldPresentModal, isTrue);
 
-          activeRemoteVersion = '2.0.5';
+          activeRemoteVersion = '2.0.6';
           final AppUpdateCheckDecision new204Auto =
               await svc.checkVersion(manual: false);
           expect(new204Auto.shouldPresentModal, isTrue);
 
-          await svc.recordSkippedVersion('2.0.5');
+          await svc.recordSkippedVersion('2.0.6');
           await svc.recordSnoozeFor24Hours();
-          activeMinRequired = '2.0.5';
+          activeMinRequired = '2.0.6';
           final AppUpdateCheckDecision forcedDecision =
               await svc.checkVersion(manual: false);
           expect(forcedDecision.isForceUpdate, isTrue);
@@ -601,12 +601,12 @@ void main() {
               _FakeControllableUpdateTransport(
             primaryHandler: (Uri _, Duration _) async => jsonEncode(
               <String, Object?>{
-                'latestVersion': '2.0.4',
+                'latestVersion': '2.0.5',
                 'releaseDate': '2026-12-30',
                 'releaseNotesZh': '1. Android 应用内流式下载与 SHA-256 防篡改校验',
                 'releaseNotesEn': '1. Android streaming update with SHA-256',
                 'androidApkUrl':
-                    'https://fortuneboot.com/downloads/FortuneBoot-v2.0.4.apk',
+                    'https://fortuneboot.com/downloads/FortuneBoot-v2.0.5.apk',
                 'androidApkSha256': expectedSha256,
                 'androidApkSizeBytes': authenticApkPayload.length,
                 'fallbackWebDownloadUrl': 'https://fortuneboot.com',
@@ -658,7 +658,7 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.text('v2.0.3 -> v2.0.4'), findsOneWidget);
+          expect(find.text('v2.0.4 -> v2.0.5'), findsOneWidget);
           expect(find.text('立即下载并安装'), findsOneWidget);
 
           // 交替推进 FakeAsync（驱动 MethodChannel mock 与 UI 帧）与真实 dart:io 文件流
@@ -894,7 +894,7 @@ void main() {
               _FakeControllableUpdateTransport(
             primaryHandler: (Uri _, Duration _) async => jsonEncode(
               <String, Object?>{
-                'latestVersion': '2.0.4',
+                'latestVersion': '2.0.5',
                 'releaseDate': '2026-12-30',
                 'releaseNotesZh': 'iOS App Store 升级体验优化',
                 'releaseNotesEn': 'iOS App Store update improvements',
@@ -994,7 +994,7 @@ void main() {
       );
 
       testWidgets(
-        '5. 设置中心常驻 v2.0.3 与新版徽章、AppLock 解锁 3s 后静默检查、手动已是最新提示及强制更新防关闭保护',
+        '5. 设置中心常驻 v2.0.4 与新版徽章、AppLock 解锁 3s 后静默检查、手动已是最新提示及强制更新防关闭保护',
         (WidgetTester tester) async {
           final ActiveScopeCubit authedScope = ActiveScopeCubit();
           addTearDown(authedScope.close);
@@ -1030,7 +1030,7 @@ void main() {
           appLock.lockImmediately();
           expect(appLock.state.isLocked, isTrue);
 
-          String remoteVersion = '2.0.4';
+          String remoteVersion = '2.0.5';
           String? minReqVersion;
           final _FakeControllableUpdateTransport transport =
               _FakeControllableUpdateTransport(
@@ -1094,7 +1094,7 @@ void main() {
             findsOneWidget,
           );
 
-          // 点击「稍后再说」收起更新面板，进入设置中心核验右侧常驻「v2.0.3」与「有新版 v2.0.4」高亮语义徽章
+          // 点击「稍后再说」收起更新面板，进入设置中心核验右侧常驻「v2.0.4」与「有新版 v2.0.5」高亮语义徽章
           final Finder snoozeBtn = find.byKey(
             const ValueKey<String>('hig_app_update_snooze_btn'),
           );
@@ -1112,15 +1112,15 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.byType(HigSettingsHubModalBody), findsOneWidget);
           expect(find.text('检查版本更新'), findsOneWidget);
-          expect(find.text('v2.0.3'), findsOneWidget);
-          expect(find.text('有新版 v2.0.4'), findsOneWidget);
+          expect(find.text('v2.0.4'), findsOneWidget);
+          expect(find.text('有新版 v2.0.5'), findsOneWidget);
           expect(
             find.byKey(const ValueKey<String>('settings_hub_new_version_badge')),
             findsOneWidget,
           );
 
-          // 5B) 当远端版本为 2.0.3（已是最新）时，手动点击「检查版本更新」给出清晰原生提示「当前已是最新版本 v2.0.3」
-          remoteVersion = '2.0.3';
+          // 5B) 当远端版本为 2.0.4（已是最新）时，手动点击「检查版本更新」给出清晰原生提示「当前已是最新版本 v2.0.4」
+          remoteVersion = '2.0.4';
           final Finder checkRow = find.byKey(
             const ValueKey<String>('settings_hub_check_update_row'),
           );
@@ -1130,12 +1130,12 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             toastCtrl.current?.rawMessage,
-            equals('当前已是最新版本 v2.0.3'),
+            equals('当前已是最新版本 v2.0.4'),
           );
 
-          // 5C) 强制更新保护：当本地版本 2.0.3 低于 minRequiredVersion (2.0.4) 时，隐藏关闭、稍后与跳过，且拦截系统返回键
-          remoteVersion = '2.0.4';
-          minReqVersion = '2.0.4';
+          // 5C) 强制更新保护：当本地版本 2.0.4 低于 minRequiredVersion (2.0.5) 时，隐藏关闭、稍后与跳过，且拦截系统返回键
+          remoteVersion = '2.0.5';
+          minReqVersion = '2.0.5';
           await tester.tap(checkRow);
           await tester.pumpAndSettle();
           expect(updateController.isModalVisible, isTrue);
@@ -1171,10 +1171,10 @@ void main() {
       );
 
       test(
-        '6. 客户端三端版本号统一升级至 2.0.3、原生通道契约完整度、官网示例模板合规性与零第三方插件污染终检',
+        '6. 客户端三端版本号统一升级至 2.0.4、原生通道契约完整度、官网示例模板合规性与零第三方插件污染终检',
         () {
-          expect(AppReleaseVersion.defaultName, equals('2.0.3'));
-          expect(AppReleaseVersion.name, equals('2.0.3'));
+          expect(AppReleaseVersion.defaultName, equals('2.0.4'));
+          expect(AppReleaseVersion.name, equals('2.0.4'));
 
           final String pubspec = File('pubspec.yaml').readAsStringSync();
           final RegExpMatch? pubVer = RegExp(
@@ -1182,12 +1182,12 @@ void main() {
             multiLine: true,
           ).firstMatch(pubspec);
           expect(pubVer, isNotNull);
-          expect(pubVer!.group(1)!.startsWith('2.0.3+'), isTrue);
+          expect(pubVer!.group(1)!.startsWith('2.0.4+'), isTrue);
 
           final String ohosAppJson =
               File('ohos/AppScope/app.json5').readAsStringSync();
           expect(
-            RegExp(r'"versionName"\s*:\s*"2\.0\.3"').hasMatch(ohosAppJson),
+            RegExp(r'"versionName"\s*:\s*"2\.0\.4"').hasMatch(ohosAppJson),
             isTrue,
           );
 
@@ -1212,7 +1212,7 @@ void main() {
           );
           final AppReleaseManifest parsedExample =
               AppReleaseManifest.fromOfficialJson(exampleMap);
-          expect(parsedExample.latestVersion, equals('2.0.3'));
+          expect(parsedExample.latestVersion, equals('2.0.4'));
           expect(parsedExample.minRequiredVersion, equals('2.0.0'));
           expect(parsedExample.androidApkUrl, startsWith('https://'));
           expect(

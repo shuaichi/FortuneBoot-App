@@ -1075,12 +1075,15 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
         ),
         Align(
           alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680.0),
-            child: FractionallySizedBox(
-              heightFactor: 0.90,
-              child: Material(
-                key: const ValueKey<String>('recurring_wizard_card'),
+          child: HigDismissibleSheetSurface(
+            enabled: !state.isSubmitting,
+            onDismiss: widget.cubit.closeWizard,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680.0),
+              child: FractionallySizedBox(
+                heightFactor: 0.90,
+                child: Material(
+                  key: const ValueKey<String>('recurring_wizard_card'),
                 color: surfaces.groupedCanvas,
                 shape: RoundedRectangleBorder(
                   borderRadius: const BorderRadius.vertical(
@@ -1313,6 +1316,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                 ),
               ),
             ),
+            ),
           ),
         ),
       ],
@@ -1469,11 +1473,9 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: surfaces.groupedCanvas,
-      clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
-      ),
+      enableDrag: false,
+      elevation: 0.0,
+      backgroundColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.0),
       builder: (BuildContext sheetContext) {
         final double scale =
             MediaQuery.textScalerOf(sheetContext).scale(10.0) / 10.0;
@@ -1598,9 +1600,15 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
           },
         );
 
-        return Material(
-          color: surfaces.groupedCanvas,
-          child: SafeArea(
+        return HigDismissibleSheetSurface(
+          animateExitBeforeDismiss: false,
+          onDismiss: () => Navigator.of(sheetContext).pop(),
+          child: Material(
+            color: surfaces.groupedCanvas,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(24.0)),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.only(bottom: 18.0),
               child: Column(
@@ -1673,6 +1681,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         );
@@ -1776,19 +1785,22 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: surfaces.sheetNeutral,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22.0)),
-      ),
+      enableDrag: false,
+      elevation: 0.0,
+      backgroundColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.0),
       builder: (BuildContext sheetContext) {
-        return StatefulBuilder(
-          builder: (BuildContext ctx, StateSetter setSheetState) {
-            final String hh = tempHour.toString().padLeft(2, '0');
-            final String mm = tempMinute.toString().padLeft(2, '0');
-            return Material(
-              color: surfaces.sheetNeutral,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(22.0)),
+        return HigDismissibleSheetSurface(
+          animateExitBeforeDismiss: false,
+          onDismiss: () => Navigator.of(sheetContext).pop(),
+          child: StatefulBuilder(
+            builder: (BuildContext ctx, StateSetter setSheetState) {
+              final String hh = tempHour.toString().padLeft(2, '0');
+              final String mm = tempMinute.toString().padLeft(2, '0');
+              return Material(
+                color: surfaces.sheetNeutral,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(22.0)),
+                clipBehavior: Clip.antiAlias,
               child: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 16.0),
@@ -1796,7 +1808,12 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      Row(
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 10.0),
+                        child: HigSheetGrabber(),
+                      ),
+                      HigSheetDragHeaderRegion(
+                        child: Row(
                         children: <Widget>[
                           Expanded(
                             child: Text(
@@ -1821,6 +1838,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                             },
                           ),
                         ],
+                        ),
                       ),
                       const SizedBox(height: 12.0),
                       Text(
@@ -1935,8 +1953,9 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                   ),
                 ),
               ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );

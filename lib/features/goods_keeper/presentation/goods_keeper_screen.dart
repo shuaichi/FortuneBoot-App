@@ -778,11 +778,9 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: surfaces.groupedCanvas,
-      clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
-      ),
+      enableDrag: false,
+      elevation: 0.0,
+      backgroundColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.0),
       builder: (BuildContext sheetContext) {
         final double scale =
             MediaQuery.textScalerOf(sheetContext).scale(10.0) / 10.0;
@@ -891,9 +889,15 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
           },
         );
 
-        return Material(
-          color: surfaces.groupedCanvas,
-          child: SafeArea(
+        return HigDismissibleSheetSurface(
+          animateExitBeforeDismiss: false,
+          onDismiss: () => Navigator.of(sheetContext).pop(),
+          child: Material(
+            color: surfaces.groupedCanvas,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(24.0)),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.only(bottom: 18.0),
               child: Column(
@@ -994,6 +998,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         );
@@ -1397,12 +1402,15 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
         ),
         Align(
           alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680.0),
-            child: FractionallySizedBox(
-              heightFactor: 0.90,
-              child: Material(
-                key: const ValueKey<String>('goods_keeper_form_card'),
+          child: HigDismissibleSheetSurface(
+            enabled: !state.isSubmitting,
+            onDismiss: widget.cubit.closeForm,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680.0),
+              child: FractionallySizedBox(
+                heightFactor: 0.90,
+                child: Material(
+                  key: const ValueKey<String>('goods_keeper_form_card'),
                 color: surfaces.groupedCanvas,
                 shape: RoundedRectangleBorder(
                   borderRadius: const BorderRadius.vertical(
@@ -1920,6 +1928,7 @@ class _GoodsKeeperScreenState extends State<GoodsKeeperScreen> {
                   ),
                 ),
               ),
+            ),
             ),
           ),
         ),

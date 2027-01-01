@@ -1329,15 +1329,17 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         ),
         Align(
           alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680.0),
-            child: FractionallySizedBox(
-              heightFactor: HigSafeAreaMetrics.cappedSheetHeightFactor(
-                mq: MediaQuery.of(context),
-                desiredFactor: 0.90,
-              ),
-              child: Material(
-                key: const ValueKey<String>('bills_13_filters_drawer_panel'),
+          child: HigDismissibleSheetSurface(
+            onDismiss: widget.cubit.toggleFilterPanelExpanded,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680.0),
+              child: FractionallySizedBox(
+                heightFactor: HigSafeAreaMetrics.cappedSheetHeightFactor(
+                  mq: MediaQuery.of(context),
+                  desiredFactor: 0.90,
+                ),
+                child: Material(
+                  key: const ValueKey<String>('bills_13_filters_drawer_panel'),
                 color: surfaces.sheetNeutral,
                 shape: RoundedRectangleBorder(
                   borderRadius: const BorderRadius.vertical(
@@ -1351,8 +1353,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16.0, 12.0, 12.0, 10.0),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8.0),
+                        child: HigSheetGrabber(),
+                      ),
+                      HigSheetDragHeaderRegion(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16.0, 8.0, 12.0, 10.0),
                         child: Row(
                           children: <Widget>[
                             Expanded(
@@ -1391,6 +1398,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                               ),
                             ),
                           ],
+                        ),
                         ),
                       ),
                       Divider(height: 1.0, color: surfaces.cardDivider),
@@ -1769,6 +1777,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                   ),
                 ),
               ),
+            ),
             ),
           ),
         ),
@@ -2202,11 +2211,9 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: surfaces.groupedCanvas,
-      clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
-      ),
+      enableDrag: false,
+      elevation: 0.0,
+      backgroundColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.0),
       builder: (BuildContext sheetContext) {
         final MediaQueryData sheetMq = MediaQuery.of(sheetContext);
         final double mediaHeight = sheetMq.size.height;
@@ -2217,7 +2224,13 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         );
         return FractionallySizedBox(
           heightFactor: targetFactor,
-          child: _BillDetailGroupedSheet(
+          child: HigDismissibleSheetSurface(
+            animateExitBeforeDismiss: false,
+            onDismiss: () => Navigator.of(sheetContext).pop(),
+            child: ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24.0)),
+              child: _BillDetailGroupedSheet(
             initialBill: bill,
             cubit: widget.cubit,
             canMutate: canMutate,
@@ -2244,6 +2257,8 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                 origPrefix: _currencyPrefixFor(linkedBill.currencyCode),
               );
             },
+              ),
+            ),
           ),
         );
       },

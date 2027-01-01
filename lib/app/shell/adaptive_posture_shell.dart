@@ -1772,7 +1772,19 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     offstage: !editorVisible,
                     child: IgnorePointer(
                       ignoring: !editorVisible,
-                      child: StableEditorHost(
+                      child: HigDismissibleSheetSurface(
+                        enabled:
+                            editorVisible && !posture.isEditorAlwaysResident,
+                        direction: posture.shellSlot ==
+                                ShellPostureSlot.p05TabletDualColumn
+                            ? HigSheetDismissDirection.right
+                            : HigSheetDismissDirection.down,
+                        nonHeaderNonScrollTopZoneMaxExtent:
+                            posture.layoutProfile == LayoutProfile.phoneCompact
+                                ? 220.0
+                                : null,
+                        onDismiss: closeEditorSheet,
+                        child: StableEditorHost(
                         key: controllers.stableEditorHostKey,
                         controllers: controllers,
                         posture: posture,
@@ -1794,6 +1806,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                             severity: MaskedToastSeverity.success,
                           );
                         },
+                        ),
                       ),
                     ),
                   ),

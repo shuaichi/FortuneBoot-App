@@ -1814,7 +1814,7 @@ void main() {
             expect(find.text('简体中文'), findsOneWidget);
             expect(find.text('English'), findsOneWidget);
             expect(
-              find.textContaining('FortuneBoot v2.0.3'),
+              find.textContaining('FortuneBoot v2.0.4'),
               findsOneWidget,
             );
           } else if (subView == ShellSecondarySubView.diagnosticsAuditCenter) {
@@ -1886,7 +1886,7 @@ void main() {
         );
         await _pumpAndDrainIo(tester);
         expect(
-          find.text('好记（FortuneBoot）v2.0.3 开源自托管记账客户端'),
+          find.text('好记（FortuneBoot）v2.0.4 开源自托管记账客户端'),
           findsOneWidget,
         );
 

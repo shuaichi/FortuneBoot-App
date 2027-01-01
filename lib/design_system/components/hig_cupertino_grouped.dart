@@ -2,7 +2,9 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:fortuneboot/design_system/components/hig_touch_targets.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
@@ -480,6 +482,559 @@ class HigCupertinoSwitch extends StatelessWidget {
   }
 }
 
+/// Apple HIG Sheet 物理跟手退出方向（底部抽屉向下拖拽收起；平板右侧 Slide-Over 向右拖拽收起）。
+enum HigSheetDismissDirection {
+  down,
+  right,
+}
+
+class _HigSheetDragScope extends InheritedWidget {
+  const _HigSheetDragScope({
+    required this.markHeaderPointer,
+    required super.child,
+  });
+
+  final ValueChanged<int> markHeaderPointer;
+
+  static _HigSheetDragScope? maybeOf(BuildContext context) {
+    return context
+        .getElementForInheritedWidgetOfExactType<_HigSheetDragScope>()
+        ?.widget as _HigSheetDragScope?;
+  }
+
+  @override
+  bool updateShouldNotify(covariant _HigSheetDragScope oldWidget) => false;
+}
+
+/// 标记自定义 Sheet 顶栏为优先拖拽把手区（即便下方列表未滚回顶部，按住顶栏下滑也可即时跟手收起）。
+class HigSheetDragHeaderRegion extends StatelessWidget {
+  const HigSheetDragHeaderRegion({
+    required this.child,
+    super.key,
+  });
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (PointerDownEvent event) {
+        _HigSheetDragScope.maybeOf(context)?.markHeaderPointer(event.pointer);
+      },
+      child: child,
+    );
+  }
+}
+
+/// Apple HIG 统一跟手滑动关闭容器（`UISheetPresentationController` 物理对齐）：
+///
+/// 【工程约束 / 防误报】
+/// 1. 顶栏抓手直拖：凡落点位于 `HigVibrancySheetHeader`、`HigSheetGrabber` 或 `HigSheetDragHeaderRegion` 内，
+///    无论内容列表滚动至何处（或下方为 `CupertinoDatePicker` 滚轮），下滑均 `1:1` 跟手位移并过阈值关闭；
+/// 2. 列表置顶连贯下拉：当内部 `SingleChildScrollView` / `ListView` 已处于顶部（`pixels <= 2.0`）时继续向下拉动，
+///    在越过 `19pt`（高于 `Scrollable` `kTouchSlop = 18pt` 以先行采集 `ScrollNotification`）后无缝接管为整卡跟手下移，
+///    并钳制内部 `BouncingScrollPhysics` 负向回弹以消除双倍位移；若起始时列表处于中途（`pixels > 2.0`）或位于
+///    `FixedExtentMetrics` 滚轮选择器内，则锁定交由内部滚动消费，严防滚回顶部或拨动日期滚轮时误关面板；
+/// 3. 节点恒定与零残留计时器：常驻宿主持有（如 `StableEditorHost`）切换 `enabled: false` 时即时归零偏移与动画，
+///    保持子树结构与 `GlobalKey` 恒定不变（严守 `G-M1-02` 零断焦契约）。
+class HigDismissibleSheetSurface extends StatefulWidget {
+  const HigDismissibleSheetSurface({
+    required this.onDismiss,
+    required this.child,
+    super.key,
+    this.enabled = true,
+    this.direction = HigSheetDismissDirection.down,
+    this.scrollController,
+    this.animateExitBeforeDismiss = true,
+    this.nonHeaderNonScrollTopZoneMaxExtent,
+  });
+
+  final VoidCallback onDismiss;
+  final Widget child;
+  final bool enabled;
+  final HigSheetDismissDirection direction;
+  final ScrollController? scrollController;
+  final bool animateExitBeforeDismiss;
+
+  /// 可选：当非顶栏且未触发任何内部 `ScrollNotification` 时（如带底部固定数字键盘的极速记账台），
+  /// 限制仅距面板顶缘该高度内的非滚动区域允许直接起拖，防止底部高频盲操数字键滑手误关记账台。
+  final double? nonHeaderNonScrollTopZoneMaxExtent;
+
+  @override
+  State<HigDismissibleSheetSurface> createState() =>
+      _HigDismissibleSheetSurfaceState();
+}
+
+class _HigDismissibleSheetSurfaceState extends State<HigDismissibleSheetSurface>
+    with SingleTickerProviderStateMixin {
+  static const double _kHeaderDragSlop = 8.0;
+  static const double _kBodyDragSlop = 19.0;
+  static const double _kFlingVelocityThreshold = 620.0;
+
+  late final AnimationController _settleController;
+  Animation<double>? _offsetAnimation;
+  bool _animatingToDismiss = false;
+
+  double _dragOffset = 0.0;
+  int? _activePointer;
+  int? _lastHeaderPointer;
+  Offset _pointerStartGlobal = Offset.zero;
+  Offset _pointerStartLocal = Offset.zero;
+  Offset _lastPointerGlobal = Offset.zero;
+  VelocityTracker? _velocityTracker;
+
+  bool _touchedHeader = false;
+  bool _observedVerticalScroll = false;
+  bool _gestureLockedOut = false;
+  bool _isDraggingSheet = false;
+  bool _isClampingInnerScroll = false;
+  ScrollPosition? _activeScrollPosition;
+
+  @override
+  void initState() {
+    super.initState();
+    _settleController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 160),
+    )
+      ..addListener(_onAnimationTick)
+      ..addStatusListener(_onAnimationStatus);
+  }
+
+  @override
+  void didUpdateWidget(covariant HigDismissibleSheetSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled &&
+        (oldWidget.enabled || _dragOffset != 0.0 || _settleController.isAnimating)) {
+      _resetImmediate();
+    }
+  }
+
+  @override
+  void dispose() {
+    _settleController
+      ..removeListener(_onAnimationTick)
+      ..removeStatusListener(_onAnimationStatus)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _markHeaderPointer(int pointer) {
+    _lastHeaderPointer = pointer;
+    if (_activePointer == pointer) {
+      _touchedHeader = true;
+    }
+  }
+
+  void _resetImmediate() {
+    _settleController.stop();
+    _offsetAnimation = null;
+    _animatingToDismiss = false;
+    _activePointer = null;
+    _velocityTracker = null;
+    _touchedHeader = false;
+    _observedVerticalScroll = false;
+    _gestureLockedOut = false;
+    _isDraggingSheet = false;
+    _activeScrollPosition = null;
+    if (_dragOffset != 0.0 && mounted) {
+      setState(() {
+        _dragOffset = 0.0;
+      });
+    } else {
+      _dragOffset = 0.0;
+    }
+  }
+
+  void _onAnimationTick() {
+    final Animation<double>? anim = _offsetAnimation;
+    if (anim == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _dragOffset = anim.value;
+    });
+  }
+
+  void _onAnimationStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) {
+      return;
+    }
+    final bool shouldDismiss = _animatingToDismiss;
+    _animatingToDismiss = false;
+    _offsetAnimation = null;
+    setState(() {
+      _dragOffset = 0.0;
+    });
+    if (shouldDismiss) {
+      widget.onDismiss();
+    }
+  }
+
+  double _resolvePanelMainExtent() {
+    final RenderObject? ro = context.findRenderObject();
+    if (ro is RenderBox && ro.hasSize) {
+      return widget.direction == HigSheetDismissDirection.down
+          ? (ro.size.height > 1.0 ? ro.size.height : 480.0)
+          : (ro.size.width > 1.0 ? ro.size.width : 336.0);
+    }
+    return widget.direction == HigSheetDismissDirection.down ? 480.0 : 336.0;
+  }
+
+  bool _isExplicitControllerScrolledDown() {
+    final ScrollController? ctrl = widget.scrollController;
+    if (ctrl == null || !ctrl.hasClients) {
+      return false;
+    }
+    for (final ScrollPosition pos in ctrl.positions) {
+      if (pos.pixels > 2.0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (!widget.enabled || _animatingToDismiss) {
+      return;
+    }
+    if (_activePointer != null) {
+      return;
+    }
+    if (_settleController.isAnimating) {
+      _settleController.stop();
+      _offsetAnimation = null;
+    }
+    _activePointer = event.pointer;
+    _pointerStartGlobal = event.position;
+    _pointerStartLocal = event.localPosition;
+    _lastPointerGlobal = event.position;
+    _touchedHeader = _lastHeaderPointer == event.pointer;
+    _observedVerticalScroll = false;
+    _isDraggingSheet = _dragOffset > 0.5;
+    _activeScrollPosition = null;
+    _gestureLockedOut =
+        !_touchedHeader && !_isDraggingSheet && _isExplicitControllerScrolledDown();
+    if (!_touchedHeader && !_isDraggingSheet && !_gestureLockedOut) {
+      _inspectTouchedScrollablesAtPointerDown(event);
+    }
+    _velocityTracker = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.position);
+  }
+
+  /// 【工程约束 / 防误报】在 `PointerDownEvent` 落点时刻同步预检命中路径上的滚轮视口（`RenderListWheelViewport`）
+  /// 与可见纵向 `ScrollableState` 当前偏移量：彻底消除首帧快速滑动在 `GestureArena` 尚未派发
+  /// `ScrollStartNotification` 前误触发面板下拉关闭，同时确保 `CupertinoDatePicker` 滚轮在任意边界拨动零误关。
+  void _inspectTouchedScrollablesAtPointerDown(PointerDownEvent event) {
+    if (widget.direction != HigSheetDismissDirection.down) {
+      return;
+    }
+    final RenderObject? rootRender = context.findRenderObject();
+    final Set<RenderObject> hitObjects = <RenderObject>{};
+    if (rootRender is RenderBox && rootRender.hasSize) {
+      final BoxHitTestResult hitResult = BoxHitTestResult();
+      rootRender.hitTest(hitResult, position: event.localPosition);
+      for (final HitTestEntry<HitTestTarget> entry in hitResult.path) {
+        final HitTestTarget target = entry.target;
+        if (target is RenderListWheelViewport) {
+          _gestureLockedOut = true;
+          return;
+        }
+        if (target is RenderObject) {
+          hitObjects.add(target);
+        }
+      }
+    }
+
+    void visit(Element element) {
+      if (_gestureLockedOut) {
+        return;
+      }
+      final Widget w = element.widget;
+      if (w is Offstage && w.offstage) {
+        return;
+      }
+      if (w is IgnorePointer && w.ignoring) {
+        return;
+      }
+      if (element is StatefulElement && element.state is ScrollableState) {
+        final ScrollableState scrollable = element.state as ScrollableState;
+        final RenderObject? ro = element.renderObject;
+        final bool containsTouch = ro != null &&
+            (hitObjects.contains(ro) ||
+                (ro is RenderBox &&
+                    ro.attached &&
+                    ro.hasSize &&
+                    ro.size.contains(ro.globalToLocal(event.position))));
+        if (containsTouch && scrollable.position.axis == Axis.vertical) {
+          if (scrollable.widget.physics is FixedExtentScrollPhysics) {
+            _gestureLockedOut = true;
+            return;
+          }
+          if (scrollable.widget.physics is NeverScrollableScrollPhysics ||
+              scrollable.position.physics is NeverScrollableScrollPhysics) {
+            element.visitChildren(visit);
+            return;
+          }
+          _observedVerticalScroll = true;
+          _activeScrollPosition ??= scrollable.position;
+          if (scrollable.position.pixels > 2.0) {
+            _gestureLockedOut = true;
+            return;
+          }
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    (context as Element).visitChildren(visit);
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (!widget.enabled ||
+        event.pointer != _activePointer ||
+        _animatingToDismiss ||
+        _gestureLockedOut) {
+      return;
+    }
+    _velocityTracker?.addPosition(event.timeStamp, event.position);
+    final Offset totalDelta = event.position - _pointerStartGlobal;
+    final Offset stepDelta = event.position - _lastPointerGlobal;
+    _lastPointerGlobal = event.position;
+
+    final bool isDownMode = widget.direction == HigSheetDismissDirection.down;
+    final double primaryTotal = isDownMode ? totalDelta.dy : totalDelta.dx;
+    final double crossTotal =
+        (isDownMode ? totalDelta.dx : totalDelta.dy).abs();
+    final double primaryStep = isDownMode ? stepDelta.dy : stepDelta.dx;
+    final double slop = _touchedHeader ? _kHeaderDragSlop : _kBodyDragSlop;
+
+    if (!_isDraggingSheet) {
+      // 横向滑动优先锁定放行（如分段控件、横滑芯片）
+      if (crossTotal > _kHeaderDragSlop && crossTotal >= primaryTotal.abs()) {
+        _gestureLockedOut = true;
+        return;
+      }
+      // 非顶栏区域向上推（即向下浏览列表内容）时整段手势放行给内部滚动视图
+      if (!_touchedHeader && primaryTotal < -_kHeaderDragSlop) {
+        _gestureLockedOut = true;
+        return;
+      }
+      if (primaryTotal < slop) {
+        return;
+      }
+      if (primaryTotal <= crossTotal * 1.15) {
+        _gestureLockedOut = true;
+        return;
+      }
+      if (isDownMode &&
+          !_touchedHeader &&
+          !_observedVerticalScroll &&
+          widget.nonHeaderNonScrollTopZoneMaxExtent != null &&
+          _pointerStartLocal.dy > widget.nonHeaderNonScrollTopZoneMaxExtent!) {
+        _gestureLockedOut = true;
+        return;
+      }
+      _isDraggingSheet = true;
+      final double maxExtent = _resolvePanelMainExtent();
+      final double initialOffset = (primaryTotal - slop).clamp(0.0, maxExtent);
+      _clampInnerScrollToTopIfNeeded();
+      setState(() {
+        _dragOffset = initialOffset;
+      });
+      return;
+    }
+
+    final double maxExtent = _resolvePanelMainExtent();
+    final double nextOffset = (_dragOffset + primaryStep).clamp(0.0, maxExtent);
+    _clampInnerScrollToTopIfNeeded();
+    if (nextOffset != _dragOffset) {
+      setState(() {
+        _dragOffset = nextOffset;
+      });
+    }
+  }
+
+  void _clampInnerScrollToTopIfNeeded() {
+    if (!_isDraggingSheet ||
+        _isClampingInnerScroll ||
+        widget.direction != HigSheetDismissDirection.down) {
+      return;
+    }
+    final ScrollPosition? pos = _activeScrollPosition;
+    if (pos != null &&
+        pos.hasPixels &&
+        pos.pixels != 0.0 &&
+        pos.minScrollExtent <= 0.0 &&
+        pos.maxScrollExtent >= 0.0) {
+      _isClampingInnerScroll = true;
+      try {
+        pos.jumpTo(0.0);
+      } finally {
+        _isClampingInnerScroll = false;
+      }
+    }
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    if (event.pointer != _activePointer) {
+      return;
+    }
+    _velocityTracker?.addPosition(event.timeStamp, event.position);
+    final Velocity velocity =
+        _velocityTracker?.getVelocity() ?? Velocity.zero;
+    final bool isDownMode = widget.direction == HigSheetDismissDirection.down;
+    final double primaryVelocity = isDownMode
+        ? velocity.pixelsPerSecond.dy
+        : velocity.pixelsPerSecond.dx;
+
+    final bool wasDragging = _isDraggingSheet;
+    _activePointer = null;
+    _lastHeaderPointer = null;
+    _velocityTracker = null;
+    _touchedHeader = false;
+    _observedVerticalScroll = false;
+    _gestureLockedOut = false;
+    _isDraggingSheet = false;
+    _activeScrollPosition = null;
+
+    if (!widget.enabled || !wasDragging || _dragOffset <= 0.5) {
+      if (_dragOffset != 0.0 && mounted) {
+        setState(() {
+          _dragOffset = 0.0;
+        });
+      }
+      return;
+    }
+
+    final double panelExtent = _resolvePanelMainExtent();
+    final double distanceThreshold =
+        math.min(108.0, math.max(56.0, panelExtent * 0.20));
+    final bool shouldDismiss = _dragOffset >= distanceThreshold ||
+        (_dragOffset >= 24.0 && primaryVelocity >= _kFlingVelocityThreshold);
+
+    if (shouldDismiss) {
+      if (!widget.animateExitBeforeDismiss) {
+        widget.onDismiss();
+        return;
+      }
+      _animatingToDismiss = true;
+      _settleController.duration = const Duration(milliseconds: 140);
+      _offsetAnimation = Tween<double>(
+        begin: _dragOffset,
+        end: panelExtent,
+      ).animate(
+        CurvedAnimation(
+          parent: _settleController,
+          curve: Curves.easeInCubic,
+        ),
+      );
+      _settleController.forward(from: 0.0);
+    } else {
+      _animatingToDismiss = false;
+      _settleController.duration = const Duration(milliseconds: 170);
+      _offsetAnimation = Tween<double>(
+        begin: _dragOffset,
+        end: 0.0,
+      ).animate(
+        CurvedAnimation(
+          parent: _settleController,
+          curve: Curves.easeOutCubic,
+        ),
+      );
+      _settleController.forward(from: 0.0);
+    }
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    if (event.pointer != _activePointer) {
+      return;
+    }
+    _activePointer = null;
+    _lastHeaderPointer = null;
+    _velocityTracker = null;
+    _touchedHeader = false;
+    _observedVerticalScroll = false;
+    _gestureLockedOut = false;
+    _isDraggingSheet = false;
+    _activeScrollPosition = null;
+    if (_dragOffset > 0.5 && mounted) {
+      _animatingToDismiss = false;
+      _settleController.duration = const Duration(milliseconds: 150);
+      _offsetAnimation = Tween<double>(
+        begin: _dragOffset,
+        end: 0.0,
+      ).animate(
+        CurvedAnimation(
+          parent: _settleController,
+          curve: Curves.easeOutCubic,
+        ),
+      );
+      _settleController.forward(from: 0.0);
+    }
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (!widget.enabled ||
+        _activePointer == null ||
+        _isClampingInnerScroll ||
+        widget.direction != HigSheetDismissDirection.down) {
+      return false;
+    }
+    if (notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    // 日期/时间滚轮选择器（CupertinoDatePicker / CupertinoPicker）内拨动滚轮绝不误触发关闭面板
+    if (notification.metrics is FixedExtentMetrics) {
+      if (!_touchedHeader && !_isDraggingSheet) {
+        _gestureLockedOut = true;
+      }
+      return false;
+    }
+    _observedVerticalScroll = true;
+    final BuildContext? scrollCtx = notification.context;
+    if (scrollCtx != null) {
+      _activeScrollPosition ??= Scrollable.maybeOf(scrollCtx)?.position;
+    }
+    if (!_touchedHeader && !_isDraggingSheet && notification.metrics.pixels > 2.0) {
+      _gestureLockedOut = true;
+      return false;
+    }
+    if (_isDraggingSheet) {
+      _clampInnerScrollToTopIfNeeded();
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Offset translateOffset = !widget.enabled || _dragOffset == 0.0
+        ? Offset.zero
+        : (widget.direction == HigSheetDismissDirection.down
+            ? Offset(0.0, _dragOffset)
+            : Offset(_dragOffset, 0.0));
+
+    return _HigSheetDragScope(
+      markHeaderPointer: _markHeaderPointer,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _handleScrollNotification,
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _handlePointerDown,
+          onPointerMove: _handlePointerMove,
+          onPointerUp: _handlePointerUp,
+          onPointerCancel: _handlePointerCancel,
+          child: Transform.translate(
+            offset: translateOffset,
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Apple Sheet 顶缘标准 `36×5pt` 圆角胶囊拖拽指示条（亮色 `#CBD5E1`，暗色 `#475569`）。
 class HigSheetGrabber extends StatelessWidget {
   const HigSheetGrabber({super.key});
@@ -488,16 +1043,18 @@ class HigSheetGrabber extends StatelessWidget {
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
     final bool isDark = semantic.brightness == Brightness.dark;
-    return Center(
-      child: SizedBox(
-        width: 36.0,
-        height: 5.0,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: isDark
-                ? HigColorTokens.mutedSlateLight
-                : semantic.surfaces.inputBorder,
-            borderRadius: BorderRadius.circular(999.0),
+    return HigSheetDragHeaderRegion(
+      child: Center(
+        child: SizedBox(
+          width: 36.0,
+          height: 5.0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: isDark
+                  ? HigColorTokens.mutedSlateLight
+                  : semantic.surfaces.inputBorder,
+              borderRadius: BorderRadius.circular(999.0),
+            ),
           ),
         ),
       ),
@@ -609,9 +1166,10 @@ class HigVibrancySheetHeader extends StatelessWidget {
         semantic.surfaces.elevatedBarSurface.withValues(alpha: 0.92);
     final Color bottomHairlineColor = semantic.surfaces.cardDivider;
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
+    return HigSheetDragHeaderRegion(
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: glassFill,
@@ -640,6 +1198,7 @@ class HigVibrancySheetHeader extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

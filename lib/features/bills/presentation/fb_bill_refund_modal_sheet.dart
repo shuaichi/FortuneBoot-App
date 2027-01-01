@@ -40,11 +40,9 @@ class FbBillRefundModalSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor:
-          FortuneSemanticTheme.of(context).surfaces.sheetNeutral,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
-      ),
+      enableDrag: false,
+      elevation: 0.0,
+      backgroundColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.0),
       builder: (BuildContext sheetCtx) {
         final Widget sheet = FbBillRefundModalSheet(
           sourceExpenseBill: sourceExpenseBill,
@@ -307,36 +305,53 @@ class _FbBillRefundModalSheetState extends State<FbBillRefundModalSheet> {
     return Padding(
       key: ValueKey<String>('bill_refund_modal_sheet_${src.billId}'),
       padding: EdgeInsets.only(bottom: bottomInset),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Row(
+      child: HigDismissibleSheetSurface(
+        enabled: !_isSubmitting,
+        animateExitBeforeDismiss: false,
+        onDismiss: () => Navigator.of(context).pop(false),
+        child: Material(
+          color: surfaces.sheetNeutral,
+          borderRadius:
+              const BorderRadius.vertical(top: Radius.circular(24.0)),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16.0, 10.0, 16.0, 20.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    context.t('bills.refund.sheet_title'),
-                    style: TextStyle(
-                      fontSize: 17.0,
-                      fontWeight: FontWeight.w700,
-                      color: surfaces.headlineInk,
-                    ),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 10.0),
+                  child: HigSheetGrabber(),
+                ),
+                HigSheetDragHeaderRegion(
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          context.t('bills.refund.sheet_title'),
+                          style: TextStyle(
+                            fontSize: 17.0,
+                            fontWeight: FontWeight.w700,
+                            color: surfaces.headlineInk,
+                          ),
+                        ),
+                      ),
+                      HigTouchTarget(
+                        key: const ValueKey<String>('bill_refund_modal_close_btn'),
+                        semanticsLabel: context.t('bills.refund.sheet_title'),
+                        onTap: _isSubmitting
+                            ? null
+                            : () => Navigator.of(context).pop(false),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 20.0,
+                          color: surfaces.mutedInk,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                HigTouchTarget(
-                  key: const ValueKey<String>('bill_refund_modal_close_btn'),
-                  semanticsLabel: context.t('bills.refund.sheet_title'),
-                  onTap: () => Navigator.of(context).pop(false),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 20.0,
-                    color: surfaces.mutedInk,
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 10.0),
             // 顶部原支出摘要卡 + 一键全额退回胶囊
             DecoratedBox(
@@ -645,7 +660,9 @@ class _FbBillRefundModalSheetState extends State<FbBillRefundModalSheet> {
                 ),
               ),
             ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );

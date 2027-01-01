@@ -65,6 +65,7 @@ class HigAdaptiveModal extends StatelessWidget {
     late final BoxConstraints modalConstraints;
     late final BorderRadius borderRadius;
     bool isBottomSheet = false;
+    bool isSlideOverRight = false;
 
     switch (posture.layoutProfile) {
       case LayoutProfile.foldableDualScreen:
@@ -107,6 +108,7 @@ class HigAdaptiveModal extends StatelessWidget {
           );
           borderRadius = BorderRadius.zero;
         } else if (tabletDualStyle == HigTabletDualModalStyle.slideOver336) {
+          isSlideOverRight = true;
           alignment = Alignment.centerRight;
           modalConstraints = BoxConstraints.tightFor(
             width: math.min(336.0, viewport.width),
@@ -227,8 +229,16 @@ class HigAdaptiveModal extends StatelessWidget {
           ),
           Align(
             alignment: alignment,
-            child: ConstrainedBox(
-              key: const ValueKey<String>('hig_adaptive_modal_card'),
+            child: HigDismissibleSheetSurface(
+              enabled:
+                  dismissible && !fullScreenLightbox && (isBottomSheet || isSlideOverRight),
+              direction: isSlideOverRight
+                  ? HigSheetDismissDirection.right
+                  : HigSheetDismissDirection.down,
+              scrollController: bodyScrollController,
+              onDismiss: onClose,
+              child: ConstrainedBox(
+                key: const ValueKey<String>('hig_adaptive_modal_card'),
               constraints: modalConstraints,
               child: DecoratedBox(
                 decoration: ShapeDecoration(
@@ -299,6 +309,7 @@ class HigAdaptiveModal extends StatelessWidget {
                           ],
                         ),
                 ),
+              ),
               ),
             ),
           ),

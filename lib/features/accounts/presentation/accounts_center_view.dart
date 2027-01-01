@@ -85,10 +85,9 @@ class AccountsCenterView extends StatefulWidget {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: surfaces.sheetNeutral,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26.0)),
-      ),
+      enableDrag: false,
+      elevation: 0.0,
+      backgroundColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.0),
       builder: (BuildContext sheetCtx) {
         final MediaQueryData mq = MediaQuery.of(sheetCtx);
         final double bottomInset = mq.viewInsets.bottom;
@@ -103,7 +102,17 @@ class AccountsCenterView extends StatefulWidget {
             child: BlocBuilder<AccountsCubit, AccountsCenterState>(
               bloc: cubit,
               builder: (BuildContext ctx, AccountsCenterState state) {
-                return _AccountFormEditorCard(
+                return HigDismissibleSheetSurface(
+                  enabled: !state.isMutating,
+                  animateExitBeforeDismiss: false,
+                  onDismiss: () => Navigator.of(sheetCtx).pop(),
+                  child: Material(
+                    color: surfaces.sheetNeutral,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(26.0),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: _AccountFormEditorCard(
                   key: const ValueKey<String>('account_modal_sheet_create_form'),
                   groupId: cubit.currentGroupId ?? 1,
                   defaultCurrency: cubit.currentBaseCurrency,
@@ -122,6 +131,8 @@ class AccountsCenterView extends StatefulWidget {
                     }
                   },
                   onSubmitModify: cubit.submitModifyAccount,
+                    ),
+                  ),
                 );
               },
             ),
@@ -369,10 +380,13 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                 child: FractionallySizedBox(
                   heightFactor: 0.90,
                   widthFactor: 1.0,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560.0),
-                    child: ClipRRect(
-                      key: const ValueKey<String>('account_editor_modal_sheet'),
+                  child: HigDismissibleSheetSurface(
+                    enabled: !state.isMutating,
+                    onDismiss: cubit.closeAccountForm,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560.0),
+                      child: ClipRRect(
+                        key: const ValueKey<String>('account_editor_modal_sheet'),
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(26.0),
                       ),
@@ -398,6 +412,7 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
                           onSubmitModify: cubit.submitModifyAccount,
                         ),
                       ),
+                    ),
                     ),
                   ),
                 ),
@@ -646,11 +661,9 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: surfaces.groupedCanvas,
-      clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
-      ),
+      enableDrag: false,
+      elevation: 0.0,
+      backgroundColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.0),
       builder: (BuildContext sheetContext) {
         final MediaQueryData sheetMq = MediaQuery.of(sheetContext);
         final double desiredFactor =
@@ -661,11 +674,19 @@ class _AccountsCenterViewState extends State<AccountsCenterView> {
         );
         return FractionallySizedBox(
           heightFactor: targetFactor,
-          child: _AccountDetailGroupedSheet(
-            initialAccount: account,
-            cubit: cubit,
-            canMutateAccount: canMutateAccount,
-            canAdjustBalance: canAdjustBalance,
+          child: HigDismissibleSheetSurface(
+            animateExitBeforeDismiss: false,
+            onDismiss: () => Navigator.of(sheetContext).pop(),
+            child: ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24.0)),
+              child: _AccountDetailGroupedSheet(
+                initialAccount: account,
+                cubit: cubit,
+                canMutateAccount: canMutateAccount,
+                canAdjustBalance: canAdjustBalance,
+              ),
+            ),
           ),
         );
       },

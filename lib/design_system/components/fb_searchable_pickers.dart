@@ -527,8 +527,13 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
                         ? mq.viewInsets.bottom
                         : 0.0,
                   ),
-                  child: ConstrainedBox(
-                    key: const ValueKey<String>('fb_adaptive_picker_sheet_card'),
+                  child: HigDismissibleSheetSurface(
+                    enabled:
+                        posture.layoutProfile == LayoutProfile.phoneCompact,
+                    animateExitBeforeDismiss: false,
+                    onDismiss: () => Navigator.of(dialogContext).maybePop(),
+                    child: ConstrainedBox(
+                      key: const ValueKey<String>('fb_adaptive_picker_sheet_card'),
                     constraints: panelConstraints,
                     child: Material(
                       type: MaterialType.transparency,
@@ -556,6 +561,7 @@ Future<R?> showFbAdaptivePickerOverlay<R>({
                           child: builder(dialogContext),
                         ),
                       ),
+                    ),
                     ),
                   ),
                 ),

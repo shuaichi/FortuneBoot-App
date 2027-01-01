@@ -829,8 +829,8 @@ void main() {
           expect(firstJson['nodeType'], equals('APP'));
           expect(firstJson['installId'], equals(persistedInstallId));
           expect(firstJson['platform'], equals('IOS'));
-          expect(firstJson['appVersion'], equals('2.0.3'));
-          expect(firstJson['buildNumber'], equals('2027010101'));
+          expect(firstJson['appVersion'], equals('2.0.4'));
+          expect(firstJson['buildNumber'], equals('2027010102'));
           expect((firstJson['osVersion']! as String).length, lessThanOrEqualTo(64));
           expect((firstJson['locale']! as String).isNotEmpty, isTrue);
           expect(firstJson['tzOffsetMinutes'], isA<int>());
@@ -1033,7 +1033,7 @@ void main() {
               req.response.headers.contentType = ContentType.json;
               req.response.write(
                 jsonEncode(<String, Object?>{
-                  'latestVersion': '2.0.3',
+                  'latestVersion': '2.0.4',
                   'releaseDate': '2026-12-30',
                   'releaseNotesZh': '当前已是最新封版',
                   'releaseNotesEn': 'Up to date',
@@ -1050,10 +1050,10 @@ void main() {
               req.response.headers.contentType = ContentType.json;
               req.response.write(
                 jsonEncode(<String, Object?>{
-                  'tag_name': 'v2.0.3',
+                  'tag_name': 'v2.0.4',
                   'published_at': '2026-12-30T10:00:00Z',
                   'html_url':
-                      'https://github.com/shuaichi/FortuneBoot-App/releases/tag/v2.0.3',
+                      'https://github.com/shuaichi/FortuneBoot-App/releases/tag/v2.0.4',
                   'body': 'GitHub fallback notes',
                   'assets': const <Object>[],
                 }),
@@ -1167,7 +1167,7 @@ void main() {
           );
           expect(
             officialVerPkt.headersLower['x-fortune-version']?.single,
-            equals('2.0.3'),
+            equals('2.0.4'),
           );
 
           final _CapturedHttpPacket githubFallbackPkt = capturedPackets[3];
@@ -1368,13 +1368,13 @@ void main() {
           });
 
           // 4A) 版本号保持 2.0.2 (2027010101) 不变
-          expect(AppReleaseVersion.defaultName, equals('2.0.3'));
-          expect(AppReleaseVersion.defaultBuild, equals('2027010101'));
-          expect(AppReleaseVersion.name, equals('2.0.3'));
-          expect(AppReleaseVersion.build, equals('2027010101'));
+          expect(AppReleaseVersion.defaultName, equals('2.0.4'));
+          expect(AppReleaseVersion.defaultBuild, equals('2027010102'));
+          expect(AppReleaseVersion.name, equals('2.0.4'));
+          expect(AppReleaseVersion.build, equals('2027010102'));
           final String pubspecContent = File('pubspec.yaml').readAsStringSync();
           expect(
-            pubspecContent.contains('version: 2.0.3+2027010101'),
+            pubspecContent.contains('version: 2.0.4+2027010102'),
             isTrue,
           );
 

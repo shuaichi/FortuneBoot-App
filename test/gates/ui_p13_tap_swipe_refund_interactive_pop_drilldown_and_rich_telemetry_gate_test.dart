@@ -707,8 +707,8 @@ void main() {
     test(
       'AppReleaseVersion v2.0.3、默认 iOS 商店链接 id6745729066、私有域名零泄露、HTTP 200 原子扣减 / 500 保留与 1 分钟限流',
       () async {
-        expect(AppReleaseVersion.name, equals('2.0.3'));
-        expect(AppReleaseVersion.build, equals('2027010101'));
+        expect(AppReleaseVersion.name, equals('2.0.4'));
+        expect(AppReleaseVersion.build, equals('2027010102'));
         expect(
           AppReleaseManifest.defaultIosAppStoreUrl,
           equals('itms-apps://itunes.apple.com/app/id6745729066'),
@@ -807,7 +807,7 @@ void main() {
         expect(rawWire.contains('46084'), isFalse);
 
         final Map<String, Object?> sent = capturedBodies.last;
-        expect(sent['appVersion'], equals('2.0.3'));
+        expect(sent['appVersion'], equals('2.0.4'));
         expect(
           AnonymousInstallIdStore.isValidRfc4122UuidV4('${sent['batchId']}'),
           isTrue,

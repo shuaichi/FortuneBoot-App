@@ -216,14 +216,21 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
 
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: surfaces.sheetNeutral,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
-      ),
+      enableDrag: false,
+      elevation: 0.0,
+      backgroundColor: HigColorTokens.oledCanvasDark.withValues(alpha: 0.0),
       builder: (BuildContext sheetCtx) {
-        return SafeArea(
-          child: SizedBox(
-            height: 290.0,
+        return HigDismissibleSheetSurface(
+          animateExitBeforeDismiss: false,
+          onDismiss: () => Navigator.of(sheetCtx).pop(),
+          child: Material(
+            color: surfaces.sheetNeutral,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(24.0)),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              child: SizedBox(
+                height: 290.0,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -310,6 +317,8 @@ class _BalanceAdjustModalState extends State<BalanceAdjustModal> {
                   ),
                 ),
               ],
+            ),
+              ),
             ),
           ),
         );
