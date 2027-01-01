@@ -84,8 +84,7 @@ Widget _buildFiveThemesHarness({
                       Expanded(
                         child: HigNumericKeypad(
                           expressionPreview: '128',
-                          commitLabel: '完成入账',
-                          commitEnabled: true,
+                          evaluatedPreview: '',
                           onKeyTap: (_) {},
                           onEvaluateTap: () {},
                           onCommitTap: () {},

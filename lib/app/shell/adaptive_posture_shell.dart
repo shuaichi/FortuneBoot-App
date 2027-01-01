@@ -40,7 +40,14 @@ enum ShellSecondarySubView {
   recurringBillsCenter,
   currenciesCenter,
   billImportExportCenter,
+  passwordChangeCenter,
   diagnosticsAuditCenter,
+}
+
+/// 二级管理页面的来源浮层上下文标识（用于返回时无缝还原展开态的设置与账本管理中心 Sheet 及原滚动位置）。
+enum ShellOriginModalKind {
+  none,
+  settingsHub,
 }
 
 /// 五姿态六档自适应应用外壳（`AdaptivePostureShell` · 1:1 复刻《卷 A》五姿态离线视觉交互原型）。
@@ -172,10 +179,25 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
   ShellSecondarySubView _activeSubView = ShellSecondarySubView.none;
   final List<ShellSecondarySubView> _subViewHistory =
       <ShellSecondarySubView>[];
+  ShellOriginModalKind _subViewOriginModal = ShellOriginModalKind.none;
+  double _savedSettingsHubScrollOffset = 0.0;
+  ScrollController? _settingsHubScrollController;
+  ScrollController? _previewSettingsHubScrollController;
+  final GlobalKey<HigInteractiveCupertinoPopStackState>
+      _interactivePopStackKey =
+      GlobalKey<HigInteractiveCupertinoPopStackState>(
+    debugLabel: 'shell_interactive_cupertino_pop_stack',
+  );
   int _assetsTabSegmentIndex = 0;
 
   List<ShellSecondarySubView> get subViewHistory =>
       List<ShellSecondarySubView>.unmodifiable(_subViewHistory);
+
+  ShellOriginModalKind get activeSubViewOriginModal => _subViewOriginModal;
+
+  double get savedSettingsHubScrollOffset => _savedSettingsHubScrollOffset;
+
+  bool get isSettingsHubOpen => _isSettingsHubOpen;
 
   EditorControllerRegistry get controllers =>
       widget.editorRegistry ?? _internalRegistry;
@@ -738,6 +760,10 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     _listeningAppUpdateController?.removeListener(_onAppUpdateControllerChanged);
     _listeningAppUpdateController = null;
     _ownedAppUpdateController?.dispose();
+    _settingsHubScrollController?.dispose();
+    _settingsHubScrollController = null;
+    _previewSettingsHubScrollController?.dispose();
+    _previewSettingsHubScrollController = null;
     _primaryPageController.dispose();
     if (widget.editorRegistry == null) {
       _internalRegistry.dispose();
@@ -845,8 +871,100 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     }
   }
 
-  void openSettingsHubSheet() {
+  ScrollController _ensureActiveSettingsHubScrollController() {
+    final ScrollController? existing = _settingsHubScrollController;
+    if (existing != null) {
+      return existing;
+    }
+    final ScrollController created = ScrollController(
+      initialScrollOffset: _savedSettingsHubScrollOffset,
+    );
+    created.addListener(() {
+      if (created.hasClients) {
+        _savedSettingsHubScrollOffset = created.offset;
+      }
+    });
+    _settingsHubScrollController = created;
+    return created;
+  }
+
+  void _recreateSettingsHubScrollControllerAtSavedOffset() {
+    _settingsHubScrollController?.dispose();
+    final ScrollController created = ScrollController(
+      initialScrollOffset: _savedSettingsHubScrollOffset,
+    );
+    created.addListener(() {
+      if (created.hasClients) {
+        _savedSettingsHubScrollOffset = created.offset;
+      }
+    });
+    _settingsHubScrollController = created;
+  }
+
+  ScrollController _ensurePreviewSettingsHubScrollController() {
+    final ScrollController? existing = _previewSettingsHubScrollController;
+    if (existing != null) {
+      if (existing.hasClients &&
+          (existing.offset - _savedSettingsHubScrollOffset).abs() > 0.5) {
+        existing.jumpTo(
+          _savedSettingsHubScrollOffset.clamp(
+            0.0,
+            existing.position.maxScrollExtent,
+          ),
+        );
+      }
+      return existing;
+    }
+    final ScrollController created = ScrollController(
+      initialScrollOffset: _savedSettingsHubScrollOffset,
+    );
+    _previewSettingsHubScrollController = created;
+    return created;
+  }
+
+  void _captureSettingsHubOriginBeforePush() {
+    if (_isSettingsHubOpen) {
+      final ScrollController? ctrl = _settingsHubScrollController;
+      if (ctrl != null && ctrl.hasClients) {
+        _savedSettingsHubScrollOffset = ctrl.offset;
+      }
+      _subViewOriginModal = ShellOriginModalKind.settingsHub;
+      _previewSettingsHubScrollController?.dispose();
+      _previewSettingsHubScrollController = null;
+    } else if (_activeSubView == ShellSecondarySubView.none) {
+      _subViewOriginModal = ShellOriginModalKind.none;
+    }
+  }
+
+  void _recordFeatureSubViewTelemetry(ShellSecondarySubView target) {
+    switch (target) {
+      case ShellSecondarySubView.financeOrdersCenter:
+        TelemetryCounterAccumulator.record(
+          TelemetryEventKeys.featureFinanceOrders,
+        );
+      case ShellSecondarySubView.goodsKeeperCenter:
+        TelemetryCounterAccumulator.record(
+          TelemetryEventKeys.featureGoodsKeeper,
+        );
+      case ShellSecondarySubView.recurringBillsCenter:
+        TelemetryCounterAccumulator.record(
+          TelemetryEventKeys.featureRecurringBills,
+        );
+      case ShellSecondarySubView.currenciesCenter:
+        TelemetryCounterAccumulator.record(
+          TelemetryEventKeys.featureFxCurrencies,
+        );
+      default:
+        break;
+    }
+  }
+
+  void openSettingsHubSheet({bool preserveScrollOffset = false}) {
     _dismissActiveReceiptBanner();
+    if (!preserveScrollOffset) {
+      _savedSettingsHubScrollOffset = 0.0;
+    }
+    _recreateSettingsHubScrollControllerAtSavedOffset();
     setState(() {
       _isQuickActionMenuOpen = false;
       _isBookSwitcherOpen = false;
@@ -858,6 +976,8 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
 
   void closeSettingsHubSheet() {
     if (_isSettingsHubOpen) {
+      _savedSettingsHubScrollOffset = 0.0;
+      _subViewOriginModal = ShellOriginModalKind.none;
       setState(() => _isSettingsHubOpen = false);
     }
   }
@@ -945,8 +1065,88 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         _activeSubView = _subViewHistory.removeLast();
       } else {
         _activeSubView = ShellSecondarySubView.none;
+        if (_subViewOriginModal == ShellOriginModalKind.settingsHub) {
+          _subViewOriginModal = ShellOriginModalKind.none;
+          _recreateSettingsHubScrollControllerAtSavedOffset();
+          _isQuickActionMenuOpen = false;
+          _isBookSwitcherOpen = false;
+          _isAccountSwitcherOpen = false;
+          _isAdaptiveDialogOpen = false;
+          _isSettingsHubOpen = true;
+        }
       }
     });
+  }
+
+  bool _hasOpenInnerSubViewSheetOrWizard(BuildContext context) {
+    final PostureMetrics posture =
+        PostureMetrics.fromMediaQuery(MediaQuery.of(context));
+    if (_activeSubView == ShellSecondarySubView.groupsBooksGovernance &&
+        _resolveGroupsBooksCubit(context).handleSystemBack()) {
+      return true;
+    }
+    if (_activeSubView == ShellSecondarySubView.accountsCenter) {
+      final AccountsCubit acc = _resolveAccountsCubit(context);
+      if (acc.state.editorMode != AccountEditorMode.hidden) {
+        acc.closeAccountForm();
+        return true;
+      }
+      if (acc.state.isRecycleBinOpen) {
+        acc.toggleRecycleBinSection();
+        return true;
+      }
+    }
+    if (_activeSubView == ShellSecondarySubView.financeOrdersCenter) {
+      final FinanceOrdersCubit foc = _resolveFinanceOrdersCubit(context);
+      if (foc.state.isOrderFormSheetOpen) {
+        foc.closeOrderFormSheet();
+        return true;
+      }
+      if (foc.state.isReconciliationWorkbenchOpen) {
+        foc.closeReconciliationWorkbench();
+        return true;
+      }
+      if (posture.viewportSize.width < 840.0 &&
+          foc.state.selectedOrderId != null) {
+        foc.clearSelectedOrder();
+        return true;
+      }
+    }
+    if (_activeSubView == ShellSecondarySubView.goodsKeeperCenter) {
+      final GoodsKeeperCubit gkc = _resolveGoodsKeeperCubit(context);
+      if (gkc.state.form.isOpen) {
+        gkc.closeForm();
+        return true;
+      }
+    }
+    if (_activeSubView == ShellSecondarySubView.recurringBillsCenter) {
+      final RecurringBillsCubit rbc = _resolveRecurringBillsCubit(context);
+      if (rbc.state.form.isOpen) {
+        rbc.closeWizard();
+        return true;
+      }
+      if (rbc.state.selectedLogRuleId != null) {
+        rbc.closeLogsPanel();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _handleTopBarSubViewBackTap() {
+    if (!mounted) {
+      return;
+    }
+    if (_hasOpenInnerSubViewSheetOrWizard(context)) {
+      return;
+    }
+    final HigInteractiveCupertinoPopStackState? popStack =
+        _interactivePopStackKey.currentState;
+    if (popStack != null) {
+      popStack.animatePopOut();
+    } else {
+      _popSubViewOrReturnToMainStage();
+    }
   }
 
   void _handleSettingsHubConfirmedSafeLogout(BuildContext context) {
@@ -970,6 +1170,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     final BillImportExportCubit ieCubit = _resolveBillImportExportCubit(context);
     ieCubit.syncExportFilter(billsCubit.state.filter);
     final bool fromTopOverlay = _isSettingsHubOpen || _isBookSwitcherOpen;
+    _captureSettingsHubOriginBeforePush();
     setState(() {
       _isSettingsHubOpen = false;
       _isBookSwitcherOpen = false;
@@ -988,11 +1189,17 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     _dismissActiveReceiptBanner();
     final bool fromTopOverlay =
         forceResetHistory || _isSettingsHubOpen || _isBookSwitcherOpen;
+    _captureSettingsHubOriginBeforePush();
     final ShellSecondarySubView next = (!fromTopOverlay &&
             _activeSubView == target &&
             _subViewHistory.isEmpty)
         ? ShellSecondarySubView.none
         : target;
+    if (next != ShellSecondarySubView.none) {
+      _recordFeatureSubViewTelemetry(next);
+    } else {
+      _subViewOriginModal = ShellOriginModalKind.none;
+    }
     setState(() {
       _isSettingsHubOpen = false;
       _isBookSwitcherOpen = false;
@@ -1047,6 +1254,9 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
     if (_isProgrammaticPageJump || nextIndex == _selectedNavIndex) {
       return;
     }
+    TelemetryCounterAccumulator.record(
+      TelemetryEventKeys.gestureTabPageSwipe,
+    );
     _dismissActiveReceiptBanner();
     setState(() {
       _selectedNavIndex = nextIndex;
@@ -1061,6 +1271,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       _selectedNavIndex = index;
       _subViewHistory.clear();
       _activeSubView = ShellSecondarySubView.none;
+      _subViewOriginModal = ShellOriginModalKind.none;
       _isQuickActionMenuOpen = false;
     });
     _syncPrimaryPageControllerToIndex(index);
@@ -1359,14 +1570,17 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
 
   String _resolveRoleSummaryLabel(GroupRole? role, AppLocalizations l10n) {
     final String key = switch (role) {
-      GroupRole.owner || null => 'shell.role_summary.owner',
-      GroupRole.actor => 'shell.role_summary.actor',
-      GroupRole.visitor => 'shell.role_summary.visitor',
+      GroupRole.owner || null => 'shell.role_badge.owner',
+      GroupRole.actor => 'shell.role_badge.actor',
+      GroupRole.visitor => 'shell.role_badge.visitor',
     };
     return l10n.t(key);
   }
 
   String _subViewTitle(ShellSecondarySubView subView, AppLocalizations l10n) {
+    if (subView == ShellSecondarySubView.passwordChangeCenter) {
+      return BusinessModalKind.pwdChange.titleForLocale(l10n.languageCode);
+    }
     final String? key = switch (subView) {
       ShellSecondarySubView.none => null,
       ShellSecondarySubView.userProfileCenter => 'shell.subview.user_profile',
@@ -1385,6 +1599,7 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
       ShellSecondarySubView.currenciesCenter => 'shell.subview.currencies',
       ShellSecondarySubView.billImportExportCenter =>
         'shell.subview.bill_import_export',
+      ShellSecondarySubView.passwordChangeCenter => null,
       ShellSecondarySubView.diagnosticsAuditCenter =>
         'shell.subview.diagnostics_audit',
     };
@@ -1688,112 +1903,11 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                     },
                   )
                 else if (_isSettingsHubOpen)
-                  Builder(
-                    builder: (BuildContext hubCtx) {
-                      final AuthOnboardingCubit? authCubit =
-                          _tryResolveAuthOnboardingCubit(hubCtx);
-                      Widget buildHubModal(int sessionCount) =>
-                          HigAdaptiveModal(
-                                posture: posture,
-                                title: hubCtx.t('app.s_8342c4bf'),
-                                onClose: closeSettingsHubSheet,
-                                child: HigSettingsHubModalBody(
-                                  userDisplayName: _resolveUserDisplayName(
-                                    scopeState,
-                                    AppLocalizations.of(hubCtx),
-                                  ),
-                                  roleSummaryLabel: _resolveRoleSummaryLabel(
-                                    scopeState.groupRole,
-                                    AppLocalizations.of(hubCtx),
-                                  ),
-                                  currentServerHostLabel:
-                                      _formatServerHostForAccountCard(
-                                    scopeState.snapshot.serverId,
-                                  ),
-                                  activeSessionCount:
-                                      sessionCount < 1 ? 1 : sessionCount,
-                                  onTapAccountSwitcher: authCubit == null
-                                      ? null
-                                      : openAccountSwitcherSheet,
-                                  onOpenGroupsBooks: () => showSecondarySubView(
-                                    ShellSecondarySubView.groupsBooksGovernance,
-                                  ),
-                                  onOpenDictionaries: () => showSecondarySubView(
-                                    ShellSecondarySubView.dictionariesGovernance,
-                                  ),
-                                  onOpenCurrencies: () => showSecondarySubView(
-                                    ShellSecondarySubView.currenciesCenter,
-                                  ),
-                                  onOpenRecurringBills: () =>
-                                      showSecondarySubView(
-                                    ShellSecondarySubView.recurringBillsCenter,
-                                  ),
-                                  onOpenImportExport: () =>
-                                      openBillImportExportCenter(hubCtx),
-                                  onOpenUserProfile: () => showSecondarySubView(
-                                    ShellSecondarySubView.userProfileCenter,
-                                  ),
-                                  onOpenGlobalPreferences: () =>
-                                      showSecondarySubView(
-                                    ShellSecondarySubView
-                                        .globalPreferencesCenter,
-                                  ),
-                                  onOpenPasswordChange: () => openBusinessModal(
-                                    hubCtx,
-                                    BusinessModalKind.pwdChange,
-                                    payload:
-                                        widget.defaultPasswordChangePayload,
-                                  ),
-                                  onOpenDiagnosticsAudit: () =>
-                                      showSecondarySubView(
-                                    ShellSecondarySubView
-                                        .diagnosticsAuditCenter,
-                                  ),
-                                  currentClientVersionLabel:
-                                      appUpdateController.localVersion,
-                                  availableUpdateVersionLabel:
-                                      appUpdateController.availableVersion,
-                                  isCheckingForUpdate:
-                                      appUpdateController.isChecking,
-                                  onCheckForUpdate: () => unawaited(
-                                    triggerManualUpdateCheck(hubCtx),
-                                  ),
-                                  onSafeLogout: () =>
-                                      _handleSettingsHubConfirmedSafeLogout(
-                                    hubCtx,
-                                  ),
-                                ),
-                              );
-                      if (authCubit == null) {
-                        final int fallbackCount =
-                            widget.multiSessionVaultStore?.cachedSessions.length ??
-                                1;
-                        return buildHubModal(
-                          fallbackCount > 0 ? fallbackCount : 1,
-                        );
-                      }
-                      return BlocBuilder<AuthOnboardingCubit,
-                          AuthOnboardingState>(
-                        bloc: authCubit,
-                        buildWhen: (
-                          AuthOnboardingState p,
-                          AuthOnboardingState c,
-                        ) =>
-                            p.savedMultiSessions != c.savedMultiSessions,
-                        builder: (
-                          BuildContext ctx2,
-                          AuthOnboardingState authState,
-                        ) {
-                          final int resolvedCount =
-                              authState.savedMultiSessions.isNotEmpty
-                                  ? authState.savedMultiSessions.length
-                                  : (widget.multiSessionVaultStore
-                                          ?.cachedSessions.length ??
-                                      0);
-                          return buildHubModal(resolvedCount);
-                        },
-                      );
-                    },
+                  _buildSettingsHubModalOverlay(
+                    posture: posture,
+                    scopeState: scopeState,
+                    scrollController:
+                        _ensureActiveSettingsHubScrollController(),
                   )
                 else if (_isAccountSwitcherOpen)
                   Builder(
@@ -2561,7 +2675,19 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                       onToggleRightPaneCollapse: toggleThreeColumnRightPane,
                       isSecondarySubView: isSecondarySubView,
                       onBackFromSubView: isSecondarySubView
-                          ? _popSubViewOrReturnToMainStage
+                          ? _handleTopBarSubViewBackTap
+                          : null,
+                      subViewBackLabelOverride: (isSecondarySubView &&
+                              _subViewHistory.isEmpty &&
+                              _subViewOriginModal ==
+                                  ShellOriginModalKind.settingsHub)
+                          ? l10n.t('app.header_back_to_settings')
+                          : null,
+                      subViewBackSemanticsOverride: (isSecondarySubView &&
+                              _subViewHistory.isEmpty &&
+                              _subViewOriginModal ==
+                                  ShellOriginModalKind.settingsHub)
+                          ? l10n.t('app.header_back_to_settings_semantics')
                           : null,
                       subViewTrailingAction: subViewTrailingAction,
                       insightsTrailingTools: insightsTrailingTools,
@@ -2670,18 +2796,154 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
         _isAccountSwitcherOpen ||
         (!posture.isEditorAlwaysResident && _isModalEditorOpen);
 
+    final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
+    final FortuneSurfacePalette surfaces = semantic.surfaces;
+    final ActiveScopeState scopeState = context.read<ActiveScopeCubit>().state;
+
     return _buildGestureEnabledGuard(
       context: context,
       blockedByShellOverlay: shellSheetBlocked,
       builder: (bool gestureEnabled) {
-        return HigSecondarySwipeBackWrapper(
+        return HigInteractiveCupertinoPopStack(
+          key: _interactivePopStackKey,
           enabled: gestureEnabled,
-          onSwipeBack: () {
-            handleSystemBack();
-          },
+          onCommitPop: _popSubViewOrReturnToMainStage,
+          underlayerBuilder: (BuildContext previewCtx) =>
+              _buildInteractivePopUnderlayerPreview(
+            context: previewCtx,
+            posture: posture,
+            semantic: semantic,
+            surfaces: surfaces,
+            l10n: l10n,
+            scopeState: scopeState,
+          ),
           child: body,
         );
       },
+    );
+  }
+
+  Widget _buildSettingsHubModalOverlay({
+    required PostureMetrics posture,
+    required ActiveScopeState scopeState,
+    required ScrollController scrollController,
+  }) {
+    return Builder(
+      builder: (BuildContext hubCtx) {
+        final AuthOnboardingCubit? authCubit =
+            _tryResolveAuthOnboardingCubit(hubCtx);
+        Widget buildHubModal(int sessionCount) => HigAdaptiveModal(
+              posture: posture,
+              title: hubCtx.t('app.s_8342c4bf'),
+              bodyScrollController: scrollController,
+              onClose: closeSettingsHubSheet,
+              child: HigSettingsHubModalBody(
+                userDisplayName: _resolveUserDisplayName(
+                  scopeState,
+                  AppLocalizations.of(hubCtx),
+                ),
+                roleSummaryLabel: _resolveRoleSummaryLabel(
+                  scopeState.groupRole,
+                  AppLocalizations.of(hubCtx),
+                ),
+                currentServerHostLabel: _formatServerHostForAccountCard(
+                  scopeState.snapshot.serverId,
+                ),
+                activeSessionCount: sessionCount < 1 ? 1 : sessionCount,
+                onTapAccountSwitcher:
+                    authCubit == null ? null : openAccountSwitcherSheet,
+                onOpenGroupsBooks: () => showSecondarySubView(
+                  ShellSecondarySubView.groupsBooksGovernance,
+                ),
+                onOpenDictionaries: () => showSecondarySubView(
+                  ShellSecondarySubView.dictionariesGovernance,
+                ),
+                onOpenCurrencies: () => showSecondarySubView(
+                  ShellSecondarySubView.currenciesCenter,
+                ),
+                onOpenRecurringBills: () => showSecondarySubView(
+                  ShellSecondarySubView.recurringBillsCenter,
+                ),
+                onOpenImportExport: () => openBillImportExportCenter(hubCtx),
+                onOpenUserProfile: () => showSecondarySubView(
+                  ShellSecondarySubView.userProfileCenter,
+                ),
+                onOpenGlobalPreferences: () => showSecondarySubView(
+                  ShellSecondarySubView.globalPreferencesCenter,
+                ),
+                onOpenPasswordChange: () => showSecondarySubView(
+                  ShellSecondarySubView.passwordChangeCenter,
+                ),
+                onOpenDiagnosticsAudit: () => showSecondarySubView(
+                  ShellSecondarySubView.diagnosticsAuditCenter,
+                ),
+                currentClientVersionLabel: appUpdateController.localVersion,
+                availableUpdateVersionLabel:
+                    appUpdateController.availableVersion,
+                isCheckingForUpdate: appUpdateController.isChecking,
+                onCheckForUpdate: () => unawaited(
+                  triggerManualUpdateCheck(hubCtx),
+                ),
+                onSafeLogout: () => _handleSettingsHubConfirmedSafeLogout(
+                  hubCtx,
+                ),
+              ),
+            );
+        if (authCubit == null) {
+          final int fallbackCount =
+              widget.multiSessionVaultStore?.cachedSessions.length ?? 1;
+          return buildHubModal(fallbackCount > 0 ? fallbackCount : 1);
+        }
+        return BlocBuilder<AuthOnboardingCubit, AuthOnboardingState>(
+          bloc: authCubit,
+          buildWhen: (AuthOnboardingState p, AuthOnboardingState c) =>
+              p.savedMultiSessions != c.savedMultiSessions,
+          builder: (BuildContext ctx2, AuthOnboardingState authState) {
+            final int resolvedCount = authState.savedMultiSessions.isNotEmpty
+                ? authState.savedMultiSessions.length
+                : (widget.multiSessionVaultStore?.cachedSessions.length ?? 0);
+            return buildHubModal(resolvedCount);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildInteractivePopUnderlayerPreview({
+    required BuildContext context,
+    required PostureMetrics posture,
+    required FortuneSemanticTheme semantic,
+    required FortuneSurfacePalette surfaces,
+    required AppLocalizations l10n,
+    required ActiveScopeState scopeState,
+  }) {
+    final bool returningToSettingsHub = _subViewHistory.isEmpty &&
+        _subViewOriginModal == ShellOriginModalKind.settingsHub;
+    final Widget baseStage = ColoredBox(
+      color: surfaces.groupedCanvas,
+      child: _buildPrimaryTabPageByIndex(
+        context: context,
+        navIndex: _selectedNavIndex,
+        posture: posture,
+        semantic: semantic,
+        surfaces: surfaces,
+        l10n: l10n,
+      ),
+    );
+    if (!returningToSettingsHub) {
+      return baseStage;
+    }
+    return Stack(
+      key: const ValueKey<String>('hig_pop_underlayer_settings_hub_preview'),
+      fit: StackFit.expand,
+      children: <Widget>[
+        baseStage,
+        _buildSettingsHubModalOverlay(
+          posture: posture,
+          scopeState: scopeState,
+          scrollController: _ensurePreviewSettingsHubScrollController(),
+        ),
+      ],
     );
   }
 
@@ -2932,6 +3194,28 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
           child: BillImportExportCenterView(
             cubit: _resolveBillImportExportCubit(context),
             onBackToBillsStream: () => _selectNav(1),
+          ),
+        );
+
+      case ShellSecondarySubView.passwordChangeCenter:
+        final PasswordChangeModalPayload effectivePwdPayload =
+            widget.defaultPasswordChangePayload ??
+                PasswordChangeModalPayload(
+                  onSubmitPasswordChange: ({
+                    required String oldPassword,
+                    required String newPassword,
+                  }) async {},
+                  onPasswordChangedReloginRequired: () {},
+                );
+        return _buildSubViewWithTopHeader(
+          context: context,
+          posture: posture,
+          l10n: l10n,
+          largeTitle: _subViewTitle(_activeSubView, l10n),
+          isSecondarySubView: true,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: PasswordChangeModal(payload: effectivePwdPayload),
           ),
         );
 
@@ -3434,6 +3718,15 @@ class AdaptivePostureShellState extends State<AdaptivePostureShell> {
                                 selectedValue: _assetsTabSegmentIndex,
                                 onChanged: (int next) {
                                   _dismissActiveReceiptBanner();
+                                  if (next == 1) {
+                                    TelemetryCounterAccumulator.record(
+                                      TelemetryEventKeys.featureFinanceOrders,
+                                    );
+                                  } else if (next == 2) {
+                                    TelemetryCounterAccumulator.record(
+                                      TelemetryEventKeys.featureGoodsKeeper,
+                                    );
+                                  }
                                   setState(() => _assetsTabSegmentIndex = next);
                                 },
                                 items: <HigSegmentItem<int>>[

@@ -2160,4 +2160,64 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
     await _coordSubscription?.cancel();
     await super.close();
   }
+
+  /// 提交关联退款并在成功后广播 `notifyBillMutated` 驱动主流水、账户余额、总览与统计洞察全链路刷新。
+  Future<int> submitLinkedRefund(
+    BillRefundCreateCommand command, {
+    String? upgradeHintMessage,
+  }) async {
+    final ActiveScopeState scopeState = _activeScopeCubit.state;
+    final int createdId = await _apiService.submitBillRefund(
+      command: command,
+      authorizer: scopeState.authorizer,
+      targetGroupRole: scopeState.groupRole,
+      nodeBaseline: _nodeBaselineProvider?.call(),
+      upgradeHintMessage: upgradeHintMessage ??
+          '当前服务端版本低于 v1.9.3，请将服务端升级至 v1.9.3+ 以启用关联退款冲销',
+    );
+    TelemetryCounterAccumulator.record(TelemetryEventKeys.billCreateRefund);
+    _coordinationCubit?.notifyBillMutated(
+      bookId: command.bookId,
+      billId: createdId > 0 ? createdId : command.refundOfBillId,
+      mutationAction: 'bill_refund_created',
+    );
+    await loadFirstPage();
+    return createdId;
+  }
+
+  /// 拉取原支出单关联的全部退款记录列表（供详情页双向穿透展示）。
+  Future<List<FortuneBillDto>> fetchLinkedRefunds(int billId) async {
+    final ActiveScopeState scopeState = _activeScopeCubit.state;
+    final int bookId = scopeState.snapshot.bookId ?? 0;
+    if (bookId <= 0 || billId <= 0 || !_apiService.hasConnectedClient) {
+      return <FortuneBillDto>[
+        for (final FortuneBillDto row in state.items)
+          if (row.isRefundBill && row.refundOfBillId == billId) row,
+      ];
+    }
+    final List<FortuneBillDto> remote = await _apiService.fetchBillRefunds(
+      bookId: bookId,
+      billId: billId,
+      baseCurrency: scopeState.snapshot.baseCurrency,
+      authorizer: scopeState.authorizer,
+      targetGroupRole: scopeState.groupRole,
+    );
+    if (remote.isNotEmpty) {
+      return remote;
+    }
+    return <FortuneBillDto>[
+      for (final FortuneBillDto row in state.items)
+        if (row.isRefundBill && row.refundOfBillId == billId) row,
+    ];
+  }
+
+  /// 在当前已加载流水列表中按 `billId` 查找目标账单（供退款单与原支出单双向跳转详情）。
+  FortuneBillDto? findLoadedBillById(int targetBillId) {
+    for (final FortuneBillDto row in state.items) {
+      if (row.billId == targetBillId) {
+        return row;
+      }
+    }
+    return null;
+  }
 }

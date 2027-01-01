@@ -1,12 +1,12 @@
 {
-  "latestVersion": "2.0.2",
+  "latestVersion": "2.0.3",
   "minRequiredVersion": "2.0.0",
-  "releaseDate": "2026-12-30",
-  "releaseNotesZh": "1. 新增双源高可用在线版本检测（官网主源优先 + GitHub Releases 自动兜底）\n2. 新增 Android 应用内流式下载进度条、纯 Dart SHA-256 完整性防篡改校验与系统无缝续装\n3. 新增 iOS 一键直跳 App Store 更新与 HarmonyOS 官方安全下载引导\n4. 三端客户端版本号统一升级封版至 v2.0.2",
-  "releaseNotesEn": "1. Added dual-source high-availability version checking (Official JSON mirror + GitHub Releases fallback)\n2. Added Android in-app streaming APK downloader, pure-Dart SHA-256 integrity verification, and seamless system installer handoff\n3. Added one-tap iOS App Store jump and HarmonyOS official download guidance\n4. Unified client release version to v2.0.2 across Android, iOS, and HarmonyOS",
-  "androidApkUrl": "https://fortuneboot.com/downloads/FortuneBoot-v2.0.2-arm64-v8a.apk",
+  "releaseDate": "2027-01-01",
+  "releaseNotesZh": "1. 新增流水列表五态正交手势（单击/单击右滑复制/单击左滑记退款/直接左右滑切页）与关联退款红字冲销闭环\n2. 重构设置中心顶部两行紧凑账号切换卡，升级二级页 1:1 物理跟手层叠视差返回并精准还原设置中心滚动位置\n3. 升级洞察与总览报表三级分类/标签默认一级向上卷算与面包屑逐级下钻\n4. 升级全维度零敏感产品体验统计上报 v1.1 并锁定官方 App Store ID id6745729066，统一封版 v2.0.3",
+  "releaseNotesEn": "1. Added 5-mode orthogonal bill row gestures (tap / tap-right-swipe duplicate / tap-left-swipe refund / direct tab swipe) and linked refund red-ink offset workflow\n2. Redesigned 2-line compact account card in Settings Hub and upgraded 1:1 interactive parallax pop restoring Settings Hub scroll offset\n3. Added L1 roll-up and breadcrumb drill-down across 3-level category & tag analytics\n4. Upgraded zero-PII product telemetry v1.1, locked official App Store ID id6745729066, and unified client version to v2.0.3",
+  "androidApkUrl": "https://fortuneboot.com/downloads/FortuneBoot-v2.0.3-arm64-v8a.apk",
   "androidApkSha256": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
   "androidApkSizeBytes": 28521267,
-  "iosAppStoreUrl": "itms-apps://itunes.apple.com/app/idXXXXXXXXXX",
+  "iosAppStoreUrl": "itms-apps://itunes.apple.com/app/id6745729066",
   "fallbackWebDownloadUrl": "https://fortuneboot.com"
 }

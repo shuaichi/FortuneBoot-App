@@ -152,6 +152,7 @@ class BillTypeCapability extends Equatable {
         10 => 'Loan Repayment In',
         11 => 'Loan In',
         12 => 'Loan Repayment Out',
+        13 => 'Refund',
         _ => 'Transaction',
       };
 
@@ -449,6 +450,28 @@ class BillTypeCapability extends Equatable {
       countsInDailyOverviewWhenIncluded: false,
       countsInFinanceProfitEndpoint: false,
     ),
+    13: BillTypeCapability(
+      billType: 13,
+      enumCode: 'REFUND',
+      labelZh: '退款',
+      pipeline: BillPipelineKind.regularBill,
+      allowPublicCreate: false,
+      allowRegularEdit: false,
+      allowRegularCopy: false,
+      requiresOrderV2ForEditOrCopy: false,
+      allowNegativeAmount: false,
+      strictlyPositiveMax2Decimals: true,
+      preserveHistorical4DecimalsOnUnedited: true,
+      categoryTreeDomain: CategoryTreeDomain.expense,
+      requiresEmptyCategoryPair: false,
+      requiresDistinctTransferAccounts: false,
+      forbidsToAccount: true,
+      requiresSameCurrencyOrderAccount: false,
+      extrasPolicy: ExtrasSupportPolicy.forbidden,
+      defaultInclude: true,
+      countsInDailyOverviewWhenIncluded: true,
+      countsInFinanceProfitEndpoint: false,
+    ),
   };
 
   /// 极速记账公开新建开放的 4 类流水类型：`1` 支出、`2` 收入、`3` 转账、`5` 理财收益。
@@ -527,4 +550,34 @@ class BillTypeCapability extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[billType, enumCode];
+}
+
+/// 权威流水类型枚举（对齐服务端 v1.9.3 `BillTypeEnum`，新增 `refund(13)` 关联退款红字冲销）。
+enum BillType {
+  expense(1),
+  income(2),
+  transfer(3),
+  adjust(4),
+  financeProfit(5),
+  orderLedgerPlaceholder(6),
+  reimburseAdvance(7),
+  reimburseSettle(8),
+  loanOut(9),
+  loanCollect(10),
+  loanIn(11),
+  loanRepay(12),
+  refund(13);
+
+  const BillType(this.code);
+  final int code;
+
+  BillTypeCapability get capability => BillTypeCapability.of(code);
+
+  static BillType? tryFromCode(int? raw) {
+    if (raw == null) return null;
+    for (final BillType t in BillType.values) {
+      if (t.code == raw) return t;
+    }
+    return null;
+  }
 }

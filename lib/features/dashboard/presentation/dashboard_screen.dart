@@ -40,6 +40,10 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   late final TextEditingController _quickThresholdController;
+  ReportDrillDisplayMode _categoryTopDrillMode =
+      ReportDrillDisplayMode.hierarchy;
+  List<int> _categoryTopDrillPath = const <int>[];
+  bool _categoryTopDrillForward = true;
 
   @override
   void initState() {
@@ -121,6 +125,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         curM;
     final String serverTz = state.periodWindow?.serverTimezone ?? 'Asia/Shanghai';
 
+    TelemetryCounterAccumulator.record(
+      TelemetryEventKeys.featureDashboardMonthPicker,
+    );
     await FbBillingMonthPickerSheet.show(
       context: context,
       selectedYear: selY,
@@ -1690,7 +1697,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// 第 6 卡 `categoryTop`：本账期支出分类构成 Top 快览（百分比 `••%` 遮蔽 + 比例条 `neutralizeShareRatio`）。
+  /// 第 6 卡 `categoryTop`：本账期支出分类构成 Top 快览（默认一级聚合 + `L1 -> L2 -> L3` 面包屑平滑下钻 + `••%` 遮蔽）。
   Widget _buildCategoryTopCard({
     required DashboardState state,
     required FortuneSemanticTheme semantic,
@@ -1708,6 +1715,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     final List<DashboardCategoryShareDto> shares = state.categoryTop;
+    final ReportHierarchyLevelProjection projection =
+        ReportHierarchyRollupEngine.project(
+      rawEntries: <ReportStatRawEntry>[
+        for (final DashboardCategoryShareDto item in shares)
+          ReportStatRawEntry(
+            name: item.name,
+            amount: item.value,
+            entityId: item.entityId,
+            rawPercent: item.percent,
+          ),
+      ],
+      treeOptions: state.dictionariesSnapshot.categories,
+      mode: _categoryTopDrillMode,
+      drillPathNodeIds: _categoryTopDrillPath,
+      categoryTypeFilter: CategoryTypeEnum.expense,
+      rootBreadcrumbLabel: context.t('report.drill.root_all_l1'),
+      directSelfEntryLabelBuilder: (String p) => context.t(
+        'report.drill.direct_self_entry',
+        <String, Object?>{'p0': p},
+      ),
+    );
+
+    final List<ReportDrillResolvedRow> rows = projection.rows;
+    final String levelKey =
+        '${projection.mode.name}:${projection.sanitizedDrillPathIds.join("/")}';
 
     return DecoratedBox(
       key: const ValueKey<String>('dashboard_card_categoryTop'),
@@ -1723,86 +1755,290 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                BalancedCjkLabel(
-                  context.t('dashboard.s_529941dc'),
-                  style: textStyles.cardTitle(color: surfaces.primaryInk),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8.0,
+                  runSpacing: 6.0,
+                  children: <Widget>[
+                    BalancedCjkLabel(
+                      context.t('dashboard.s_529941dc'),
+                      style: textStyles.cardTitle(color: surfaces.primaryInk),
+                    ),
+                    if (shares.isNotEmpty)
+                      HigReportDrillModeSwitch(
+                        keyPrefix: 'dashboard_cat_drill_mode',
+                        isHierarchyMode:
+                            _categoryTopDrillMode ==
+                            ReportDrillDisplayMode.hierarchy,
+                        hierarchyLabel:
+                            context.t('report.drill.mode_hierarchy'),
+                        flatLabel: context.t('report.drill.mode_flat'),
+                        onModeChanged: (bool useHierarchy) {
+                          setState(() {
+                            _categoryTopDrillMode = useHierarchy
+                                ? ReportDrillDisplayMode.hierarchy
+                                : ReportDrillDisplayMode.flatLeaf;
+                            _categoryTopDrillPath = const <int>[];
+                            _categoryTopDrillForward = false;
+                          });
+                        },
+                      ),
+                  ],
                 ),
+                if (projection.isDrilledDown) ...<Widget>[
+                  const SizedBox(height: 8.0),
+                  HigReportDrillBreadcrumbBar(
+                    keyPrefix: 'dashboard_cat_breadcrumb',
+                    currencyPrefix: currencyPrefix,
+                    backUpLabel: context.t('report.drill.back_up_one'),
+                    onBackUpTap: () {
+                      final List<int> cur = projection.sanitizedDrillPathIds;
+                      if (cur.isEmpty) {
+                        return;
+                      }
+                      setState(() {
+                        _categoryTopDrillPath =
+                            cur.sublist(0, cur.length - 1);
+                        _categoryTopDrillForward = false;
+                      });
+                    },
+                    items: <HigReportBreadcrumbChipItem>[
+                      for (int b = 0; b < projection.breadcrumbs.length; b++)
+                        HigReportBreadcrumbChipItem(
+                          itemKey: ValueKey<String>(
+                            'dashboard_cat_breadcrumb_node_$b',
+                          ),
+                          label: projection.breadcrumbs[b].label,
+                          amount: projection.breadcrumbs[b].totalAmount,
+                          showAmount: !projection.breadcrumbs[b].isRoot,
+                          isCurrent: b == projection.breadcrumbs.length - 1,
+                          onTap: b == projection.breadcrumbs.length - 1
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _categoryTopDrillPath = b == 0
+                                        ? const <int>[]
+                                        : projection.sanitizedDrillPathIds
+                                            .sublist(0, b);
+                                    _categoryTopDrillForward = false;
+                                  });
+                                },
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 10.0),
-                if (shares.isEmpty)
+                if (rows.isEmpty)
                   Text(
                     context.t('dashboard.s_29e1a55b'),
                     style: TextStyle(fontSize: 12.0, color: surfaces.mutedInk),
                   )
                 else
-                  for (final DashboardCategoryShareDto item
-                      in shares) ...<Widget>[
-                    Builder(
-                      builder: (BuildContext context) {
-                        final double barShare =
-                            maskState.masker.neutralizeShareRatio(
-                          item.normalizedRatio,
-                          itemCount: shares.length,
-                          equalShareWhenHidden: true,
-                        );
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                spacing: 8.0,
-                                runSpacing: 4.0,
-                                children: <Widget>[
-                                  Text(
-                                    item.name == '未分类'
-                                        ? context.t('dashboard.s_3e81a85f')
-                                        : item.name,
-                                    style: TextStyle(
-                                      fontSize: 13.0,
-                                      fontWeight: FontWeight.w600,
-                                      color: surfaces.primaryInk,
+                  HigReportDrillTransition(
+                    levelStateKey: levelKey,
+                    isForwardPush: _categoryTopDrillForward,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (int i = 0; i < rows.length; i++)
+                          Builder(
+                            builder: (BuildContext context) {
+                              final ReportDrillResolvedRow row = rows[i];
+                              final double barShare =
+                                  maskState.masker.neutralizeShareRatio(
+                                row.clampedVisualRatio,
+                                itemCount: rows.length,
+                                equalShareWhenHidden: true,
+                              );
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8.0),
+                                child: Material(
+                                  color: surfaces.subtleRowSurface,
+                                  borderRadius: BorderRadius.circular(12.0),
+                                  child: InkWell(
+                                    key: ValueKey<String>(
+                                      'dashboard_category_top_row_$i',
                                     ),
-                                  ),
-                                  Wrap(
-                                    spacing: 8.0,
-                                    children: <Widget>[
-                                      SensitiveAmountText(
-                                        money: item.value,
-                                        currencyPrefix: currencyPrefix,
-                                        style: const TextStyle(fontSize: 13.0),
+                                    borderRadius: BorderRadius.circular(12.0),
+                                    onTap: () {
+                                      if (row.isDrillable &&
+                                          row.nodeId != null) {
+                                        TelemetryCounterAccumulator.record(
+                                          TelemetryEventKeys
+                                              .featureReportDrilldown,
+                                        );
+                                        setState(() {
+                                          _categoryTopDrillPath = <int>[
+                                            ...projection.sanitizedDrillPathIds,
+                                            row.nodeId!,
+                                          ];
+                                          _categoryTopDrillForward = true;
+                                        });
+                                      } else {
+                                        widget.cubit.penetrateCategory(
+                                          label: row.label,
+                                          categoryIds: row.penetrateEntityIds,
+                                        );
+                                        widget.onNavigateToBillsTab?.call();
+                                      }
+                                    },
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minWidth: 48.0,
+                                        minHeight: 48.0,
                                       ),
-                                      SensitivePercentageText(
-                                        percent: item.percent,
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4.0),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(5.0),
-                                child: SizedBox(
-                                  height: 8.0,
-                                  child: ColoredBox(
-                                    color: surfaces.insetSurface,
-                                    child: FractionallySizedBox(
-                                      alignment: Alignment.centerLeft,
-                                      widthFactor: barShare,
-                                      child: ColoredBox(
-                                        color: semantic
-                                            .negativeOutflow.foreground,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(12.0),
+                                          border: Border.all(
+                                            color: surfaces.cardDivider,
+                                          ),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12.0,
+                                            vertical: 10.0,
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: <Widget>[
+                                              Wrap(
+                                                alignment:
+                                                    WrapAlignment.spaceBetween,
+                                                crossAxisAlignment:
+                                                    WrapCrossAlignment.center,
+                                                spacing: 8.0,
+                                                runSpacing: 4.0,
+                                                children: <Widget>[
+                                                  Wrap(
+                                                    spacing: 6.0,
+                                                    crossAxisAlignment:
+                                                        WrapCrossAlignment
+                                                            .center,
+                                                    children: <Widget>[
+                                                      Text(
+                                                        row.label == '未分类'
+                                                            ? context.t(
+                                                                'dashboard.s_3e81a85f',
+                                                              )
+                                                            : row.label,
+                                                        style: TextStyle(
+                                                          fontSize: 13.0,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: surfaces
+                                                              .primaryInk,
+                                                        ),
+                                                      ),
+                                                      if (row.isDrillable &&
+                                                          row.activeChildCount >
+                                                              0)
+                                                        DecoratedBox(
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color: semantic.focusBlue.tintSurface,
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                              8.0,
+                                                            ),
+                                                          ),
+                                                          child: Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                              horizontal: 6.0,
+                                                              vertical: 2.0,
+                                                            ),
+                                                            child: Text(
+                                                              context.t(
+                                                                'report.drill.child_count_badge',
+                                                                <String,
+                                                                    Object?>{
+                                                                  'p0': row
+                                                                      .activeChildCount,
+                                                                },
+                                                              ),
+                                                              style: TextStyle(
+                                                                fontSize: 11.0,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                color: semantic.focusBlue.foreground,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  ),
+                                                  Wrap(
+                                                    spacing: 6.0,
+                                                    crossAxisAlignment:
+                                                        WrapCrossAlignment
+                                                            .center,
+                                                    children: <Widget>[
+                                                      SensitiveAmountText(
+                                                        money: row.amount,
+                                                        currencyPrefix:
+                                                            currencyPrefix,
+                                                        style: const TextStyle(
+                                                          fontSize: 13.0,
+                                                        ),
+                                                      ),
+                                                      SensitivePercentageText(
+                                                        percent: row.percent,
+                                                      ),
+                                                      Icon(
+                                                        Icons
+                                                            .chevron_right_rounded,
+                                                        size: 17.0,
+                                                        color: row.isDrillable
+                                                            ? semantic.focusBlue.foreground
+                                                            : surfaces.mutedInk,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 6.0),
+                                              ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(5.0),
+                                                child: SizedBox(
+                                                  height: 7.0,
+                                                  child: ColoredBox(
+                                                    color:
+                                                        surfaces.insetSurface,
+                                                    child:
+                                                        FractionallySizedBox(
+                                                      alignment:
+                                                          Alignment.centerLeft,
+                                                      widthFactor: barShare,
+                                                      child: ColoredBox(
+                                                        color: semantic
+                                                            .negativeOutflow
+                                                            .foreground,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              );
+                            },
                           ),
-                        );
-                      },
+                      ],
                     ),
-                  ],
+                  ),
               ],
             );
           },

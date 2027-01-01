@@ -395,6 +395,140 @@ class BillsApiService {
       );
     }
   }
+
+  /// 提交服务端 `v1.9.3+` 关联退款红字冲销 `POST /fortune/bill/refund`。
+  /// 若握手版本 `< 1.9.3` 或旧版服务端返回 `404`，统一抛出友好升级提示异常。
+  Future<int> submitBillRefund({
+    required BillRefundCreateCommand command,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+    ServerNodeBaselineInfo? nodeBaseline,
+    String upgradeHintMessage =
+        '当前服务端版本低于 v1.9.3，请将服务端升级至 v1.9.3+ 以启用关联退款冲销',
+  }) async {
+    authorizer.requireBookActor(targetGroupRole: targetGroupRole);
+    if (command.bookId <= 0 || command.refundOfBillId <= 0) {
+      throw const ValidationFailure('账本 ID 与原支出账单 ID 必须为正整数');
+    }
+    if (command.accountId <= 0) {
+      throw const ValidationFailure('请选择有效的退款到账账户');
+    }
+    if (!command.amount.isPositive) {
+      throw const ValidationFailure('退款金额必须大于 0');
+    }
+    if (nodeBaseline != null && !nodeBaseline.supportsLinkedRefundV193) {
+      throw FortuneBusinessException(
+        bizCode: 404,
+        message: upgradeHintMessage,
+      );
+    }
+    try {
+      final FortuneApiResponse<Object?> resp = await _requireClient().postJson(
+        '/fortune/bill/refund',
+        body: command.toJson(),
+      );
+      if (resp.httpStatus == 404 || resp.code == 404 || resp.code == -404) {
+        throw FortuneBusinessException(
+          bizCode: 404,
+          message: upgradeHintMessage,
+        );
+      }
+      if (resp.code != FortuneBizCodes.success) {
+        throw FortuneBusinessException(
+          bizCode: resp.code,
+          message: resp.message.trim().isNotEmpty
+              ? resp.message.trim()
+              : '提交关联退款失败',
+        );
+      }
+      final Object? d = resp.data;
+      if (d is int) return d;
+      if (d is num) return d.toInt();
+      if (d is Map) {
+        final Object? rawId = d['billId'] ?? d['id'];
+        if (rawId is num) return rawId.toInt();
+        return int.tryParse('${rawId ?? ""}') ?? 0;
+      }
+      return int.tryParse('${d ?? ""}') ?? 0;
+    } on UnexpectedHtmlResponseException catch (e) {
+      if (e.httpStatus == 404) {
+        throw FortuneBusinessException(
+          bizCode: 404,
+          message: upgradeHintMessage,
+        );
+      }
+      rethrow;
+    } on FortuneBusinessException {
+      rethrow;
+    } on ValidationFailure {
+      rethrow;
+    } on RbacPermissionDeniedException {
+      rethrow;
+    } on Object catch (e) {
+      if ('$e'.contains('404')) {
+        throw FortuneBusinessException(
+          bizCode: 404,
+          message: upgradeHintMessage,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// 查询原支出单关联的全部退款明细 `GET /fortune/bill/{bookId}/{billId}/refunds`。
+  Future<List<FortuneBillDto>> fetchBillRefunds({
+    required int bookId,
+    required int billId,
+    required String baseCurrency,
+    required OrthogonalRbacAuthorizer authorizer,
+    GroupRole? targetGroupRole,
+  }) async {
+    authorizer.requireBookVisitor(targetGroupRole: targetGroupRole);
+    if (bookId <= 0 || billId <= 0) {
+      return const <FortuneBillDto>[];
+    }
+    try {
+      final FortuneApiResponse<Object?> resp = await _requireClient().getJson(
+        '/fortune/bill/$bookId/$billId/refunds',
+      );
+      if (resp.httpStatus == 404 || resp.code == 404 || resp.code == -404) {
+        return const <FortuneBillDto>[];
+      }
+      if (resp.code != FortuneBizCodes.success) {
+        return const <FortuneBillDto>[];
+      }
+      final Object? data = resp.data;
+      Iterable<Object?>? rawList;
+      if (data is Iterable<Object?>) {
+        rawList = data;
+      } else if (data is Map<Object?, Object?>) {
+        final Object? candidate = data['rows'] ?? data['records'] ?? data['list'];
+        if (candidate is Iterable<Object?>) {
+          rawList = candidate;
+        }
+      }
+      if (rawList == null) {
+        return const <FortuneBillDto>[];
+      }
+      final List<FortuneBillDto> out = <FortuneBillDto>[];
+      for (final Object? item in rawList) {
+        if (item is Map) {
+          out.add(
+            FortuneBillDto.fromJson(
+              item.map(
+                (Object? k, Object? v) =>
+                    MapEntry<String, Object?>(k.toString(), v),
+              ),
+              fallbackCurrencyCode: baseCurrency,
+            ),
+          );
+        }
+      }
+      return out;
+    } on Object {
+      return const <FortuneBillDto>[];
+    }
+  }
 }
 
 Map<String, Object?>? _asBillMap(Object? raw) {
@@ -417,4 +551,78 @@ int? _parseInt(Object? raw) {
     return raw.toInt();
   }
   return int.tryParse(raw.toString().trim());
+}
+
+/// 关联退款入账请求命令对象（1:1 对齐服务端 v1.9.3 `POST /fortune/bill/refund` 契约）。
+@immutable
+class BillRefundCreateCommand extends Equatable {
+  BillRefundCreateCommand({
+    required this.bookId,
+    required this.refundOfBillId,
+    required this.accountId,
+    required this.amount,
+    required this.tradeTime,
+    required this.title,
+    required this.requestId,
+    DecimalMoney? convertedAmount,
+    this.categoryId,
+    List<int> tagIds = const <int>[],
+    this.payeeId,
+    this.confirm = true,
+    this.include = true,
+    this.remark = '',
+  })  : convertedAmount = convertedAmount ?? amount,
+        tagIds = List<int>.unmodifiable(tagIds);
+
+  final int bookId;
+  final int refundOfBillId;
+  final int accountId;
+  final DecimalMoney amount;
+  final DecimalMoney convertedAmount;
+  final String tradeTime;
+  final String title;
+  final int? categoryId;
+  final List<int> tagIds;
+  final int? payeeId;
+  final bool confirm;
+  final bool include;
+  final String remark;
+  final String requestId;
+
+  Map<String, Object?> toJson() {
+    return <String, Object?>{
+      'bookId': bookId,
+      'refundOfBillId': refundOfBillId,
+      'accountId': accountId,
+      'amount': amount.toWirePreservingHistoricalScale(),
+      'convertedAmount': convertedAmount.toWirePreservingHistoricalScale(),
+      'tradeTime': tradeTime,
+      'title': title.trim(),
+      if (categoryId != null && categoryId! > 0) 'categoryId': categoryId,
+      'tagIds': tagIds,
+      if (payeeId != null && payeeId! > 0) 'payeeId': payeeId,
+      'confirm': confirm,
+      'include': include,
+      'remark': remark.trim(),
+      'requestId': requestId,
+    };
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+        bookId,
+        refundOfBillId,
+        accountId,
+        amount,
+        convertedAmount,
+        tradeTime,
+        title,
+        categoryId,
+        tagIds,
+        payeeId,
+        confirm,
+        include,
+        remark,
+        requestId,
+      ];
 }

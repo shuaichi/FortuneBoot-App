@@ -1996,17 +1996,25 @@ class StatsInsightsCubit extends Cubit<StatsInsightsState>
   // 排行榜与双源看板一键穿透主流水（BillStreamCoordinationCubit）
   // ===========================================================================
 
-  void penetrateCategory(FortunePieItemDto item, {required bool isIncome}) {
+  void penetrateCategory(
+    FortunePieItemDto item, {
+    required bool isIncome,
+    List<int>? explicitIds,
+  }) {
     final int? bookId = _activeScopeCubit.state.snapshot.bookId;
     if (bookId == null || bookId <= 0) {
       return;
     }
+    TelemetryCounterAccumulator.record(TelemetryEventKeys.featureReportDrilldown);
     final int bt = isIncome ? 2 : 1;
-    final List<int> matchedIds = _matchDictionaryIds(
-      explicitId: item.entityId,
-      targetName: item.name,
-      options: state.dictionariesSnapshot.categories,
-    );
+    final List<int> matchedIds =
+        (explicitIds != null && explicitIds.isNotEmpty)
+            ? explicitIds
+            : _matchDictionaryIds(
+                explicitId: item.entityId,
+                targetName: item.name,
+                options: state.dictionariesSnapshot.categories,
+              );
     _coordinationCubit?.requestNavigateToBillStream(
       bookId: bookId,
       presetFilter: BillStreamFilterQuery(
@@ -2020,17 +2028,25 @@ class StatsInsightsCubit extends Cubit<StatsInsightsState>
     );
   }
 
-  void penetrateTag(FortuneBarItemDto item, {required bool isIncome}) {
+  void penetrateTag(
+    FortuneBarItemDto item, {
+    required bool isIncome,
+    List<int>? explicitIds,
+  }) {
     final int? bookId = _activeScopeCubit.state.snapshot.bookId;
     if (bookId == null || bookId <= 0) {
       return;
     }
+    TelemetryCounterAccumulator.record(TelemetryEventKeys.featureReportDrilldown);
     final int bt = isIncome ? 2 : 1;
-    final List<int> matchedIds = _matchDictionaryIds(
-      explicitId: item.entityId,
-      targetName: item.name,
-      options: state.dictionariesSnapshot.tags,
-    );
+    final List<int> matchedIds =
+        (explicitIds != null && explicitIds.isNotEmpty)
+            ? explicitIds
+            : _matchDictionaryIds(
+                explicitId: item.entityId,
+                targetName: item.name,
+                options: state.dictionariesSnapshot.tags,
+              );
     _coordinationCubit?.requestNavigateToBillStream(
       bookId: bookId,
       presetFilter: BillStreamFilterQuery(

@@ -18,11 +18,13 @@ class ServerNodeBaselineInfo extends Equatable {
     required this.supportsMultiBillTypesSqlIn,
     required this.supportsM0S4KeysetAndBookRevision,
     required this.supportsOrderV2SummaryExactLedgerFilter,
+    this.isExplicitProbe = false,
   });
 
-  /// `v1.8.2-freeze` 主基线（含 `Compat P1~P5` 与 `M0-S1~S8` 全量能力）。
+  /// `v1.8.2-freeze / v1.9.3+` 默认现代基线（未显式探测出低版本时允许直接调用服务端新端点并由 HTTP 404 兜底）。
   const ServerNodeBaselineInfo.modernFreeze({
     this.apiVersion = '1.8.2',
+    this.isExplicitProbe = false,
   })  : isLegacyDb214a9 = false,
         supportsMultiBillTypesSqlIn = true,
         supportsM0S4KeysetAndBookRevision = true,
@@ -31,6 +33,7 @@ class ServerNodeBaselineInfo extends Equatable {
   /// `839f0b2` 兼容增强快照（已含 `Compat P1` `registerEnabled`、`Compat P4` `billTypes` 与 `order_ledger_version=1` 过滤，不含 `M0-S4`）。
   const ServerNodeBaselineInfo.compat839f0b2({
     this.apiVersion = '1.8.1',
+    this.isExplicitProbe = true,
   })  : isLegacyDb214a9 = false,
         supportsMultiBillTypesSqlIn = true,
         supportsM0S4KeysetAndBookRevision = false,
@@ -39,6 +42,7 @@ class ServerNodeBaselineInfo extends Equatable {
   /// 最低向下兼容基线 `db214a9`（`1.8.1` 且无 `registerEnabled` / `passwordRsaTransportSupported` 能力位，仅单值 `billType` 与 Offset 分页）。
   const ServerNodeBaselineInfo.legacyDb214a9({
     this.apiVersion = '1.8.1',
+    this.isExplicitProbe = true,
   })  : isLegacyDb214a9 = true,
         supportsMultiBillTypesSqlIn = false,
         supportsM0S4KeysetAndBookRevision = false,
@@ -54,6 +58,7 @@ class ServerNodeBaselineInfo extends Equatable {
     if (_isAtLeast182(cleanVer) || passwordRsaTransportSupported == true) {
       return ServerNodeBaselineInfo.modernFreeze(
         apiVersion: cleanVer.isEmpty ? '1.8.2' : cleanVer,
+        isExplicitProbe: cleanVer.isNotEmpty,
       );
     }
     if (registerEnabled != null) {
@@ -71,6 +76,32 @@ class ServerNodeBaselineInfo extends Equatable {
   final bool supportsMultiBillTypesSqlIn;
   final bool supportsM0S4KeysetAndBookRevision;
   final bool supportsOrderV2SummaryExactLedgerFilter;
+  final bool isExplicitProbe;
+
+  /// 服务端握手版本是否支持 `v1.9.3+` 关联退款红字冲销（`POST /fortune/bill/refund`）。
+  bool get supportsLinkedRefundV193 =>
+      !isLegacyDb214a9 &&
+      (!isExplicitProbe || _isAtLeastSemver(apiVersion, 1, 9, 3));
+
+  static bool _isAtLeastSemver(
+    String rawVersion,
+    int reqMaj,
+    int reqMin,
+    int reqPat,
+  ) {
+    final String stripped = rawVersion.trim().replaceFirst(RegExp('^[vV]'), '');
+    final String core = stripped.split(RegExp('[-+]')).first;
+    final List<String> parts = core.split('.');
+    if (parts.length < 3) {
+      return false;
+    }
+    final int major = int.tryParse(parts[0]) ?? 0;
+    final int minor = int.tryParse(parts[1]) ?? 0;
+    final int patch = int.tryParse(parts[2]) ?? 0;
+    if (major != reqMaj) return major > reqMaj;
+    if (minor != reqMin) return minor > reqMin;
+    return patch >= reqPat;
+  }
 
   /// `>= 839f0b2 / v1.8.2-freeze` 原生支持 Compat P3 `PATCH /fortune/goods/keeper/{bookId}/{goodsKeeperId}/incrementUsage` 原子递增；
   /// 旧版 `db214a9` 不含该第 257 号端点，客户端必须双层禁用卡片一键 `+1` 快捷钮（0 非原子 GET+PUT 回退）。
@@ -384,7 +415,12 @@ class FortuneBillDto extends Equatable {
     List<BillTagItemDto> tagList = const <BillTagItemDto>[],
     List<BillMemberItemDto> memberList = const <BillMemberItemDto>[],
     List<BillExtraItemDto> extras = const <BillExtraItemDto>[],
-  })  : categoryAmountPair =
+      this.refundOfBillId,
+    this.refundOfBillTitle,
+    this.refundedAmount,
+    this.refundableRemainingAmount,
+    this.refundStatus = 'NONE',
+})  : categoryAmountPair =
             List<BillCategoryAmountDto>.unmodifiable(categoryAmountPair),
         tagList = List<BillTagItemDto>.unmodifiable(tagList),
         memberList = List<BillMemberItemDto>.unmodifiable(memberList),
@@ -459,6 +495,13 @@ class FortuneBillDto extends Equatable {
       tagList: parsedTags,
       memberList: parsedMembers,
       extras: parsedExtras,
+      refundOfBillId: _parseBillInt(json['refundOfBillId']),
+      refundOfBillTitle: _normalizeBillOptStr(json['refundOfBillTitle']),
+      refundedAmount: _parseLosslessMoney(json['refundedAmount']),
+      refundableRemainingAmount:
+          _parseLosslessMoney(json['refundableRemainingAmount']),
+      refundStatus:
+          (_normalizeBillOptStr(json['refundStatus']) ?? 'NONE').toUpperCase(),
     );
   }
 
@@ -639,12 +682,57 @@ class FortuneBillDto extends Equatable {
   }
 
   /// 计算真实有符号会计方向展示契约（对齐《卷 A-02 §5.1》：禁止盲目 `abs()` 硬贴死正负号）。
+  final int? refundOfBillId;
+  final String? refundOfBillTitle;
+  final DecimalMoney? refundedAmount;
+  final DecimalMoney? refundableRemainingAmount;
+  final String refundStatus;
+
+  bool get isRefundBill => billType == 13;
+
+  DecimalMoney get effectiveRefundedAmount =>
+      refundedAmount ?? DecimalMoney.zero;
+
+  DecimalMoney get effectiveRefundableRemaining {
+    if (billType != 1 || refundStatus == 'FULL') {
+      return DecimalMoney.zero;
+    }
+    if (refundableRemainingAmount != null) {
+      return refundableRemainingAmount!.isNegative
+          ? DecimalMoney.zero
+          : refundableRemainingAmount!;
+    }
+    final DecimalMoney diff = amount.abs() - effectiveRefundedAmount.abs();
+    return diff.isNegative ? DecimalMoney.zero : diff;
+  }
+
+  bool get isRefundableExpense =>
+      billType == 1 &&
+      !recycleBin &&
+      amount.isPositive &&
+      refundStatus != 'FULL' &&
+      effectiveRefundableRemaining.isPositive;
+
+  bool get hasRefundActivity =>
+      billType == 1 &&
+      (refundStatus == 'PARTIAL' ||
+          refundStatus == 'FULL' ||
+          effectiveRefundedAmount.isPositive);
+
   SignedBillAccountingDisplay resolveAccountingDisplay({
     DecimalMoney? targetAmount,
     String languageCode = 'zh',
   }) {
     final bool isEn = languageCode.trim().toLowerCase().startsWith('en');
     final DecimalMoney m = targetAmount ?? amount;
+    if (billType == 13) {
+      return SignedBillAccountingDisplay(
+        semanticPrefix: '',
+        signedDisplayMoney: m.abs(),
+        forcePlusSign: true,
+        flowDirection: AccountingFlowDirection.inflow,
+      );
+    }
     switch (billType) {
       // 支出向：正支出 `−¥x` vs 负支出（消费退款）`退款 +¥x`
       case 1:
@@ -880,7 +968,12 @@ class FortuneBillDto extends Equatable {
         tagList,
         memberList,
         extras,
-      ];
+              refundOfBillId,
+        refundOfBillTitle,
+        refundedAmount,
+        refundableRemainingAmount,
+        refundStatus,
+];
 }
 
 /// 主流水分页模式枚举（对齐 `M0-S4 PageDTO.paginationMode`：`'KEYSET' | 'OFFSET'`）。
@@ -1570,7 +1663,7 @@ class FilterDictionaryOptionDto extends Equatable {
       return false;
     }
     return switch (billType) {
-      1 || 7 || 9 || 12 => canExpense,
+      1 || 7 || 9 || 12 || 13 => canExpense,
       2 || 5 || 8 || 10 || 11 => canIncome,
       3 => canTransfer,
       _ => false,

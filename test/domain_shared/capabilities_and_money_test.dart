@@ -13,7 +13,7 @@ void main() {
 
   group('L3 BillTypeCapability 12 类流水权威真值表与集合上界门禁', () {
     test('完整注册 1..12 共 12 类流水，公开新建严格仅开放 {1, 2, 3, 5}（含 PROFIT=5 恒保真）', () {
-      expect(BillTypeCapability.registry.length, equals(12));
+      expect(BillTypeCapability.registry.length, equals(13));
       for (int code = 1; code <= 12; code++) {
         expect(BillTypeCapability.of(code).billType, equals(code));
       }

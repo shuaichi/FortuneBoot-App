@@ -19,11 +19,13 @@ class PrivacyBlurObserver extends StatefulWidget {
     required this.child,
     super.key,
     this.onForegroundResumedAsync,
+    this.onBackgroundPausedAsync,
   });
 
   final AppLockController appLockController;
   final Widget child;
   final Future<void> Function()? onForegroundResumedAsync;
+  final Future<void> Function()? onBackgroundPausedAsync;
 
   @override
   State<PrivacyBlurObserver> createState() => PrivacyBlurObserverState();
@@ -70,6 +72,13 @@ class PrivacyBlurObserverState extends State<PrivacyBlurObserver>
         setState(() {
           _isBackgroundBlurActive = true;
         });
+      }
+      if (nextState == AppLifecycleState.paused) {
+        final Future<void> Function()? pauseHook =
+            widget.onBackgroundPausedAsync;
+        if (pauseHook != null) {
+          unawaited(pauseHook());
+        }
       }
       return;
     }

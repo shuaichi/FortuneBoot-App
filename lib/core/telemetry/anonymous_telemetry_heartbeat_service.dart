@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:fortuneboot/core/network/https_only_endpoint_guard.dart';
 import 'package:fortuneboot/core/telemetry/anonymous_install_id_store.dart';
+import 'package:fortuneboot/core/telemetry/telemetry_counter_accumulator.dart';
 import 'package:fortuneboot/core/version/app_release_version.dart';
 import 'package:meta/meta.dart';
 
@@ -117,53 +118,84 @@ final class AnonymousTelemetryPlatform {
   }
 }
 
-/// 主动匿名日活心跳 JSON 请求体模型（与 `FortuneBoot-Hub` `POST /hub-api/v1/telemetry/heartbeat` 100% 咬合）。
+/// 主动匿名日活与产品体验心跳 v1.1 JSON 请求体模型（与 `FortuneBoot-Hub v1.1+` `POST /hub-api/v1/telemetry/heartbeat` 100% 咬合）。
 ///
-/// 【隐私红线】白名单固定 8 个匿名生态统计字段，绝对禁止混入私有服务器 `serverOrigin`、用户名、Token 或任何账务金额。
+/// 【隐私红线】白名单固定 11 个匿名生态统计字段（8 项基础设备环境 + `batchId` + 12 项脱敏 `traits` + 非空正整数 `counters`），
+/// 绝对禁止混入私有服务器 `serverOrigin`、用户名、Token、分类名或任何账务金额。
 @immutable
 final class AnonymousTelemetryHeartbeatPayload {
-  const AnonymousTelemetryHeartbeatPayload({
+  AnonymousTelemetryHeartbeatPayload({
     required this.installId,
+    required this.batchId,
     required this.platform,
     required this.appVersion,
     required this.buildNumber,
     required this.osVersion,
     required this.locale,
     required this.tzOffsetMinutes,
+    TelemetryTraitsSnapshot? traitsSnapshot,
+    Map<String, int> counters = const <String, int>{},
     this.nodeType = expectedNodeType,
-  });
+  })  : traits = Map<String, String>.unmodifiable(
+          (traitsSnapshot ?? TelemetryTraitsSnapshot(appLocale: locale))
+              .toSanitizedJson(),
+        ),
+        counters = Map<String, int>.unmodifiable(
+          _sanitizePositiveCounters(counters),
+        );
 
   static const String expectedNodeType = 'APP';
 
   static const Set<String> strictAllowedJsonKeys = <String>{
     'nodeType',
     'installId',
+    'batchId',
     'platform',
     'appVersion',
     'buildNumber',
     'osVersion',
     'locale',
     'tzOffsetMinutes',
+    'traits',
+    'counters',
   };
 
   final String nodeType;
   final String installId;
+  final String batchId;
   final String platform;
   final String appVersion;
   final String buildNumber;
   final String osVersion;
   final String locale;
   final int tzOffsetMinutes;
+  final Map<String, String> traits;
+  final Map<String, int> counters;
+
+  static Map<String, int> _sanitizePositiveCounters(Map<String, int> raw) {
+    final Map<String, int> out = <String, int>{};
+    final List<String> sortedKeys = raw.keys.toList()..sort();
+    for (final String k in sortedKeys) {
+      final int v = raw[k] ?? 0;
+      if (v > 0 && TelemetryEventKeys.strictAllowedCounterKeys.contains(k)) {
+        out[k] = v;
+      }
+    }
+    return out;
+  }
 
   Map<String, Object> toJson() => <String, Object>{
         'nodeType': nodeType,
         'installId': installId,
+        'batchId': batchId,
         'platform': platform,
         'appVersion': appVersion,
         'buildNumber': buildNumber,
         'osVersion': osVersion,
         'locale': locale,
         'tzOffsetMinutes': tzOffsetMinutes,
+        'traits': traits,
+        'counters': counters,
       };
 }
 
@@ -177,12 +209,6 @@ abstract interface class TelemetryTransport {
 }
 
 /// 基于纯 Dart `dart:io` `HttpClient` 的零第三方依赖安全 HTTPS 心跳传输实现。
-///
-/// 【安全红线】
-/// 1. 强制通过 `HttpsOnlyEndpointGuard`（默认 `allowDebugLoopbackHttp: false`）校验目标与 `307/308` 跳转地址，
-///    一旦遭遇明文 `http://` 降级重定向、`301/302/303` 改写或云元数据 SSRF 立即零字节熔断；
-/// 2. 物理清空 `cookies` 并显式剥离全部认证/私有服务器敏感请求头；
-/// 3. 连接、发送、响应全链路总超时严格封顶 `<= 3` 秒，并在 `finally` 中强制销毁底层 Socket。
 class DartIoTelemetryTransport implements TelemetryTransport {
   const DartIoTelemetryTransport({
     this.endpointGuard = const HttpsOnlyEndpointGuard(),
@@ -297,7 +323,6 @@ class DartIoTelemetryTransport implements TelemetryTransport {
         throw const HttpException('Heartbeat redirect missing Location header');
       }
       final Uri resolvedNext = currentUri.resolve(location);
-      // 严禁任何 http:// 明文降级或内网元数据跳转（校验失败立即抛 EndpointSecurityException 熔断）
       currentUri = endpointGuard.parseAndValidateUrl(resolvedNext.toString());
       if (code != HttpStatus.temporaryRedirect &&
           code != HttpStatus.permanentRedirect) {
@@ -317,6 +342,8 @@ class DartIoTelemetryTransport implements TelemetryTransport {
 enum TelemetryTriggerReason {
   coldStart,
   foregroundResumed,
+  backgroundPaused,
+  counterThreshold,
 }
 
 /// 单次匿名日活心跳调度裁决状态枚举。
@@ -324,8 +351,14 @@ enum TelemetryHeartbeatOutcomeStatus {
   /// 成功发出 `POST` 且收到服务端 HTTP `200` 回执。
   sentSucceeded,
 
-  /// 同一 `UTC+8` 自然日内已成功上报且距上次成功未满 12 小时，命中内存节流。
+  /// 同一 `UTC+8` 自然日内已成功上报、距上次成功未满 12 小时且无待上报增量计数，命中内存节流。
   throttledSameDay,
+
+  /// 命中单分钟最多上报 1 次的硬限流（`< 60s`）。
+  throttledMinInterval,
+
+  /// 退后台或阈值检查时无待上报增量计数且当日心跳已完成，静默跳过。
+  skippedNoPendingCounters,
 
   /// 当前已有在途心跳发送中，跳过并发重入。
   skippedInFlight,
@@ -356,17 +389,12 @@ final class TelemetryHeartbeatAttemptResult {
       status == TelemetryHeartbeatOutcomeStatus.sentSucceeded;
 }
 
-/// 持久化随机匿名 UUID 日活心跳核心领域服务（`L4B` `lib/core/telemetry/` · 内置基础能力，不可关闭）。
-///
-/// 【核心契约】
-/// - 目标端点：`POST https://fortuneboot.com/hub-api/v1/telemetry/heartbeat`（100% 强制 HTTPS，总超时 `<= 3s`）；
-/// - 冷启动满 `2~3` 秒后异步触发一次（覆盖未登录引导页与已登录主界面全场景）；
-/// - 前台恢复（`AppLifecycleState.resumed`）：跨 `UTC+8` 自然日、距上次成功 `>= 12` 小时、或上次发送失败时自动静默补发/重试；
-/// - 同一 `UTC+8` 自然日内已获 HTTP `200` 成功回执且 `< 12` 小时，内存节流抑制高频重复请求；
-/// - 一切异常在 `<= 3` 秒内静默吞没（`0` 弹窗、`0` Toast、`0` 阻塞主线程）。
+/// 持久化随机匿名 UUID 日活与全维度零敏感体验统计服务 v1.1（`L4B` `lib/core/telemetry/` · 内置基础能力，不可关闭）。
 class AnonymousTelemetryHeartbeatService {
   AnonymousTelemetryHeartbeatService({
     required this.installIdStore,
+    TelemetryCounterAccumulator? counterAccumulator,
+    TelemetryTraitsSnapshot Function(String normalizedLocale)? traitsProvider,
     TelemetryTransport? transport,
     this.endpointGuard = const HttpsOnlyEndpointGuard(),
     this.heartbeatUrl = defaultHeartbeatUrl,
@@ -378,8 +406,11 @@ class AnonymousTelemetryHeartbeatService {
     DateTime Function()? clock,
     this.requestTimeout = defaultRequestTimeout,
     this.resumedRefreshInterval = defaultResumedRefreshInterval,
+    this.minReportInterval = defaultMinReportInterval,
     bool? isTestEnvironmentOverride,
-  })  : hasExplicitTransport = transport != null,
+  })  : counterAccumulator = counterAccumulator ?? TelemetryCounterAccumulator(),
+        _traitsProvider = traitsProvider,
+        hasExplicitTransport = transport != null,
         _transport = transport ??
             DartIoTelemetryTransport(
               endpointGuard: endpointGuard,
@@ -389,7 +420,13 @@ class AnonymousTelemetryHeartbeatService {
         _osVersionProvider = osVersionProvider,
         _localeProvider = localeProvider,
         _clock = clock ?? DateTime.now,
-        _isTestEnvironmentOverride = isTestEnvironmentOverride;
+        _isTestEnvironmentOverride = isTestEnvironmentOverride {
+    this.counterAccumulator.onFlushThresholdReached ??= () {
+      if (shouldScheduleAutomaticTriggers) {
+        unawaited(triggerOnCounterThreshold());
+      }
+    };
+  }
 
   static const String defaultHeartbeatUrl =
       'https://fortuneboot.com/hub-api/v1/telemetry/heartbeat';
@@ -405,7 +442,13 @@ class AnonymousTelemetryHeartbeatService {
   /// 常驻后台切回前台时，距上次成功超过 12 小时自动静默补发阈值。
   static const Duration defaultResumedRefreshInterval = Duration(hours: 12);
 
+  /// 单分钟最多上报 1 次硬节流窗口（`60` 秒）。
+  static const Duration defaultMinReportInterval = Duration(minutes: 1);
+
   final AnonymousInstallIdStore installIdStore;
+  final TelemetryCounterAccumulator counterAccumulator;
+  final TelemetryTraitsSnapshot Function(String normalizedLocale)?
+      _traitsProvider;
   final bool hasExplicitTransport;
   final TelemetryTransport _transport;
   final HttpsOnlyEndpointGuard endpointGuard;
@@ -418,11 +461,14 @@ class AnonymousTelemetryHeartbeatService {
   final DateTime Function() _clock;
   final Duration requestTimeout;
   final Duration resumedRefreshInterval;
+  final Duration minReportInterval;
   final bool? _isTestEnvironmentOverride;
 
   bool _isSending = false;
   String? _lastSuccessUtc8Date;
   DateTime? _lastSuccessInstant;
+  String? _pendingIdempotentBatchId;
+  String? _pendingBatchCounterSignature;
 
   String? get lastSuccessUtc8Date => _lastSuccessUtc8Date;
   DateTime? get lastSuccessInstant => _lastSuccessInstant;
@@ -443,8 +489,21 @@ class AnonymousTelemetryHeartbeatService {
   bool get shouldScheduleAutomaticTriggers =>
       !_isInTestEnvironment || hasExplicitTransport;
 
-  /// 构建当前时刻严格脱敏的 8 字段匿名心跳载荷。
+  String _resolveOrCreateBatchId(Map<String, int> positiveCounters) {
+    final String sig = jsonEncode(positiveCounters);
+    if (_pendingIdempotentBatchId != null &&
+        _pendingBatchCounterSignature == sig) {
+      return _pendingIdempotentBatchId!;
+    }
+    final String fresh = AnonymousInstallIdStore.generateRfc4122UuidV4();
+    _pendingIdempotentBatchId = fresh;
+    _pendingBatchCounterSignature = sig;
+    return fresh;
+  }
+
+  /// 构建当前时刻严格脱敏的 v1.1 匿名心跳载荷（含 `batchId`、12 项 `traits` 与待上报 `counters`）。
   Future<AnonymousTelemetryHeartbeatPayload> buildPayload() async {
+    await counterAccumulator.hydrateFromStorage();
     final String installId = await installIdStore.getOrCreateInstallId();
     final DateTime now = _clock();
     final String rawOsVer = _osVersionProvider != null
@@ -452,16 +511,31 @@ class AnonymousTelemetryHeartbeatService {
         : (kIsWebRuntime ? 'Web' : Platform.operatingSystemVersion);
     final String rawLocale =
         _localeProvider != null ? _localeProvider() : '';
+    final String normalizedLocale =
+        AnonymousTelemetryPlatform.normalizeLocaleTag(rawLocale);
+    final TelemetryTraitsSnapshot traitsSnap = _traitsProvider != null
+        ? _traitsProvider(normalizedLocale)
+        : TelemetryTraitsSnapshot(
+            pairingMethod: counterAccumulator.lastPairingMethod,
+            appLocale: normalizedLocale,
+          );
+    final Map<String, int> positiveCounters =
+        counterAccumulator.snapshotPositiveCounters();
+    final String batchId = _resolveOrCreateBatchId(positiveCounters);
+
     return AnonymousTelemetryHeartbeatPayload(
       installId: installId,
+      batchId: batchId,
       platform: AnonymousTelemetryPlatform.resolve(
         operatingSystemOverride: _operatingSystemOverride,
       ),
       appVersion: appVersion,
       buildNumber: buildNumber,
       osVersion: AnonymousTelemetryPlatform.truncateOsVersion(rawOsVer),
-      locale: AnonymousTelemetryPlatform.normalizeLocaleTag(rawLocale),
+      locale: normalizedLocale,
       tzOffsetMinutes: now.timeZoneOffset.inMinutes,
+      traitsSnapshot: traitsSnap,
+      counters: positiveCounters,
     );
   }
 
@@ -470,9 +544,19 @@ class AnonymousTelemetryHeartbeatService {
     return triggerHeartbeat(reason: TelemetryTriggerReason.coldStart);
   }
 
-  /// `AppLifecycleState.resumed` 前台唤醒心跳入口（跨 `UTC+8` 自然日、满 12 小时或前次失败时静默补发/重试）。
+  /// `AppLifecycleState.resumed` 前台唤醒心跳入口（跨 `UTC+8` 自然日、满 12 小时、前次失败或存在未上报计数且满 1 分钟时静默上报）。
   Future<TelemetryHeartbeatAttemptResult> triggerOnForegroundResumed() {
     return triggerHeartbeat(reason: TelemetryTriggerReason.foregroundResumed);
+  }
+
+  /// `AppLifecycleState.paused` 退后台静默冲刷待上报增量计数入口（单分钟最多 1 次）。
+  Future<TelemetryHeartbeatAttemptResult> triggerOnBackgroundPaused() {
+    return triggerHeartbeat(reason: TelemetryTriggerReason.backgroundPaused);
+  }
+
+  /// 累计动作计数达到阈值时静默上报入口（单分钟最多 1 次）。
+  Future<TelemetryHeartbeatAttemptResult> triggerOnCounterThreshold() {
+    return triggerHeartbeat(reason: TelemetryTriggerReason.counterThreshold);
   }
 
   /// 执行节流判定与 `<= 3s` 全静默容错 HTTPS `POST` 上报（任何场景下绝不向外抛出异常）。
@@ -492,17 +576,42 @@ class AnonymousTelemetryHeartbeatService {
       );
     }
 
+    await counterAccumulator.hydrateFromStorage();
+    final bool hasCounters = counterAccumulator.hasPendingCounters;
     final DateTime now = _clock();
     final String currentUtc8Day =
         AnonymousTelemetryPlatform.formatUtc8NaturalDay(now);
     final String? prevDay = _lastSuccessUtc8Date;
     final DateTime? prevInstant = _lastSuccessInstant;
+
+    // 退后台或计数阈值触发：若当前并无任何 > 0 待上报增量计数且曾成功上报过，直接静默跳过
+    if ((reason == TelemetryTriggerReason.backgroundPaused ||
+            reason == TelemetryTriggerReason.counterThreshold) &&
+        !hasCounters) {
+      return TelemetryHeartbeatAttemptResult(
+        status: TelemetryHeartbeatOutcomeStatus.skippedNoPendingCounters,
+        reason: reason,
+      );
+    }
+
     if (prevDay != null && prevInstant != null) {
-      final bool crossedUtc8NaturalDay = prevDay != currentUtc8Day;
       final Duration elapsedSinceLastSuccess = now.difference(prevInstant);
+      // 单分钟最多上报 1 次硬红线（允许时钟回拨或跨自然日正常放行）
+      final bool crossedUtc8NaturalDay = prevDay != currentUtc8Day;
+      if (!crossedUtc8NaturalDay &&
+          !elapsedSinceLastSuccess.isNegative &&
+          elapsedSinceLastSuccess < minReportInterval) {
+        return TelemetryHeartbeatAttemptResult(
+          status: hasCounters
+              ? TelemetryHeartbeatOutcomeStatus.throttledMinInterval
+              : TelemetryHeartbeatOutcomeStatus.throttledSameDay,
+          reason: reason,
+        );
+      }
+
       final bool exceededRefreshInterval =
           elapsedSinceLastSuccess >= resumedRefreshInterval;
-      if (!crossedUtc8NaturalDay && !exceededRefreshInterval) {
+      if (!crossedUtc8NaturalDay && !exceededRefreshInterval && !hasCounters) {
         return TelemetryHeartbeatAttemptResult(
           status: TelemetryHeartbeatOutcomeStatus.throttledSameDay,
           reason: reason,
@@ -521,6 +630,8 @@ class AnonymousTelemetryHeartbeatService {
       final Uri validatedEndpoint =
           endpointGuard.parseAndValidateUrl(heartbeatUrl);
       builtPayload = await buildPayload();
+      final Map<String, int> sentCountersSnapshot =
+          Map<String, int>.of(builtPayload.counters);
       final String encodedJson = jsonEncode(builtPayload.toJson());
 
       final int statusCode = await _transport
@@ -532,6 +643,9 @@ class AnonymousTelemetryHeartbeatService {
           .timeout(effectiveTimeout);
 
       if (statusCode == HttpStatus.ok) {
+        await counterAccumulator.subtractReportedDeltas(sentCountersSnapshot);
+        _pendingIdempotentBatchId = null;
+        _pendingBatchCounterSignature = null;
         _lastSuccessUtc8Date = currentUtc8Day;
         _lastSuccessInstant = _clock();
         return TelemetryHeartbeatAttemptResult(
@@ -548,7 +662,7 @@ class AnonymousTelemetryHeartbeatService {
         payload: builtPayload,
       );
     } on Object {
-      // 铁律：任何网络超时、离线、DNS 失败、TLS 异常或 HTTP 错误均在 <= 3s 内 100% 静默吞没！
+      // 铁律：任何网络超时、离线、DNS 失败、TLS 异常或 HTTP 错误均在 <= 3s 内 100% 静默吞没，且保留本地未扣减计数供下次重试！
       return TelemetryHeartbeatAttemptResult(
         status: TelemetryHeartbeatOutcomeStatus.swallowedFailure,
         reason: reason,

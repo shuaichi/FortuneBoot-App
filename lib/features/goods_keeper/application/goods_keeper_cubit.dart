@@ -1121,6 +1121,11 @@ class GoodsKeeperCubit extends Cubit<GoodsKeeperState> {
     final List<PickedAttachmentDescriptor> picked =
         await _filePickerPort.pickImageFromGallery(maxImages: remaining);
     if (picked.isNotEmpty) {
+      TelemetryCounterAccumulator.record(
+        TelemetryEventKeys.featureAttachmentGallery,
+      );
+    }
+    if (picked.isNotEmpty) {
       addNewAttachments(picked);
     }
   }
@@ -1145,6 +1150,11 @@ class GoodsKeeperCubit extends Cubit<GoodsKeeperState> {
     }
     final List<PickedAttachmentDescriptor> picked =
         await _filePickerPort.pickDocumentFile(remainingQuota: remaining);
+    if (picked.isNotEmpty) {
+      TelemetryCounterAccumulator.record(
+        TelemetryEventKeys.featureAttachmentDocument,
+      );
+    }
     if (picked.isNotEmpty) {
       addNewAttachments(picked);
     }

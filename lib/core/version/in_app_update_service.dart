@@ -8,6 +8,7 @@ import 'package:fortuneboot/core/platform/app_updater_port.dart';
 import 'package:fortuneboot/core/storage/legacy_storage_migrator.dart';
 import 'package:fortuneboot/core/telemetry/anonymous_install_id_store.dart';
 import 'package:fortuneboot/core/telemetry/anonymous_telemetry_heartbeat_service.dart';
+import 'package:fortuneboot/core/telemetry/telemetry_counter_accumulator.dart';
 import 'package:fortuneboot/core/version/app_release_version.dart';
 import 'package:fortuneboot/core/version/app_version_update_models.dart';
 import 'package:fortuneboot/core/version/pure_dart_sha256.dart';
@@ -375,6 +376,9 @@ class InAppUpdateService {
     Object? primaryError;
     try {
       manifest = await _fetchOfficialManifest();
+      TelemetryCounterAccumulator.record(
+        TelemetryEventKeys.updateCheckPrimaryOk,
+      );
     } on EndpointSecurityException {
       // 主源 URL 配置若被篡改为非 HTTPS 明文协议，直接阻断上报安全错误，绝不静默掩盖安全违规。
       rethrow;
@@ -385,9 +389,15 @@ class InAppUpdateService {
     if (manifest == null) {
       try {
         manifest = await _fetchGitHubFallbackManifest();
+        TelemetryCounterAccumulator.record(
+          TelemetryEventKeys.updateCheckGithubFallback,
+        );
       } on EndpointSecurityException {
         rethrow;
       } on Object catch (fallbackError) {
+        TelemetryCounterAccumulator.record(
+          TelemetryEventKeys.updateCheckFailed,
+        );
         return AppUpdateCheckDecision(
           localVersion: localSemVer.canonical,
           hasUpdate: false,
@@ -862,6 +872,9 @@ class AppUpdateController extends ChangeNotifier {
           _downloadPhase = AppUpdateDownloadPhase.failed;
           _failureKind = AppUpdateFailureKind.sha256Mismatch;
           _failureDetail = 'expected=$expectedSha256 actual=$actualSha256';
+          TelemetryCounterAccumulator.record(
+            TelemetryEventKeys.updateApkSha256Mismatch,
+          );
           _notifySafely();
           return false;
         }
@@ -874,6 +887,9 @@ class AppUpdateController extends ChangeNotifier {
       _activePartFile = null;
       _verifiedApkPath = finalApkFile.path;
       _downloadPhase = AppUpdateDownloadPhase.readyToInstall;
+      TelemetryCounterAccumulator.record(
+        TelemetryEventKeys.updateApkDownloadOk,
+      );
       _notifySafely();
 
       final bool installLaunched =
@@ -962,22 +978,34 @@ class AppUpdateController extends ChangeNotifier {
         targetManifest?.fallbackWebDownloadUrl ??
             AppReleaseManifest.defaultOfficialWebUrl;
     final String rawIosUrl = (targetManifest?.iosAppStoreUrl ?? '').trim();
+    final String effectiveIosUrl = _hasConfiguredRealIosStoreUrl(rawIosUrl)
+        ? rawIosUrl
+        : AppReleaseManifest.defaultIosAppStoreUrl;
 
-    if (_hasConfiguredRealIosStoreUrl(rawIosUrl)) {
+    if (_hasConfiguredRealIosStoreUrl(effectiveIosUrl)) {
       final bool primaryOpened =
-          await _updaterPort.openExternalStoreOrUrl(rawIosUrl);
+          await _updaterPort.openExternalStoreOrUrl(effectiveIosUrl);
       if (primaryOpened) {
+        TelemetryCounterAccumulator.record(TelemetryEventKeys.updateStoreJump);
         _clearStoreFailure();
         return true;
       }
 
-      // 若 itms-apps:// 在当前设备/模拟器无法打开，优雅回退至 https://apps.apple.com 同路径
-      if (rawIosUrl.toLowerCase().startsWith('itms-apps://')) {
-        final String httpsAppStoreUrl = _convertItmsAppsToHttpsUrl(rawIosUrl);
+      // 若 itms-apps:// 在当前设备/模拟器无法打开，优雅回退至官方 https://apps.apple.com/cn/app/id6745729066 或同路径 HTTPS
+      if (effectiveIosUrl.toLowerCase().startsWith('itms-apps://')) {
+        final String httpsAppStoreUrl =
+            effectiveIosUrl.toLowerCase().contains(
+                      AppReleaseManifest.defaultIosAppStoreId,
+                    )
+                ? AppReleaseManifest.defaultIosAppStoreWebUrl
+                : _convertItmsAppsToHttpsUrl(effectiveIosUrl);
         if (httpsAppStoreUrl.isNotEmpty) {
           final bool httpsOpened =
               await _updaterPort.openExternalStoreOrUrl(httpsAppStoreUrl);
           if (httpsOpened) {
+            TelemetryCounterAccumulator.record(
+              TelemetryEventKeys.updateStoreJump,
+            );
             _clearStoreFailure();
             return true;
           }
@@ -991,6 +1019,7 @@ class AppUpdateController extends ChangeNotifier {
       _failureKind = AppUpdateFailureKind.externalStoreLaunchFailed;
       _notifySafely();
     } else {
+      TelemetryCounterAccumulator.record(TelemetryEventKeys.updateStoreJump);
       _clearStoreFailure();
     }
     return fallbackOpened;
@@ -1005,6 +1034,7 @@ class AppUpdateController extends ChangeNotifier {
       _failureKind = AppUpdateFailureKind.externalStoreLaunchFailed;
       _notifySafely();
     } else {
+      TelemetryCounterAccumulator.record(TelemetryEventKeys.updateStoreJump);
       _clearStoreFailure();
     }
     return opened;

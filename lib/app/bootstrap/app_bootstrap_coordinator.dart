@@ -41,6 +41,7 @@ class AppBootstrapResult {
     required this.multiSessionVaultStore,
     required this.savedLoginCredentialVault,
     required this.anonymousInstallIdStore,
+    required this.telemetryCounterAccumulator,
     required this.telemetryHeartbeatService,
     required this.outboxStore,
     required this.pinRotationCoordinator,
@@ -112,6 +113,7 @@ class AppBootstrapResult {
   final MultiSessionVaultStore multiSessionVaultStore;
   final SavedLoginCredentialVault savedLoginCredentialVault;
   final AnonymousInstallIdStore anonymousInstallIdStore;
+  final TelemetryCounterAccumulator telemetryCounterAccumulator;
   final AnonymousTelemetryHeartbeatService telemetryHeartbeatService;
   final ServerRevocationOutboxStore outboxStore;
   final CertPinRotationCoordinator pinRotationCoordinator;
@@ -170,6 +172,14 @@ class AppBootstrapResult {
 
   /// `AppLifecycleState.resumed` 前台恢复异步补偿入口（单飞消化待注销旧票、鸿蒙墓碑重放与跨自然日匿名心跳补发）。
   Future<void> onAppForegroundResumed() => _foregroundResumeTask();
+
+  /// `AppLifecycleState.paused` 退后台异步冲刷待上报增量遥测计数。
+  Future<void> onAppBackgroundPaused() async {
+    await telemetryHeartbeatService.triggerOnBackgroundPaused();
+  }
+
+  String latestViewportPostureProfile = 'PHONE_PORTRAIT';
+  String latestViewportFontScaleBucket = '1.0x';
 
   Future<void> dispose() async {
     for (final Timer timer in _backgroundTimers) {
@@ -252,7 +262,8 @@ class AppBootstrapCoordinator {
 
   Future<AppBootstrapResult> bootstrap() {
     return _bootMutex.synchronized<AppBootstrapResult>(() async {
-      _logger.info('bootstrap', '开始执行好记 v2.0.2 五步确定性冷启动流水线');
+      final Stopwatch coldBootWatch = Stopwatch()..start();
+      _logger.info('bootstrap', '开始执行好记 v2.0.3 五步确定性冷启动流水线');
 
       // ── Step 0: iOS 卸载重装钥匙串（Keychain）孤儿数据自动净化（严守 G-M1-03 53 键升级兼容边界） ──
       // 根因：iOS 卸载 App 会清空 SharedPreferences (NSUserDefaults)，但保留系统 Keychain (flutter_secure_storage)。
@@ -712,6 +723,7 @@ class AppBootstrapCoordinator {
         preferencesStore: DashboardPreferencesStore(
           preferencesDriver: ports.legacyPreferencesDriver,
         ),
+        dictionariesLookupPort: dictionariesApiService,
         coordinationCubit: billStreamCoordinationCubit,
         modalHostCubit: modalHostCubit,
         nodeBaselineProvider: resolveNodeBaseline,
@@ -780,14 +792,92 @@ class AppBootstrapCoordinator {
       );
 
       AppPreferencesCubit? latePrefsCubit;
+      AppLockController? lateAppLockController;
+      AppBootstrapResult? lateResultRef;
+      final TelemetryCounterAccumulator telemetryCounterAccumulator =
+          TelemetryCounterAccumulator(
+        preferencesDriver: ports.legacyPreferencesDriver,
+      );
+      await telemetryCounterAccumulator.hydrateFromStorage();
+      TelemetryCounterAccumulator.activeInstance = telemetryCounterAccumulator;
+
       final String? effectiveTelemetryOsOverride = operatingSystemOverride ??
           (ports.ohosSnapshotBridge.isOhosPlatform ? 'ohos' : null);
       final AnonymousTelemetryHeartbeatService telemetryHeartbeatService =
           AnonymousTelemetryHeartbeatService(
         installIdStore: anonymousInstallIdStore,
+        counterAccumulator: telemetryCounterAccumulator,
         transport: telemetryTransport,
         operatingSystemOverride: effectiveTelemetryOsOverride,
         clock: telemetryClock,
+        traitsProvider: (String normalizedLocale) {
+          final RequestScopeSnapshot scopeSnap =
+              activeScopeCubit.currentScopeSnapshot;
+          final String serverRef = scopeSnap.serverId.trim().isNotEmpty
+              ? scopeSnap.serverId
+              : (authOnboardingCubit.state.connectedOrigin?.originUrl ?? '');
+          final bool hasConn =
+              scopeSnap.hasAuthenticatedSession || serverRef.trim().isNotEmpty;
+          final String connState =
+              TelemetryTraitsSnapshot.classifyConnectionState(
+            hasActiveConnection: hasConn,
+            rawServerUrlOrHost: serverRef,
+          );
+          String pairingMethod = telemetryCounterAccumulator.lastPairingMethod;
+          if (pairingMethod == 'NONE' && hasConn) {
+            final bool hasPinnedCert =
+                (authOnboardingCubit.state.pinnedSha256Fingerprint ?? '')
+                    .trim()
+                    .isNotEmpty;
+            pairingMethod = hasPinnedCert ? 'MANUAL_PIN' : 'PUBLIC_CA';
+          }
+          int sessionCount = multiSessionVaultStore.cachedSessions.length;
+          final int authSaved =
+              authOnboardingCubit.state.savedMultiSessions.length;
+          if (authSaved > sessionCount) {
+            sessionCount = authSaved;
+          }
+          if (sessionCount == 0 && scopeSnap.hasAuthenticatedSession) {
+            sessionCount = 1;
+          }
+          final AppPreferencesState? pState = latePrefsCubit?.state;
+          final String brandName =
+              pState?.brandTheme.name ?? ConvergedBrandThemeId.vibrantCoral.name;
+          final String brightnessCode = switch (pState?.themeMode) {
+            AppThemePreferenceMode.light => 'LIGHT',
+            AppThemePreferenceMode.dark => 'DARK',
+            AppThemePreferenceMode.system || null => 'SYSTEM',
+          };
+          final String financeCode = switch (pState?.financeColorMode) {
+            ConvergedFinanceColorMode.modeB => 'MODE_B',
+            ConvergedFinanceColorMode.modeC => 'MODE_C',
+            ConvergedFinanceColorMode.modeD => 'MODE_D',
+            ConvergedFinanceColorMode.modeA || null => 'MODE_A',
+          };
+          final AppLockViewState? lockState = lateAppLockController?.state;
+          final String lockMode = (lockState == null || !lockState.enabled)
+              ? 'OFF'
+              : (lockState.biometricEnabled ? 'BIOMETRIC' : 'PIN_OR_PATTERN');
+
+          return TelemetryTraitsSnapshot(
+            connectionState: connState,
+            pairingMethod: pairingMethod,
+            sessionCountBucket:
+                TelemetryTraitsSnapshot.bucketSessionCount(sessionCount),
+            brandTheme: brandName,
+            themeBrightness: brightnessCode,
+            financeColorMode: financeCode,
+            postureProfile:
+                lateResultRef?.latestViewportPostureProfile ?? 'PHONE_PORTRAIT',
+            fontScaleBucket:
+                lateResultRef?.latestViewportFontScaleBucket ?? '1.0x',
+            appLocale: normalizedLocale,
+            appLockMode: lockMode,
+            amountMaskDefault:
+                (pState?.defaultHideAmounts ?? false) ? 'ON' : 'OFF',
+            leftHandedMode: (pState?.leftHandedMode ?? false) ? 'ON' : 'OFF',
+          );
+        },
         localeProvider: () {
           final AppLocalePreference? pref =
               latePrefsCubit?.state.localePreference;
@@ -889,6 +979,7 @@ class AppBootstrapCoordinator {
       );
 
       // 将 AppLockController 双向接入认证、个人资料与 TLS 换证协调器，实现全切点零滞后锚点同步
+      lateAppLockController = appLockController;
       authOnboardingCubit.bindAppLockController(appLockController);
       pinRotationCoordinator
         ..appLockController = appLockController
@@ -1094,6 +1185,7 @@ class AppBootstrapCoordinator {
         multiSessionVaultStore: multiSessionVaultStore,
         savedLoginCredentialVault: savedLoginCredentialVault,
         anonymousInstallIdStore: anonymousInstallIdStore,
+        telemetryCounterAccumulator: telemetryCounterAccumulator,
         telemetryHeartbeatService: telemetryHeartbeatService,
         outboxStore: outboxStore,
         pinRotationCoordinator: pinRotationCoordinator,
@@ -1139,9 +1231,16 @@ class AppBootstrapCoordinator {
         foregroundResumeTask: onForegroundResumedTask,
         backgroundTimers: scheduledTimers,
       );
+      lateResultRef = result;
       for (final FortuneApiClient c in clientCache.values) {
         result.registerOwnedApiClient(c);
       }
+      coldBootWatch.stop();
+      await telemetryCounterAccumulator.increment(
+        TelemetryEventKeys.bucketColdBootDurationMs(
+          coldBootWatch.elapsedMilliseconds,
+        ),
+      );
       return result;
     });
   }

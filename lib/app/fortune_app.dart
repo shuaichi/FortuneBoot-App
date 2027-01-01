@@ -77,6 +77,8 @@ class FortuneApp extends StatefulWidget {
     this.multiSessionVaultStore,
     this.legacyHttpUpgradeState,
     this.onForegroundResumedAsync,
+    this.onBackgroundPausedAsync,
+    this.onViewportTraitsObserved,
     this.routeUnauthenticatedToOnboarding = false,
     this.initialNavIndex = 0,
     this.initialEditorOpen = false,
@@ -164,6 +166,12 @@ class FortuneApp extends StatefulWidget {
       multiSessionVaultStore: bootstrap.multiSessionVaultStore,
       legacyHttpUpgradeState: bootstrap.legacyHttpUpgradeState,
       onForegroundResumedAsync: bootstrap.onAppForegroundResumed,
+      onBackgroundPausedAsync: bootstrap.onAppBackgroundPaused,
+      onViewportTraitsObserved: (String postureCode, String fontBucket) {
+        bootstrap
+          ..latestViewportPostureProfile = postureCode
+          ..latestViewportFontScaleBucket = fontBucket;
+      },
       routeUnauthenticatedToOnboarding: routeUnauthenticatedToOnboarding,
       initialNavIndex: initialNavIndex,
       initialEditorOpen: initialEditorOpen,
@@ -246,6 +254,9 @@ class FortuneApp extends StatefulWidget {
   final MultiSessionVaultStore? multiSessionVaultStore;
   final LegacyHttpUpgradeRequiredState? legacyHttpUpgradeState;
   final Future<void> Function()? onForegroundResumedAsync;
+  final Future<void> Function()? onBackgroundPausedAsync;
+  final void Function(String postureProfile, String fontScaleBucket)?
+      onViewportTraitsObserved;
   final bool routeUnauthenticatedToOnboarding;
   final int initialNavIndex;
   final bool initialEditorOpen;
@@ -392,6 +403,19 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
         widget.telemetryHeartbeatService;
     if (telemetry != null) {
       await telemetry.triggerOnForegroundResumed();
+    }
+  }
+
+  Future<void> _handleBackgroundPausedAsync() async {
+    final Future<void> Function()? hostHook = widget.onBackgroundPausedAsync;
+    if (hostHook != null) {
+      await hostHook();
+      return;
+    }
+    final AnonymousTelemetryHeartbeatService? telemetry =
+        widget.telemetryHeartbeatService;
+    if (telemetry != null) {
+      await telemetry.triggerOnBackgroundPaused();
     }
   }
 
@@ -582,12 +606,32 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
         final MediaQueryData mq = MediaQuery.of(context);
         final HigTypographyScale effectiveScale = widget.scaleOverride ??
             HigTypographyScale.fromSystemScaler(mq.textScaler);
+        if (widget.onViewportTraitsObserved != null) {
+          final PostureMetrics pm = PostureMetrics.fromMediaQuery(mq);
+          final String postureCode = switch (pm.layoutProfile) {
+            LayoutProfile.phoneCompact =>
+              mq.size.width > mq.size.height
+                  ? 'PHONE_LANDSCAPE'
+                  : 'PHONE_PORTRAIT',
+            LayoutProfile.foldableDualScreen => 'FOLDABLE_UNFOLDED',
+            LayoutProfile.foldableTabletopHalfOpened => 'FOLDABLE_HALF',
+            LayoutProfile.tabletDualPaneCompactRail ||
+            LayoutProfile.tabletDualPaneExpandedTree =>
+              'TABLET_DUAL',
+            LayoutProfile.tabletThreeColumnWorkspace => 'TABLET_TRIPLE',
+          };
+          widget.onViewportTraitsObserved!(
+            postureCode,
+            TelemetryTraitsSnapshot.bucketFontScale(effectiveScale.scaleFactor),
+          );
+        }
 
         return MediaQuery(
           data: mq.copyWith(textScaler: effectiveScale),
           child: PrivacyBlurObserver(
             appLockController: _effectiveAppLockController,
             onForegroundResumedAsync: _handleForegroundResumedAsync,
+            onBackgroundPausedAsync: _handleBackgroundPausedAsync,
             child: BlocBuilder<AppLockController, AppLockViewState>(
               buildWhen: (AppLockViewState prev, AppLockViewState curr) =>
                   prev.isLocked != curr.isLocked,

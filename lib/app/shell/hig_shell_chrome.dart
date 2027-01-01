@@ -1095,6 +1095,8 @@ class HigPageHeader extends StatelessWidget {
     this.onToggleRightPaneCollapse,
     this.isSecondarySubView = false,
     this.onBackFromSubView,
+    this.subViewBackLabelOverride,
+    this.subViewBackSemanticsOverride,
     this.subViewTrailingAction,
     this.insightsTrailingTools,
     this.hostTopPadding = 0.0,
@@ -1124,6 +1126,8 @@ class HigPageHeader extends StatelessWidget {
 
   final bool isSecondarySubView;
   final VoidCallback? onBackFromSubView;
+  final String? subViewBackLabelOverride;
+  final String? subViewBackSemanticsOverride;
   final Widget? subViewTrailingAction;
   final Widget? insightsTrailingTools;
 
@@ -1153,9 +1157,19 @@ class HigPageHeader extends StatelessWidget {
           surfaces.elevatedBarSurface.withValues(alpha: 0.92);
       final Color navHairline = surfaces.cardDivider;
 
+      final String resolvedBackLabel =
+          (subViewBackLabelOverride != null &&
+                  subViewBackLabelOverride!.trim().isNotEmpty)
+              ? subViewBackLabelOverride!.trim()
+              : context.t('app.s_dae8bf43');
+      final String resolvedBackSemantics =
+          (subViewBackSemanticsOverride != null &&
+                  subViewBackSemanticsOverride!.trim().isNotEmpty)
+              ? subViewBackSemanticsOverride!.trim()
+              : context.t('app.s_85151b38');
       final Widget backBtn = HigTouchTarget(
         key: const ValueKey<String>('hig_header_subview_back_btn'),
-        semanticsLabel: context.t('app.s_85151b38'),
+        semanticsLabel: resolvedBackSemantics,
         onTap: onBackFromSubView,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 8.0),
@@ -1168,7 +1182,7 @@ class HigPageHeader extends StatelessWidget {
                 color: semantic.focusBlue.foreground,
               ),
               BalancedCjkLabel(
-                context.t('app.s_dae8bf43'),
+                resolvedBackLabel,
                 style: TextStyle(
                   fontSize: 15.0,
                   fontWeight: FontWeight.w600,
@@ -1538,7 +1552,10 @@ class HigPageHeader extends StatelessWidget {
             children: <Widget>[
               HigTouchTarget(
                 key: const ValueKey<String>('hig_header_subview_back_btn'),
-                semanticsLabel: context.t('app.s_85151b38'),
+                semanticsLabel: (subViewBackSemanticsOverride != null &&
+                        subViewBackSemanticsOverride!.trim().isNotEmpty)
+                    ? subViewBackSemanticsOverride!.trim()
+                    : context.t('app.s_85151b38'),
                 onTap: onBackFromSubView,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -1561,7 +1578,10 @@ class HigPageHeader extends StatelessWidget {
                         ),
                         const SizedBox(width: 2.0),
                         BalancedCjkLabel(
-                          context.t('app.s_dae8bf43'),
+                          (subViewBackLabelOverride != null &&
+                                  subViewBackLabelOverride!.trim().isNotEmpty)
+                              ? subViewBackLabelOverride!.trim()
+                              : context.t('app.s_dae8bf43'),
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
@@ -2237,6 +2257,44 @@ class HigSettingsHubModalBody extends StatelessWidget {
   final VoidCallback onOpenDiagnosticsAudit;
   final VoidCallback? onSafeLogout;
 
+  static String _sanitizeCompactUsername(String raw) {
+    String clean = raw.trim();
+    for (final String prefix in const <String>[
+      '当前账号：',
+      '当前账号:',
+      'Account: ',
+      'Account:',
+    ]) {
+      if (clean.startsWith(prefix)) {
+        clean = clean.substring(prefix.length).trim();
+      }
+    }
+    return clean;
+  }
+
+  static String _sanitizeCompactRoleBadge(String raw) {
+    String clean = raw.trim();
+    for (final String prefix in const <String>[
+      '当前分组角色：',
+      '当前分组角色:',
+      'Role: ',
+      'Role:',
+    ]) {
+      if (clean.startsWith(prefix)) {
+        clean = clean.substring(prefix.length).trim();
+      }
+    }
+    final int fullParenIdx = clean.indexOf('（');
+    if (fullParenIdx > 0) {
+      clean = clean.substring(0, fullParenIdx).trim();
+    }
+    final int halfParenIdx = clean.indexOf('(');
+    if (halfParenIdx > 0) {
+      clean = clean.substring(0, halfParenIdx).trim();
+    }
+    return clean;
+  }
+
   @override
   Widget build(BuildContext context) {
     final FortuneSemanticTheme semantic = FortuneSemanticTheme.of(context);
@@ -2247,115 +2305,236 @@ class HigSettingsHubModalBody extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        HigGroupedSectionCard(
-          key: const ValueKey<String>('settings_hub_top_account_card'),
-          child: HigCupertinoPressableRow(
-            rowKey: const ValueKey<String>(
-              'settings_hub_account_switcher_btn',
-            ),
-            minHeight: 62.0,
-            semanticsLabel:
-                '${context.t('app.s_2644414b', <String, Object?>{'p0': userDisplayName})} ${context.t('app.account_card_switch_action')}',
-            onTap: onTapAccountSwitcher,
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-              child: Row(
-                children: <Widget>[
-                  const HigSquircleIconBadge(
-                    icon: Icons.verified_user_rounded,
+        Builder(
+          builder: (BuildContext context) {
+            final String pureUsername = _sanitizeCompactUsername(
+              userDisplayName,
+            );
+            final String compactRole = _sanitizeCompactRoleBadge(
+              roleSummaryLabel,
+            );
+            final String hostText = currentServerHostLabel.trim();
+
+            return HigGroupedSectionCard(
+              key: const ValueKey<String>('settings_hub_top_account_card'),
+              child: HigCupertinoPressableRow(
+                rowKey: const ValueKey<String>(
+                  'settings_hub_account_switcher_btn',
+                ),
+                minHeight: 62.0,
+                semanticsLabel:
+                    '$pureUsername $compactRole ${context.t('app.account_card_switch_short')}',
+                onTap: onTapAccountSwitcher,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14.0,
+                    vertical: 11.0,
                   ),
-                  const SizedBox(width: 12.0),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        BalancedCjkLabel(
-                          context.t(
-                            'app.s_2644414b',
-                            <String, Object?>{'p0': userDisplayName},
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      // 第 1 行：左侧 36×36pt 安全徽章 | 中间纯用户名 + 紧凑角色小胶囊 | 右侧紧凑切换胶囊
+                      Row(
+                        children: <Widget>[
+                          const HigSquircleIconBadge(
+                            icon: Icons.verified_user_rounded,
+                            dimension: 36.0,
+                            iconSize: 18.5,
+                            squircleRadius: 11.0,
                           ),
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: surfaces.primaryInk,
+                          const SizedBox(width: 12.0),
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (
+                                BuildContext context,
+                                BoxConstraints midConstraints,
+                              ) {
+                                final double maxRolePillWidth = math.max(
+                                  48.0,
+                                  midConstraints.maxWidth * 0.44,
+                                );
+                                return Row(
+                                  children: <Widget>[
+                                    Flexible(
+                                      child: Text(
+                                        pureUsername,
+                                        key: const ValueKey<String>(
+                                          'settings_hub_account_username_text',
+                                        ),
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 15.0,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.2,
+                                          color: surfaces.primaryInk,
+                                        ),
+                                      ),
+                                    ),
+                                    if (compactRole.isNotEmpty) ...<Widget>[
+                                      const SizedBox(width: 6.0),
+                                      ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          maxWidth: maxRolePillWidth,
+                                        ),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: DecoratedBox(
+                                            key: const ValueKey<String>(
+                                              'settings_hub_account_role_pill',
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: semantic
+                                                  .systemSuccessTeal.tintSurface,
+                                              borderRadius:
+                                                  BorderRadius.circular(999.0),
+                                            ),
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 7.5,
+                                                vertical: 2.0,
+                                              ),
+                                              child: Text(
+                                                compactRole,
+                                                maxLines: 1,
+                                                softWrap: false,
+                                                style: TextStyle(
+                                                  fontSize: 11.0,
+                                                  fontWeight: FontWeight.w700,
+                                                  height: 1.15,
+                                                  color: semantic
+                                                      .systemSuccessTeal
+                                                      .foreground,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                );
+                              },
+                            ),
                           ),
-                        ),
-                        if (currentServerHostLabel.trim().isNotEmpty) ...<Widget>[
-                          const SizedBox(height: 2.0),
-                          BalancedCjkLabel(
-                            currentServerHostLabel.trim(),
+                          if (onTapAccountSwitcher != null) ...<Widget>[
+                            const SizedBox(width: 8.0),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 96.0),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: DecoratedBox(
+                                  key: const ValueKey<String>(
+                                    'settings_hub_switch_capsule',
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: semantic.focusBlue.tintSurface,
+                                    borderRadius: BorderRadius.circular(999.0),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8.5,
+                                      vertical: 4.0,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        if (activeSessionCount >= 2) ...<Widget>[
+                                          DecoratedBox(
+                                            key: const ValueKey<String>(
+                                              'settings_hub_session_count_badge',
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  semantic.focusBlue.foreground,
+                                              borderRadius:
+                                                  BorderRadius.circular(999.0),
+                                            ),
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 5.5,
+                                                vertical: 1.0,
+                                              ),
+                                              child: Text(
+                                                '$activeSessionCount',
+                                                maxLines: 1,
+                                                softWrap: false,
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  height: 1.1,
+                                                  color: surfaces.cardPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4.5),
+                                        ],
+                                        Text(
+                                          context.t(
+                                            'app.account_card_switch_short',
+                                          ),
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          style: TextStyle(
+                                            fontSize: 12.0,
+                                            fontWeight: FontWeight.w700,
+                                            height: 1.15,
+                                            color:
+                                                semantic.focusBlue.foreground,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2.0),
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 16.0,
+                                          color: semantic.focusBlue.foreground,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      // 第 2 行：缩进 48pt 严格对齐用户名左轴线，横跨中右全宽单行省略展示服务器域名端口
+                      if (hostText.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 4.0),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 48.0),
+                          child: Text(
+                            hostText,
                             key: const ValueKey<String>(
                               'settings_hub_current_server_host_text',
                             ),
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
-                              color: semantic.focusBlue.foreground,
+                              height: 1.2,
+                              color: surfaces.secondaryInk,
+                              fontFeatures:
+                                  HigTextStyles.tabularFigureFeatures,
                             ),
-                          ),
-                        ],
-                        const SizedBox(height: 2.0),
-                        BalancedCjkLabel(
-                          context.t(
-                            'app.s_9420c0fa',
-                            <String, Object?>{'p0': roleSummaryLabel},
-                          ),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                            color: surfaces.mutedInk,
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                  if (onTapAccountSwitcher != null) ...<Widget>[
-                    const SizedBox(width: 8.0),
-                    if (activeSessionCount >= 2) ...<Widget>[
-                      DecoratedBox(
-                        key: const ValueKey<String>(
-                          'settings_hub_session_count_badge',
-                        ),
-                        decoration: BoxDecoration(
-                          color: semantic.focusBlue.tintSurface,
-                          borderRadius: BorderRadius.circular(10.0),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7.0,
-                            vertical: 2.0,
-                          ),
-                          child: Text(
-                            '$activeSessionCount',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: semantic.focusBlue.foreground,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6.0),
                     ],
-                    Flexible(
-                      flex: 0,
-                      child: BalancedCjkLabel(
-                        context.t('app.account_card_switch_action'),
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          fontWeight: FontWeight.w600,
-                          color: semantic.focusBlue.foreground,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4.0),
-                    const HigCupertinoChevron(),
-                  ],
-                ],
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
         HigGroupedSectionHeader(context.t('app.s_c61abe35')),
         _buildGroupedCard(
@@ -3073,6 +3252,449 @@ class HigMultiSessionSwitcherModalBody extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// iOS 原生级 1:1 物理跟手双层层叠视差返回过渡栈（`HigInteractiveCupertinoPopStack` · `UI-P13` 规格 4）：
+///
+/// - **双层实时层叠**：底层为目标返回画面（`originModal == settingsHub` 时渲染主舞台 + 还原滚动位置的展开态设置中心，否则渲染目标一级 Tab）；
+///   非滑动静止期以 `Offstage` + `TickerMode(enabled: false)` 冻结性能开销，一旦手势右滑或点击左上角返回当帧立即唤醒可见；
+/// - **实时 1:1 跟手与视差**：顶层二级页按手指位移 `dx` 实时 `Transform.translate(offset: Offset(dx, 0))` 并在左缘投射立体阴影；
+///   底层按进度 `p = (dx / width).clamp(0.0, 1.0)` 从 `-0.28 * width` 线性视差滑入至 `0`，半透明暗色遮罩随 `p` 从 `0.20` 线性淡出至 `0.0`；
+/// - **物理松手收尾**：`p >= 0.35` 或右甩速度 `vx >= 350 px/s` 时，以约 `220ms` `Curves.easeOutCubic` 顺滑滑出右边界并在动画结束帧原子提交路由 pop；
+///   未达阈值松手弹性吸附回原位取消返回；点击左上角返回按钮同样播放该平滑撤出动画；`AppLock` 锁屏态硬阻断一切滑动返回。
+class HigInteractiveCupertinoPopStack extends StatefulWidget {
+  const HigInteractiveCupertinoPopStack({
+    required this.child,
+    required this.onCommitPop,
+    this.underlayerBuilder,
+    this.enabled = true,
+    this.edgeZoneWidth = 44.0,
+    this.topHeaderExclusionHeight = 56.0,
+    this.onProgressChanged,
+    super.key,
+  });
+
+  final Widget child;
+  final WidgetBuilder? underlayerBuilder;
+  final VoidCallback onCommitPop;
+  final bool enabled;
+  final double edgeZoneWidth;
+  final double topHeaderExclusionHeight;
+  final ValueChanged<double>? onProgressChanged;
+
+  @override
+  State<HigInteractiveCupertinoPopStack> createState() =>
+      HigInteractiveCupertinoPopStackState();
+}
+
+class HigInteractiveCupertinoPopStackState
+    extends State<HigInteractiveCupertinoPopStack>
+    with SingleTickerProviderStateMixin {
+  static const double _minDirectionRatio = 1.6;
+  static const double _commitProgressThreshold = 0.35;
+  static const double _minFlingDistance = 14.0;
+  static const double _commitVelocityThreshold = 350.0;
+  static const Duration _commitAnimMaxDuration = Duration(milliseconds: 220);
+  static const Duration _cancelAnimDuration = Duration(milliseconds: 190);
+
+  late final AnimationController _animController;
+  Animation<double>? _dxAnimation;
+  bool _animatingToCommit = false;
+
+  Offset? _pointerStart;
+  Offset? _pointerLatest;
+  double _dragDx = 0.0;
+  bool _isInteractiveDragging = false;
+  bool _axisLockedVertical = false;
+  double _lastKnownWidth = 390.0;
+
+  double get currentDx => _dragDx;
+  double get currentProgress => _lastKnownWidth > 1.0
+      ? (_dragDx / _lastKnownWidth).clamp(0.0, 1.0)
+      : 0.0;
+  bool get isTransitionActive =>
+      _isInteractiveDragging || _animController.isAnimating || _dragDx > 0.01;
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: _commitAnimMaxDuration,
+    )
+      ..addListener(_onAnimTick)
+      ..addStatusListener(_onAnimStatus);
+  }
+
+  @override
+  void didUpdateWidget(covariant HigInteractiveCupertinoPopStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && isTransitionActive && !_animatingToCommit) {
+      _animController.stop();
+      _dragDx = 0.0;
+      _isInteractiveDragging = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _animController
+      ..removeListener(_onAnimTick)
+      ..removeStatusListener(_onAnimStatus)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onAnimTick() {
+    final Animation<double>? anim = _dxAnimation;
+    if (anim == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _dragDx = anim.value;
+    });
+    widget.onProgressChanged?.call(currentProgress);
+  }
+
+  void _onAnimStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) {
+      return;
+    }
+    final bool shouldCommit = _animatingToCommit;
+    _animatingToCommit = false;
+    _dxAnimation = null;
+    setState(() {
+      _dragDx = 0.0;
+      _isInteractiveDragging = false;
+    });
+    widget.onProgressChanged?.call(0.0);
+    if (shouldCommit) {
+      widget.onCommitPop();
+    }
+  }
+
+  bool _canTriggerBack(BuildContext context) {
+    if (!widget.enabled || _animatingToCommit) {
+      return false;
+    }
+    final ModalRoute<dynamic>? route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return false;
+    }
+    return true;
+  }
+
+  /// 点击左上角「‹ 设置」/「‹ 返回」按钮时触发的 ~220ms 1:1 视差平滑撤出动画。
+  void animatePopOut() {
+    if (_animatingToCommit) {
+      return;
+    }
+    if (!mounted || _lastKnownWidth <= 1.0) {
+      widget.onCommitPop();
+      return;
+    }
+    _animController.stop();
+    _isInteractiveDragging = false;
+    _animatingToCommit = true;
+    final double startDx = _dragDx.clamp(0.0, _lastKnownWidth);
+    setState(() {
+      _dragDx = startDx <= 0.0 ? 0.5 : startDx;
+    });
+    _dxAnimation = Tween<double>(
+      begin: startDx,
+      end: _lastKnownWidth,
+    ).animate(
+      CurvedAnimation(
+        parent: _animController,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+    _animController
+      ..duration = _commitAnimMaxDuration
+      ..forward(from: 0.0);
+  }
+
+  void _onDragStart(BuildContext context, DragStartDetails details) {
+    if (!_canTriggerBack(context)) {
+      return;
+    }
+    _animController.stop();
+    _animatingToCommit = false;
+    _pointerStart ??= details.globalPosition;
+    _pointerLatest = details.globalPosition;
+    _axisLockedVertical = false;
+    _isInteractiveDragging = false;
+  }
+
+  void _onDragUpdate(BuildContext context, DragUpdateDetails details) {
+    if (!_canTriggerBack(context) || _axisLockedVertical) {
+      return;
+    }
+    _pointerLatest = details.globalPosition;
+    final Offset? start = _pointerStart;
+    final double deltaDx = details.primaryDelta ?? details.delta.dx;
+    if (!_isInteractiveDragging) {
+      final double totalDx =
+          start != null ? (details.globalPosition.dx - start.dx) : deltaDx;
+      final double absDy =
+          start != null ? (details.globalPosition.dy - start.dy).abs() : 0.0;
+      if (absDy > 12.0 && absDy > totalDx.abs()) {
+        _axisLockedVertical = true;
+        return;
+      }
+      if (totalDx <= 0.0 || (absDy > 2.0 && totalDx < _minDirectionRatio * absDy)) {
+        return;
+      }
+      _isInteractiveDragging = true;
+    }
+    final double nextDx = (_dragDx + deltaDx).clamp(0.0, _lastKnownWidth);
+    if ((nextDx - _dragDx).abs() > 0.01 && mounted) {
+      setState(() {
+        _dragDx = nextDx;
+      });
+      widget.onProgressChanged?.call(currentProgress);
+    }
+  }
+
+  void _onDragEnd(BuildContext context, DragEndDetails details) {
+    if (_animatingToCommit) {
+      return;
+    }
+    if (!_canTriggerBack(context)) {
+      _resetImmediate();
+      return;
+    }
+    final Offset? start = _pointerStart;
+    final Offset? end = _pointerLatest;
+    final double spanDx =
+        (start != null && end != null) ? (end.dx - start.dx) : _dragDx;
+    final double absDy =
+        (start != null && end != null) ? (end.dy - start.dy).abs() : 0.0;
+    final double effectiveDx = math.max(_dragDx, spanDx).clamp(0.0, _lastKnownWidth);
+    final double p = _lastKnownWidth > 1.0
+        ? (effectiveDx / _lastKnownWidth).clamp(0.0, 1.0)
+        : 0.0;
+    final double vx = details.primaryVelocity ?? 0.0;
+
+    final bool validDirection =
+        effectiveDx > 0.0 && (absDy <= 4.0 || effectiveDx >= _minDirectionRatio * absDy * 0.75);
+    final bool shouldCommit = validDirection &&
+        (p >= _commitProgressThreshold ||
+            (effectiveDx >= _minFlingDistance &&
+                vx >= _commitVelocityThreshold));
+
+    _pointerStart = null;
+    _pointerLatest = null;
+    _isInteractiveDragging = false;
+
+    if (shouldCommit) {
+      TelemetryCounterAccumulator.record(
+        TelemetryEventKeys.gestureSecondaryEdgePop,
+      );
+      _animatingToCommit = true;
+      final int ms = (220.0 * (1.0 - p * 0.45)).round().clamp(110, 220);
+      _dxAnimation = Tween<double>(
+        begin: effectiveDx,
+        end: _lastKnownWidth,
+      ).animate(
+        CurvedAnimation(
+          parent: _animController,
+          curve: Curves.easeOutCubic,
+        ),
+      );
+      _animController
+        ..duration = Duration(milliseconds: ms)
+        ..forward(from: 0.0);
+      return;
+    }
+
+    if (_dragDx > 0.5) {
+      _animatingToCommit = false;
+      _dxAnimation = Tween<double>(
+        begin: _dragDx,
+        end: 0.0,
+      ).animate(
+        CurvedAnimation(
+          parent: _animController,
+          curve: Curves.easeOutCubic,
+        ),
+      );
+      _animController
+        ..duration = _cancelAnimDuration
+        ..forward(from: 0.0);
+    } else {
+      _resetImmediate();
+    }
+  }
+
+  void _onDragCancel() {
+    if (_animatingToCommit) {
+      return;
+    }
+    if (_dragDx > 0.5 && mounted) {
+      _isInteractiveDragging = false;
+      _animatingToCommit = false;
+      _dxAnimation = Tween<double>(begin: _dragDx, end: 0.0).animate(
+        CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+      );
+      _animController
+        ..duration = _cancelAnimDuration
+        ..forward(from: 0.0);
+    } else {
+      _resetImmediate();
+    }
+  }
+
+  void _resetImmediate() {
+    _pointerStart = null;
+    _pointerLatest = null;
+    _axisLockedVertical = false;
+    _isInteractiveDragging = false;
+    if (_dragDx != 0.0 && mounted) {
+      setState(() {
+        _dragDx = 0.0;
+      });
+      widget.onProgressChanged?.call(0.0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double width = constraints.maxWidth.isFinite &&
+                constraints.maxWidth > 1.0
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        _lastKnownWidth = width > 1.0 ? width : 390.0;
+        final double dx = _dragDx.clamp(0.0, _lastKnownWidth);
+        final double p = (_dragDx / _lastKnownWidth).clamp(0.0, 1.0);
+        final bool active = isTransitionActive;
+        final double parallaxDx = -0.28 * _lastKnownWidth * (1.0 - p);
+        final double scrimAlpha = (0.20 * (1.0 - p)).clamp(0.0, 0.20);
+        final double topSafe = HigSafeAreaMetrics.topInsetOf(context);
+
+        final Widget topForeground = Transform.translate(
+          key: const ValueKey<String>('hig_pop_stack_top_page_translate'),
+          offset: Offset(dx, 0.0),
+          child: DecoratedBox(
+            decoration: dx > 0.5
+                ? BoxDecoration(
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: HigColorTokens.oledCanvasDark.withValues(
+                          alpha: (0.18 * (1.0 - p * 0.5)).clamp(0.0, 0.18),
+                        ),
+                        blurRadius: 20.0,
+                        spreadRadius: -2.0,
+                        offset: const Offset(-6.0, 0.0),
+                      ),
+                    ],
+                  )
+                : const BoxDecoration(),
+            child: widget.child,
+          ),
+        );
+
+        final Widget dualStack = Stack(
+          key: const ValueKey<String>('hig_interactive_cupertino_pop_stack'),
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (widget.underlayerBuilder != null)
+              Offstage(
+                key: const ValueKey<String>(
+                  'hig_pop_stack_underlayer_offstage',
+                ),
+                offstage: !active,
+                child: TickerMode(
+                  enabled: active,
+                  child: IgnorePointer(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        Transform.translate(
+                          key: const ValueKey<String>(
+                            'hig_pop_stack_underlayer_parallax',
+                          ),
+                          offset: Offset(parallaxDx, 0.0),
+                          child: active
+                              ? widget.underlayerBuilder!(context)
+                              : const SizedBox.shrink(),
+                        ),
+                        ColoredBox(
+                          key: const ValueKey<String>(
+                            'hig_pop_stack_underlayer_scrim',
+                          ),
+                          color: HigColorTokens.oledCanvasDark.withValues(
+                            alpha: scrimAlpha,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            topForeground,
+            if (widget.enabled)
+              Positioned(
+                key: const ValueKey<String>(
+                  'hig_secondary_left_edge_swipe_zone',
+                ),
+                left: 0.0,
+                top: topSafe + widget.topHeaderExclusionHeight,
+                bottom: 0.0,
+                width: widget.edgeZoneWidth,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: (DragStartDetails d) =>
+                      _onDragStart(context, d),
+                  onHorizontalDragUpdate: (DragUpdateDetails d) =>
+                      _onDragUpdate(context, d),
+                  onHorizontalDragEnd: (DragEndDetails d) =>
+                      _onDragEnd(context, d),
+                  onHorizontalDragCancel: _onDragCancel,
+                ),
+              ),
+          ],
+        );
+
+        return Listener(
+          key: const ValueKey<String>('hig_secondary_swipe_back_wrapper'),
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: widget.enabled
+              ? (PointerDownEvent e) {
+                  if (!_animatingToCommit) {
+                    _pointerStart = e.position;
+                    _pointerLatest = e.position;
+                    _axisLockedVertical = false;
+                  }
+                }
+              : null,
+          onPointerMove: widget.enabled
+              ? (PointerMoveEvent e) {
+                  if (!_animatingToCommit) {
+                    _pointerLatest = e.position;
+                  }
+                }
+              : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: widget.enabled
+                ? (DragStartDetails d) => _onDragStart(context, d)
+                : null,
+            onHorizontalDragUpdate: widget.enabled
+                ? (DragUpdateDetails d) => _onDragUpdate(context, d)
+                : null,
+            onHorizontalDragEnd: widget.enabled
+                ? (DragEndDetails d) => _onDragEnd(context, d)
+                : null,
+            onHorizontalDragCancel: widget.enabled ? _onDragCancel : null,
+            child: dualStack,
+          ),
+        );
+      },
     );
   }
 }

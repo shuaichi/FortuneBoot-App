@@ -32,10 +32,13 @@ class DashboardState extends Equatable {
     DashboardLayoutConfig? layoutConfig,
     this.isEditingLayout = false,
     this.baseCurrency = 'CNY',
+    BookFilterDictionariesSnapshot? dictionariesSnapshot,
   })  : overview = overview ?? DashboardOverviewDto(),
         recentBills = List<FortuneBillDto>.unmodifiable(recentBills),
         categoryTop = List<DashboardCategoryShareDto>.unmodifiable(categoryTop),
-        layoutConfig = layoutConfig ?? DashboardCardCatalog.defaultConfig;
+        layoutConfig = layoutConfig ?? DashboardCardCatalog.defaultConfig,
+        dictionariesSnapshot =
+            dictionariesSnapshot ?? BookFilterDictionariesSnapshot.empty;
 
   final bool isInitialLoading;
   final bool isOfflinePreview;
@@ -65,6 +68,7 @@ class DashboardState extends Equatable {
   final DashboardLayoutConfig layoutConfig;
   final bool isEditingLayout;
   final String baseCurrency;
+  final BookFilterDictionariesSnapshot dictionariesSnapshot;
 
   int get readyOrderPendingCount => orderResolution?.displayPendingCount ?? 0;
 
@@ -105,6 +109,7 @@ class DashboardState extends Equatable {
     DashboardLayoutConfig? layoutConfig,
     bool? isEditingLayout,
     String? baseCurrency,
+    BookFilterDictionariesSnapshot? dictionariesSnapshot,
   }) {
     return DashboardState(
       isInitialLoading: isInitialLoading ?? this.isInitialLoading,
@@ -143,6 +148,7 @@ class DashboardState extends Equatable {
       layoutConfig: layoutConfig ?? this.layoutConfig,
       isEditingLayout: isEditingLayout ?? this.isEditingLayout,
       baseCurrency: baseCurrency ?? this.baseCurrency,
+      dictionariesSnapshot: dictionariesSnapshot ?? this.dictionariesSnapshot,
     );
   }
 
@@ -168,6 +174,7 @@ class DashboardState extends Equatable {
         layoutConfig,
         isEditingLayout,
         baseCurrency,
+        dictionariesSnapshot,
       ];
 }
 
@@ -178,6 +185,7 @@ class DashboardCubit extends Cubit<DashboardState>
     required DashboardApiService apiService,
     required ActiveScopeCubit activeScopeCubit,
     DashboardPreferencesStore? preferencesStore,
+    BookFilterDictionariesLookupPort? dictionariesLookupPort,
     BillStreamCoordinationCubit? coordinationCubit,
     BusinessModalHostCubit? modalHostCubit,
     ServerNodeBaselineInfo Function()? nodeBaselineProvider,
@@ -186,6 +194,7 @@ class DashboardCubit extends Cubit<DashboardState>
   })  : _apiService = apiService,
         _activeScopeCubit = activeScopeCubit,
         _preferencesStore = preferencesStore ?? DashboardPreferencesStore(),
+        _dictionariesLookupPort = dictionariesLookupPort,
         _coordinationCubit = coordinationCubit,
         _modalHostCubit = modalHostCubit,
         _nodeBaselineProvider =
@@ -203,6 +212,7 @@ class DashboardCubit extends Cubit<DashboardState>
   final DashboardApiService _apiService;
   final ActiveScopeCubit _activeScopeCubit;
   final DashboardPreferencesStore _preferencesStore;
+  final BookFilterDictionariesLookupPort? _dictionariesLookupPort;
   final BillStreamCoordinationCubit? _coordinationCubit;
   final BusinessModalHostCubit? _modalHostCubit;
   final ServerNodeBaselineInfo Function() _nodeBaselineProvider;
@@ -213,9 +223,11 @@ class DashboardCubit extends Cubit<DashboardState>
   StreamSubscription<BillStreamCoordinationState>? _coordSubscription;
   int _lastObservedScopeRevision = -1;
   int _lastObservedBookMutationCounter = 0;
+  int _lastObservedMasterDataCounter = 0;
   int _loadedSessionEpoch = -1;
   int? _loadedGroupId;
   int? _loadedBookId;
+  int? _dictionariesLoadedBookId;
   bool _hasLoadedCurrentBookOnce = false;
 
   void _onScopeChanged(ActiveScopeState nextScope) {
@@ -233,6 +245,16 @@ class DashboardCubit extends Cubit<DashboardState>
       final int? currentBookId = _activeScopeCubit.state.snapshot.bookId;
       if (currentBookId != null &&
           signal.lastMutatedBookId == currentBookId) {
+        unawaited(refreshAllParallel());
+      }
+    }
+    if (signal.masterDataMutationCounter != _lastObservedMasterDataCounter) {
+      _lastObservedMasterDataCounter = signal.masterDataMutationCounter;
+      final int? currentBookId = _activeScopeCubit.state.snapshot.bookId;
+      if (currentBookId != null &&
+          (signal.lastMasterDataBookId == null ||
+              signal.lastMasterDataBookId == currentBookId)) {
+        _dictionariesLoadedBookId = null;
         unawaited(refreshAllParallel());
       }
     }
@@ -399,6 +421,7 @@ class DashboardCubit extends Cubit<DashboardState>
           clearOrderResolution: true,
           recentBills: const <FortuneBillDto>[],
           categoryTop: const <DashboardCategoryShareDto>[],
+          dictionariesSnapshot: BookFilterDictionariesSnapshot.empty,
           clearOverviewError: true,
           clearNormalUnconfirmedError: true,
           clearOrderSummaryError: true,
@@ -439,8 +462,24 @@ class DashboardCubit extends Cubit<DashboardState>
 
     List<DashboardCategoryShareDto>? nextCategories;
     String? categoryErr;
+    BookFilterDictionariesSnapshot? nextDicts;
 
     await Future.wait<void>(<Future<void>>[
+      if (_dictionariesLookupPort != null &&
+          _dictionariesLoadedBookId != bookId)
+        () async {
+          try {
+            nextDicts =
+                await _dictionariesLookupPort.fetchBookFilterDictionaries(
+              bookId: bookId,
+              authorizer: authorizer,
+              targetGroupRole: groupRole,
+            );
+            _dictionariesLoadedBookId = bookId;
+          } on Object {
+            // 字典树仅用于分类构成上卷下钻增强，失败时安全降级为平铺视图
+          }
+        }(),
       () async {
         try {
           nextOverview = await _apiService.fetchDashboardOverview(
@@ -547,6 +586,7 @@ class DashboardCubit extends Cubit<DashboardState>
         categoryTop: nextCategories ?? state.categoryTop,
         categoryTopError: categoryErr,
         clearCategoryTopError: categoryErr == null,
+        dictionariesSnapshot: nextDicts ?? state.dictionariesSnapshot,
       ),
     );
   }
@@ -828,6 +868,30 @@ class DashboardCubit extends Cubit<DashboardState>
       bookId: bookId,
       presetFilter: BillStreamFilterQuery(amountMin: minAmount),
       sourceLabel: '最低金额快筛',
+    );
+  }
+
+  /// 点击总览支出分类构成末级行：携带当前账期与分类 ID 列表穿透至主流水。
+  void penetrateCategory({
+    required String label,
+    List<int> categoryIds = const <int>[],
+  }) {
+    final int? bookId = _activeScopeCubit.state.snapshot.bookId;
+    if (bookId == null || bookId <= 0) {
+      return;
+    }
+    TelemetryCounterAccumulator.record(TelemetryEventKeys.featureReportDrilldown);
+    final CustomBillingPeriodWindow? win = state.periodWindow;
+    _coordinationCubit?.requestNavigateToBillStream(
+      bookId: bookId,
+      presetFilter: BillStreamFilterQuery(
+        tradeTimeStartTime: win?.startDate ?? '',
+        tradeTimeEndTime: win?.endDate ?? '',
+        billTypes: const <int>[1],
+        categoryIds: categoryIds,
+        title: categoryIds.isEmpty ? label : '',
+      ),
+      sourceLabel: '总览分类穿透 · $label',
     );
   }
 

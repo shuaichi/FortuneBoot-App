@@ -253,6 +253,7 @@ class EnabledAccountOptionDto extends Equatable {
       3 => canTransferOut,
       1 || 7 || 9 || 12 => canExpense,
       2 || 5 || 8 || 10 || 11 => canIncome,
+      13 => canIncome || canExpense,
       _ => false,
     };
   }

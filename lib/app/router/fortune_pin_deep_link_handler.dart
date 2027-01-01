@@ -116,6 +116,7 @@ class FortunePinDeepLinkHandler {
       return FortunePinDeepLinkOutcome.noOnboardingCubit;
     }
 
+    TelemetryCounterAccumulator.recordPairingMethod('DEEP_LINK');
     final bool ok = await authOnboardingCubit.applyPairingDeepLink(
       uri.toString(),
     );

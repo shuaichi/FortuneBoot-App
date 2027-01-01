@@ -172,6 +172,11 @@ final class AppReleaseManifest extends Equatable {
   });
 
   static const String defaultOfficialWebUrl = 'https://fortuneboot.com';
+  static const String defaultIosAppStoreId = 'id6745729066';
+  static const String defaultIosAppStoreUrl =
+      'itms-apps://itunes.apple.com/app/id6745729066';
+  static const String defaultIosAppStoreWebUrl =
+      'https://apps.apple.com/cn/app/id6745729066';
 
   final String latestVersion;
   final SemVerTriplet latestSemVer;
@@ -287,7 +292,10 @@ final class AppReleaseManifest extends Equatable {
       androidApkUrl: validatedApkUrl,
       androidApkSha256: normalizedSha256,
       androidApkSizeBytes: sizeBytes,
-      iosAppStoreUrl: validatedIosUrl,
+      iosAppStoreUrl: (validatedIosUrl == null ||
+              RegExp('idx{3,}', caseSensitive: false).hasMatch(validatedIosUrl))
+          ? defaultIosAppStoreUrl
+          : validatedIosUrl,
       fallbackWebDownloadUrl: validatedFallbackUrl,
       source: AppUpdateSourceKind.officialJson,
     );
@@ -393,6 +401,7 @@ final class AppReleaseManifest extends Equatable {
       androidApkUrl: matchedApkUrl,
       androidApkSha256: matchedApkSha256,
       androidApkSizeBytes: matchedApkSize,
+      iosAppStoreUrl: defaultIosAppStoreUrl,
       fallbackWebDownloadUrl: fallbackWebUrl,
       source: AppUpdateSourceKind.githubReleasesFallback,
     );

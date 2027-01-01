@@ -271,6 +271,7 @@ class DashboardCategoryShareDto extends Equatable {
     required this.name,
     required this.value,
     required this.percent,
+    this.entityId,
   });
 
   factory DashboardCategoryShareDto.fromJson(Map<String, Object?> json) {
@@ -281,6 +282,7 @@ class DashboardCategoryShareDto extends Equatable {
       name: json['name']?.toString().trim() ?? '未分类',
       value: _parseDashMoney(json['value']),
       percent: pct,
+      entityId: _parseDashInt(json['id'] ?? json['categoryId']),
     );
   }
 
@@ -289,6 +291,7 @@ class DashboardCategoryShareDto extends Equatable {
 
   /// 服务端百分比数值（如 `35.20` 表示 `35.20%`）。
   final Decimal percent;
+  final int? entityId;
 
   double get normalizedRatio {
     final double raw = double.tryParse(percent.toString()) ?? 0.0;
@@ -296,7 +299,7 @@ class DashboardCategoryShareDto extends Equatable {
   }
 
   @override
-  List<Object?> get props => <Object?>[name, value, percent];
+  List<Object?> get props => <Object?>[name, value, percent, entityId];
 }
 
 /// 首页总览聚合 DTO（对齐服务端 `DashboardVo.java`）。

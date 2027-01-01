@@ -118,7 +118,7 @@ class _FakeAccountsApiService extends AccountsApiService {
     GroupRole? targetGroupRole,
     int pageNum = 1,
     int pageSize = 100,
-    AccountTypeEnum? accountType,
+    int? accountType,
     bool? enable,
     bool? include,
     String? accountName,
@@ -143,7 +143,7 @@ class _FakeAccountsApiService extends AccountsApiService {
   }
 
   @override
-  Future<void> addAccount(
+  Future<int?> addAccount(
     FortuneAccountAddCommand command, {
     required OrthogonalRbacAuthorizer authorizer,
     GroupRole? targetGroupRole,
@@ -167,6 +167,7 @@ class _FakeAccountsApiService extends AccountsApiService {
         canTransferIn: command.canTransferIn,
       ),
     ];
+    return _nextId;
   }
 
   @override
@@ -189,15 +190,11 @@ class _FakeAccountsApiService extends AccountsApiService {
         accountType: a.accountType,
         currencyCode: a.currencyCode,
         balance: a.balance,
-        enable: action == AccountAtomicSwitchKind.disable
-            ? false
-            : (action == AccountAtomicSwitchKind.enable ? true : a.enable),
+        enable: action != AccountAtomicSwitchKind.disable &&
+            (action == AccountAtomicSwitchKind.enable || a.enable),
         include: a.include,
-        canExpense: action == AccountAtomicSwitchKind.cannotExpense
-            ? false
-            : (action == AccountAtomicSwitchKind.canExpense
-                ? true
-                : a.canExpense),
+        canExpense: action != AccountAtomicSwitchKind.cannotExpense &&
+            (action == AccountAtomicSwitchKind.canExpense || a.canExpense),
         canIncome: a.canIncome,
         canTransferOut: a.canTransferOut,
         canTransferIn: a.canTransferIn,
@@ -217,6 +214,9 @@ Widget _wrapQuickAddTestApp({
       BlocProvider<AmountMaskCubit>(create: (_) => AmountMaskCubit()),
       BlocProvider<BusinessModalHostCubit>(
         create: (_) => BusinessModalHostCubit(),
+      ),
+      BlocProvider<ReceiptOwnerCubit>(
+        create: (_) => ReceiptOwnerCubit(),
       ),
     ],
     child: MaterialApp(

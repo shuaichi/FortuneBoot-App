@@ -829,8 +829,8 @@ void main() {
           expect(firstJson['nodeType'], equals('APP'));
           expect(firstJson['installId'], equals(persistedInstallId));
           expect(firstJson['platform'], equals('IOS'));
-          expect(firstJson['appVersion'], equals('2.0.2'));
-          expect(firstJson['buildNumber'], equals('2026122821'));
+          expect(firstJson['appVersion'], equals('2.0.3'));
+          expect(firstJson['buildNumber'], equals('2027010101'));
           expect((firstJson['osVersion']! as String).length, lessThanOrEqualTo(64));
           expect((firstJson['locale']! as String).isNotEmpty, isTrue);
           expect(firstJson['tzOffsetMinutes'], isA<int>());
@@ -1033,7 +1033,7 @@ void main() {
               req.response.headers.contentType = ContentType.json;
               req.response.write(
                 jsonEncode(<String, Object?>{
-                  'latestVersion': '2.0.2',
+                  'latestVersion': '2.0.3',
                   'releaseDate': '2026-12-30',
                   'releaseNotesZh': '当前已是最新封版',
                   'releaseNotesEn': 'Up to date',
@@ -1167,7 +1167,7 @@ void main() {
           );
           expect(
             officialVerPkt.headersLower['x-fortune-version']?.single,
-            equals('2.0.2'),
+            equals('2.0.3'),
           );
 
           final _CapturedHttpPacket githubFallbackPkt = capturedPackets[3];
@@ -1358,7 +1358,7 @@ void main() {
       );
 
       testWidgets(
-        '4. 全设置页面 0 处关闭心跳开关、测试环境默认零外网短路、零硬件设备指纹读取且版本号维持 2.0.2+2026122821',
+        '4. 全设置页面 0 处关闭心跳开关、测试环境默认零外网短路、零硬件设备指纹读取且版本号维持 2.0.2+2027010101',
         (WidgetTester tester) async {
           tester.view.physicalSize = const Size(430, 932);
           tester.view.devicePixelRatio = 1.0;
@@ -1367,14 +1367,14 @@ void main() {
             tester.view.resetDevicePixelRatio();
           });
 
-          // 4A) 版本号保持 2.0.2 (2026122821) 不变
-          expect(AppReleaseVersion.defaultName, equals('2.0.2'));
-          expect(AppReleaseVersion.defaultBuild, equals('2026122821'));
-          expect(AppReleaseVersion.name, equals('2.0.2'));
-          expect(AppReleaseVersion.build, equals('2026122821'));
+          // 4A) 版本号保持 2.0.2 (2027010101) 不变
+          expect(AppReleaseVersion.defaultName, equals('2.0.3'));
+          expect(AppReleaseVersion.defaultBuild, equals('2027010101'));
+          expect(AppReleaseVersion.name, equals('2.0.3'));
+          expect(AppReleaseVersion.build, equals('2027010101'));
           final String pubspecContent = File('pubspec.yaml').readAsStringSync();
           expect(
-            pubspecContent.contains('version: 2.0.2+2026122821'),
+            pubspecContent.contains('version: 2.0.3+2027010101'),
             isTrue,
           );
 
@@ -1468,7 +1468,7 @@ void main() {
               .whereType<File>()
               .where((File f) => f.path.endsWith('.dart'))
               .toList(growable: false);
-          expect(telemetryFiles.length, equals(2));
+          expect(telemetryFiles.length, equals(3));
 
           const List<String> forbiddenHardwareApis = <String>[
             'identifierForVendor',

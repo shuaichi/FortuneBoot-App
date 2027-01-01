@@ -43,14 +43,16 @@ class InsightsDonutChart extends StatelessWidget {
     required this.title,
     required this.slices,
     this.size = 136.0,
+    this.onSliceTap,
     super.key,
   });
 
   final String title;
   final List<DonutSliceSpec> slices;
   final double size;
+  final ValueChanged<int>? onSliceTap;
 
-  /// 计算经 `AmountPrivacyMasker` 脱敏后的扇区绘制权重（开启 `hideAmounts` 时强制均分 `1/N`）。
+  /// 计算经 `AmountPrivacyMasker` 脱敏后的扇区绘制权重（红字退款冲销净额 `<= 0` 自动钳制为 `0.0`，开启 `hideAmounts` 时强制均分 `1/N`）。
   static List<double> resolveEffectiveSliceRatios({
     required List<DonutSliceSpec> slices,
     required AmountPrivacyMasker masker,
@@ -59,14 +61,64 @@ class InsightsDonutChart extends StatelessWidget {
       return const <double>[];
     }
     return slices
-        .map(
-          (DonutSliceSpec s) => masker.neutralizeShareRatio(
-            s.rawRatio,
+        .map((DonutSliceSpec s) {
+          final double safeRaw =
+              s.rawRatio.isFinite ? s.rawRatio.clamp(0.0, 1.0) : 0.0;
+          return masker.neutralizeShareRatio(
+            safeRaw,
             itemCount: slices.length,
             equalShareWhenHidden: true,
-          ),
-        )
+          );
+        })
         .toList(growable: false);
+  }
+
+  /// 极坐标命中检测：根据环形图局部点击坐标定位命中的扇区下标（未命中圆环或无正扇区时返回 `null`）。
+  static int? resolveTappedSliceIndex({
+    required Offset localPosition,
+    required Size size,
+    required List<double> effectiveRatios,
+  }) {
+    if (effectiveRatios.isEmpty) {
+      return null;
+    }
+    final double sum =
+        effectiveRatios.fold<double>(0.0, (double a, double b) => a + b);
+    if (sum <= 0.000001) {
+      return null;
+    }
+    final Offset center = Offset(size.width / 2.0, size.height / 2.0);
+    final double dx = localPosition.dx - center.dx;
+    final double dy = localPosition.dy - center.dy;
+    final double dist = math.sqrt(dx * dx + dy * dy);
+    final double outerRadius = math.min(size.width, size.height) / 2.0 + 6.0;
+    final double innerHole =
+        math.max(0.0, math.min(size.width, size.height) / 2.0 - 34.0);
+    if (dist < innerHole || dist > outerRadius) {
+      return null;
+    }
+    double angle = math.atan2(dy, dx) - (-math.pi / 2.0);
+    while (angle < 0.0) {
+      angle += math.pi * 2.0;
+    }
+    while (angle >= math.pi * 2.0) {
+      angle -= math.pi * 2.0;
+    }
+    double cursor = 0.0;
+    int? lastPositiveIdx;
+    for (int i = 0; i < effectiveRatios.length; i++) {
+      final double r = effectiveRatios[i];
+      if (r <= 0.0) {
+        continue;
+      }
+      lastPositiveIdx = i;
+      final double sweep = (r / sum) * math.pi * 2.0;
+      if (angle >= cursor && angle < cursor + sweep) {
+        return i;
+      }
+      cursor += sweep;
+    }
+    return lastPositiveIdx;
   }
 
   @override
@@ -88,43 +140,62 @@ class InsightsDonutChart extends StatelessWidget {
             ? context.t('stats_insights.s_634884f9', <String, Object?>{'p0': title, 'p1': slices.length})
             : context.t('stats_insights.s_ad328b4d', <String, Object?>{'p0': title, 'p1': slices.length}));
 
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      label: semanticsSummary,
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(
-          painter: _InsightsDonutPainter(
-            slices: slices,
-            effectiveRatios: effectiveRatios,
-            hideAmounts: hideAmounts,
-            neutralTrackColor: surfaces.subtleRowSurface,
-            neutralHiddenPalette: <Color>[
-              surfaces.disabledContainer,
-              surfaces.cardDivider,
-            ],
-            dividerColor: surfaces.cardPrimary,
-          ),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(22.0),
-              child: Text(
-                hideAmounts ? context.t('stats_insights.s_9974ee4b') : context.t('stats_insights.s_217ed7c4', <String, Object?>{'p0': slices.length}),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.0,
-                  fontWeight: FontWeight.w700,
-                  color: surfaces.mutedInk,
-                ),
+    Widget chartBox = SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _InsightsDonutPainter(
+          slices: slices,
+          effectiveRatios: effectiveRatios,
+          hideAmounts: hideAmounts,
+          neutralTrackColor: surfaces.subtleRowSurface,
+          neutralHiddenPalette: <Color>[
+            surfaces.disabledContainer,
+            surfaces.cardDivider,
+          ],
+          dividerColor: surfaces.cardPrimary,
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(22.0),
+            child: Text(
+              hideAmounts ? context.t('stats_insights.s_9974ee4b') : context.t('stats_insights.s_217ed7c4', <String, Object?>{'p0': slices.length}),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.0,
+                fontWeight: FontWeight.w700,
+                color: surfaces.mutedInk,
               ),
             ),
           ),
         ),
       ),
+    );
+
+    if (onSliceTap != null && slices.isNotEmpty) {
+      chartBox = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (TapUpDetails details) {
+          final int? hitIndex = resolveTappedSliceIndex(
+            localPosition: details.localPosition,
+            size: Size(size, size),
+            effectiveRatios: effectiveRatios,
+          );
+          if (hitIndex != null) {
+            onSliceTap!(hitIndex);
+          }
+        },
+        child: chartBox,
+      );
+    }
+
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: semanticsSummary,
+      child: chartBox,
     );
   }
 }
@@ -519,6 +590,7 @@ class InsightsPenetrationBarRow extends StatelessWidget {
     required this.accentColor,
     this.percent,
     this.subtitle,
+    this.childCountBadgeText,
     this.currencyPrefix = '¥',
     this.onPenetrateTap,
     this.rowKey,
@@ -531,6 +603,7 @@ class InsightsPenetrationBarRow extends StatelessWidget {
   final double rawRatio;
   final Color accentColor;
   final String? subtitle;
+  final String? childCountBadgeText;
   final String currencyPrefix;
   final VoidCallback? onPenetrateTap;
   final Key? rowKey;
@@ -604,6 +677,30 @@ class InsightsPenetrationBarRow extends StatelessWidget {
                                 ),
                               ),
                             ),
+                            if (childCountBadgeText != null &&
+                                childCountBadgeText!.trim().isNotEmpty) ...<Widget>[
+                              const SizedBox(width: 6.0),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: semantic.focusBlue.tintSurface,
+                                  borderRadius: BorderRadius.circular(8.0),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6.0,
+                                    vertical: 2.0,
+                                  ),
+                                  child: Text(
+                                    childCountBadgeText!,
+                                    style: TextStyle(
+                                      fontSize: 11.0,
+                                      fontWeight: FontWeight.w600,
+                                      color: semantic.focusBlue.foreground,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         Wrap(

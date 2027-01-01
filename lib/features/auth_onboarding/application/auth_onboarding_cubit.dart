@@ -892,6 +892,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       stage0Probe: stage0,
       userOutOfBandInput: rawUserInput,
     );
+    TelemetryCounterAccumulator.recordPairingMethod('MANUAL_PIN');
     if (isClosed) {
       return;
     }
@@ -2074,15 +2075,30 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         }
         final String lower = raw.toLowerCase();
         if (lower.startsWith('${TlsPinOutOfBandParser.pairingScheme}://')) {
-          return await applyPairingDeepLink(raw);
+          final bool paired = await applyPairingDeepLink(raw);
+          if (paired) {
+            TelemetryCounterAccumulator.recordPairingMethod('QR_SCAN');
+            TelemetryCounterAccumulator.record(
+              TelemetryEventKeys.featureQrPairSuccess,
+            );
+          }
+          return paired;
         }
         if (lower.startsWith('https://') || lower.startsWith('http://')) {
           await connectAndProbeServer(
             overrideUrl: raw,
             overrideApiPrefix: '',
           );
-          return state.viewStep == AuthOnboardingViewStep.login &&
-              state.errorMessage == null;
+          final bool qrUrlOk =
+              state.viewStep == AuthOnboardingViewStep.login &&
+                  state.errorMessage == null;
+          if (qrUrlOk) {
+            TelemetryCounterAccumulator.recordPairingMethod('QR_SCAN');
+            TelemetryCounterAccumulator.record(
+              TelemetryEventKeys.featureQrPairSuccess,
+            );
+          }
+          return qrUrlOk;
         }
         // 兼容用户在已输入 HTTPS 地址后直接扫纯 64 位 SHA-256 指纹二维码
         try {
@@ -2104,8 +2120,16 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
               overrideUrl: candidate.originUrl,
               overrideApiPrefix: candidate.apiPrefix,
             );
-            return state.viewStep == AuthOnboardingViewStep.login &&
-                state.errorMessage == null;
+            final bool qrPinOk =
+                state.viewStep == AuthOnboardingViewStep.login &&
+                    state.errorMessage == null;
+            if (qrPinOk) {
+              TelemetryCounterAccumulator.recordPairingMethod('QR_SCAN');
+              TelemetryCounterAccumulator.record(
+                TelemetryEventKeys.featureQrPairSuccess,
+              );
+            }
+            return qrPinOk;
           }
         } on Object {
           // 非合法 64 位指纹或尚未填写地址，落入下方标准提示
@@ -2268,6 +2292,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     try {
       final ServerOriginKey targetOrigin =
           await _apiService.activateSavedMultiSession(target);
+      TelemetryCounterAccumulator.record(
+        TelemetryEventKeys.featureMultiSessionSwitch,
+      );
       if (!isClosed) {
         emit(
           state.copyWith(

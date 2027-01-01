@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fortuneboot/core/money/decimal_money.dart';
 import 'package:fortuneboot/core/security/amount_mask_cubit.dart';
 import 'package:fortuneboot/design_system/theme/fortune_semantic_theme.dart';
-import 'package:fortuneboot/design_system/tokens/registered_hex_whitelist.dart';
 import 'package:fortuneboot/design_system/typography/balanced_cjk_label.dart';
 import 'package:fortuneboot/design_system/typography/hig_typography_scale.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';

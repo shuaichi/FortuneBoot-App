@@ -13,10 +13,10 @@ final class AppReleaseVersion {
   });
 
   /// 默认版本号常量（versionName），对齐 `pubspec.yaml`。
-  static const String defaultName = '2.0.2';
+  static const String defaultName = '2.0.3';
 
   /// 默认构建号常量（versionCode），对齐 `pubspec.yaml`。
-  static const String defaultBuild = '2026123112';
+  static const String defaultBuild = '2027010101';
 
   /// 版本号（versionName），例如 `2.0.2`。
   static const String name = String.fromEnvironment(

@@ -918,7 +918,7 @@ class _M4P2TlsHarness {
     }
 
     // 字典与账户基础依赖桩
-    if (method == 'GET' && path == '/fortune/category/getEnableList') {
+    if (method == 'GET' && (path == '/fortune/category/getEnableList' || path == '/fortune/category/201/getEnableList')) {
       final int catType =
           int.tryParse(req.uri.queryParameters['categoryType'] ?? '1') ?? 1;
       sendEnvelope(
@@ -944,11 +944,11 @@ class _M4P2TlsHarness {
       );
       return;
     }
-    if (method == 'GET' && path == '/fortune/tag/getEnableList') {
+    if (method == 'GET' && (path == '/fortune/tag/getEnableList' || path == '/fortune/tag/201/getEnableList')) {
       sendEnvelope(code: 0, msg: 'ok', data: const <Object?>[]);
       return;
     }
-    if (method == 'GET' && path == '/fortune/payee/getEnableList') {
+    if (method == 'GET' && (path == '/fortune/payee/getEnableList' || path == '/fortune/payee/201/getEnableList')) {
       sendEnvelope(
         code: 0,
         msg: 'ok',
@@ -964,11 +964,11 @@ class _M4P2TlsHarness {
       );
       return;
     }
-    if (method == 'GET' && path == '/fortune/book/getEnableMemberList') {
+    if (method == 'GET' && (path == '/fortune/book/getEnableMemberList' || path == '/fortune/member/201/getEnableList')) {
       sendEnvelope(code: 0, msg: 'ok', data: const <Object?>[]);
       return;
     }
-    if (method == 'GET' && path == '/fortune/account/getEnableList') {
+    if (method == 'GET' && (path == '/fortune/account/getEnableList' || path == '/fortune/account/10/getEnableList')) {
       sendEnvelope(
         code: 0,
         msg: 'ok',

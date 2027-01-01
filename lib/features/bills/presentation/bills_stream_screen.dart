@@ -9,6 +9,9 @@ import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/bills/application/bills_stream_cubit.dart';
+import 'package:fortuneboot/features/bills/data/bills_models_and_service.dart';
+import 'package:fortuneboot/features/bills/presentation/fb_bill_refund_modal_sheet.dart';
+import 'package:fortuneboot/features/bills/presentation/fb_tap_then_swipe_bill_row.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
 /// `L2` 主流水高密度果味工作台（1 行检索排序筛选栏 + 36×36pt 分类彩底语义图标 + 双同向键集分页 + `#billId` 青绿聚焦）。
@@ -353,6 +356,53 @@ class BillsStreamScreen extends StatefulWidget {
 }
 
 class _BillsStreamScreenState extends State<BillsStreamScreen> {
+  Future<void> _openRefundSheetForBill({
+    required BuildContext context,
+    required FortuneBillDto bill,
+    required BillsStreamState state,
+    required String currencyPrefix,
+  }) async {
+    if (!bill.isRefundableExpense) {
+      _showIneligibleRefundNotice(context);
+      return;
+    }
+    final String upgradeMsg = context.t('bills.refund.err_server_upgrade_v193');
+    final bool? ok = await FbBillRefundModalSheet.show(
+      context: context,
+      sourceExpenseBill: bill,
+      availableAccounts: state.enabledAccounts,
+      currencyPrefix: currencyPrefix,
+      onSubmitRefund: (BillRefundCreateCommand cmd) async {
+        await widget.cubit.submitLinkedRefund(
+          cmd,
+          upgradeHintMessage: upgradeMsg,
+        );
+      },
+    );
+    if (ok == true && context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            context.t(
+              'bills.refund.toast_succeeded',
+              <String, Object?>{'p0': bill.title},
+            ),
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _showIneligibleRefundNotice(BuildContext context) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(context.t('bills.refund.only_unrefunded_expense_hint')),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _rowGlobalKeys = <int, GlobalKey>{};
 
@@ -2173,6 +2223,27 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
             canMutate: canMutate,
             currencyPrefixResolver: _currencyPrefixFor,
             onOpenQuickAddSheet: widget.onOpenQuickAddSheet,
+            onOpenRefundForBill: (FortuneBillDto targetBill) {
+              _openRefundSheetForBill(
+                context: context,
+                bill: targetBill,
+                state: widget.cubit.state,
+                currencyPrefix: _currencyPrefixFor(targetBill.currencyCode),
+              );
+            },
+            onJumpToLinkedBill: (FortuneBillDto linkedBill) {
+              _showBillRowActionSheet(
+                context: context,
+                bill: linkedBill,
+                state: widget.cubit.state,
+                semantic: semantic,
+                surfaces: surfaces,
+                canMutate: canMutate,
+                isMutating: widget.cubit.state.mutatingBillId == linkedBill.billId,
+                isAdjustImmutable: linkedBill.billType == 4,
+                origPrefix: _currencyPrefixFor(linkedBill.currencyCode),
+              );
+            },
           ),
         );
       },
@@ -2247,11 +2318,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
       );
     }
 
-    final bool canSwipeQuickConfirm = !state.recycleBinMode &&
-        !isAdjustImmutable &&
-        !bill.confirm &&
-        canMutate &&
-        !isMutating;
+
 
     final Widget rowCard = DecoratedBox(
         key: ValueKey<String>('bill_row_card_${bill.billId}'),
@@ -2265,7 +2332,7 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
         ),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: openSheet,
+          onTap: state.recycleBinMode ? openSheet : null,
           child: Padding(
             padding:
                 const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
@@ -2378,6 +2445,20 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
                                 ),
                               ),
                             ),
+                            if (bill.isRefundBill || bill.hasRefundActivity) ...<Widget>[
+                              const SizedBox(width: 6.0),
+                              BlocBuilder<AmountMaskCubit, AmountMaskState>(
+                                builder: (
+                                  BuildContext ctx,
+                                  AmountMaskState maskState,
+                                ) =>
+                                    FbBillRefundStatusBadge(
+                                  bill: bill,
+                                  currencyPrefix: origPrefix,
+                                  hideAmounts: maskState.hideAmounts,
+                                ),
+                              ),
+                            ],
                             if (!bill.include) ...<Widget>[
                               const SizedBox(width: 6.0),
                               DecoratedBox(
@@ -2682,48 +2763,29 @@ class _BillsStreamScreenState extends State<BillsStreamScreen> {
 
     return KeyedSubtree(
       key: _keyForBillRow(bill.billId),
-      child: canSwipeQuickConfirm
-          ? Dismissible(
-              key: ValueKey<String>('bill_swipe_confirm_${bill.billId}'),
-              direction: DismissDirection.endToStart,
-              confirmDismiss: (_) async {
-                await widget.cubit.toggleBillConfirm(bill);
-                return false;
-              },
-              background: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: semantic.systemSuccessTeal.tintSurface,
-                  borderRadius: BorderRadius.circular(14.0),
-                ),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          Icons.check_circle_outline_rounded,
-                          size: 18.0,
-                          color: semantic.systemSuccessTeal.foreground,
-                        ),
-                        const SizedBox(width: 6.0),
-                        Text(
-                          context.t('bills.s_ef6af249'),
-                          style: TextStyle(
-                            fontSize: 13.0,
-                            fontWeight: FontWeight.w700,
-                            color: semantic.systemSuccessTeal.foreground,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              child: rowCard,
-            )
-          : rowCard,
+      child: FbTapThenSwipeBillRow(
+        key: ValueKey<String>('fb_tap_swipe_bill_row_${bill.billId}'),
+        bill: bill,
+        enabled: !state.recycleBinMode,
+        onSingleTap: openSheet,
+        onTriggerCopySame: () {
+          widget.cubit.requestCopyBillInQuickAdd(bill);
+          widget.onOpenQuickAddSheet?.call();
+        },
+        onTriggerRefund: () {
+          if (!canMutate || isMutating) {
+            return;
+          }
+          _openRefundSheetForBill(
+            context: context,
+            bill: bill,
+            state: state,
+            currencyPrefix: origPrefix,
+          );
+        },
+        onIneligibleRefundHint: () => _showIneligibleRefundNotice(context),
+        child: rowCard,
+      ),
     );
   }
 
@@ -3338,6 +3400,8 @@ class _BillDetailGroupedSheet extends StatefulWidget {
     required this.canMutate,
     required this.currencyPrefixResolver,
     this.onOpenQuickAddSheet,
+    this.onOpenRefundForBill,
+    this.onJumpToLinkedBill,
   });
 
   final FortuneBillDto initialBill;
@@ -3345,6 +3409,8 @@ class _BillDetailGroupedSheet extends StatefulWidget {
   final bool canMutate;
   final String Function(String code) currencyPrefixResolver;
   final VoidCallback? onOpenQuickAddSheet;
+  final ValueChanged<FortuneBillDto>? onOpenRefundForBill;
+  final ValueChanged<FortuneBillDto>? onJumpToLinkedBill;
 
   @override
   State<_BillDetailGroupedSheet> createState() =>
@@ -3450,6 +3516,7 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
         final bool canEditOrCopy = !state.recycleBinMode &&
             liveBill.billType != 4 &&
             liveBill.billType != 6 &&
+            liveBill.billType != 13 &&
             !(liveBill.capability.requiresOrderV2ForEditOrCopy &&
                 liveBill.orderId == null);
 
@@ -3486,6 +3553,16 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
             isAdjustImmutable: isAdjustImmutable,
             isMutating: isMutating,
           ),
+          if (liveBill.hasRefundActivity || liveBill.isRefundBill)
+            FbBillDetailLinkedRefundSection(
+              bill: liveBill,
+              cubit: widget.cubit,
+              currencyPrefix: origPrefix,
+              onJumpToLinkedBill: (FortuneBillDto target) {
+                Navigator.of(context).pop();
+                widget.onJumpToLinkedBill?.call(target);
+              },
+            ),
           const SizedBox(height: 12.0),
           _buildCoreAccountingWhiteCard(
             bill: liveBill,
@@ -4552,6 +4629,9 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
     return GestureDetector(
       key: ValueKey<String>('bill_detail_image_thumb_${file.fileId}'),
       onTap: () {
+        TelemetryCounterAccumulator.record(
+          TelemetryEventKeys.featureAttachmentGallery,
+        );
         Navigator.of(sheetContext).pop();
         widget.cubit.openBillAttachmentsLightbox(
           bill,
@@ -4653,6 +4733,9 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
         borderRadius: BorderRadius.circular(13.0),
         semanticsLabel: context.t('bills.s_8a13d473', <String, Object?>{'p0': file.originalName, 'p1': file.formattedSizeText}),
         onTap: () {
+          TelemetryCounterAccumulator.record(
+            TelemetryEventKeys.featureAttachmentDocument,
+          );
           Navigator.of(sheetContext).pop();
           widget.cubit.openBillAttachmentsLightbox(
             bill,
@@ -4758,6 +4841,21 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
       },
     );
 
+    final Widget? refundTile = bill.isRefundableExpense
+        ? _buildSemanticActionTile(
+            tileKey: ValueKey<String>('bill_action_refund_${bill.billId}'),
+            icon: Icons.keyboard_return_rounded,
+            label: context.t('bills.refund.action_btn'),
+            card: semantic.systemSuccessTeal,
+            surfaces: surfaces,
+            enabled: enabled,
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              widget.onOpenRefundForBill?.call(bill);
+            },
+          )
+        : null;
+
     if (stackVertically) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4765,16 +4863,24 @@ class _BillDetailGroupedSheetState extends State<_BillDetailGroupedSheet> {
           editTile,
           const SizedBox(height: 10.0),
           copyTile,
+          if (refundTile != null) ...<Widget>[
+            const SizedBox(height: 10.0),
+            refundTile,
+          ],
         ],
       );
     }
 
-    // 【工程约束 / 防误报】规格 1.2：Row + 双 Expanded 保证「编辑」与「复制同款」高度统一 50pt、间距 10pt、宽度 100% 严格相等。
+    // 【工程约束 / 防误报】Row + 等宽 Expanded 保证「编辑」「复制同款」与可退支出单的「记退款」高度统一 50pt、间距 10pt、宽度严格相等。
     return Row(
       children: <Widget>[
         Expanded(child: editTile),
         const SizedBox(width: 10.0),
         Expanded(child: copyTile),
+        if (refundTile != null) ...<Widget>[
+          const SizedBox(width: 10.0),
+          Expanded(child: refundTile),
+        ],
       ],
     );
   }

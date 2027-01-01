@@ -762,53 +762,45 @@ class StatsInsightsScreen extends StatelessWidget {
                   title: context.t('stats_insights.s_e8accc24'),
                   subtitle: context.t('stats_insights.s_557b3dfc'),
                 )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Center(
-                      child: InsightsDonutChart(
-                        title: context.t('stats_insights.s_8c8a5283'),
-                        slices: <DonutSliceSpec>[
-                          for (int i = 0; i < cats.length; i++)
-                            DonutSliceSpec(
-                              label: cats[i].name,
-                              rawRatio:
-                                  (cats[i].percent.toDouble() / 100.0).clamp(
-                                0.0,
-                                1.0,
-                              ),
-                              color: palette[i % palette.length],
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10.0),
-                    for (int i = 0; i < cats.length; i++)
-                      InsightsPenetrationBarRow(
-                        rowKey: ValueKey<String>('category_rank_row_$i'),
-                        label: cats[i].name,
-                        amount: cats[i].value,
-                        percent: cats[i].percent,
-                        rawRatio:
-                            (cats[i].percent.toDouble() / 100.0).clamp(0.0, 1.0),
-                        accentColor: palette[i % palette.length],
-                        currencyPrefix: sym,
-                        onPenetrateTap: () => cubit.penetrateCategory(
-                          cats[i],
-                          isIncome: state.isIncomeDirection,
-                        ),
+              : _StatsHierarchyDrillSection(
+                  keyPrefix: 'stats_cat_share',
+                  rowKeyPrefix: 'category_rank_row',
+                  showDonutChart: true,
+                  donutKey: const ValueKey<String>('stats_category_donut_chart'),
+                  donutTitle: context.t('stats_insights.s_8c8a5283'),
+                  rawEntries: <ReportStatRawEntry>[
+                    for (final FortunePieItemDto c in cats)
+                      ReportStatRawEntry(
+                        name: c.name,
+                        amount: c.value,
+                        entityId: c.entityId,
+                        rawPercent: c.percent,
                       ),
                   ],
+                  treeOptions: state.dictionariesSnapshot.categories,
+                  categoryTypeFilter: state.isIncomeDirection
+                      ? CategoryTypeEnum.income
+                      : CategoryTypeEnum.expense,
+                  palette: palette,
+                  paletteOffset: 0,
+                  currencyPrefix: sym,
+                  onLeafPenetrate: (ReportDrillResolvedRow row) {
+                    cubit.penetrateCategory(
+                      FortunePieItemDto(
+                        name: row.label,
+                        value: row.amount,
+                        percent: row.percent,
+                        entityId: row.nodeId,
+                      ),
+                      isIncome: state.isIncomeDirection,
+                      explicitIds: row.penetrateEntityIds,
+                    );
+                  },
                 ),
         );
 
       case StatsCardId.tags:
         final List<FortuneBarItemDto> tags = state.activeTags;
-        final DecimalMoney maxTag = tags.fold<DecimalMoney>(
-          DecimalMoney.zero,
-          (DecimalMoney m, FortuneBarItemDto e) =>
-              e.value.abs().compareTo(m) > 0 ? e.value.abs() : m,
-        );
         return _buildCardShell(
           surfaces: surfaces,
           title: StatsCardId.tags.titleForLocale(context.languageCode),
@@ -821,26 +813,33 @@ class StatsInsightsScreen extends StatelessWidget {
                   title: context.t('stats_insights.s_001bf39b'),
                   subtitle: context.t('stats_insights.s_557b3dfc'),
                 )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    for (int i = 0; i < tags.length; i++)
-                      InsightsPenetrationBarRow(
-                        rowKey: ValueKey<String>('tag_rank_row_$i'),
-                        label: tags[i].name,
-                        amount: tags[i].value,
-                        rawRatio: maxTag.isZero
-                            ? 0.0
-                            : (tags[i].value.abs().value.toDouble() /
-                                maxTag.value.toDouble()),
-                        accentColor: palette[(i + 2) % palette.length],
-                        currencyPrefix: sym,
-                        onPenetrateTap: () => cubit.penetrateTag(
-                          tags[i],
-                          isIncome: state.isIncomeDirection,
-                        ),
+              : _StatsHierarchyDrillSection(
+                  keyPrefix: 'stats_tag_share',
+                  rowKeyPrefix: 'tag_rank_row',
+                  showDonutChart: false,
+                  rawEntries: <ReportStatRawEntry>[
+                    for (final FortuneBarItemDto t in tags)
+                      ReportStatRawEntry(
+                        name: t.name,
+                        amount: t.value,
+                        entityId: t.entityId,
                       ),
                   ],
+                  treeOptions: state.dictionariesSnapshot.tags,
+                  palette: palette,
+                  paletteOffset: 2,
+                  currencyPrefix: sym,
+                  onLeafPenetrate: (ReportDrillResolvedRow row) {
+                    cubit.penetrateTag(
+                      FortuneBarItemDto(
+                        name: row.label,
+                        value: row.amount,
+                        entityId: row.nodeId,
+                      ),
+                      isIncome: state.isIncomeDirection,
+                      explicitIds: row.penetrateEntityIds,
+                    );
+                  },
                 ),
         );
 
@@ -2307,24 +2306,38 @@ class StatsInsightsScreen extends StatelessWidget {
             subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
-        return Column(
-          children: <Widget>[
-            for (int i = 0; i < list.length; i++)
-              InsightsPenetrationBarRow(
-                rowKey: ValueKey<String>('deep_category_row_$i'),
-                label: list[i].name,
-                amount: list[i].value,
-                percent: list[i].percent,
-                rawRatio:
-                    (list[i].percent.toDouble() / 100.0).clamp(0.0, 1.0),
-                accentColor: palette[i % palette.length],
-                currencyPrefix: currencyPrefix,
-                onPenetrateTap: () => cubit.penetrateCategory(
-                  list[i],
-                  isIncome: state.isIncomeDirection,
-                ),
+        return _StatsHierarchyDrillSection(
+          keyPrefix: 'deep_cat',
+          rowKeyPrefix: 'deep_category_row',
+          showDonutChart: false,
+          rawEntries: <ReportStatRawEntry>[
+            for (final FortunePieItemDto c in list)
+              ReportStatRawEntry(
+                name: c.name,
+                amount: c.value,
+                entityId: c.entityId,
+                rawPercent: c.percent,
               ),
           ],
+          treeOptions: state.dictionariesSnapshot.categories,
+          categoryTypeFilter: state.isIncomeDirection
+              ? CategoryTypeEnum.income
+              : CategoryTypeEnum.expense,
+          palette: palette,
+          paletteOffset: 0,
+          currencyPrefix: currencyPrefix,
+          onLeafPenetrate: (ReportDrillResolvedRow row) {
+            cubit.penetrateCategory(
+              FortunePieItemDto(
+                name: row.label,
+                value: row.amount,
+                percent: row.percent,
+                entityId: row.nodeId,
+              ),
+              isIncome: state.isIncomeDirection,
+              explicitIds: row.penetrateEntityIds,
+            );
+          },
         );
 
       case InsightsRankingDimension.tag:
@@ -2335,30 +2348,33 @@ class StatsInsightsScreen extends StatelessWidget {
             subtitle: context.t('stats_insights.s_557b3dfc'),
           );
         }
-        final DecimalMoney maxV = list.fold<DecimalMoney>(
-          DecimalMoney.zero,
-          (DecimalMoney m, FortuneBarItemDto e) =>
-              e.value.abs().compareTo(m) > 0 ? e.value.abs() : m,
-        );
-        return Column(
-          children: <Widget>[
-            for (int i = 0; i < list.length; i++)
-              InsightsPenetrationBarRow(
-                rowKey: ValueKey<String>('deep_tag_row_$i'),
-                label: list[i].name,
-                amount: list[i].value,
-                rawRatio: maxV.isZero
-                    ? 0.0
-                    : (list[i].value.abs().value.toDouble() /
-                        maxV.value.toDouble()),
-                accentColor: palette[(i + 1) % palette.length],
-                currencyPrefix: currencyPrefix,
-                onPenetrateTap: () => cubit.penetrateTag(
-                  list[i],
-                  isIncome: state.isIncomeDirection,
-                ),
+        return _StatsHierarchyDrillSection(
+          keyPrefix: 'deep_tag',
+          rowKeyPrefix: 'deep_tag_row',
+          showDonutChart: false,
+          rawEntries: <ReportStatRawEntry>[
+            for (final FortuneBarItemDto t in list)
+              ReportStatRawEntry(
+                name: t.name,
+                amount: t.value,
+                entityId: t.entityId,
               ),
           ],
+          treeOptions: state.dictionariesSnapshot.tags,
+          palette: palette,
+          paletteOffset: 1,
+          currencyPrefix: currencyPrefix,
+          onLeafPenetrate: (ReportDrillResolvedRow row) {
+            cubit.penetrateTag(
+              FortuneBarItemDto(
+                name: row.label,
+                value: row.amount,
+                entityId: row.nodeId,
+              ),
+              isIncome: state.isIncomeDirection,
+              explicitIds: row.penetrateEntityIds,
+            );
+          },
         );
 
       case InsightsRankingDimension.payee:
@@ -3269,4 +3285,205 @@ class _MetricGridRowModeScope extends InheritedWidget {
   bool updateShouldNotify(_MetricGridRowModeScope oldWidget) =>
       oldWidget.useFullWidthLabelRightAmountRow !=
       useFullWidthLabelRightAmountRow;
+}
+
+/// 统计洞察分类/标签统一分级聚合与 `L1 -> L2 -> L3` 面包屑平滑下钻面板。
+class _StatsHierarchyDrillSection extends StatefulWidget {
+  const _StatsHierarchyDrillSection({
+    required this.keyPrefix,
+    required this.rowKeyPrefix,
+    required this.showDonutChart,
+    required this.rawEntries,
+    required this.treeOptions,
+    required this.palette,
+    required this.paletteOffset,
+    required this.currencyPrefix,
+    required this.onLeafPenetrate,
+    this.donutTitle = '',
+    this.donutKey,
+    this.categoryTypeFilter,
+  });
+
+  final String keyPrefix;
+  final String rowKeyPrefix;
+  final bool showDonutChart;
+  final String donutTitle;
+  final Key? donutKey;
+  final List<ReportStatRawEntry> rawEntries;
+  final List<FilterDictionaryOptionDto> treeOptions;
+  final CategoryTypeEnum? categoryTypeFilter;
+  final List<Color> palette;
+  final int paletteOffset;
+  final String currencyPrefix;
+  final ValueChanged<ReportDrillResolvedRow> onLeafPenetrate;
+
+  @override
+  State<_StatsHierarchyDrillSection> createState() =>
+      _StatsHierarchyDrillSectionState();
+}
+
+class _StatsHierarchyDrillSectionState
+    extends State<_StatsHierarchyDrillSection> {
+  ReportDrillDisplayMode _mode = ReportDrillDisplayMode.hierarchy;
+  List<int> _drillPath = const <int>[];
+  bool _drillForward = true;
+
+  void _activateRow(
+    ReportDrillResolvedRow row,
+    List<int> currentSanitizedPath,
+  ) {
+    if (row.isDrillable && row.nodeId != null) {
+      TelemetryCounterAccumulator.record(TelemetryEventKeys.featureReportDrilldown);
+      setState(() {
+        _drillPath = <int>[...currentSanitizedPath, row.nodeId!];
+        _drillForward = true;
+      });
+    } else {
+      widget.onLeafPenetrate(row);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ReportHierarchyLevelProjection projection =
+        ReportHierarchyRollupEngine.project(
+      rawEntries: widget.rawEntries,
+      treeOptions: widget.treeOptions,
+      mode: _mode,
+      drillPathNodeIds: _drillPath,
+      categoryTypeFilter: widget.categoryTypeFilter,
+      rootBreadcrumbLabel: context.t('report.drill.root_all_l1'),
+      directSelfEntryLabelBuilder: (String p) => context.t(
+        'report.drill.direct_self_entry',
+        <String, Object?>{'p0': p},
+      ),
+    );
+    final List<ReportDrillResolvedRow> rows = projection.rows;
+    final String levelKey =
+        '${projection.mode.name}:${projection.sanitizedDrillPathIds.join("/")}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Align(
+          alignment: Alignment.centerRight,
+          child: HigReportDrillModeSwitch(
+            keyPrefix: '${widget.keyPrefix}_mode',
+            isHierarchyMode: _mode == ReportDrillDisplayMode.hierarchy,
+            hierarchyLabel: context.t('report.drill.mode_hierarchy'),
+            flatLabel: context.t('report.drill.mode_flat'),
+            onModeChanged: (bool useHierarchy) {
+              setState(() {
+                _mode = useHierarchy
+                    ? ReportDrillDisplayMode.hierarchy
+                    : ReportDrillDisplayMode.flatLeaf;
+                _drillPath = const <int>[];
+                _drillForward = false;
+              });
+            },
+          ),
+        ),
+        if (projection.isDrilledDown) ...<Widget>[
+          const SizedBox(height: 8.0),
+          HigReportDrillBreadcrumbBar(
+            keyPrefix: '${widget.keyPrefix}_breadcrumb',
+            currencyPrefix: widget.currencyPrefix,
+            backUpLabel: context.t('report.drill.back_up_one'),
+            onBackUpTap: () {
+              final List<int> cur = projection.sanitizedDrillPathIds;
+              if (cur.isEmpty) {
+                return;
+              }
+              setState(() {
+                _drillPath = cur.sublist(0, cur.length - 1);
+                _drillForward = false;
+              });
+            },
+            items: <HigReportBreadcrumbChipItem>[
+              for (int b = 0; b < projection.breadcrumbs.length; b++)
+                HigReportBreadcrumbChipItem(
+                  itemKey: ValueKey<String>(
+                    '${widget.keyPrefix}_breadcrumb_node_$b',
+                  ),
+                  label: projection.breadcrumbs[b].label,
+                  amount: projection.breadcrumbs[b].totalAmount,
+                  showAmount: !projection.breadcrumbs[b].isRoot,
+                  isCurrent: b == projection.breadcrumbs.length - 1,
+                  onTap: b == projection.breadcrumbs.length - 1
+                      ? null
+                      : () {
+                          setState(() {
+                            _drillPath = b == 0
+                                ? const <int>[]
+                                : projection.sanitizedDrillPathIds
+                                    .sublist(0, b);
+                            _drillForward = false;
+                          });
+                        },
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 10.0),
+        HigReportDrillTransition(
+          levelStateKey: levelKey,
+          isForwardPush: _drillForward,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (widget.showDonutChart && rows.isNotEmpty) ...<Widget>[
+                Center(
+                  child: InsightsDonutChart(
+                    key: widget.donutKey,
+                    title: widget.donutTitle,
+                    slices: <DonutSliceSpec>[
+                      for (int i = 0; i < rows.length; i++)
+                        DonutSliceSpec(
+                          label: rows[i].label,
+                          rawRatio: rows[i].clampedVisualRatio,
+                          color: widget.palette[
+                              (i + widget.paletteOffset) %
+                                  widget.palette.length],
+                        ),
+                    ],
+                    onSliceTap: (int idx) {
+                      if (idx >= 0 && idx < rows.length) {
+                        _activateRow(
+                          rows[idx],
+                          projection.sanitizedDrillPathIds,
+                        );
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(height: 10.0),
+              ],
+              for (int i = 0; i < rows.length; i++)
+                InsightsPenetrationBarRow(
+                  rowKey: ValueKey<String>('${widget.rowKeyPrefix}_$i'),
+                  label: rows[i].label,
+                  amount: rows[i].amount,
+                  percent: rows[i].percent,
+                  rawRatio: rows[i].clampedVisualRatio,
+                  accentColor: widget.palette[
+                      (i + widget.paletteOffset) % widget.palette.length],
+                  currencyPrefix: widget.currencyPrefix,
+                  childCountBadgeText:
+                      (rows[i].isDrillable && rows[i].activeChildCount > 0)
+                          ? context.t(
+                              'report.drill.child_count_badge',
+                              <String, Object?>{'p0': rows[i].activeChildCount},
+                            )
+                          : null,
+                  onPenetrateTap: () => _activateRow(
+                    rows[i],
+                    projection.sanitizedDrillPathIds,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

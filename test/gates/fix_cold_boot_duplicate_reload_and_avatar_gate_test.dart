@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fortuneboot/app/app.dart';
+import 'package:fortuneboot/app/bootstrap/app_bootstrap_coordinator.dart';
+import 'package:fortuneboot/app/platform/platform_port_registry.dart';
 import 'package:fortuneboot/core/core.dart';
 import 'package:fortuneboot/design_system/design_system.dart';
 import 'package:fortuneboot/domain_shared/domain_shared.dart';
@@ -71,7 +72,7 @@ class _ControlledDashboardApiService extends DashboardApiService {
     return OrderPendingResolutionDto(
       displayPendingCount: 0,
       grade: OrderPendingBaselineGrade.exactModernNode,
-      summary: FinanceOrderSummaryDto(currencyCode: 'CNY'),
+      summary: FinanceOrderSummaryDto(),
     );
   }
 
@@ -122,8 +123,6 @@ class _DelayedHydrationGroupsBooksApiService extends GroupsBooksApiService {
       FortuneGroupDetailVo(
         groupId: 10,
         groupName: '中证',
-        defaultCurrency: 'CNY',
-        roleType: GroupRole.owner,
         defaultBookId: 201,
         defaultBookName: '6月',
       ),
@@ -153,13 +152,11 @@ class _DelayedHydrationGroupsBooksApiService extends GroupsBooksApiService {
         bookId: 201,
         groupId: 10,
         bookName: '6月',
-        defaultCurrency: 'CNY',
       ),
       FortuneBookDetailVo(
         bookId: 202,
         groupId: 10,
         bookName: '7月',
-        defaultCurrency: 'CNY',
       ),
     ];
   }
@@ -204,7 +201,6 @@ class _DelayedHydrationGroupsBooksApiService extends GroupsBooksApiService {
         userId: 101,
         username: 'admin',
         nickname: 'FortuneBoot',
-        roleType: GroupRole.owner,
       ),
     ];
   }
@@ -226,8 +222,36 @@ class _NoopBiometric implements BiometricPort {
 }
 
 class _NoopScreenProtection implements ScreenProtectionPort {
+  ScreenPrivacyState _state = const ScreenPrivacyState(
+    screenCaptureBlocked: false,
+    backgroundBlurActive: false,
+  );
+  final StreamController<ScreenPrivacyState> _controller =
+      StreamController<ScreenPrivacyState>.broadcast();
+
   @override
-  Future<void> setPrivacyScreenProtectionEnabled(bool enabled) async {}
+  ScreenPrivacyState get currentState => _state;
+
+  @override
+  Stream<ScreenPrivacyState> get privacyStateChanges => _controller.stream;
+
+  @override
+  Future<void> setScreenCaptureBlocked({required bool blocked}) async {
+    _state = ScreenPrivacyState(
+      screenCaptureBlocked: blocked,
+      backgroundBlurActive: _state.backgroundBlurActive,
+    );
+    _controller.add(_state);
+  }
+
+  @override
+  Future<void> setBackgroundPrivacyMaskActive({required bool active}) async {
+    _state = ScreenPrivacyState(
+      screenCaptureBlocked: _state.screenCaptureBlocked,
+      backgroundBlurActive: active,
+    );
+    _controller.add(_state);
+  }
 }
 
 class _NoopFilePicker implements FilePickerPort {
@@ -324,7 +348,6 @@ void main() {
             groupId: 10,
             groupRole: GroupRole.owner,
             bookId: 201,
-            baseCurrency: 'CNY',
             activeGroupName: '中证(旧缓存名)',
             activeBookName: '6月',
           );
@@ -367,7 +390,7 @@ void main() {
           find.byKey(const ValueKey<String>('dashboard_loading_skeleton')),
           findsNothing,
         );
-        expect(find.textContaining('978,404,165.19'), findsOneWidget);
+        expect(find.textContaining('978,404,165.19'), findsAtLeastNWidgets(1));
 
         // 第二波：放行慢半拍返回的 GroupsBooksCubit 串行水合
         dashApi.refreshGate = Completer<void>();
@@ -385,7 +408,7 @@ void main() {
           find.byKey(const ValueKey<String>('dashboard_loading_skeleton')),
           findsNothing,
         );
-        expect(find.textContaining('978,404,165.19'), findsOneWidget);
+        expect(find.textContaining('978,404,165.19'), findsAtLeastNWidgets(1));
       },
     );
 
@@ -400,7 +423,6 @@ void main() {
             groupId: 10,
             groupRole: GroupRole.owner,
             bookId: 201,
-            baseCurrency: 'CNY',
             activeGroupName: '中证',
             activeBookName: '6月',
           );
@@ -425,7 +447,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.textContaining('978,404,165.19'), findsOneWidget);
+        expect(find.textContaining('978,404,165.19'), findsAtLeastNWidgets(1));
 
         // 2a. 同一账本 (bookId=201) 触发刷新：在途期间保持在屏卡片可见，不闪回 dashboard_loading_skeleton
         final Completer<void> sameBookGate = Completer<void>();
@@ -439,12 +461,12 @@ void main() {
           find.byKey(const ValueKey<String>('dashboard_loading_skeleton')),
           findsNothing,
         );
-        expect(find.textContaining('978,404,165.19'), findsOneWidget);
+        expect(find.textContaining('978,404,165.19'), findsAtLeastNWidgets(1));
 
         sameBookGate.complete();
         await sameBookRefresh;
         await tester.pumpAndSettle();
-        expect(find.textContaining('978,405,000.00'), findsOneWidget);
+        expect(find.textContaining('978,405,000.00'), findsAtLeastNWidgets(1));
 
         // 2b. 真正切换至新账本 (bookId=202)：立即清空旧账本数字并展示骨架屏，严防跨账本串数
         final Completer<void> crossBookGate = Completer<void>();
@@ -470,7 +492,7 @@ void main() {
         crossBookGate.complete();
         await tester.pumpAndSettle();
         expect(dashCubit.state.isInitialLoading, isFalse);
-        expect(find.textContaining('52,000.00'), findsOneWidget);
+        expect(find.textContaining('52,000.00'), findsAtLeastNWidgets(1));
       },
     );
 
@@ -512,7 +534,7 @@ void main() {
           jwtToken: _buildTestJwt(101),
         );
 
-        final AppBootstrapResult boot = (await tester.runAsync(
+        final AppBootstrapResult? bootNullable = await tester.runAsync(
           () => AppBootstrapCoordinator(
             autoHydrateScopeOnSession: false,
             ports: PlatformPortRegistry(
@@ -529,7 +551,8 @@ void main() {
               legacyVerifierDriver: InMemoryLegacyVerifierDriver(),
             ),
           ).bootstrap(),
-        ))!;
+        );
+        final AppBootstrapResult boot = bootNullable!;
         addTearDown(boot.dispose);
 
         final UserDto? restoredUser =

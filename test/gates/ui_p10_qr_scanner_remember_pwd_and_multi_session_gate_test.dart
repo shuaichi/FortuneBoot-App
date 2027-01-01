@@ -1094,7 +1094,7 @@ void main() {
           find.byKey(const ValueKey<String>('settings_hub_account_switcher_btn')),
           findsOneWidget,
         );
-        expect(find.text('切换账号 / 服务器'), findsOneWidget);
+        expect(find.text('切换'), findsOneWidget);
 
         await tester.tap(
           find.byKey(const ValueKey<String>('settings_hub_account_switcher_btn')),

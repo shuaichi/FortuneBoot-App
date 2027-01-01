@@ -32,6 +32,7 @@ class HigAdaptiveModal extends StatelessWidget {
     this.wideDialogMaxWidth = 360.0,
     this.fullScreenLightbox = false,
     this.dismissible = true,
+    this.bodyScrollController,
   });
 
   final PostureMetrics posture;
@@ -42,6 +43,7 @@ class HigAdaptiveModal extends StatelessWidget {
   final double wideDialogMaxWidth;
   final bool fullScreenLightbox;
   final bool dismissible;
+  final ScrollController? bodyScrollController;
 
   @override
   Widget build(BuildContext context) {
@@ -248,6 +250,7 @@ class HigAdaptiveModal extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   child: ultraTightHalfFold
                       ? SingleChildScrollView(
+                          controller: bodyScrollController,
                           padding: const EdgeInsets.all(16.0),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -280,6 +283,7 @@ class HigAdaptiveModal extends StatelessWidget {
                                 key: const ValueKey<String>(
                                   'hig_adaptive_modal_body_scroll',
                                 ),
+                                controller: bodyScrollController,
                                 padding: EdgeInsets.fromLTRB(
                                   16.0,
                                   14.0,

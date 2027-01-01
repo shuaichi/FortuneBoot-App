@@ -12,6 +12,7 @@ export 'components/hig_attachment_source_sheet.dart';
 export 'components/hig_cupertino_grouped.dart';
 export 'components/hig_decoupled_skeleton.dart';
 export 'components/hig_numeric_keypad.dart';
+export 'components/hig_report_drilldown_controls.dart';
 export 'components/hig_segmented_control.dart';
 export 'components/hig_touch_targets.dart';
 export 'components/masked_toast_overlay.dart';

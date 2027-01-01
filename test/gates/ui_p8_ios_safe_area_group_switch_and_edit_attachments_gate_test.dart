@@ -1370,6 +1370,8 @@ void main() {
             find.byKey(const ValueKey<String>('bill_row_card_901')),
           );
           await tester.pump();
+          await tester.pump(const Duration(milliseconds: 250));
+          await tester.pump();
           await Future<void>.delayed(const Duration(milliseconds: 300));
         });
         await _pumpAndDrainIo(tester);

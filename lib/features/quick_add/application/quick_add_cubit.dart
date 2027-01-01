@@ -1476,12 +1476,11 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       ),
     );
 
-    BookFilterDictionariesSnapshot loadedDicts = state.dictionaries;
-    GroupQuickAddAccountsSnapshot loadedAccs = state.accountsSnapshot;
-    bool didLoadAccs = state.accountsLoaded;
+    BookFilterDictionariesSnapshot? fetchedDicts;
+    GroupQuickAddAccountsSnapshot? fetchedAccs;
 
     try {
-      loadedDicts = await dictionariesLookupPort.fetchBookFilterDictionaries(
+      fetchedDicts = await dictionariesLookupPort.fetchBookFilterDictionaries(
         bookId: targetBookId,
         authorizer: scopeState.authorizer,
         targetGroupRole: scopeState.groupRole,
@@ -1499,17 +1498,17 @@ class QuickAddCubit extends Cubit<QuickAddState> {
       final ActiveScopeState effectiveAccScope =
           stillSameGroupInEpoch ? currentScope : scopeState;
       try {
-        loadedAccs = await accountsLookupPort.fetchQuickAddAccountsSnapshot(
+        fetchedAccs = await accountsLookupPort.fetchQuickAddAccountsSnapshot(
           groupId: targetGroupId,
           authorizer: effectiveAccScope.authorizer,
           targetGroupRole: effectiveAccScope.groupRole,
           inspectAccountIds: inspectAccountIds,
         );
-        didLoadAccs = true;
       } on Object {
         // 保留既有账户缓存
       }
     }
+    final bool didLoadAccs = fetchedAccs != null;
 
     if (isClosed || refreshSeq != _metadataRefreshSeq) {
       return;
@@ -1542,9 +1541,9 @@ class QuickAddCubit extends Cubit<QuickAddState> {
 
     QuickAddState updated = state.copyWith(
       bookBaseCurrency: latestSnap.baseCurrency,
-      dictionaries: loadedDicts,
-      accountsSnapshot: loadedAccs,
-      accountsLoaded: didLoadAccs,
+      dictionaries: fetchedDicts ?? state.dictionaries,
+      accountsSnapshot: fetchedAccs ?? state.accountsSnapshot,
+      accountsLoaded: didLoadAccs || state.accountsLoaded,
       isLoadingMetadata: false,
     );
 
@@ -3325,7 +3324,13 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     if (picked.isEmpty) {
       return true;
     }
-    return tryAddPickedAttachments(picked);
+    final bool added = tryAddPickedAttachments(picked);
+    if (added) {
+      TelemetryCounterAccumulator.record(
+        TelemetryEventKeys.featureAttachmentGallery,
+      );
+    }
+    return added;
   }
 
   /// 从本地文件管理器选取 PDF、电子发票或文档附件（`UIDocumentPicker` / Android SAF / HarmonyOS `DocumentViewPicker`）。
@@ -3348,7 +3353,13 @@ class QuickAddCubit extends Cubit<QuickAddState> {
     if (picked.isEmpty) {
       return true;
     }
-    return tryAddPickedAttachments(picked);
+    final bool added = tryAddPickedAttachments(picked);
+    if (added) {
+      TelemetryCounterAccumulator.record(
+        TelemetryEventKeys.featureAttachmentDocument,
+      );
+    }
+    return added;
   }
 
   /// 向草稿追加新选附件并即时运行五重前置门禁（违例则整批拒绝并弹脱敏 Toast，不污染已选合法列表）。
@@ -5085,6 +5096,32 @@ class QuickAddCubit extends Cubit<QuickAddState> {
           tradeTime: outcome.tradeTime,
         );
 
+        if (record.actionType != PendingActionType.modify) {
+          switch (outcome.billType) {
+            case 1:
+              TelemetryCounterAccumulator.record(
+                TelemetryEventKeys.billCreateExpense,
+              );
+            case 2:
+            case 5:
+              TelemetryCounterAccumulator.record(
+                TelemetryEventKeys.billCreateIncome,
+              );
+            case 3:
+              TelemetryCounterAccumulator.record(
+                TelemetryEventKeys.billCreateTransfer,
+              );
+            case 13:
+              TelemetryCounterAccumulator.record(
+                TelemetryEventKeys.billCreateRefund,
+              );
+          }
+          if (outcome.orderId != null) {
+            TelemetryCounterAccumulator.record(
+              TelemetryEventKeys.billOrderLinked,
+            );
+          }
+        }
         coordinationCubit?.notifyBillMutated(
           bookId: outcome.bookId,
           billId: outcome.billId,
