@@ -419,7 +419,10 @@ class AppBootstrapCoordinator {
       // ── Step 4: 水合会话与节点 URL（明文 http:// 零字节阻断引导 vs https:// 信道装配与吊销重放） ──
       final ActiveScopeCubit activeScopeCubit = ActiveScopeCubit(
         preferencesDriver: ports.legacyPreferencesDriver,
+        sessionEpochSource: () => activeSessionVault.currentRecord.sessionEpoch,
       );
+      activeSessionVault.externalEpochFloorSource =
+          () => activeScopeCubit.state.snapshot.sessionEpoch;
       final ReceiptOwnerCubit receiptOwnerCubit = ReceiptOwnerCubit();
       final BusinessModalHostCubit modalHostCubit = BusinessModalHostCubit();
 
@@ -582,6 +585,13 @@ class AppBootstrapCoordinator {
                     cachedUserInfoJson: cachedUserInfoRaw,
                     lastActiveAt: DateTime.now().toUtc().toIso8601String(),
                   ),
+                );
+              } else if (existingSavedProfile.jwtToken != rec.jwtToken) {
+                await multiSessionVaultStore.updateRotatedJwt(
+                  serverId: rec.serverId,
+                  userId: resolvedColdUserId,
+                  newJwtToken: rec.jwtToken!,
+                  jwtExpiresAtEpochSeconds: rec.jwtExpiresAtEpochSeconds,
                 );
               }
             }

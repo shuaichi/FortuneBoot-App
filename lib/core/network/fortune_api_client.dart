@@ -240,7 +240,8 @@ abstract final class FortuneNetworkErrorSanitizer {
   );
 
   static final RegExp _rawTechNoiseSignature = RegExp(
-    r'DioException|SocketException|HandshakeException|TlsException|ClientException|HttpException|#0\s+',
+    'DioException|SocketException|HandshakeException|TlsException|ClientException|HttpException|'
+    r'TlsPinMismatchException|UntrustedSelfSignedCertException|FortuneSessionExpiredException|RedirectBlockedException|#0\s+',
     caseSensitive: false,
   );
 
@@ -291,7 +292,13 @@ abstract final class FortuneNetworkErrorSanitizer {
       return sanitizeRawMessage(error.message);
     }
     if (error is TlsPinMismatchException) {
+      if (error.actualSha256 == null || error.actualSha256!.trim().isEmpty) {
+        return unreachableServerMessageZh;
+      }
       return '服务器 TLS 证书指纹与已信任记录不一致，已中断连接以保护账号安全（${error.originId}）';
+    }
+    if (error is UntrustedSelfSignedCertException) {
+      return '服务器使用了尚未信任的自签安全证书，请重新连接并核对证书指纹（${error.originId}）';
     }
     if (error is RedirectBlockedException) {
       return '服务器返回了不安全的跳转响应，已阻断连接，请确认接口地址是否正确';
@@ -326,8 +333,11 @@ abstract final class FortuneNetworkErrorSanitizer {
         if (inner is UnexpectedHtmlResponseException ||
             inner is EndpointSecurityException ||
             inner is TlsPinMismatchException ||
+            inner is UntrustedSelfSignedCertException ||
             inner is RedirectBlockedException ||
             inner is FortuneSessionExpiredException ||
+            inner is UnauthenticatedSessionException ||
+            inner is IdempotencyPayloadConflictException ||
             inner is FortuneBusinessException) {
           return toUserFriendlyMessage(inner);
         }
@@ -554,12 +564,14 @@ class AuthAndSingleFlightTokenInterceptor extends Interceptor {
     HttpsOnlyEndpointGuard endpointGuard = const HttpsOnlyEndpointGuard(),
     AsyncMutex? sessionWriteMutex,
     String apiPrefix = '',
+    String clientOriginId = '',
   })  : _sessionVault = activeSessionVault,
         _scopeReader = scopeReader,
         _outboxStore = outboxStore,
         _guard = endpointGuard,
         _sessionWriteMutex = sessionWriteMutex ?? AsyncMutex(),
-        _apiPrefix = apiPrefix;
+        _apiPrefix = apiPrefix,
+        _clientOriginId = clientOriginId.trim();
 
   static const String _extraBoundScopeKey = 'fortune.boundScopeSnapshot';
   static const String _extraBoundJwtKey = 'fortune.boundRequestJwt';
@@ -570,6 +582,7 @@ class AuthAndSingleFlightTokenInterceptor extends Interceptor {
   final HttpsOnlyEndpointGuard _guard;
   final AsyncMutex _sessionWriteMutex;
   final String _apiPrefix;
+  final String _clientOriginId;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -613,6 +626,22 @@ class AuthAndSingleFlightTokenInterceptor extends Interceptor {
           requestOptions: options,
           error: UnauthenticatedSessionException(
             '受保护接口缺少活跃认证会话，已前置短路: ${options.uri.path}',
+          ),
+        ),
+      );
+      return;
+    }
+    // 【工程约束 / 防误报】多服务器切换窗口期内，ActiveSessionVault 先于 ActiveScopeCubit 更新为目标新服务器 B，
+    // 若旧服务器 A 的残留异步任务此时通过 A 专属 FortuneApiClient 发包，必须在 0 网络字节前本地短路拦截，
+    // 严防把服务器 B 的 Bearer Token 串发至服务器 A 触发跨源 107 误驱逐新会话！
+    if (_clientOriginId.isNotEmpty &&
+        activeRecord.serverId.trim().toLowerCase() !=
+            _clientOriginId.toLowerCase()) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          error: UnauthenticatedSessionException(
+            '当前活跃会话已切换至其他服务器节点，已阻断跨源请求: ${options.uri.path}',
           ),
         ),
       );
@@ -722,9 +751,19 @@ class AuthAndSingleFlightTokenInterceptor extends Interceptor {
       if (bizCode == FortuneBizCodes.invalidToken) {
         final int targetEpoch =
             boundScope?.sessionEpoch ?? _sessionVault.currentRecord.sessionEpoch;
+        final String expectedServerId =
+            (boundScope?.serverId ?? _clientOriginId).trim().toLowerCase();
+        final int? expectedUserId = boundScope?.userId;
         await _sessionWriteMutex.synchronized<void>(() async {
-          if (_sessionVault.currentRecord.hasActiveJwt &&
-              _sessionVault.currentRecord.sessionEpoch == targetEpoch) {
+          final ActiveSessionRecord liveRecord = _sessionVault.currentRecord;
+          final bool sameServer = expectedServerId.isEmpty ||
+              liveRecord.serverId.trim().toLowerCase() == expectedServerId;
+          final bool sameUser =
+              expectedUserId == null || liveRecord.userId == expectedUserId;
+          if (liveRecord.hasActiveJwt &&
+              liveRecord.sessionEpoch == targetEpoch &&
+              sameServer &&
+              sameUser) {
             await _sessionVault.evictActiveSessionAndBumpEpoch();
             if (!identical(_scopeReader, _sessionVault)) {
               await _scopeReader.onUnauthorizedSessionExpired(
@@ -819,6 +858,7 @@ class FortuneApiClient {
         endpointGuard: _tlsFactory.endpointGuard,
         sessionWriteMutex: sharedMutex,
         apiPrefix: origin.apiPrefix,
+        clientOriginId: origin.originId,
       ),
       const IdempotencyHeaderInterceptor(),
     ]);

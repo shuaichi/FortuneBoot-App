@@ -892,7 +892,7 @@ class BillImportExportCubit extends Cubit<BillImportExportState> {
       final FortuneBusinessException ex => ex.message,
       final RbacPermissionDeniedException ex => ex.message,
       final ValidationFailure ex => ex.message,
-      _ => error.toString(),
+      _ => FortuneNetworkErrorSanitizer.toUserFriendlyMessage(error),
     };
   }
 

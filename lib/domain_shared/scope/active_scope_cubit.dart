@@ -214,11 +214,14 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
   ActiveScopeCubit({
     ActiveScopeState? initialState,
     LegacyPreferencesDriver? preferencesDriver,
+    int Function()? sessionEpochSource,
   })  : _preferencesDriver = preferencesDriver,
+        _sessionEpochSource = sessionEpochSource,
         _activeScopeCancelToken = CancelToken(),
         super(initialState ?? ActiveScopeState.initial);
 
   final LegacyPreferencesDriver? _preferencesDriver;
+  final int Function()? _sessionEpochSource;
   CancelToken _activeScopeCancelToken;
   String? _lastRotatedJwtPreview;
 
@@ -325,7 +328,14 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
     String activeBookName = '',
   }) {
     _rotateCancelToken('session_established');
-    final int nextEpoch = state.snapshot.sessionEpoch + 1;
+    // 【工程约束 / 防误报】ActiveSessionVault 将 sessionEpoch 持久化于 Keychain（冷启动可能已达 30+），
+    // 而 ActiveScopeCubit 为内存态（初始 0）。若不与 ActiveSessionVault 当前代次对齐，会导致：
+    // 1. 冷启动后单飞滑动续期 liveScope.sessionEpoch == boundScope.sessionEpoch 恒为 false，换发的新 Token 无法回写多会话仓；
+    // 2. 切换服务器遇到服务端 107 token异常 时 onUnauthorizedSessionExpired(observedSessionEpoch) CAS 失配被静默丢弃，卡死在僵尸总览页。
+    final int vaultEpoch = _sessionEpochSource?.call() ?? 0;
+    final int nextEpoch = vaultEpoch > state.snapshot.sessionEpoch
+        ? vaultEpoch
+        : (state.snapshot.sessionEpoch + 1);
     final int nextRevision = state.snapshot.scopeRevision + 1;
     final CurrentLoginUserDto resolvedUser = currentUser ??
         CurrentLoginUserDto(
@@ -550,7 +560,10 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
   void invalidateSessionEpoch({String? reason}) {
     _rotateCancelToken(reason ?? 'session_invalidated');
     _lastRotatedJwtPreview = null;
-    final int nextEpoch = state.snapshot.sessionEpoch + 1;
+    final int vaultEpoch = _sessionEpochSource?.call() ?? 0;
+    final int nextEpoch = vaultEpoch > state.snapshot.sessionEpoch
+        ? vaultEpoch
+        : (state.snapshot.sessionEpoch + 1);
     final int nextRevision = state.snapshot.scopeRevision + 1;
     emit(
       ActiveScopeState(

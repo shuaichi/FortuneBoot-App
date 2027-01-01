@@ -636,7 +636,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
         query: firstPageQuery,
         authorizer: scope.authorizer,
         targetGroupRole: scope.groupRole,
-      );
+      )..ignore();
       final Future<List<FinanceOrderCounterpartyPayeeOptionDto>> payeesFuture =
           _safeLoadEnabledPayees(
         bookId: targetBookId,
@@ -2718,7 +2718,7 @@ class FinanceOrdersCubit extends Cubit<FinanceOrdersState> {
       final FortuneBusinessException be => be.message,
       final IdempotencyPayloadConflictException ie =>
         '提交内容与上一次未完成请求不一致：${ie.message}',
-      _ => error.toString(),
+      _ => FortuneNetworkErrorSanitizer.toUserFriendlyMessage(error),
     };
   }
 

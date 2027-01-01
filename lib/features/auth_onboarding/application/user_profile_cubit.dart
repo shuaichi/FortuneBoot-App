@@ -424,7 +424,7 @@ class UserProfileCubit extends Cubit<UserProfileState> {
       final RbacPermissionDeniedException ex => ex.message,
       final FortuneBusinessException ex =>
         ex.message,
-      _ => error.toString(),
+      _ => FortuneNetworkErrorSanitizer.toUserFriendlyMessage(error),
     };
   }
 }

@@ -1317,7 +1317,7 @@ class DictionariesCubit extends Cubit<DictionariesState> {
       final ValidationFailure e => e.message,
       final FortuneBusinessException e => e.message,
       final UnauthenticatedSessionException e => e.message,
-      _ => error.toString(),
+      _ => FortuneNetworkErrorSanitizer.toUserFriendlyMessage(error),
     };
   }
 

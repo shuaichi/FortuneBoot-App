@@ -2430,7 +2430,8 @@ class StatsInsightsCubit extends Cubit<StatsInsightsState>
       final RbacPermissionDeniedException e => e.message,
       final ValidationFailure e => e.message,
       final UnauthenticatedSessionException e => e.message,
-      _ => '统计洞察请求失败：$error',
+      _ =>
+        '统计洞察请求失败：${FortuneNetworkErrorSanitizer.toUserFriendlyMessage(error)}',
     };
   }
 

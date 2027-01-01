@@ -2149,7 +2149,7 @@ class BillsStreamCubit extends Cubit<BillsStreamState> {
         '${ex.message} (code=${ex.bizCode})',
       final RbacPermissionDeniedException ex => ex.message,
       final ValidationFailure ex => ex.message,
-      _ => error.toString(),
+      _ => FortuneNetworkErrorSanitizer.toUserFriendlyMessage(error),
     };
   }
 

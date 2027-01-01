@@ -248,10 +248,17 @@ class TofuTlsHttpClientFactory {
         String? callbackObservedSubject;
 
         try {
+          // 【工程约束 / 防误报】已钉扎节点在未显式注入 _baseSecurityContext 时使用独立空根 SecurityContext()：
+          // 1. 零磁盘系统根证书加载开销，且强制所有已钉扎连接（含公网 CA 证书钉扎与自签证书钉扎）逐连接完整校验对端叶证书 256-bit 指纹；
+          // 2. 隔离全局默认 SecurityContext 的 TLS 1.3 PSK Session Ticket 缓存，根绝会话复用跳过 Certificate 报文导致
+          //    secureSocket.peerCertificate 与 callbackObservedSha256 双双为 null 而误报 TlsPinMismatchException(actual=null)。
+          final SecurityContext? effectiveContext = expectedPin != null
+              ? (_baseSecurityContext ?? SecurityContext())
+              : _baseSecurityContext;
           final SecureSocket secureSocket = await SecureSocket.secure(
             rawSocket,
             host: sniHost,
-            context: _baseSecurityContext,
+            context: effectiveContext,
             onBadCertificate: (X509Certificate cert) {
               final String actualHex = _computeCertDerSha256(cert);
               callbackObservedSha256 = actualHex;
@@ -269,18 +276,19 @@ class TofuTlsHttpClientFactory {
             return await Completer<Socket>().future;
           }
 
-          // 6. 双向钉扎后置强校验：即便对端伪造或替换为系统 CA 信任的另一张证书（未触发 onBadCertificate），
+          // 6. 双向钉扎后置强校验：即便对端伪造或替换为受信任 CA 的另一张证书（未触发 onBadCertificate），
           //    只要与已钉扎的 256-bit 指纹不一致，立即销毁连接并在 0 HTTP 字节发出前抛 TlsPinMismatchException！
           if (expectedPin != null) {
             final X509Certificate? peerCert = secureSocket.peerCertificate;
             final String? peerHex =
                 peerCert == null ? null : _computeCertDerSha256(peerCert);
-            if (peerHex == null || peerHex != expectedPin) {
+            final String? verifiedHex = peerHex ?? callbackObservedSha256;
+            if (verifiedHex == null || verifiedHex != expectedPin) {
               secureSocket.destroy();
               throw TlsPinMismatchException(
                 originId: originKey.originId,
                 expectedSha256: expectedPin,
-                actualSha256: peerHex ?? callbackObservedSha256,
+                actualSha256: verifiedHex,
               );
             }
           }
@@ -291,6 +299,13 @@ class TofuTlsHttpClientFactory {
           rethrow;
         } on HandshakeException {
           rawSocket.destroy();
+          // 【工程约束 / 防误报】4G 蜂窝弱网、NAT 超时或反向代理在 TLS ServerHello/Certificate 到达前直接 RST/EOF 断连时，
+          // 底层同样抛出 HandshakeException，但此时尚未收到任何对端证书（callbackObservedSha256 == null）；
+          // 必须原样重抛 HandshakeException 交由网络层按普通连接中断提示重试，严禁误判为 tls_mitm 证书篡改告警！
+          // 当真实发生证书不匹配（如对端出示未授权 Cert B）时，onBadCertificate 必然先执行并记录非空 callbackObservedSha256。
+          if (callbackObservedSha256 == null) {
+            rethrow;
+          }
           if (expectedPin != null) {
             throw TlsPinMismatchException(
               originId: originKey.originId,

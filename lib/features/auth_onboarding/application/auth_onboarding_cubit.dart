@@ -401,6 +401,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
   StreamSubscription<List<MultiSessionEntry>>? _multiSessionsSub;
   StreamSubscription<ActiveScopeState>? _scopeSyncSub;
   bool _isPerformingExplicitSessionReset = false;
+  bool _isHandlingExpiredFallback = false;
+  bool _suppressScopeVaultSync = false;
+  String _autoReloginAttemptedKey = '';
   String _lastAuthedServerId = '';
   String _lastAuthedServerUrl = '';
   String _lastAuthedApiPrefix = '';
@@ -1185,6 +1188,9 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
       return false;
     }
 
+    if (!_isHandlingExpiredFallback) {
+      _autoReloginAttemptedKey = '';
+    }
     emit(
       state.copyWith(
         isLoggingIn: true,
@@ -1196,17 +1202,23 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     try {
       final bool effectiveRemember =
           rememberCredentials ?? state.rememberLoginCredentials;
-      final TokenDto loginToken = await _apiService.loginAndEstablishSession(
-        origin: origin,
-        username: cleanUser,
-        plainPassword: plainPassword,
-        rsaPublicKeyBase64: report.rsaPublicKeyBase64,
-        isCaptchaOn: report.config.isCaptchaOn,
-        serverTimezone: report.config.serverTimezone,
-        apiVersion: report.apiVersion,
-        captchaCode: captchaCode.trim(),
-        captchaCodeKey: state.captcha?.captchaCodeKey ?? '',
-      );
+      final TokenDto loginToken;
+      _suppressScopeVaultSync = true;
+      try {
+        loginToken = await _apiService.loginAndEstablishSession(
+          origin: origin,
+          username: cleanUser,
+          plainPassword: plainPassword,
+          rsaPublicKeyBase64: report.rsaPublicKeyBase64,
+          isCaptchaOn: report.config.isCaptchaOn,
+          serverTimezone: report.config.serverTimezone,
+          apiVersion: report.apiVersion,
+          captchaCode: captchaCode.trim(),
+          captchaCodeKey: state.captcha?.captchaCodeKey ?? '',
+        );
+      } finally {
+        _suppressScopeVaultSync = false;
+      }
       await _savedCredentialVault?.saveOnLoginSuccess(
         serverOriginUrl: origin.originUrl,
         apiPathPrefix: origin.apiPrefix,
@@ -1813,7 +1825,8 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
         if (scopeState.snapshot.hasAuthenticatedSession) {
           _recordObservedAuthedScope(scopeState);
           final int? uid = scopeState.snapshot.userId;
-          if (uid != null &&
+          if (!_suppressScopeVaultSync &&
+              uid != null &&
               uid > 0 &&
               scopeState.snapshot.serverId.isNotEmpty) {
             unawaited(
@@ -1862,13 +1875,16 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     _lastAuthedApiPrefix = scopeState.snapshot.apiPrefix;
     _lastAuthedUserId = scopeState.snapshot.userId;
     _lastAuthedUsername = scopeState.username;
-    final String recUrl =
-        _apiService.activeSessionVault.currentRecord.serverBaseUrl.trim();
-    if (recUrl.isNotEmpty) {
+    final ActiveSessionRecord activeRec =
+        _apiService.activeSessionVault.currentRecord;
+    final String recUrl = activeRec.serverBaseUrl.trim();
+    if (recUrl.isNotEmpty && activeRec.serverId == _lastAuthedServerId) {
       _lastAuthedServerUrl = recUrl;
     } else if (state.connectedOrigin != null &&
         state.connectedOrigin!.originId == _lastAuthedServerId) {
       _lastAuthedServerUrl = state.connectedOrigin!.originUrl;
+    } else {
+      _lastAuthedServerUrl = '';
     }
   }
 
@@ -1879,57 +1895,92 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     required int userId,
     required String username,
   }) async {
-    await _multiSessionVault?.purgeForUserScopeAndVerifyEmpty(
-      serverOriginId: serverId,
-      userId: userId,
-    );
-    if (isClosed) {
+    if (_isHandlingExpiredFallback) {
       return;
     }
-    ServerOriginKey? origin;
-    if (serverUrl.isNotEmpty) {
-      try {
-        origin = _apiService.validateAndNormalizeOrigin(
-          serverUrl,
-          explicitApiPrefix: apiPrefix,
-        );
-      } on Object {
-        origin = null;
-      }
-    }
-    origin ??= AppLockController.tryParseOriginFromServerId(
-      serverId: serverId,
-      apiPrefix: apiPrefix,
-    );
-    emit(
-      state.copyWith(
-        isAddingAdditionalAccount: false,
-        connectedOrigin: origin ?? state.connectedOrigin,
-        endpointUrlInput: origin?.originUrl ?? state.endpointUrlInput,
-        apiPrefixInput: origin?.apiPrefix ?? state.apiPrefixInput,
-        viewStep: origin == null
-            ? AuthOnboardingViewStep.serverConnection
-            : AuthOnboardingViewStep.login,
-        prefilledLoginUsername: username,
-        clearErrorMessage: true,
-        statusNotice: CompiledLocaleCatalog.t(
-          'zh_CN',
-          'dynamic.session_expired_relogin',
-        ),
-      ),
-    );
-    if (origin != null) {
-      await hydrateSavedLoginCredentialsForServer(
-        origin: origin,
-        explicitUsernameOverride: username,
+    _isHandlingExpiredFallback = true;
+    try {
+      await _multiSessionVault?.purgeForUserScopeAndVerifyEmpty(
+        serverOriginId: serverId,
+        userId: userId,
       );
-      if (state.stage1Report == null ||
-          state.stage1Report!.resolvedOrigin.originId != origin.originId) {
+      if (isClosed) {
+        return;
+      }
+      ServerOriginKey? origin;
+      if (serverUrl.isNotEmpty) {
+        try {
+          origin = _apiService.validateAndNormalizeOrigin(
+            serverUrl,
+            explicitApiPrefix: apiPrefix,
+          );
+        } on Object {
+          origin = null;
+        }
+      }
+      origin ??= AppLockController.tryParseOriginFromServerId(
+        serverId: serverId,
+        apiPrefix: apiPrefix,
+      );
+      emit(
+        state.copyWith(
+          isAddingAdditionalAccount: false,
+          connectedOrigin: origin ?? state.connectedOrigin,
+          endpointUrlInput: origin?.originUrl ?? state.endpointUrlInput,
+          apiPrefixInput: origin?.apiPrefix ?? state.apiPrefixInput,
+          viewStep: origin == null
+              ? AuthOnboardingViewStep.serverConnection
+              : AuthOnboardingViewStep.login,
+          prefilledLoginUsername: username,
+          clearErrorMessage: true,
+          statusNotice: CompiledLocaleCatalog.t(
+            'zh_CN',
+            'dynamic.session_expired_relogin',
+          ),
+        ),
+      );
+      if (origin != null) {
         await connectAndProbeServer(
           overrideUrl: origin.originUrl,
           overrideApiPrefix: origin.apiPrefix,
         );
-        if (!isClosed) {
+        if (isClosed) {
+          return;
+        }
+        final ServerOriginKey effectiveOrigin = state.connectedOrigin ?? origin;
+        await hydrateSavedLoginCredentialsForServer(
+          origin: effectiveOrigin,
+          explicitUsernameOverride: username,
+        );
+        if (isClosed) {
+          return;
+        }
+
+        // 【工程约束 / 防误报】切换已保存服务器或长时间后台返回遇到服务端 Redis Token 过期（code=107）时，
+        // 若应用锁未锁定、目标节点未开启图形验证码且 SavedLoginCredentialVault 已记住该账号密码，
+        // 执行单次静默 RSA 重登无感续接会话；_autoReloginAttemptedKey 保证单账号单轮最多尝试 1 次，严防异常服务端持续返 107 造成死循环。
+        final String candidateUser = state.prefilledLoginUsername.trim();
+        final String candidatePwd = state.prefilledLoginPassword;
+        final String attemptKey =
+            '${effectiveOrigin.originId}|${candidateUser.toLowerCase()}';
+        final bool canSilentRelogin =
+            _appLockController?.state.isLocked != true &&
+                state.stage1Report != null &&
+                !state.stage1Report!.config.isCaptchaOn &&
+                candidateUser.isNotEmpty &&
+                candidatePwd.trim().isNotEmpty &&
+                _autoReloginAttemptedKey != attemptKey;
+        if (canSilentRelogin) {
+          _autoReloginAttemptedKey = attemptKey;
+          final bool relogged = await submitRsaLogin(
+            username: candidateUser,
+            plainPassword: candidatePwd,
+            rememberCredentials: true,
+          );
+          if (relogged || isClosed) {
+            return;
+          }
+        } else if (state.errorMessage == null) {
           emit(
             state.copyWith(
               statusNotice: CompiledLocaleCatalog.t(
@@ -1940,6 +1991,8 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
           );
         }
       }
+    } finally {
+      _isHandlingExpiredFallback = false;
     }
   }
 
@@ -2290,8 +2343,13 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     _cancelActivePolling();
     _modalHostCubit?.closeModal();
     try {
-      final ServerOriginKey targetOrigin =
-          await _apiService.activateSavedMultiSession(target);
+      final ServerOriginKey targetOrigin;
+      _suppressScopeVaultSync = true;
+      try {
+        targetOrigin = await _apiService.activateSavedMultiSession(target);
+      } finally {
+        _suppressScopeVaultSync = false;
+      }
       TelemetryCounterAccumulator.record(
         TelemetryEventKeys.featureMultiSessionSwitch,
       );

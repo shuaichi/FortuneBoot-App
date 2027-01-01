@@ -3576,13 +3576,20 @@ class HigInteractiveCupertinoPopStackState
         final double scrimAlpha = (0.20 * (1.0 - p)).clamp(0.0, 0.20);
         final double topSafe = HigSafeAreaMetrics.topInsetOf(context);
 
+        // 【工程约束 / 防误报】二级页面内容体（顶栏 + 卡片流）自身仅局部卡片不透明，静止态依赖外层 Scaffold 画布底色；
+        // 右滑交互返回激活期间（active == true）底层设置总览（underlayer）解除 Offstage，前景 DecoratedBox 必须承载
+        // 当前品牌语义主题 groupedCanvas 不透明底色，否则卡片间隙与底部留白会直接透视出下层设置文字。
+        // 同时严格保持 Transform.translate -> DecoratedBox -> widget.child 节点层级以兼容既有视差测试契约。
+        final Color foregroundCanvasColor =
+            FortuneSemanticTheme.of(context).surfaces.groupedCanvas;
         final Widget topForeground = Transform.translate(
           key: const ValueKey<String>('hig_pop_stack_top_page_translate'),
           offset: Offset(dx, 0.0),
           child: DecoratedBox(
-            decoration: dx > 0.5
-                ? BoxDecoration(
-                    boxShadow: <BoxShadow>[
+            decoration: BoxDecoration(
+              color: foregroundCanvasColor,
+              boxShadow: dx > 0.5
+                  ? <BoxShadow>[
                       BoxShadow(
                         color: HigColorTokens.oledCanvasDark.withValues(
                           alpha: (0.18 * (1.0 - p * 0.5)).clamp(0.0, 0.18),
@@ -3591,9 +3598,9 @@ class HigInteractiveCupertinoPopStackState
                         spreadRadius: -2.0,
                         offset: const Offset(-6.0, 0.0),
                       ),
-                    ],
-                  )
-                : const BoxDecoration(),
+                    ]
+                  : null,
+            ),
             child: widget.child,
           ),
         );

@@ -111,6 +111,7 @@ class ActiveSessionVault implements SessionScopeReader {
     required SecureVaultPort secureVault,
     this.simulateEvictionReadbackCorruptionForTest = false,
     this.onJwtRotatedHook,
+    this.externalEpochFloorSource,
   }) : _vault = secureVault;
 
   static const String storageKey = 'fortune.v3.active_session.record_v1';
@@ -127,6 +128,9 @@ class ActiveSessionVault implements SessionScopeReader {
 
   /// 当响应头触发滑动 Token 刷新落盘后的联动回调（如同步更新 `MultiSessionVaultStore`）。
   Future<void> Function(ActiveSessionRecord updatedRecord)? onJwtRotatedHook;
+
+  /// 外部状态机（如 `ActiveScopeCubit`）当前内存代次下界读取源，确保双端 `sessionEpoch` 单调同频。
+  int Function()? externalEpochFloorSource;
 
   ActiveSessionRecord _mirror = ActiveSessionRecord.initialEmpty;
 
@@ -176,6 +180,10 @@ class ActiveSessionVault implements SessionScopeReader {
       issuedAtEpochSeconds: nowEpochSec,
     );
 
+    final int externalFloor = externalEpochFloorSource?.call() ?? 0;
+    final int baseEpoch = externalFloor > _mirror.sessionEpoch
+        ? externalFloor
+        : _mirror.sessionEpoch;
     final ActiveSessionRecord next = ActiveSessionRecord(
       serverId: serverId,
       serverBaseUrl: serverBaseUrl,
@@ -184,7 +192,7 @@ class ActiveSessionVault implements SessionScopeReader {
       userId: userId,
       jwtToken: cleanJwt,
       jwtExpiresAtEpochSeconds: expEpochSec,
-      sessionEpoch: _mirror.sessionEpoch + 1,
+      sessionEpoch: baseEpoch + 1,
     );
     return await _writeAndVerifyReadback(next);
   }
@@ -231,7 +239,11 @@ class ActiveSessionVault implements SessionScopeReader {
 
   /// 强驱逐当前本地活跃会话并推进 `sessionEpoch++`（强制回读确认 `jwtToken == null`）。
   Future<ActiveSessionRecord> evictActiveSessionAndBumpEpoch() async {
-    final int nextEpoch = _mirror.sessionEpoch + 1;
+    final int externalFloor = externalEpochFloorSource?.call() ?? 0;
+    final int baseEpoch = externalFloor > _mirror.sessionEpoch
+        ? externalFloor
+        : _mirror.sessionEpoch;
+    final int nextEpoch = baseEpoch + 1;
     final ActiveSessionRecord evicted = ActiveSessionRecord(
       serverId: _mirror.serverId,
       serverBaseUrl: _mirror.serverBaseUrl,
