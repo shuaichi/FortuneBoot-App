@@ -11,13 +11,17 @@ class EditorInteractionSnapshot {
     required this.amountHadFocus,
     required this.noteHadFocus,
     required this.formScrollOffset,
+    this.titleValue = TextEditingValue.empty,
+    this.titleHadFocus = false,
   });
 
   final TextEditingValue amountValue;
+  final TextEditingValue titleValue;
   final TextEditingValue noteValue;
   final TextEditingValue feeValue;
   final TextEditingValue discountValue;
   final bool amountHadFocus;
+  final bool titleHadFocus;
   final bool noteHadFocus;
   final double formScrollOffset;
 }
@@ -31,12 +35,15 @@ class EditorInteractionSnapshot {
 class EditorControllerRegistry {
   EditorControllerRegistry({
     String initialAmountText = '',
+    String initialTitleText = '',
     String initialNoteText = '',
   })  : amountCtrl = TextEditingController(text: initialAmountText),
+        titleCtrl = TextEditingController(text: initialTitleText),
         noteCtrl = TextEditingController(text: initialNoteText),
         feeCtrl = TextEditingController(),
         discountCtrl = TextEditingController(),
         amountFocusNode = FocusNode(debugLabel: 'StableEditor.amountFocus'),
+        titleFocusNode = FocusNode(debugLabel: 'StableEditor.titleFocus'),
         noteFocusNode = FocusNode(debugLabel: 'StableEditor.noteFocus'),
         formScrollCtrl = ScrollController(),
         wholePaneScrollCtrl = ScrollController() {
@@ -48,15 +55,19 @@ class EditorControllerRegistry {
       GlobalKey(debugLabel: 'StableEditorHostGlobalKey');
   final GlobalKey<EditableTextState> amountEditableKey =
       GlobalKey<EditableTextState>(debugLabel: 'StableAmountEditableKey');
+  final GlobalKey<EditableTextState> titleEditableKey =
+      GlobalKey<EditableTextState>(debugLabel: 'StableTitleEditableKey');
   final GlobalKey<EditableTextState> noteEditableKey =
       GlobalKey<EditableTextState>(debugLabel: 'StableNoteEditableKey');
 
   final TextEditingController amountCtrl;
+  final TextEditingController titleCtrl;
   final TextEditingController noteCtrl;
   final TextEditingController feeCtrl;
   final TextEditingController discountCtrl;
 
   final FocusNode amountFocusNode;
+  final FocusNode titleFocusNode;
   final FocusNode noteFocusNode;
 
   final ScrollController formScrollCtrl;
@@ -71,6 +82,9 @@ class EditorControllerRegistry {
   FocusNode? get activeFocusNode {
     if (amountFocusNode.hasFocus) {
       return amountFocusNode;
+    }
+    if (titleFocusNode.hasFocus) {
+      return titleFocusNode;
     }
     if (noteFocusNode.hasFocus) {
       return noteFocusNode;
@@ -92,10 +106,12 @@ class EditorControllerRegistry {
     _recordScrollOffset();
     final EditorInteractionSnapshot snap = EditorInteractionSnapshot(
       amountValue: amountCtrl.value,
+      titleValue: titleCtrl.value,
       noteValue: noteCtrl.value,
       feeValue: feeCtrl.value,
       discountValue: discountCtrl.value,
       amountHadFocus: amountFocusNode.hasFocus,
+      titleHadFocus: titleFocusNode.hasFocus,
       noteHadFocus: noteFocusNode.hasFocus,
       formScrollOffset: _preservedScrollOffset,
     );
@@ -111,10 +127,12 @@ class EditorControllerRegistry {
       ..removeListener(_recordScrollOffset)
       ..dispose();
     amountCtrl.dispose();
+    titleCtrl.dispose();
     noteCtrl.dispose();
     feeCtrl.dispose();
     discountCtrl.dispose();
     amountFocusNode.dispose();
+    titleFocusNode.dispose();
     noteFocusNode.dispose();
   }
 }

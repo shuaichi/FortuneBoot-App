@@ -472,6 +472,7 @@ class QuickAddStructuredFormSections extends StatefulWidget {
     required this.cubit,
     required this.inlineNoteField,
     super.key,
+    this.inlineTitleField,
     this.onDiscardCopyFallback,
     this.onNonAmountControlInteract,
     this.onAmountSlotInteract,
@@ -480,6 +481,9 @@ class QuickAddStructuredFormSections extends StatefulWidget {
 
   final QuickAddState state;
   final QuickAddCubit cubit;
+
+  /// 由 `StableEditorHost` 通过恒定 `GlobalKey` 注入的无框内联标题输入框（保障全姿态零断焦；留空默认取分类名或内部转账）。
+  final Widget? inlineTitleField;
 
   /// 由 `StableEditorHost` 通过恒定 `GlobalKey` 注入的无框内联备注输入框（保障全姿态零断焦）。
   final Widget inlineNoteField;
@@ -1804,6 +1808,26 @@ class _QuickAddStructuredFormSectionsState
         onTap: () => _openTradeTimeQuickSheet(context),
       ),
     );
+
+    // 3.5 账单标题行（28×28 超椭圆图标徽章 + 无框内联账单标题输入，选填，留空默认取所选分类名或内部转账）
+    if (widget.inlineTitleField != null) {
+      addHairline();
+      children.add(
+        Padding(
+          key: const ValueKey<String>('quick_add_title_row'),
+          padding: const EdgeInsets.only(left: 16.0, right: 6.0),
+          child: Row(
+            children: <Widget>[
+              const HigSquircleIconBadge(
+                icon: Icons.title_rounded,
+              ),
+              const SizedBox(width: 12.0),
+              Expanded(child: widget.inlineTitleField!),
+            ],
+          ),
+        ),
+      );
+    }
 
     // 4. 备注与票据行（28×28 超椭圆图标徽章 + 无框内联备注输入 + 行尾安静回形针 `📎` 图标按钮）
     addHairline();

@@ -600,27 +600,9 @@ class AuthOnboardingApiService {
       await clearLegacyPendingHttpUpgradeNotice();
     }
 
-    activeScopeCubit.establishAuthenticatedSession(
-      serverId: origin.originId,
-      userId: loggedInUserId,
-      username: tokenDto.currentUser.userInfo.username,
-      currentUser: tokenDto.currentUser,
-      apiPrefix: origin.apiPrefix,
-      serverTimezone: serverTimezone,
-      roleKey: tokenDto.currentUser.roleKey,
-      permissions: tokenDto.currentUser.permissions,
-      groupId: persistedScope?.groupId,
-      groupRole: persistedScope?.groupRole,
-      bookId: persistedScope?.bookId,
-      baseCurrency: persistedScope?.baseCurrency ?? 'CNY',
-      activeGroupName: persistedScope?.groupName ?? '',
-      activeBookName: persistedScope?.bookName ?? '',
-    );
-    appLockController?.bindLockedSessionAnchor(
-      serverOrigin: origin,
-      username: tokenDto.currentUser.userInfo.username,
-      userId: loggedInUserId,
-    );
+    // 【工程约束 / 防误报】必须先完成 `MultiSessionVaultStore.upsertSession` 落盘，再向 `ActiveScopeCubit` 广播新会话！
+    // 否则 `AuthOnboardingCubit._scopeSyncSub` 监听到 `hasAuthenticatedSession = true` 后立即并发触发 `updateScopeSnapshot`，
+    // 不仅在旧会话已存在时产生读写竞争，还可能在最新 JWT 尚未入仓前用旧条目快照回写。
     if (multiSessionVaultStore != null) {
       await multiSessionVaultStore!.upsertSession(
         MultiSessionEntry(
@@ -655,6 +637,28 @@ class AuthOnboardingApiService {
         ),
       );
     }
+
+    activeScopeCubit.establishAuthenticatedSession(
+      serverId: origin.originId,
+      userId: loggedInUserId,
+      username: tokenDto.currentUser.userInfo.username,
+      currentUser: tokenDto.currentUser,
+      apiPrefix: origin.apiPrefix,
+      serverTimezone: serverTimezone,
+      roleKey: tokenDto.currentUser.roleKey,
+      permissions: tokenDto.currentUser.permissions,
+      groupId: persistedScope?.groupId,
+      groupRole: persistedScope?.groupRole,
+      bookId: persistedScope?.bookId,
+      baseCurrency: persistedScope?.baseCurrency ?? 'CNY',
+      activeGroupName: persistedScope?.groupName ?? '',
+      activeBookName: persistedScope?.bookName ?? '',
+    );
+    appLockController?.bindLockedSessionAnchor(
+      serverOrigin: origin,
+      username: tokenDto.currentUser.userInfo.username,
+      userId: loggedInUserId,
+    );
 
     logger?.info(
       'auth_login',
@@ -1071,6 +1075,20 @@ class AuthOnboardingApiService {
         ? target.baseCurrency.trim()
         : (persistedScope?.baseCurrency ?? 'CNY');
 
+    if (multiSessionVaultStore != null) {
+      await multiSessionVaultStore!.upsertSession(
+        target.copyWith(
+          groupId: effectiveGroupId,
+          groupRoleCode: effectiveRole?.numericCode,
+          groupName: effectiveGroupName,
+          bookId: effectiveBookId,
+          bookName: effectiveBookName,
+          baseCurrency: effectiveCurrency,
+          lastActiveAt: DateTime.now().toUtc().toIso8601String(),
+        ),
+      );
+    }
+
     activeScopeCubit.establishAuthenticatedSession(
       serverId: targetOrigin.originId,
       userId: target.userId,
@@ -1092,14 +1110,6 @@ class AuthOnboardingApiService {
       username: target.username,
       userId: target.userId,
     );
-
-    if (multiSessionVaultStore != null) {
-      await multiSessionVaultStore!.upsertSession(
-        target.copyWith(
-          lastActiveAt: DateTime.now().toUtc().toIso8601String(),
-        ),
-      );
-    }
     return targetOrigin;
   }
 

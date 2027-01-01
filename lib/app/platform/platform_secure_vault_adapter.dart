@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:fortuneboot/core/network/async_mutex.dart';
 import 'package:fortuneboot/core/platform/secure_vault_port.dart';
 import 'package:fortuneboot/core/storage/app_lock_migration_gate.dart';
 import 'package:fortuneboot/core/storage/legacy_storage_keys.dart';
@@ -20,7 +21,9 @@ const IOSOptions kLegacyCompatibleIosKeychainOptions = IOSOptions(
 /// 【工程约束 / 防误报】
 /// 1. 显式锁定 `flutter_secure_storage` `10.3.4` 与 `KeychainAccessibility.unlocked_this_device`，防止存量 iOS 升级丢锁；
 /// 2. 鸿蒙端走 `FortunebootOhosSecurity` 硬件 HUKS 通道，写入前后强校严禁带 `'fallback:'` 明文降级前缀，并在写后立即回读核验；
-/// 3. 7 大 `VaultNamespace` 均通过 `${namespace.storagePrefix}::$key` 物理前缀隔离，配合命名空间键清单支持精确 `clearNamespace`。
+/// 3. 7 大 `VaultNamespace` 均通过 `${namespace.storagePrefix}::$key` 物理前缀隔离，配合命名空间键清单支持精确 `clearNamespace`；
+/// 4. 通过 `_ioMutex` (`AsyncMutex`) 将原生平台通道读写与 `__namespace_keys_manifest_v1` 键清单维护封装为单一串行原子区，
+///    防止移动端高并发 PlatformChannel 调用出现原生 Keychain / Keystore / HUKS 交错与清单撕裂。
 class PlatformSecureVaultAdapter implements SecureVaultPort {
   PlatformSecureVaultAdapter({
     FlutterSecureStorage? secureStorage,
@@ -39,6 +42,7 @@ class PlatformSecureVaultAdapter implements SecureVaultPort {
   final FlutterSecureStorage _secureStorage;
   final FortunebootOhosSecurity _ohosSecurity;
   final String? _operatingSystemOverride;
+  final AsyncMutex _ioMutex = AsyncMutex();
 
   bool get _isOhos {
     if (_operatingSystemOverride != null) {
@@ -49,6 +53,15 @@ class PlatformSecureVaultAdapter implements SecureVaultPort {
 
   @override
   Future<String?> read({
+    required VaultNamespace namespace,
+    required String key,
+  }) {
+    return _ioMutex.synchronized(
+      () => _readUnlocked(namespace: namespace, key: key),
+    );
+  }
+
+  Future<String?> _readUnlocked({
     required VaultNamespace namespace,
     required String key,
   }) async {
@@ -78,40 +91,44 @@ class PlatformSecureVaultAdapter implements SecureVaultPort {
         'v3 硬件金库严禁写入带 fallback: 降级前缀的秘密值',
       );
     }
-    final String qualified = namespace.qualifyKey(key);
-    if (_isOhos) {
-      await _ohosSecurity.writeSecret(key: qualified, value: value);
-      final String? verify = await _ohosSecurity.readSecret(qualified);
-      if (verify == null ||
-          verify.startsWith(_forbiddenOhosFallbackPrefix) ||
-          verify != value) {
-        await _ohosSecurity.deleteSecret(qualified);
-        throw StateError(
-          '鸿蒙 HUKS 硬件金库写入回读校验失败或遭遇禁止降级: $qualified',
-        );
+    await _ioMutex.synchronized(() async {
+      final String qualified = namespace.qualifyKey(key);
+      if (_isOhos) {
+        await _ohosSecurity.writeSecret(key: qualified, value: value);
+        final String? verify = await _ohosSecurity.readSecret(qualified);
+        if (verify == null ||
+            verify.startsWith(_forbiddenOhosFallbackPrefix) ||
+            verify != value) {
+          await _ohosSecurity.deleteSecret(qualified);
+          throw StateError(
+            '鸿蒙 HUKS 硬件金库写入回读校验失败或遭遇禁止降级: $qualified',
+          );
+        }
+      } else {
+        await _secureStorage.write(key: qualified, value: value);
       }
-    } else {
-      await _secureStorage.write(key: qualified, value: value);
-    }
-    if (key != _manifestSubKey) {
-      await _trackKeyInManifest(namespace, key, add: true);
-    }
+      if (key != _manifestSubKey) {
+        await _trackKeyInManifest(namespace, key, add: true);
+      }
+    });
   }
 
   @override
   Future<void> delete({
     required VaultNamespace namespace,
     required String key,
-  }) async {
-    final String qualified = namespace.qualifyKey(key);
-    if (_isOhos) {
-      await _ohosSecurity.deleteSecret(qualified);
-    } else {
-      await _secureStorage.delete(key: qualified);
-    }
-    if (key != _manifestSubKey) {
-      await _trackKeyInManifest(namespace, key, add: false);
-    }
+  }) {
+    return _ioMutex.synchronized(() async {
+      final String qualified = namespace.qualifyKey(key);
+      if (_isOhos) {
+        await _ohosSecurity.deleteSecret(qualified);
+      } else {
+        await _secureStorage.delete(key: qualified);
+      }
+      if (key != _manifestSubKey) {
+        await _trackKeyInManifest(namespace, key, add: false);
+      }
+    });
   }
 
   @override
@@ -124,31 +141,33 @@ class PlatformSecureVaultAdapter implements SecureVaultPort {
   }
 
   @override
-  Future<void> clearNamespace(VaultNamespace namespace) async {
-    final Set<String> tracked = await _readManifestKeys(namespace);
-    for (final String key in tracked) {
-      final String qualified = namespace.qualifyKey(key);
-      if (_isOhos) {
-        await _ohosSecurity.deleteSecret(qualified);
-      } else {
-        await _secureStorage.delete(key: qualified);
-      }
-    }
-    if (!_isOhos) {
-      final Map<String, String> allEntries = await _secureStorage.readAll();
-      final String prefix = '${namespace.storagePrefix}::';
-      for (final String rawKey in allEntries.keys) {
-        if (rawKey.startsWith(prefix)) {
-          await _secureStorage.delete(key: rawKey);
+  Future<void> clearNamespace(VaultNamespace namespace) {
+    return _ioMutex.synchronized(() async {
+      final Set<String> tracked = await _readManifestKeys(namespace);
+      for (final String key in tracked) {
+        final String qualified = namespace.qualifyKey(key);
+        if (_isOhos) {
+          await _ohosSecurity.deleteSecret(qualified);
+        } else {
+          await _secureStorage.delete(key: qualified);
         }
       }
-    }
-    final String manifestQualified = namespace.qualifyKey(_manifestSubKey);
-    if (_isOhos) {
-      await _ohosSecurity.deleteSecret(manifestQualified);
-    } else {
-      await _secureStorage.delete(key: manifestQualified);
-    }
+      if (!_isOhos) {
+        final Map<String, String> allEntries = await _secureStorage.readAll();
+        final String prefix = '${namespace.storagePrefix}::';
+        for (final String rawKey in allEntries.keys) {
+          if (rawKey.startsWith(prefix)) {
+            await _secureStorage.delete(key: rawKey);
+          }
+        }
+      }
+      final String manifestQualified = namespace.qualifyKey(_manifestSubKey);
+      if (_isOhos) {
+        await _ohosSecurity.deleteSecret(manifestQualified);
+      } else {
+        await _secureStorage.delete(key: manifestQualified);
+      }
+    });
   }
 
   Future<Set<String>> _readManifestKeys(VaultNamespace namespace) async {

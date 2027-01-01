@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:equatable/equatable.dart';
 import 'package:fortuneboot/core/contracts/request_scope_snapshot.dart';
+import 'package:fortuneboot/core/network/async_mutex.dart';
 import 'package:fortuneboot/core/platform/secure_vault_port.dart';
 import 'package:fortuneboot/core/security/active_session_vault.dart';
 import 'package:fortuneboot/core/security/saved_login_credential_vault.dart';
@@ -234,15 +235,21 @@ class MultiSessionEntry extends Equatable {
 /// 2. 切换站点或「+ 登录其他服务器或新账号」绝不销毁原站点记录与 Token；
 /// 3. 显式退出当前账号或移除非当前会话时移除对应 `profileId` 记录；
 /// 4. 严守 `G-M1-04` 换证防撕裂（换证时提取并清空该 `originId` 下全部会话送入 `ServerRevocationOutboxStore`）
-///    与 `G-M5-04` 永久注销账号零残留物理擦除。
+///    与 `G-M5-04` 永久注销账号零残留物理擦除；
+/// 5. 全量读写校验闭环统一经由非重入 `_mutex` (`AsyncMutex`) FIFO 串行化，内部统一调用 `_*Unlocked` 私有实现（严禁锁内重入公开方法），
+///    彻底根除手机端重新登录 / 会话切换期间 `ActiveScopeCubit` 流监听 `unawaited(updateScopeSnapshot)` 与 `upsertSession`
+///    并发交错覆写同一硬件金库键导致的 `MultiSessionVaultStore 落盘逐字节回读比对失败`。
 class MultiSessionVaultStore {
   MultiSessionVaultStore({
     required SecureVaultPort secureVault,
-  }) : _vault = secureVault;
+    AsyncMutex? writeMutex,
+  })  : _vault = secureVault,
+        _mutex = writeMutex ?? AsyncMutex();
 
   static const String storageKey = 'fortune.v3.multi_session_vault.list_v1';
 
   final SecureVaultPort _vault;
+  final AsyncMutex _mutex;
   final StreamController<List<MultiSessionEntry>> _sessionsController =
       StreamController<List<MultiSessionEntry>>.broadcast();
 
@@ -256,7 +263,11 @@ class MultiSessionVaultStore {
       _sessionsController.stream;
 
   /// 从硬件金库加载全部已保存的活跃会话快照。
-  Future<List<MultiSessionEntry>> loadAllSessions() async {
+  Future<List<MultiSessionEntry>> loadAllSessions() {
+    return _mutex.synchronized(_loadAllSessionsUnlocked);
+  }
+
+  Future<List<MultiSessionEntry>> _loadAllSessionsUnlocked() async {
     final String? raw = await _vault.read(
       namespace: VaultNamespace.multiSessionVault,
       key: storageKey,
@@ -305,27 +316,29 @@ class MultiSessionVaultStore {
   }
 
   /// 新增或更新活跃会话快照并执行逐字节回读确认。
-  Future<MultiSessionEntry> upsertSession(MultiSessionEntry entry) async {
-    await loadAllSessions();
-    final String cleanOrigin = _normalizeOriginOnly(entry.serverOrigin);
-    final String cleanPrefix = _normalizePrefixOnly(entry.apiPathPrefix);
-    final MultiSessionEntry normalized = entry.copyWith(
-      serverOrigin: cleanOrigin,
-      serverId: entry.serverId.trim().isNotEmpty
-          ? entry.serverId.trim()
-          : SavedLoginCredentialVault.resolveOriginId(cleanOrigin),
-      apiPathPrefix: cleanPrefix,
-      lastActiveAt: entry.lastActiveAt.trim().isNotEmpty
-          ? entry.lastActiveAt
-          : DateTime.now().toUtc().toIso8601String(),
-    );
+  Future<MultiSessionEntry> upsertSession(MultiSessionEntry entry) {
+    return _mutex.synchronized(() async {
+      await _loadAllSessionsUnlocked();
+      final String cleanOrigin = _normalizeOriginOnly(entry.serverOrigin);
+      final String cleanPrefix = _normalizePrefixOnly(entry.apiPathPrefix);
+      final MultiSessionEntry normalized = entry.copyWith(
+        serverOrigin: cleanOrigin,
+        serverId: entry.serverId.trim().isNotEmpty
+            ? entry.serverId.trim()
+            : SavedLoginCredentialVault.resolveOriginId(cleanOrigin),
+        apiPathPrefix: cleanPrefix,
+        lastActiveAt: entry.lastActiveAt.trim().isNotEmpty
+            ? entry.lastActiveAt
+            : DateTime.now().toUtc().toIso8601String(),
+      );
 
-    final List<MultiSessionEntry> updated = _mirror
-        .where((MultiSessionEntry e) => e.profileId != normalized.profileId)
-        .toList()
-      ..add(normalized);
-    await _writeListAndVerify(updated);
-    return normalized;
+      final List<MultiSessionEntry> updated = _mirror
+          .where((MultiSessionEntry e) => e.profileId != normalized.profileId)
+          .toList()
+        ..add(normalized);
+      await _writeListAndVerifyUnlocked(updated);
+      return normalized;
+    });
   }
 
   /// 当响应头触发滑动 Token 刷新时，同步更新多会话保管仓内的最新 JWT。
@@ -334,32 +347,42 @@ class MultiSessionVaultStore {
     required int userId,
     required String newJwtToken,
     int? jwtExpiresAtEpochSeconds,
-  }) async {
+  }) {
     final String cleanJwt = newJwtToken.trim();
     if (cleanJwt.isEmpty) {
-      return;
+      return Future<void>.value();
     }
-    await loadAllSessions();
-    bool changed = false;
-    final int expSec = jwtExpiresAtEpochSeconds ??
-        ActiveSessionVault.extractJwtExpOrConservativeFallback(cleanJwt);
-    final List<MultiSessionEntry> next = _mirror.map((MultiSessionEntry entry) {
-      if (entry.serverId == serverId && entry.userId == userId) {
-        changed = true;
-        return entry.copyWith(
-          jwtToken: cleanJwt,
-          jwtExpiresAtEpochSeconds: expSec,
-          lastActiveAt: DateTime.now().toUtc().toIso8601String(),
-        );
+    return _mutex.synchronized(() async {
+      await _loadAllSessionsUnlocked();
+      bool changed = false;
+      final int expSec = jwtExpiresAtEpochSeconds ??
+          ActiveSessionVault.extractJwtExpOrConservativeFallback(cleanJwt);
+      final List<MultiSessionEntry> next =
+          _mirror.map((MultiSessionEntry entry) {
+        if (entry.serverId == serverId && entry.userId == userId) {
+          if (entry.jwtToken == cleanJwt &&
+              entry.jwtExpiresAtEpochSeconds == expSec) {
+            return entry;
+          }
+          changed = true;
+          return entry.copyWith(
+            jwtToken: cleanJwt,
+            jwtExpiresAtEpochSeconds: expSec,
+            lastActiveAt: DateTime.now().toUtc().toIso8601String(),
+          );
+        }
+        return entry;
+      }).toList();
+      if (changed) {
+        await _writeListAndVerifyUnlocked(next);
       }
-      return entry;
-    }).toList();
-    if (changed) {
-      await _writeListAndVerify(next);
-    }
+    });
   }
 
   /// 当用户切换分组或默认账本时，同步刷新该会话的上次活跃账本作用域快照。
+  ///
+  /// 【工程约束 / 防误报】当作用域 6 元组均未发生实质变化（例如记账后仅递增 `bookRevision`）时跳过无意义的硬件金库落盘，
+  /// 既消除高频 Keychain / Keystore / HUKS I/O 抖动，又避免无谓改写 `lastActiveAt`。
   Future<void> updateScopeSnapshot({
     required String serverId,
     required int userId,
@@ -369,27 +392,44 @@ class MultiSessionVaultStore {
     int? bookId,
     String? bookName,
     String? baseCurrency,
-  }) async {
-    await loadAllSessions();
-    bool changed = false;
-    final List<MultiSessionEntry> next = _mirror.map((MultiSessionEntry entry) {
-      if (entry.serverId == serverId && entry.userId == userId) {
-        changed = true;
-        return entry.copyWith(
-          groupId: groupId ?? entry.groupId,
-          groupRoleCode: groupRoleCode ?? entry.groupRoleCode,
-          groupName: groupName ?? entry.groupName,
-          bookId: bookId ?? entry.bookId,
-          bookName: bookName ?? entry.bookName,
-          baseCurrency: baseCurrency ?? entry.baseCurrency,
-          lastActiveAt: DateTime.now().toUtc().toIso8601String(),
-        );
+  }) {
+    return _mutex.synchronized(() async {
+      await _loadAllSessionsUnlocked();
+      bool changed = false;
+      final List<MultiSessionEntry> next =
+          _mirror.map((MultiSessionEntry entry) {
+        if (entry.serverId == serverId && entry.userId == userId) {
+          final int? nextGroupId = groupId ?? entry.groupId;
+          final int? nextRoleCode = groupRoleCode ?? entry.groupRoleCode;
+          final String nextGroupName = groupName ?? entry.groupName;
+          final int? nextBookId = bookId ?? entry.bookId;
+          final String nextBookName = bookName ?? entry.bookName;
+          final String nextCurrency = baseCurrency ?? entry.baseCurrency;
+          if (nextGroupId == entry.groupId &&
+              nextRoleCode == entry.groupRoleCode &&
+              nextGroupName == entry.groupName &&
+              nextBookId == entry.bookId &&
+              nextBookName == entry.bookName &&
+              nextCurrency == entry.baseCurrency) {
+            return entry;
+          }
+          changed = true;
+          return entry.copyWith(
+            groupId: nextGroupId,
+            groupRoleCode: nextRoleCode,
+            groupName: nextGroupName,
+            bookId: nextBookId,
+            bookName: nextBookName,
+            baseCurrency: nextCurrency,
+            lastActiveAt: DateTime.now().toUtc().toIso8601String(),
+          );
+        }
+        return entry;
+      }).toList();
+      if (changed) {
+        await _writeListAndVerifyUnlocked(next);
       }
-      return entry;
-    }).toList();
-    if (changed) {
-      await _writeListAndVerify(next);
-    }
+    });
   }
 
   /// 当用户修改昵称、头像或刷新 `/getInfo` 个人资料时同步更新快照。
@@ -401,82 +441,104 @@ class MultiSessionVaultStore {
     String? avatar,
     bool clearAvatar = false,
     String? cachedUserInfoJson,
-  }) async {
-    await loadAllSessions();
-    bool changed = false;
-    final List<MultiSessionEntry> next = _mirror.map((MultiSessionEntry entry) {
-      if (entry.serverId == serverId && entry.userId == userId) {
-        changed = true;
-        return entry.copyWith(
-          username: username,
-          nickname: nickname,
-          avatar: avatar,
-          clearAvatar: clearAvatar,
-          cachedUserInfoJson: cachedUserInfoJson,
-        );
+  }) {
+    return _mutex.synchronized(() async {
+      await _loadAllSessionsUnlocked();
+      bool changed = false;
+      final List<MultiSessionEntry> next =
+          _mirror.map((MultiSessionEntry entry) {
+        if (entry.serverId == serverId && entry.userId == userId) {
+          final MultiSessionEntry updatedEntry = entry.copyWith(
+            username: username,
+            nickname: nickname,
+            avatar: avatar,
+            clearAvatar: clearAvatar,
+            cachedUserInfoJson: cachedUserInfoJson,
+          );
+          if (updatedEntry == entry) {
+            return entry;
+          }
+          changed = true;
+          return updatedEntry;
+        }
+        return entry;
+      }).toList();
+      if (changed) {
+        await _writeListAndVerifyUnlocked(next);
       }
-      return entry;
-    }).toList();
-    if (changed) {
-      await _writeListAndVerify(next);
-    }
+    });
   }
 
   /// 显式退出或从切换抽屉移除指定 `profileId` 会话，并回读确认该会话已彻底删除。
-  Future<MultiSessionEntry?> removeSession(String profileId) async {
-    await loadAllSessions();
-    MultiSessionEntry? removed;
-    final List<MultiSessionEntry> remaining = <MultiSessionEntry>[];
-    for (final MultiSessionEntry entry in _mirror) {
-      if (entry.profileId == profileId) {
-        removed = entry;
-      } else {
-        remaining.add(entry);
+  Future<MultiSessionEntry?> removeSession(String profileId) {
+    return _mutex.synchronized(() async {
+      await _loadAllSessionsUnlocked();
+      MultiSessionEntry? removed;
+      final List<MultiSessionEntry> remaining = <MultiSessionEntry>[];
+      for (final MultiSessionEntry entry in _mirror) {
+        if (entry.profileId == profileId) {
+          removed = entry;
+        } else {
+          remaining.add(entry);
+        }
       }
-    }
-    if (removed != null) {
-      await _writeListAndVerify(remaining);
-    }
-    return removed;
+      if (removed != null) {
+        await _writeListAndVerifyUnlocked(remaining);
+      }
+      return removed;
+    });
   }
 
   /// `G-M1-04` 自签证书轮换联动：提取并物理清除目标 `originId` 下所有缓存会话（供送入 `ServerRevocationOutboxStore` 吊销，彻底阻断新证书配旧票撕裂）。
   Future<List<MultiSessionEntry>> extractAndPurgeAllForServerOrigin({
     required String serverOriginId,
-  }) async {
-    await loadAllSessions();
-    final String target = serverOriginId.trim().toLowerCase();
-    final List<MultiSessionEntry> extracted = <MultiSessionEntry>[];
-    final List<MultiSessionEntry> kept = <MultiSessionEntry>[];
-    for (final MultiSessionEntry entry in _mirror) {
-      if (entry.serverId.trim().toLowerCase() == target) {
-        extracted.add(entry);
-      } else {
-        kept.add(entry);
+  }) {
+    return _mutex.synchronized(() async {
+      await _loadAllSessionsUnlocked();
+      final String target = serverOriginId.trim().toLowerCase();
+      final List<MultiSessionEntry> extracted = <MultiSessionEntry>[];
+      final List<MultiSessionEntry> kept = <MultiSessionEntry>[];
+      for (final MultiSessionEntry entry in _mirror) {
+        if (entry.serverId.trim().toLowerCase() == target) {
+          extracted.add(entry);
+        } else {
+          kept.add(entry);
+        }
       }
-    }
-    if (extracted.isNotEmpty) {
-      await _writeListAndVerify(kept);
-      final int residual = await countRemainingForServerOrigin(
-        serverOriginId: serverOriginId,
-      );
-      if (residual != 0) {
-        throw StateError(
-          'MultiSessionVaultStore 换证清理 $serverOriginId 后回读仍残留 $residual 条会话',
-        );
+      if (extracted.isNotEmpty) {
+        await _writeListAndVerifyUnlocked(kept);
+        final List<MultiSessionEntry> latest = await _loadAllSessionsUnlocked();
+        final int residual =
+            _countRemainingForServerOriginFrom(latest, serverOriginId);
+        if (residual != 0) {
+          throw StateError(
+            'MultiSessionVaultStore 换证清理 $serverOriginId 后回读仍残留 $residual 条会话',
+          );
+        }
       }
-    }
-    return extracted;
+      return extracted;
+    });
   }
 
   /// 统计目标 `originId` 在多会话仓中的剩余会话条数。
   Future<int> countRemainingForServerOrigin({
     required String serverOriginId,
-  }) async {
-    final List<MultiSessionEntry> latest = await loadAllSessions();
+  }) {
+    return _mutex.synchronized(() async {
+      final List<MultiSessionEntry> latest = await _loadAllSessionsUnlocked();
+      return _countRemainingForServerOriginFrom(latest, serverOriginId);
+    });
+  }
+
+  int _countRemainingForServerOriginFrom(
+    List<MultiSessionEntry> items,
+    String serverOriginId,
+  ) {
     final String target = serverOriginId.trim().toLowerCase();
-    return latest
-        .where((MultiSessionEntry e) => e.serverId.trim().toLowerCase() == target)
+    return items
+        .where(
+          (MultiSessionEntry e) => e.serverId.trim().toLowerCase() == target,
+        )
         .length;
   }
 
@@ -485,28 +547,32 @@ class MultiSessionVaultStore {
     required String serverOriginId,
     required int userId,
     String? username,
-  }) async {
-    await loadAllSessions();
-    final String cleanOrigin = serverOriginId.trim().toLowerCase();
-    final String cleanUser = (username ?? '').trim().toLowerCase();
-    final List<MultiSessionEntry> kept =
-        _mirror.where((MultiSessionEntry entry) {
-      final bool sameOrigin =
-          entry.serverId.trim().toLowerCase() == cleanOrigin;
-      if (!sameOrigin) {
-        return true;
-      }
-      final bool sameUserId = entry.userId == userId;
-      final bool sameUsername = cleanUser.isNotEmpty &&
-          entry.username.trim().toLowerCase() == cleanUser;
-      return !(sameUserId || sameUsername);
-    }).toList();
-    await _writeListAndVerify(kept);
-    return await countRemainingForUserScope(
-      serverOriginId: serverOriginId,
-      userId: userId,
-      username: username,
-    );
+  }) {
+    return _mutex.synchronized(() async {
+      await _loadAllSessionsUnlocked();
+      final String cleanOrigin = serverOriginId.trim().toLowerCase();
+      final String cleanUser = (username ?? '').trim().toLowerCase();
+      final List<MultiSessionEntry> kept =
+          _mirror.where((MultiSessionEntry entry) {
+        final bool sameOrigin =
+            entry.serverId.trim().toLowerCase() == cleanOrigin;
+        if (!sameOrigin) {
+          return true;
+        }
+        final bool sameUserId = entry.userId == userId;
+        final bool sameUsername = cleanUser.isNotEmpty &&
+            entry.username.trim().toLowerCase() == cleanUser;
+        return !(sameUserId || sameUsername);
+      }).toList();
+      await _writeListAndVerifyUnlocked(kept);
+      final List<MultiSessionEntry> latest = await _loadAllSessionsUnlocked();
+      return _countRemainingForUserScopeFrom(
+        latest,
+        serverOriginId: serverOriginId,
+        userId: userId,
+        username: username,
+      );
+    });
   }
 
   /// 统计目标 `(serverOriginId, userId)` 在多会话仓中的残留条数（供 `G-M5-04` 擦除报告审计）。
@@ -514,12 +580,28 @@ class MultiSessionVaultStore {
     required String serverOriginId,
     required int userId,
     String? username,
-  }) async {
-    final List<MultiSessionEntry> latest = await loadAllSessions();
+  }) {
+    return _mutex.synchronized(() async {
+      final List<MultiSessionEntry> latest = await _loadAllSessionsUnlocked();
+      return _countRemainingForUserScopeFrom(
+        latest,
+        serverOriginId: serverOriginId,
+        userId: userId,
+        username: username,
+      );
+    });
+  }
+
+  int _countRemainingForUserScopeFrom(
+    List<MultiSessionEntry> items, {
+    required String serverOriginId,
+    required int userId,
+    String? username,
+  }) {
     final String cleanOrigin = serverOriginId.trim().toLowerCase();
     final String cleanUser = (username ?? '').trim().toLowerCase();
     int count = 0;
-    for (final MultiSessionEntry entry in latest) {
+    for (final MultiSessionEntry entry in items) {
       if (entry.serverId.trim().toLowerCase() != cleanOrigin) {
         continue;
       }
@@ -533,7 +615,9 @@ class MultiSessionVaultStore {
     return count;
   }
 
-  Future<void> _writeListAndVerify(List<MultiSessionEntry> entries) async {
+  Future<void> _writeListAndVerifyUnlocked(
+    List<MultiSessionEntry> entries,
+  ) async {
     final List<MultiSessionEntry> sorted = _sortByLastActiveDesc(entries);
     if (sorted.isEmpty) {
       await _vault.delete(

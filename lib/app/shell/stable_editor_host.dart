@@ -59,6 +59,8 @@ class StableEditorHost extends StatefulWidget {
 class StableEditorHostState extends State<StableEditorHost> {
   static const ExpressionAstEvaluator _heroEvaluator = ExpressionAstEvaluator();
 
+  final GlobalKey _titleFieldSubtreeKey =
+      GlobalKey(debugLabel: 'StableEditorInlineTitleSubtreeKey');
   final GlobalKey _noteFieldSubtreeKey =
       GlobalKey(debugLabel: 'StableEditorInlineNoteSubtreeKey');
   late final TextEditingController _maskedAmountReadOnlyCtrl;
@@ -128,6 +130,13 @@ class StableEditorHostState extends State<StableEditorHost> {
           widget.controllers.amountCtrl.text != cubit.state.mainExpression) {
         _syncControllersFromState(cubit.state);
       }
+      if (widget.controllers.titleCtrl.text.isNotEmpty &&
+          cubit.state.customTitle.isEmpty) {
+        cubit.onUserEditedCustomTitle(widget.controllers.titleCtrl.text);
+      } else if (cubit.state.customTitle.isNotEmpty &&
+          widget.controllers.titleCtrl.text != cubit.state.customTitle) {
+        _syncControllersFromState(cubit.state);
+      }
       if (widget.controllers.noteCtrl.text.isNotEmpty &&
           cubit.state.remark.isEmpty) {
         cubit.onUserEditedRemark(widget.controllers.noteCtrl.text);
@@ -149,41 +158,56 @@ class StableEditorHostState extends State<StableEditorHost> {
 
   void _attachControllerListeners(EditorControllerRegistry reg) {
     reg.amountCtrl.addListener(_onAmountCtrlChanged);
+    reg.titleCtrl.addListener(_onTitleCtrlChanged);
     reg.noteCtrl.addListener(_onNoteCtrlChanged);
-    reg.noteFocusNode.addListener(_onNoteFocusChanged);
+    reg.titleFocusNode.addListener(_onInlineTextFocusChanged);
+    reg.noteFocusNode.addListener(_onInlineTextFocusChanged);
   }
 
   void _detachControllerListeners(EditorControllerRegistry reg) {
     reg.amountCtrl.removeListener(_onAmountCtrlChanged);
+    reg.titleCtrl.removeListener(_onTitleCtrlChanged);
     reg.noteCtrl.removeListener(_onNoteCtrlChanged);
-    reg.noteFocusNode.removeListener(_onNoteFocusChanged);
+    reg.titleFocusNode.removeListener(_onInlineTextFocusChanged);
+    reg.noteFocusNode.removeListener(_onInlineTextFocusChanged);
   }
 
-  void _onNoteFocusChanged() {
-    if (!mounted) {
-      return;
-    }
-    if (widget.controllers.noteFocusNode.hasFocus && _isKeypadExpanded) {
-      setState(() => _isKeypadExpanded = false);
-    }
-  }
+  bool get _hasInlineTextFocus =>
+      widget.controllers.titleFocusNode.hasFocus ||
+      widget.controllers.noteFocusNode.hasFocus;
 
-  /// 当从关闭态重新唤起记账抽屉（新建或编辑）时，释放上一轮残留备注焦点并恢复默认展开数字键盘待输金额。
-  void resetKeypadExpandedForSession() {
-    if (!mounted) {
-      return;
+  void _unfocusInlineTextFields() {
+    if (widget.controllers.titleFocusNode.hasFocus) {
+      widget.controllers.titleFocusNode.unfocus();
     }
     if (widget.controllers.noteFocusNode.hasFocus) {
       widget.controllers.noteFocusNode.unfocus();
     }
+  }
+
+  void _onInlineTextFocusChanged() {
+    if (!mounted) {
+      return;
+    }
+    if (_hasInlineTextFocus && _isKeypadExpanded) {
+      setState(() => _isKeypadExpanded = false);
+    }
+  }
+
+  /// 当从关闭态重新唤起记账抽屉（新建或编辑）时，释放上一轮残留标题/备注焦点并恢复默认展开数字键盘待输金额。
+  void resetKeypadExpandedForSession() {
+    if (!mounted) {
+      return;
+    }
+    _unfocusInlineTextFields();
     if (!_isKeypadExpanded) {
       setState(() => _isKeypadExpanded = true);
     }
   }
 
-  /// 当重新唤起记账抽屉且当前没有活跃的备注文本焦点时，恢复默认展开数字键盘待输金额（不打断既有 IME 焦点）。
+  /// 当重新唤起记账抽屉且当前没有活跃的标题/备注文本焦点时，恢复默认展开数字键盘待输金额（不打断既有 IME 焦点）。
   void expandKeypadIfNoTextFocus() {
-    if (!mounted || widget.controllers.noteFocusNode.hasFocus) {
+    if (!mounted || _hasInlineTextFocus) {
       return;
     }
     if (!_isKeypadExpanded) {
@@ -193,9 +217,7 @@ class StableEditorHostState extends State<StableEditorHost> {
 
   /// 用户点击顶部金额主舞台或算式聚焦槽位时，收起文本输入焦点并恢复展开底部数字键盘。
   void expandKeypadForAmountInput([QuickAddKeypadFocusSlot? targetSlot]) {
-    if (widget.controllers.noteFocusNode.hasFocus) {
-      widget.controllers.noteFocusNode.unfocus();
-    }
+    _unfocusInlineTextFields();
     if (targetSlot != null &&
         quickAddCubit.state.keypadFocusSlot != targetSlot) {
       quickAddCubit.setKeypadFocusSlot(targetSlot);
@@ -220,6 +242,13 @@ class StableEditorHostState extends State<StableEditorHost> {
         .onUserEditedMainExpression(widget.controllers.amountCtrl.text);
   }
 
+  void _onTitleCtrlChanged() {
+    if (_isApplyingProgrammaticSync || !mounted) {
+      return;
+    }
+    quickAddCubit.onUserEditedCustomTitle(widget.controllers.titleCtrl.text);
+  }
+
   void _onNoteCtrlChanged() {
     if (_isApplyingProgrammaticSync || !mounted) {
       return;
@@ -235,6 +264,12 @@ class StableEditorHostState extends State<StableEditorHost> {
           text: state.mainExpression,
           selection:
               TextSelection.collapsed(offset: state.mainExpression.length),
+        );
+      }
+      if (widget.controllers.titleCtrl.text != state.customTitle) {
+        widget.controllers.titleCtrl.value = TextEditingValue(
+          text: state.customTitle,
+          selection: TextSelection.collapsed(offset: state.customTitle.length),
         );
       }
       if (widget.controllers.noteCtrl.text != state.remark) {
@@ -294,9 +329,7 @@ class StableEditorHostState extends State<StableEditorHost> {
         widget.onCommitSubmitted != null &&
         quickAddCubit.state.inlineValidationError == null;
     if (outcome != null || demoSucceeded) {
-      if (widget.controllers.noteFocusNode.hasFocus) {
-        widget.controllers.noteFocusNode.unfocus();
-      }
+      _unfocusInlineTextFields();
       if (!widget.posture.isEditorAlwaysResident) {
         widget.onCollapseRequested?.call();
       } else if (!_isKeypadExpanded) {
@@ -318,9 +351,7 @@ class StableEditorHostState extends State<StableEditorHost> {
         widget.onCommitSubmitted != null &&
         quickAddCubit.state.inlineValidationError == null;
     if (outcome != null || demoSucceeded) {
-      if (widget.controllers.noteFocusNode.hasFocus) {
-        widget.controllers.noteFocusNode.unfocus();
-      }
+      _unfocusInlineTextFields();
       if (!_isKeypadExpanded) {
         setState(() => _isKeypadExpanded = true);
       }
@@ -709,6 +740,11 @@ class StableEditorHostState extends State<StableEditorHost> {
                                           return QuickAddStructuredFormSections(
                                             state: s,
                                             cubit: cubit,
+                                            inlineTitleField:
+                                                _buildInlineTitleField(
+                                              cubit: cubit,
+                                              surfaces: surfaces,
+                                            ),
                                             inlineNoteField:
                                                 _buildInlineNoteField(
                                               cubit: cubit,
@@ -721,11 +757,7 @@ class StableEditorHostState extends State<StableEditorHost> {
                                             onCreateFirstAccountRequested: widget
                                                 .onCreateFirstAccountRequested,
                                             onAmountSlotInteract: () {
-                                              if (widget.controllers
-                                                  .noteFocusNode.hasFocus) {
-                                                widget.controllers.noteFocusNode
-                                                    .unfocus();
-                                              }
+                                              _unfocusInlineTextFields();
                                               if (!_isKeypadExpanded) {
                                                 setState(
                                                   () =>
@@ -1412,7 +1444,90 @@ class StableEditorHostState extends State<StableEditorHost> {
     );
   }
 
-  /// 内联于第一组核心白卡第 4 行的无框备注输入框（由宿主级 `GlobalKey` 锚定保障全姿态零断焦）。
+  /// 内联于第一组核心白卡的账单标题输入框（由宿主级 `GlobalKey` 锚定保障全姿态零断焦；留空默认回退至分类名或内部转账）。
+  Widget _buildInlineTitleField({
+    required QuickAddCubit cubit,
+    required FortuneSurfacePalette surfaces,
+  }) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: KeyedSubtree(
+            key: _titleFieldSubtreeKey,
+            child: BlocBuilder<QuickAddCubit, QuickAddState>(
+              bloc: cubit,
+              buildWhen: (QuickAddState p, QuickAddState c) =>
+                  p.billType != c.billType ||
+                  p.isVisitorDraftFrozen != c.isVisitorDraftFrozen,
+              builder: (BuildContext context, QuickAddState s) {
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 120.0,
+                    minHeight: HigTouchTargets.minInteractiveDimension,
+                  ),
+                  child: TextField(
+                    key: const ValueKey<String>('stable_editor_title_textfield'),
+                    controller: widget.controllers.titleCtrl,
+                    focusNode: widget.controllers.titleFocusNode,
+                    readOnly: s.isVisitorDraftFrozen,
+                    keyboardType: TextInputType.text,
+                    textInputAction: TextInputAction.next,
+                    onTap: collapseKeypad,
+                    style: TextStyle(
+                      fontSize: 14.0,
+                      color: surfaces.primaryInk,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: s.billType == 3
+                          ? context.t('app.quick_add_title_hint_transfer')
+                          : context.t('app.quick_add_title_hint_category'),
+                      hintMaxLines: 2,
+                      hintStyle: TextStyle(
+                        fontSize: 13.5,
+                        color: surfaces.placeholderInk,
+                      ),
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding:
+                          const EdgeInsets.symmetric(vertical: 12.0),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: widget.controllers.titleCtrl,
+          builder: (BuildContext context, TextEditingValue val, Widget? _) {
+            if (val.text.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return HigTouchTarget(
+              key: const ValueKey<String>('quick_add_clear_title_btn'),
+              semanticsLabel: context.t('app.quick_add_title_clear_semantics'),
+              onTap: () {
+                if (!cubit.state.isVisitorDraftFrozen) {
+                  widget.controllers.titleCtrl.clear();
+                }
+              },
+              child: Center(
+                child: Icon(
+                  Icons.cancel_rounded,
+                  size: 17.0,
+                  color: surfaces.placeholderInk,
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  /// 内联于第一组核心白卡的无框备注输入框（由宿主级 `GlobalKey` 锚定保障全姿态零断焦）。
   Widget _buildInlineNoteField({
     required QuickAddCubit cubit,
     required FortuneSurfacePalette surfaces,

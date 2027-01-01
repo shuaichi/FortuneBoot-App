@@ -1881,13 +1881,22 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         // 切到「转账」主动解绑关联单据并进入普通转账新建态
         final String priorExpr = state.mainExpression;
         final String priorRem = state.remark;
+        final String priorTitle = state.customTitle;
+        final bool priorExplicitTitle = state.hasExplicitCustomTitle;
         final bool ok = await enterCleanCreate(billType: 3);
-        if (ok && (priorExpr.trim().isNotEmpty || priorRem.trim().isNotEmpty)) {
+        if (ok &&
+            (priorExpr.trim().isNotEmpty ||
+                priorRem.trim().isNotEmpty ||
+                priorExplicitTitle)) {
           emit(
             state.copyWith(
               mainExpression:
                   priorExpr.trim().isNotEmpty ? priorExpr : state.mainExpression,
               remark: priorRem.trim().isNotEmpty ? priorRem : state.remark,
+              customTitle:
+                  priorExplicitTitle ? priorTitle : state.customTitle,
+              hasExplicitCustomTitle:
+                  priorExplicitTitle || state.hasExplicitCustomTitle,
               controllerSyncNonce: state.controllerSyncNonce + 1,
             ),
           );
@@ -2598,6 +2607,28 @@ class QuickAddCubit extends Cubit<QuickAddState> {
         sessionMode: _nextSessionModeOnUserEdit,
         modifiedSinceCopy: _nextModifiedSinceCopy,
         remark: nextText,
+        inlineValidationError: null,
+      ),
+    );
+  }
+
+  /// 用户直接编辑账单标题输入框（不递增 `controllerSyncNonce`，100% 保护中文 IME `composing` 未上屏区间！）。
+  ///
+  /// 【工程约束 / 防误报】：
+  /// - 键入非空字符（含纯空格）时置 `hasExplicitCustomTitle: true`，确保纯空格提交触发契约强校提示；
+  /// - 用户退格或点按 `✕` 清空至 `''` 时自动复位 `hasExplicitCustomTitle: false`，使其在入账时顺滑回退至所选分类名或「内部转账」。
+  void onUserEditedCustomTitle(String nextText) {
+    final bool nextExplicit = nextText.isNotEmpty;
+    if (nextText == state.customTitle &&
+        nextExplicit == state.hasExplicitCustomTitle) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        sessionMode: _nextSessionModeOnUserEdit,
+        modifiedSinceCopy: _nextModifiedSinceCopy,
+        customTitle: nextText,
+        hasExplicitCustomTitle: nextExplicit,
         inlineValidationError: null,
       ),
     );
