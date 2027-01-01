@@ -577,10 +577,10 @@ void main() {
     });
   });
 
-  group('G-M1-01 (2) 90 色机器可读白名单、零野生色静态门禁与 W3C WCAG 2.1 全 24 套主题矩阵对比度', () {
-    test('REGISTERED_HEX_WHITELIST 精确包含 90 项标准 6 位大写 HEX 且与 HigColorTokens 1:1 双射', () {
-      expect(kRegisteredHexWhitelist.length, equals(90));
-      expect(HigColorTokens.entries.length, equals(90));
+  group('G-M1-01 (2) 128 色机器可读白名单、零野生色静态门禁与 W3C WCAG 2.1 全 40 套主题矩阵对比度', () {
+    test('REGISTERED_HEX_WHITELIST 精确包含 128 项标准 6 位大写 HEX 且与 HigColorTokens 1:1 双射', () {
+      expect(kRegisteredHexWhitelist.length, equals(128));
+      expect(HigColorTokens.entries.length, equals(128));
 
       final RegExp hex6Format = RegExp(r'^#[0-9A-F]{6}$');
       final Set<String> seenHex = <String>{};
@@ -595,7 +595,7 @@ void main() {
         expect(kRegisteredHexWhitelist.contains(entry.hex), isTrue);
         seenHex.add(entry.hex);
       }
-      expect(seenHex.length, equals(90));
+      expect(seenHex.length, equals(128));
       expect(seenHex, equals(kRegisteredHexWhitelist));
     });
 

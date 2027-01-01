@@ -8,7 +8,7 @@ import 'package:fortuneboot/domain_shared/domain_shared.dart';
 import 'package:fortuneboot/features/settings_diagnostics/settings_diagnostics.dart';
 import 'package:fortuneboot/l10n/app_localizations.dart';
 
-Widget _buildBrandThemeHarness({
+Widget _buildFiveThemesHarness({
   required ActiveScopeCubit scopeCubit,
   required AmountMaskCubit maskCubit,
   required AppPreferencesCubit prefsCubit,
@@ -44,13 +44,11 @@ Widget _buildBrandThemeHarness({
             brightness: Brightness.light,
             financeColorMode: financeMode,
             brandTheme: brand,
-            customThemePack: prefs.customThemePack,
           ),
           darkTheme: buildFortuneThemeData(
             brightness: Brightness.dark,
             financeColorMode: financeMode,
             brandTheme: brand,
-            customThemePack: prefs.customThemePack,
           ),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
@@ -106,9 +104,9 @@ Widget _buildBrandThemeHarness({
 }
 
 void main() {
-  group('Official Brand Themes & Declarative Plugin Foundation Gate', () {
+  group('Five Official Built-in Brand Themes Gate', () {
     test(
-      '1. 新装默认激活「好记多彩」(vibrantCoral)，三套官方主题切换持久化零漂移且与 Mode C/D 无障碍色觉严格正交',
+      '1. 新装默认激活「好记多彩」，五套内置官方主题持久化无损回环且与 Mode C/D 无障碍蓝严格正交',
       () async {
         final InMemoryLegacyPreferencesDriver driver =
             InMemoryLegacyPreferencesDriver();
@@ -121,7 +119,6 @@ void main() {
           freshState.brandTheme,
           equals(ConvergedBrandThemeId.vibrantCoral),
         );
-        expect(freshState.customThemePack, isNull);
 
         final AppPreferencesCubit cubit = AppPreferencesCubit(
           store: store,
@@ -129,49 +126,85 @@ void main() {
         );
         addTearDown(cubit.close);
 
-        await cubit.setBrandTheme(ConvergedBrandThemeId.emeraldClassic);
-        expect(
-          cubit.state.brandTheme,
-          equals(ConvergedBrandThemeId.emeraldClassic),
-        );
-        expect(
-          await driver.readString(LegacyStorageKeys.v3BrandTheme),
-          equals('emerald_classic'),
-        );
+        for (final ConvergedBrandThemeId target
+            in ConvergedBrandThemeId.values) {
+          await cubit.setBrandTheme(target);
+          expect(cubit.state.brandTheme, equals(target));
+          final AppPreferencesState reloaded = await AppPreferencesStore(
+            preferencesDriver: driver,
+          ).loadInitialState();
+          expect(reloaded.brandTheme, equals(target));
+        }
 
-        final AppPreferencesState reloaded = await AppPreferencesStore(
-          preferencesDriver: driver,
-        ).loadInitialState();
-        expect(
-          reloaded.brandTheme,
-          equals(ConvergedBrandThemeId.emeraldClassic),
-        );
-
-        // 验证品牌主题与无障碍色觉模式正交：好记多彩 + Mode D（蓝收绯红支）流入色保持高对比度无障碍蓝而非珊瑚红
-        final FortuneSemanticTheme coralModeD = FortuneSemanticTheme.resolve(
+        // 验证宣纸墨韵浅色采用古法宣纸 #F3EDE0 画布、象牙宣白 #FFFEFA 卡片、松烟深墨 #241C15 与朱砂印泥红 #9E2A2B
+        final FortuneSemanticTheme xuanLight = FortuneSemanticTheme.resolve(
           brightness: Brightness.light,
-          brandTheme: FortuneBrandTheme.vibrantCoral,
+          brandTheme: FortuneBrandTheme.xuanPaperInk,
+        );
+        expect(
+          xuanLight.surfaces.groupedCanvas,
+          equals(HigColorTokens.xuanCanvasLight),
+        );
+        expect(
+          xuanLight.surfaces.cardPrimary,
+          equals(HigColorTokens.xuanCardPrimaryLight),
+        );
+        expect(
+          xuanLight.surfaces.primaryInk,
+          equals(HigColorTokens.xuanPrimaryInkLight),
+        );
+        expect(
+          xuanLight.focusBlue.solidFill,
+          equals(HigColorTokens.brandXuanCinnabarLight),
+        );
+        expect(
+          xuanLight.focusBlue.onSolidForeground,
+          equals(HigColorTokens.xuanCardPrimaryLight),
+        );
+
+        // 验证深海黑金光学对比：夜间实心鎏金底 (#D4AF37) 配黑曜字 (#14161A)，日间私行黑卡底 (#1B1F27) 配亮金字 (#F5D061)
+        final FortuneSemanticTheme obsidianDark = FortuneSemanticTheme.resolve(
+          brightness: Brightness.dark,
+          brandTheme: FortuneBrandTheme.obsidianGold,
+        );
+        expect(
+          obsidianDark.focusBlue.solidFill,
+          equals(HigColorTokens.brandMetallicGoldDark),
+        );
+        expect(
+          obsidianDark.focusBlue.onSolidForeground,
+          equals(HigColorTokens.obsidianInkDark),
+        );
+
+        final FortuneSemanticTheme obsidianLightModeD =
+            FortuneSemanticTheme.resolve(
+          brightness: Brightness.light,
+          brandTheme: FortuneBrandTheme.obsidianGold,
           financeColorMode: FinanceColorMode.modeD,
         );
         expect(
-          coralModeD.focusBlue.solidFill,
-          equals(HigColorTokens.brandCoralLight),
+          obsidianLightModeD.focusBlue.solidFill,
+          equals(HigColorTokens.obsidianSurfaceSolid),
         );
         expect(
-          coralModeD.positiveInflow.foreground,
+          obsidianLightModeD.focusBlue.onSolidForeground,
+          equals(HigColorTokens.obsidianOnSolidGoldLight),
+        );
+        expect(
+          obsidianLightModeD.positiveInflow.foreground,
           equals(HigColorTokens.focusBlueLight),
         );
         expect(
-          coralModeD.negativeOutflow.foreground,
+          obsidianLightModeD.negativeOutflow.foreground,
           equals(HigColorTokens.dangerCrimsonLight),
         );
       },
     );
 
     testWidgets(
-      '2. View 6.4 主题风格选择器实时穿透悬浮 + 记账球、数字键盘托盘与分组画布，且 360x780 @ 3.0x 双语零溢出',
+      '2. View 6.4 五行主题列表等宽对齐、实时穿透悬浮 + 记账球（含黑金反色图标）与数字键盘，且 360x780 @ 3.0x 双语零溢出',
       (WidgetTester tester) async {
-        tester.view.physicalSize = const Size(390, 960);
+        tester.view.physicalSize = const Size(390, 1080);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
           tester.view.resetPhysicalSize();
@@ -198,7 +231,7 @@ void main() {
         });
 
         await tester.pumpWidget(
-          _buildBrandThemeHarness(
+          _buildFiveThemesHarness(
             scopeCubit: scopeCubit,
             maskCubit: maskCubit,
             prefsCubit: prefsCubit,
@@ -217,6 +250,14 @@ void main() {
           return deco.color!;
         }
 
+        Color currentFabIconColor() {
+          final Finder fabIcon = find.descendant(
+            of: find.byKey(const ValueKey<String>('probe_thumb_fab')),
+            matching: find.byIcon(Icons.add_rounded),
+          );
+          return tester.widget<Icon>(fabIcon).color!;
+        }
+
         Color currentKeypadTrayFill() {
           final DecoratedBox tray = tester.widget<DecoratedBox>(
             find.byKey(const ValueKey<String>('hig_numeric_keypad_tray')),
@@ -224,19 +265,31 @@ void main() {
           return (tray.decoration as ShapeDecoration).color!;
         }
 
+        // 校验五套主题选项行左右边缘像素级等宽对齐
+        final List<Rect> rowRects = <Rect>[];
+        for (final FortuneBrandTheme brand in FortuneBrandTheme.values) {
+          final Finder rowFinder = find.byKey(
+            ValueKey<String>('pref_brand_theme_${brand.storageKey}'),
+          );
+          await tester.ensureVisible(rowFinder);
+          await tester.pumpAndSettle();
+          rowRects.add(tester.getRect(rowFinder));
+        }
+        for (int i = 1; i < rowRects.length; i++) {
+          expect(rowRects[i].left, closeTo(rowRects.first.left, 0.01));
+          expect(rowRects[i].right, closeTo(rowRects.first.right, 0.01));
+        }
+
         // 初始默认「好记多彩」
         expect(currentFabFill(), equals(HigColorTokens.brandCoralLight));
-        expect(
-          currentKeypadTrayFill(),
-          equals(HigColorTokens.coralStudioBackdropLight),
-        );
+        expect(currentFabIconColor(), equals(HigColorTokens.cardPrimaryLight));
 
-        // 点击切换「翡翠经典」
-        final Finder emeraldOption = find.byKey(
+        // 切换「翡翠经典」
+        final Finder emeraldRow = find.byKey(
           const ValueKey<String>('pref_brand_theme_emerald_classic'),
         );
-        await tester.ensureVisible(emeraldOption);
-        await tester.tap(emeraldOption);
+        await tester.ensureVisible(emeraldRow);
+        await tester.tap(emeraldRow);
         await tester.pumpAndSettle();
         expect(currentFabFill(), equals(HigColorTokens.brandEmeraldLight));
         expect(
@@ -244,23 +297,51 @@ void main() {
           equals(HigColorTokens.emeraldStudioBackdropLight),
         );
 
-        // 点击切换「深海经典」
-        final Finder navyOption = find.byKey(
-          const ValueKey<String>('pref_brand_theme_classic_navy'),
+        // 切换「宣纸墨韵」
+        final Finder xuanRow = find.byKey(
+          const ValueKey<String>('pref_brand_theme_xuan_paper_ink'),
         );
-        await tester.ensureVisible(navyOption);
-        await tester.tap(navyOption);
+        await tester.ensureVisible(xuanRow);
+        await tester.tap(xuanRow);
         await tester.pumpAndSettle();
-        expect(currentFabFill(), equals(HigColorTokens.focusBlueLight));
+        expect(
+          currentFabFill(),
+          equals(HigColorTokens.brandXuanCinnabarLight),
+        );
+        expect(
+          currentFabIconColor(),
+          equals(HigColorTokens.xuanCardPrimaryLight),
+        );
         expect(
           currentKeypadTrayFill(),
-          equals(HigColorTokens.studioBackdropLight),
+          equals(HigColorTokens.xuanStudioBackdropLight),
         );
+
+        // 切换「深海黑金」（浅色态：黑曜按钮 + 亮金 + 号；切换暗色态：鎏金按钮 + 黑曜 + 号）
+        final Finder obsidianRow = find.byKey(
+          const ValueKey<String>('pref_brand_theme_obsidian_gold'),
+        );
+        await tester.ensureVisible(obsidianRow);
+        await tester.tap(obsidianRow);
+        await tester.pumpAndSettle();
+        expect(currentFabFill(), equals(HigColorTokens.obsidianSurfaceSolid));
+        expect(
+          currentFabIconColor(),
+          equals(HigColorTokens.obsidianOnSolidGoldLight),
+        );
+
+        await prefsCubit.setThemeMode(AppThemePreferenceMode.dark);
+        await tester.pumpAndSettle();
+        expect(
+          currentFabFill(),
+          equals(HigColorTokens.brandMetallicGoldDark),
+        );
+        expect(currentFabIconColor(), equals(HigColorTokens.obsidianInkDark));
 
         // 360x780 @ 3.0x AX5 极限无障碍大字阶（中文 + 英文）零溢出校验
         tester.view.physicalSize = const Size(360, 780);
         await tester.pumpWidget(
-          _buildBrandThemeHarness(
+          _buildFiveThemesHarness(
             scopeCubit: scopeCubit,
             maskCubit: maskCubit,
             prefsCubit: prefsCubit,
@@ -273,81 +354,6 @@ void main() {
         await prefsCubit.setLocalePreference(AppLocalePreference.en);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-      },
-    );
-
-    test(
-      '3. 声明式主题插件契约 (fortuneboot.theme.v1) 序列化回环与低对比度防白屏拦截门禁',
-      () async {
-        for (final FortuneThemePackSpec official
-            in FortuneThemePackSpec.officialBuiltInPacks) {
-          final String jsonText = official.toJsonString();
-          final FortuneThemePackValidationResult parsed =
-              FortuneThemePackSpec.parseAndValidateJson(
-            jsonText,
-            minContrast: FortuneThemePackSpec.officialSystemContrastFloor,
-          );
-          expect(parsed.isValid, isTrue, reason: parsed.errors.join('\n'));
-          expect(parsed.pack!.id, equals(official.id));
-        }
-
-        // 模拟外部用户导入低对比度“白底浅灰字”劣质主题包 -> 必须被 >= 4.50:1 安全门禁拒绝
-        final Map<String, Object?> badJsonMap =
-            FortuneThemePackSpec.officialVibrantCoral.toJsonMap();
-        final Map<String, Object?> badLight = Map<String, Object?>.from(
-          badJsonMap['light']! as Map<String, Object?>,
-        );
-        badLight['primaryInk'] = '#EAEAEA';
-        badLight['cardPrimary'] = '#FFFFFF';
-        badJsonMap['id'] = 'broken_white_on_white';
-        badJsonMap['light'] = badLight;
-
-        final FortuneThemePackSpec brokenCandidate = FortuneThemePackSpec(
-          id: 'broken_white_on_white',
-          nameZh: '低对比坏包',
-          nameEn: 'Broken Low Contrast',
-          light: FortuneThemePolarityTokens.tryFromJsonMap(
-            badLight,
-            <String>[],
-            polarityLabel: 'light',
-          )!,
-          dark: FortuneThemePackSpec.officialVibrantCoral.dark,
-        );
-        final FortuneThemePackValidationResult rejected =
-            FortuneThemePackSpec.parseAndValidateJson(
-          brokenCandidate.toJsonString(),
-        );
-        expect(rejected.isValid, isFalse);
-        expect(rejected.errors, isNotEmpty);
-
-        // 合法外部主题包安装与切回官方主题自动解绑闭环
-        final InMemoryLegacyPreferencesDriver driver =
-            InMemoryLegacyPreferencesDriver();
-        final AppPreferencesCubit cubit = AppPreferencesCubit(
-          store: AppPreferencesStore(preferencesDriver: driver),
-        );
-        addTearDown(cubit.close);
-
-        final String customPackJson = FortuneThemePackSpec(
-          id: 'community_plum_ledger',
-          nameZh: '社区梅子账本',
-          nameEn: 'Community Plum Ledger',
-          author: 'IndieCreator',
-          light: FortuneThemePackSpec.officialVibrantCoral.light,
-          dark: FortuneThemePackSpec.officialVibrantCoral.dark,
-        ).toJsonString();
-
-        final FortuneThemePackValidationResult applied =
-            await cubit.applyCustomThemePackJson(customPackJson);
-        expect(applied.isValid, isTrue);
-        expect(cubit.state.customThemePack?.id, equals('community_plum_ledger'));
-
-        await cubit.setBrandTheme(ConvergedBrandThemeId.classicNavy);
-        expect(cubit.state.customThemePack, isNull);
-        expect(
-          cubit.state.brandTheme,
-          equals(ConvergedBrandThemeId.classicNavy),
-        );
       },
     );
   });

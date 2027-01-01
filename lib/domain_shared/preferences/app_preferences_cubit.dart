@@ -106,7 +106,6 @@ class AppPreferencesState extends Equatable {
     this.monthStartDay = 1,
     this.themeMode = AppThemePreferenceMode.system,
     this.brandTheme = ConvergedBrandThemeId.vibrantCoral,
-    this.customThemePack,
     this.localePreference = AppLocalePreference.zh,
     this.financeColorMode = ConvergedFinanceColorMode.modeA,
     this.copyUsesCurrentTime = false,
@@ -124,11 +123,8 @@ class AppPreferencesState extends Equatable {
   final int monthStartDay;
   final AppThemePreferenceMode themeMode;
 
-  /// 官方三套内置品牌主题偏好（新装默认 `vibrantCoral`「好记多彩」对齐新版官网与 App 图标风格）。
+  /// 五套官方内置品牌主题偏好（新装默认 `vibrantCoral`「好记多彩」对齐新版官网与 App 图标风格）。
   final ConvergedBrandThemeId brandTheme;
-
-  /// 二期声明式 `.fbtheme.json` 自定义主题包预留状态槽位（非空时优先于 [brandTheme] 生效，切换到任一官方主题时自动清空回归官方预设）。
-  final FortuneThemePackSpec? customThemePack;
 
   final AppLocalePreference localePreference;
   final ConvergedFinanceColorMode financeColorMode;
@@ -168,8 +164,6 @@ class AppPreferencesState extends Equatable {
     int? monthStartDay,
     AppThemePreferenceMode? themeMode,
     ConvergedBrandThemeId? brandTheme,
-    FortuneThemePackSpec? customThemePack,
-    bool clearCustomThemePack = false,
     AppLocalePreference? localePreference,
     ConvergedFinanceColorMode? financeColorMode,
     bool? copyUsesCurrentTime,
@@ -187,9 +181,6 @@ class AppPreferencesState extends Equatable {
       monthStartDay: monthStartDay ?? this.monthStartDay,
       themeMode: themeMode ?? this.themeMode,
       brandTheme: brandTheme ?? this.brandTheme,
-      customThemePack: clearCustomThemePack
-          ? null
-          : (customThemePack ?? this.customThemePack),
       localePreference: localePreference ?? this.localePreference,
       financeColorMode: financeColorMode ?? this.financeColorMode,
       copyUsesCurrentTime: copyUsesCurrentTime ?? this.copyUsesCurrentTime,
@@ -212,8 +203,6 @@ class AppPreferencesState extends Equatable {
         monthStartDay,
         themeMode,
         brandTheme,
-        customThemePack?.id,
-        customThemePack?.toJsonString(pretty: false),
         localePreference,
         financeColorMode,
         copyUsesCurrentTime,
@@ -248,13 +237,6 @@ class AppPreferencesStore {
     final String? rawBrandTheme = await _readFirstNonEmptyString(const <String>[
       LegacyStorageKeys.v3BrandTheme,
     ]);
-    final String? rawCustomThemeJson =
-        await _readFirstNonEmptyString(const <String>[
-      LegacyStorageKeys.v3CustomThemePackJson,
-    ]);
-    final FortuneThemePackSpec? parsedCustomPack = rawCustomThemeJson == null
-        ? null
-        : FortuneThemePackSpec.parseAndValidateJson(rawCustomThemeJson).pack;
     final String? rawLocale = await _readFirstNonEmptyString(<String>[
       LegacyStorageKeys.legacyLocaleCode,
       LegacyStorageKeys.v3LocaleCode,
@@ -293,7 +275,6 @@ class AppPreferencesStore {
       monthStartDay: startDay,
       themeMode: AppThemePreferenceMode.fromStorageCode(rawTheme),
       brandTheme: ConvergedBrandThemeId.fromStorageKey(rawBrandTheme),
-      customThemePack: parsedCustomPack,
       localePreference: AppLocalePreference.fromStorageCode(rawLocale),
       financeColorMode: ConvergedFinanceColorMode.fromStorageKey(rawColor),
       copyUsesCurrentTime: copyCurr,
@@ -340,17 +321,6 @@ class AppPreferencesStore {
     await _driver.writeString(
       LegacyStorageKeys.v3BrandTheme,
       brandTheme.storageKey,
-    );
-  }
-
-  Future<void> writeCustomThemePack(FortuneThemePackSpec? pack) async {
-    if (pack == null) {
-      await _driver.remove(LegacyStorageKeys.v3CustomThemePackJson);
-      return;
-    }
-    await _driver.writeString(
-      LegacyStorageKeys.v3CustomThemePackJson,
-      pack.toJsonString(pretty: false),
     );
   }
 
@@ -556,7 +526,6 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
 
   Future<void> setBrandTheme(ConvergedBrandThemeId brandTheme) async {
     await _store.writeBrandTheme(brandTheme);
-    await _store.writeCustomThemePack(null);
     if (!isClosed) {
       final String localeTag = state.localePreference.effectiveLocaleTag;
       final String themeName = CompiledLocaleCatalog.t(
@@ -566,7 +535,6 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
       emit(
         state.copyWith(
           brandTheme: brandTheme,
-          clearCustomThemePack: true,
           statusBannerMessage: CompiledLocaleCatalog.t(
             localeTag,
             'domain.prefs.brand_theme_switched',
@@ -575,34 +543,6 @@ class AppPreferencesCubit extends Cubit<AppPreferencesState> {
         ),
       );
     }
-  }
-
-  /// 二期 `.fbtheme.json` 主题插件安装预留入口：经 WCAG 2.1 AA（`>= 4.50:1`）校验通过后即时持久化并应用全站令牌。
-  Future<FortuneThemePackValidationResult> applyCustomThemePackJson(
-    String rawJson,
-  ) async {
-    final FortuneThemePackValidationResult validation =
-        FortuneThemePackSpec.parseAndValidateJson(rawJson);
-    if (!validation.isValid || validation.pack == null) {
-      return validation;
-    }
-    final FortuneThemePackSpec pack = validation.pack!;
-    await _store.writeCustomThemePack(pack);
-    if (!isClosed) {
-      final bool isEn = state.localePreference == AppLocalePreference.en;
-      final String displayName = isEn ? pack.nameEn : pack.nameZh;
-      emit(
-        state.copyWith(
-          customThemePack: pack,
-          statusBannerMessage: CompiledLocaleCatalog.t(
-            state.localePreference.effectiveLocaleTag,
-            'domain.prefs.brand_theme_switched',
-            <String, Object?>{'name': displayName},
-          ),
-        ),
-      );
-    }
-    return validation;
   }
 
   Future<void> setLocalePreference(AppLocalePreference locale) async {

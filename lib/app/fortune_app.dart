@@ -41,7 +41,6 @@ class FortuneApp extends StatefulWidget {
     this.themeMode = ThemeMode.system,
     this.financeColorMode = FinanceColorMode.modeA,
     this.brandTheme = FortuneBrandTheme.vibrantCoral,
-    this.customThemePack,
     this.locale = const Locale('zh', 'CN'),
     this.scaleOverride,
     this.activeScopeCubit,
@@ -131,7 +130,6 @@ class FortuneApp extends StatefulWidget {
       themeMode: bootstrap.themeMode,
       financeColorMode: bootstrap.financeColorMode,
       brandTheme: bootstrap.brandTheme,
-      customThemePack: bootstrap.customThemePack,
       locale: bootstrap.locale,
       scaleOverride: scaleOverride,
       activeScopeCubit: bootstrap.activeScopeCubit,
@@ -213,7 +211,6 @@ class FortuneApp extends StatefulWidget {
   final ThemeMode themeMode;
   final FinanceColorMode financeColorMode;
   final FortuneBrandTheme brandTheme;
-  final FortuneThemePackSpec? customThemePack;
   final Locale? locale;
   final HigTypographyScale? scaleOverride;
   final ActiveScopeCubit? activeScopeCubit;
@@ -553,19 +550,16 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
     required FinanceColorMode resolvedColorMode,
     required FortuneBrandTheme resolvedBrandTheme,
     required Locale? resolvedLocale,
-    FortuneThemePackSpec? resolvedCustomThemePack,
   }) {
     final ThemeData lightTheme = buildFortuneThemeData(
       brightness: Brightness.light,
       financeColorMode: resolvedColorMode,
       brandTheme: resolvedBrandTheme,
-      customThemePack: resolvedCustomThemePack,
     );
     final ThemeData darkTheme = buildFortuneThemeData(
       brightness: Brightness.dark,
       financeColorMode: resolvedColorMode,
       brandTheme: resolvedBrandTheme,
-      customThemePack: resolvedCustomThemePack,
     );
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
@@ -784,7 +778,6 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
               resolvedThemeMode: widget.themeMode,
               resolvedColorMode: widget.financeColorMode,
               resolvedBrandTheme: widget.brandTheme,
-              resolvedCustomThemePack: widget.customThemePack,
               resolvedLocale: widget.locale,
             )
           : BlocBuilder<AppPreferencesCubit, AppPreferencesState>(
@@ -796,7 +789,6 @@ class _FortuneAppState extends State<FortuneApp> with WidgetsBindingObserver {
                       FortuneApp._mapFinanceColorMode(prefs.financeColorMode),
                   resolvedBrandTheme:
                       FortuneApp._mapBrandTheme(prefs.brandTheme),
-                  resolvedCustomThemePack: prefs.customThemePack,
                   resolvedLocale:
                       FortuneApp._mapLocale(prefs.localePreference),
                 );

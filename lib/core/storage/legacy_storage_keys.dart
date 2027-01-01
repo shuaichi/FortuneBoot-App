@@ -25,11 +25,13 @@ enum ConvergedFinanceColorMode {
   }
 }
 
-/// 三套官方内置品牌主题枚举（L4B 纯无 UI 值定义，新装默认 `vibrantCoral`「好记多彩」对齐新版官网与 App 图标视觉体系）。
+/// 五套官方内置品牌主题枚举（L4B 纯无 UI 值定义，新装默认 `vibrantCoral`「好记多彩」对齐新版官网与 App 图标视觉体系）。
 enum ConvergedBrandThemeId {
   vibrantCoral('vibrant_coral'),
   emeraldClassic('emerald_classic'),
-  classicNavy('classic_navy');
+  classicNavy('classic_navy'),
+  xuanPaperInk('xuan_paper_ink'),
+  obsidianGold('obsidian_gold');
 
   const ConvergedBrandThemeId(this.storageKey);
 
@@ -47,6 +49,17 @@ enum ConvergedBrandThemeId {
       'navy' ||
       'classic' =>
         ConvergedBrandThemeId.classicNavy,
+      'xuan_paper_ink' ||
+      'xuanpaperink' ||
+      'xuan_paper' ||
+      'xuan' ||
+      'vermilion' =>
+        ConvergedBrandThemeId.xuanPaperInk,
+      'obsidian_gold' ||
+      'obsidiangold' ||
+      'obsidian' ||
+      'black_gold' =>
+        ConvergedBrandThemeId.obsidianGold,
       'vibrant_coral' ||
       'vibrantcoral' ||
       'coral' ||
@@ -248,8 +261,6 @@ abstract final class LegacyStorageKeys {
       'fortune.v3.preferences.security.allowScreenCapture';
   static const String v3ColorMode = 'fortune.v3.preferences.colorMode';
   static const String v3BrandTheme = 'fortune.v3.preferences.theme.brand';
-  static const String v3CustomThemePackJson =
-      'fortune.v3.preferences.theme.customPackJson';
 
   static const String v3BooksLastTab = 'fortune.v3.books.last_tab';
   static const String v3ActiveBookScopePrefix =

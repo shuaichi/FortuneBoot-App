@@ -707,165 +707,174 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
         ? scaler.isExpandedAccessibilityLayout
         : (scaler.scale(10.0) / 10.0) >= 1.35;
 
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final bool stackVertically = expandedScale ||
-            (constraints.maxWidth.isFinite && constraints.maxWidth < 310.0);
+    Widget buildBrandThemeRow(FortuneBrandTheme option) {
+      final ConvergedBrandThemeId converged = option.toConverged();
+      final bool selected = prefs.brandTheme == converged;
+      final FortuneSemanticTheme previewTheme = FortuneSemanticTheme.resolve(
+        brightness: semantic.brightness,
+        financeColorMode: semantic.financeColorMode,
+        brandTheme: option,
+      );
+      final String title = option.labelForLocale(context.languageCode);
+      final String desc = option.descriptionForLocale(context.languageCode);
 
-        Widget buildThemeCard(FortuneBrandTheme option) {
-          final ConvergedBrandThemeId converged = option.toConverged();
-          final bool selected =
-              prefs.customThemePack == null && prefs.brandTheme == converged;
-          final FortuneSemanticTheme previewTheme =
-              FortuneSemanticTheme.resolve(
-            brightness: semantic.brightness,
-            financeColorMode: semantic.financeColorMode,
-            brandTheme: option,
-          );
-          final String title = option.labelForLocale(context.languageCode);
-          final String desc = option.descriptionForLocale(context.languageCode);
-
-          final Widget swatchOrb = SizedBox(
-            width: 28.0,
-            height: 28.0,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: option.previewHeroGradientStops,
-                ),
-                border: Border.all(
-                  color: option.previewCanvasSwatchLight,
-                  width: 2.0,
-                ),
-              ),
-              child: selected
-                  ? const Center(
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: 15.0,
-                        color: HigColorTokens.cardPrimaryLight,
-                      ),
-                    )
-                  : null,
+      final Widget swatchOrb = SizedBox(
+        width: 28.0,
+        height: 28.0,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: option.previewHeroGradientStops,
             ),
-          );
-
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              color: selected
-                  ? previewTheme.focusBlue.tintSurface
-                  : surfaces.insetSurface,
-              borderRadius: BorderRadius.circular(14.0),
-              border: Border.all(
-                color: selected
-                    ? previewTheme.focusBlue.foreground
-                    : surfaces.cardDivider,
-                width: selected ? 1.35 : 1.0,
-              ),
+            border: Border.all(
+              color: option.previewCanvasSwatchLight,
+              width: 2.0,
             ),
-            child: HigCupertinoPressableRow(
-              rowKey: ValueKey<String>('pref_brand_theme_${option.storageKey}'),
-              minHeight: 54.0,
-              selected: selected,
-              borderRadius: BorderRadius.circular(14.0),
-              semanticsLabel: '$title, $desc',
-              onTap: () => widget.cubit.setBrandTheme(converged),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: stackVertically ? 12.0 : 8.0,
-                  vertical: 9.0,
-                ),
-                child: stackVertically
-                    ? Row(
-                        children: <Widget>[
-                          swatchOrb,
-                          const SizedBox(width: 10.0),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                BalancedCjkLabel(
-                                  title,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: selected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: selected
-                                        ? previewTheme.focusBlue.foreground
-                                        : surfaces.primaryInk,
-                                  ),
-                                ),
-                                const SizedBox(height: 2.0),
-                                BalancedCjkLabel(
-                                  desc,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: surfaces.mutedInk,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          swatchOrb,
-                          const SizedBox(height: 6.0),
-                          BalancedCjkLabel(
+          ),
+          child: selected
+              ? const Center(
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 15.0,
+                    color: HigColorTokens.cardPrimaryLight,
+                  ),
+                )
+              : null,
+        ),
+      );
+
+      final Widget actionPreviewPill = SizedBox(
+        width: 30.0,
+        height: 26.0,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: previewTheme.focusBlue.solidFill,
+            borderRadius: BorderRadius.circular(999.0),
+          ),
+          child: Center(
+            child: Icon(
+              selected ? Icons.check_rounded : Icons.add_rounded,
+              size: 16.0,
+              color: previewTheme.focusBlue.onSolidForeground,
+            ),
+          ),
+        ),
+      );
+
+      return HigCupertinoPressableRow(
+        rowKey: ValueKey<String>('pref_brand_theme_${option.storageKey}'),
+        minHeight: 52.0,
+        selected: selected,
+        restingColor: selected
+            ? previewTheme.focusBlue.tintSurface
+            : HigColorTokens.transparent,
+        semanticsLabel: '$title, $desc',
+        onTap: () => widget.cubit.setBrandTheme(converged),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 9.0),
+          child: expandedScale
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        swatchOrb,
+                        const SizedBox(width: 10.0),
+                        Expanded(
+                          child: BalancedCjkLabel(
                             title,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
                             style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight:
-                                  selected ? FontWeight.w700 : FontWeight.w500,
+                              fontSize: 13.5,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                               color: selected
                                   ? previewTheme.focusBlue.foreground
                                   : surfaces.primaryInk,
                             ),
                           ),
+                        ),
+                        const SizedBox(width: 8.0),
+                        actionPreviewPill,
+                      ],
+                    ),
+                    const SizedBox(height: 3.0),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 38.0),
+                      child: BalancedCjkLabel(
+                        desc,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: surfaces.mutedInk,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: <Widget>[
+                    swatchOrb,
+                    const SizedBox(width: 10.0),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          BalancedCjkLabel(
+                            title,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: selected
+                                  ? previewTheme.focusBlue.foreground
+                                  : surfaces.primaryInk,
+                            ),
+                          ),
+                          const SizedBox(height: 2.0),
+                          BalancedCjkLabel(
+                            desc,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: surfaces.mutedInk,
+                            ),
+                          ),
                         ],
                       ),
-              ),
-            ),
-          );
-        }
+                    ),
+                    const SizedBox(width: 8.0),
+                    actionPreviewPill,
+                  ],
+                ),
+        ),
+      );
+    }
 
-        if (stackVertically) {
-          return Column(
-            key: const ValueKey<String>('pref_brand_theme_selector'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (int i = 0; i < FortuneBrandTheme.values.length; i++) ...<Widget>[
-                if (i > 0) const SizedBox(height: 8.0),
-                buildThemeCard(FortuneBrandTheme.values[i]),
-              ],
+    return DecoratedBox(
+      key: const ValueKey<String>('pref_brand_theme_selector'),
+      decoration: BoxDecoration(
+        color: surfaces.insetSurface,
+        borderRadius: BorderRadius.circular(16.0),
+        border: Border.all(color: surfaces.cardDivider),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(15.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (int i = 0; i < FortuneBrandTheme.values.length; i++) ...<Widget>[
+              if (i > 0) const HigInsetHairline(indent: 50.0),
+              buildBrandThemeRow(FortuneBrandTheme.values[i]),
             ],
-          );
-        }
-
-        return IntrinsicHeight(
-          key: const ValueKey<String>('pref_brand_theme_selector'),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (int i = 0; i < FortuneBrandTheme.values.length; i++) ...<Widget>[
-                if (i > 0) const SizedBox(width: 8.0),
-                Expanded(child: buildThemeCard(FortuneBrandTheme.values[i])),
-              ],
-            ],
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 
@@ -882,7 +891,6 @@ class _GlobalPreferencesViewState extends State<GlobalPreferencesView> {
       brightness: semantic.brightness,
       financeColorMode: FinanceColorMode.fromConverged(mode),
       brandTheme: semantic.brandTheme,
-      customThemePack: semantic.customThemePack,
     );
     final String inflowSample =
         context.t('settings_diagnostics.color_sample_inflow');
