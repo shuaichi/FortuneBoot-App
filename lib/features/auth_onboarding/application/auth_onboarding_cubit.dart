@@ -1689,7 +1689,7 @@ class AuthOnboardingCubit extends Cubit<AuthOnboardingState> {
     if (!_activeScopeCubit.currentScopeSnapshot.hasAuthenticatedSession) {
       return;
     }
-    _activeScopeCubit.switchActiveBookScope(
+    _activeScopeCubit.syncHydratedBookScope(
       groupId: bootstrap.activeGroup.groupId,
       groupRole: bootstrap.effectiveGroupRole,
       bookId: bootstrap.effectiveBookId,

@@ -504,6 +504,24 @@ class AppBootstrapCoordinator {
             final ActiveSessionRecord rec = activeSessionVault.currentRecord;
             final int resolvedColdUserId =
                 rec.userId ?? userSummary.userId ?? 0;
+            final String? coldProfileId =
+                (resolvedColdUserId > 0 && rec.jwtToken != null)
+                    ? MultiSessionEntry.buildProfileId(
+                        serverOriginUrl: activeServerOrigin.originUrl,
+                        apiPathPrefix: rec.apiPrefix,
+                        userId: resolvedColdUserId,
+                      )
+                    : null;
+            final MultiSessionEntry? existingSavedProfile =
+                coldProfileId == null
+                    ? null
+                    : multiSessionVaultStore.findByProfileId(coldProfileId);
+            final CurrentLoginUserDto coldBootCurrentUser =
+                userSummary.toCurrentLoginUser(
+              rawJson: cachedUserInfoRaw,
+              fallbackUserId: resolvedColdUserId,
+              savedProfileFallback: existingSavedProfile,
+            );
             final PersistedActiveScopeRecord? persistedScope =
                 await ActiveScopeCubit.readPersistedScope(
               ports.legacyPreferencesDriver,
@@ -513,11 +531,12 @@ class AppBootstrapCoordinator {
             activeScopeCubit.establishAuthenticatedSession(
               serverId: rec.serverId,
               userId: resolvedColdUserId,
-              username: userSummary.username ?? '',
+              username: coldBootCurrentUser.userInfo.username,
+              currentUser: coldBootCurrentUser,
               apiPrefix: rec.apiPrefix,
               serverTimezone: rec.serverTimezone,
-              roleKey: userSummary.roleKey,
-              permissions: userSummary.permissions,
+              roleKey: coldBootCurrentUser.roleKey,
+              permissions: coldBootCurrentUser.permissions,
               groupId: persistedScope?.groupId,
               groupRole: persistedScope?.groupRole,
               bookId: persistedScope?.bookId,
@@ -525,14 +544,8 @@ class AppBootstrapCoordinator {
               activeGroupName: persistedScope?.groupName ?? '',
               activeBookName: persistedScope?.bookName ?? '',
             );
-            if (resolvedColdUserId > 0 && rec.jwtToken != null) {
-              final String coldProfileId = MultiSessionEntry.buildProfileId(
-                serverOriginUrl: activeServerOrigin.originUrl,
-                apiPathPrefix: rec.apiPrefix,
-                userId: resolvedColdUserId,
-              );
-              if (multiSessionVaultStore.findByProfileId(coldProfileId) ==
-                  null) {
+            if (coldProfileId != null && rec.jwtToken != null) {
+              if (existingSavedProfile == null) {
                 await multiSessionVaultStore.upsertSession(
                   MultiSessionEntry(
                     profileId: coldProfileId,
@@ -664,6 +677,7 @@ class AppBootstrapCoordinator {
         activeScopeCubit: activeScopeCubit,
         modalHostCubit: modalHostCubit,
         coordinationCubit: billStreamCoordinationCubit,
+        autoLoadOnInit: autoHydrateScopeOnSession,
       );
       final DictionariesApiService dictionariesApiService =
           DictionariesApiService(
@@ -674,6 +688,7 @@ class AppBootstrapCoordinator {
         activeScopeCubit: activeScopeCubit,
         modalHostCubit: modalHostCubit,
         coordinationCubit: billStreamCoordinationCubit,
+        autoLoadOnInit: autoHydrateScopeOnSession,
       );
       ServerNodeBaselineInfo resolveNodeBaseline() {
         final Stage1FourStepProbeReport? probe =
@@ -1253,6 +1268,79 @@ class _CachedUserSummary {
   final String? avatar;
   final String roleKey;
   final Set<String> permissions;
+
+  /// 冷启动还原完整 `CurrentLoginUserDto`（完整保留 `nickname`、`avatar`、`roleKey` 与 `permissions`，消除顶栏头像首字母从昵称退化为账号名的跳变）。
+  CurrentLoginUserDto toCurrentLoginUser({
+    required String? rawJson,
+    required int fallbackUserId,
+    MultiSessionEntry? savedProfileFallback,
+  }) {
+    CurrentLoginUserDto? parsedDto;
+    final String? candidateJson =
+        (rawJson != null && rawJson.trim().isNotEmpty)
+            ? rawJson
+            : savedProfileFallback?.cachedUserInfoJson;
+    if (candidateJson != null && candidateJson.trim().isNotEmpty) {
+      try {
+        final Object? decoded = jsonDecode(candidateJson);
+        if (decoded is Map) {
+          parsedDto = CurrentLoginUserDto.fromJson(
+            decoded.map<String, Object?>(
+              (Object? k, Object? v) =>
+                  MapEntry<String, Object?>(k.toString(), v),
+            ),
+          );
+        }
+      } on Object {
+        parsedDto = null;
+      }
+    }
+
+    final UserDto? baseInfo = parsedDto?.userInfo;
+    final int resolvedId = (baseInfo != null && baseInfo.userId > 0)
+        ? baseInfo.userId
+        : (fallbackUserId > 0 ? fallbackUserId : (userId ?? 0));
+    final String resolvedUsername =
+        (baseInfo != null && baseInfo.username.isNotEmpty)
+            ? baseInfo.username
+            : (username ?? savedProfileFallback?.username ?? '');
+    final String resolvedNickname =
+        (baseInfo != null && baseInfo.nickname.isNotEmpty)
+            ? baseInfo.nickname
+            : (nickname ?? savedProfileFallback?.nickname ?? '');
+    final String resolvedAvatar =
+        (baseInfo != null && baseInfo.avatar.isNotEmpty)
+            ? baseInfo.avatar
+            : (avatar ?? savedProfileFallback?.avatar ?? '');
+    final String resolvedRoleKey =
+        (parsedDto != null && parsedDto.roleKey.isNotEmpty)
+            ? parsedDto.roleKey
+            : roleKey;
+    final Set<String> resolvedPermissions =
+        (parsedDto != null && parsedDto.permissions.isNotEmpty)
+            ? parsedDto.permissions
+            : permissions;
+
+    return CurrentLoginUserDto(
+      userInfo: UserDto(
+        userId: resolvedId,
+        roleId: baseInfo?.roleId,
+        roleName: baseInfo?.roleName ?? '',
+        username: resolvedUsername,
+        nickname: resolvedNickname,
+        userType: baseInfo?.userType ?? 0,
+        email: baseInfo?.email ?? '',
+        phoneNumber: baseInfo?.phoneNumber ?? '',
+        sex: baseInfo?.sex ?? 0,
+        avatar: resolvedAvatar,
+        status: baseInfo?.status ?? 1,
+        loginIp: baseInfo?.loginIp ?? '',
+        remark: baseInfo?.remark ?? '',
+      ),
+      roleKey: resolvedRoleKey,
+      permissions: resolvedPermissions,
+    );
+  }
 }
 
 class _ParsedEndpointConfig {

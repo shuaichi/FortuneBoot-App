@@ -93,6 +93,7 @@ class DashboardState extends Equatable {
     String? normalUnconfirmedError,
     bool clearNormalUnconfirmedError = false,
     OrderPendingResolutionDto? orderResolution,
+    bool clearOrderResolution = false,
     String? orderSummaryError,
     bool clearOrderSummaryError = false,
     List<FortuneBillDto>? recentBills,
@@ -126,7 +127,8 @@ class DashboardState extends Equatable {
       normalUnconfirmedError: clearNormalUnconfirmedError
           ? null
           : (normalUnconfirmedError ?? this.normalUnconfirmedError),
-      orderResolution: orderResolution ?? this.orderResolution,
+      orderResolution:
+          clearOrderResolution ? null : (orderResolution ?? this.orderResolution),
       orderSummaryError: clearOrderSummaryError
           ? null
           : (orderSummaryError ?? this.orderSummaryError),
@@ -211,6 +213,10 @@ class DashboardCubit extends Cubit<DashboardState>
   StreamSubscription<BillStreamCoordinationState>? _coordSubscription;
   int _lastObservedScopeRevision = -1;
   int _lastObservedBookMutationCounter = 0;
+  int _loadedSessionEpoch = -1;
+  int? _loadedGroupId;
+  int? _loadedBookId;
+  bool _hasLoadedCurrentBookOnce = false;
 
   void _onScopeChanged(ActiveScopeState nextScope) {
     final int rev = nextScope.snapshot.scopeRevision;
@@ -339,6 +345,10 @@ class DashboardCubit extends Cubit<DashboardState>
         snap.bookId == null ||
         snap.bookId! <= 0 ||
         !_apiService.hasConnectedClient) {
+      _hasLoadedCurrentBookOnce = false;
+      _loadedSessionEpoch = -1;
+      _loadedGroupId = null;
+      _loadedBookId = null;
       if (isClosed) {
         return;
       }
@@ -368,22 +378,52 @@ class DashboardCubit extends Cubit<DashboardState>
     final OrthogonalRbacAuthorizer authorizer = scopeState.authorizer;
     final GroupRole? groupRole = scopeState.groupRole;
     final ServerNodeBaselineInfo baseline = _nodeBaselineProvider();
+    final bool isSameLoadedBook = _hasLoadedCurrentBookOnce &&
+        _loadedSessionEpoch == expectedEpoch &&
+        _loadedGroupId == groupId &&
+        _loadedBookId == bookId;
 
-    emit(
-      state.copyWith(
-        isInitialLoading: true,
-        isOfflinePreview: false,
-        isNetworkDisconnected: false,
-        monthStartDay: monthStart,
-        periodWindow: window,
-        baseCurrency: baseCurrency,
-        clearOverviewError: true,
-        clearNormalUnconfirmedError: true,
-        clearOrderSummaryError: true,
-        clearRecentBillsError: true,
-        clearCategoryTopError: true,
-      ),
-    );
+    if (!isSameLoadedBook) {
+      // 首次进入该账本或发生跨分组/跨账本/跨会话切换：展示骨架屏并立即清空上一账本残留数据，严防跨账本串数。
+      _hasLoadedCurrentBookOnce = false;
+      emit(
+        state.copyWith(
+          isInitialLoading: true,
+          isOfflinePreview: false,
+          isNetworkDisconnected: false,
+          monthStartDay: monthStart,
+          periodWindow: window,
+          baseCurrency: baseCurrency,
+          overview: DashboardOverviewDto(),
+          normalUnconfirmedCount: 0,
+          clearOrderResolution: true,
+          recentBills: const <FortuneBillDto>[],
+          categoryTop: const <DashboardCategoryShareDto>[],
+          clearOverviewError: true,
+          clearNormalUnconfirmedError: true,
+          clearOrderSummaryError: true,
+          clearRecentBillsError: true,
+          clearCategoryTopError: true,
+        ),
+      );
+    } else {
+      // 同一已加载账本的原位刷新（下拉刷新、右上角刷新按钮、切月或账单变更通知）：保留在屏卡片静默更新，绝不闪回骨架屏。
+      emit(
+        state.copyWith(
+          isInitialLoading: false,
+          isOfflinePreview: false,
+          isNetworkDisconnected: false,
+          monthStartDay: monthStart,
+          periodWindow: window,
+          baseCurrency: baseCurrency,
+          clearOverviewError: true,
+          clearNormalUnconfirmedError: true,
+          clearOrderSummaryError: true,
+          clearRecentBillsError: true,
+          clearCategoryTopError: true,
+        ),
+      );
+    }
 
     DashboardOverviewDto? nextOverview;
     String? overviewErr;
@@ -476,6 +516,12 @@ class DashboardCubit extends Cubit<DashboardState>
     final bool allCoreFailed = overviewErr != null &&
         normalUnconfirmedErr != null &&
         orderErr != null;
+    if (!allCoreFailed) {
+      _hasLoadedCurrentBookOnce = true;
+      _loadedSessionEpoch = expectedEpoch;
+      _loadedGroupId = groupId;
+      _loadedBookId = bookId;
+    }
 
     emit(
       state.copyWith(

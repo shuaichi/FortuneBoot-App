@@ -133,10 +133,14 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
     required ActiveScopeCubit activeScopeCubit,
     this.modalHostCubit,
     this.coordinationCubit,
+    bool autoLoadOnInit = false,
   })  : _apiService = apiService,
         _activeScopeCubit = activeScopeCubit,
         super(AccountsCenterState()) {
     _scopeSubscription = _activeScopeCubit.stream.listen(_onActiveScopeChanged);
+    if (autoLoadOnInit) {
+      _onActiveScopeChanged(_activeScopeCubit.state);
+    }
   }
 
   final AccountsApiService _apiService;
@@ -154,6 +158,7 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
     );
   }
   StreamSubscription<ActiveScopeState>? _scopeSubscription;
+  int _lastObservedSessionEpoch = -1;
   int _lastObservedGroupId = -1;
 
   OrthogonalRbacAuthorizer get authorizer => _activeScopeCubit.authorizer;
@@ -175,11 +180,20 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
 
   void _onActiveScopeChanged(ActiveScopeState nextScope) {
     final int? nextGroupId = nextScope.snapshot.groupId;
-    if (!nextScope.snapshot.hasAuthenticatedSession || nextGroupId == null) {
+    if (!nextScope.snapshot.hasAuthenticatedSession ||
+        nextGroupId == null ||
+        nextGroupId <= 0) {
+      _lastObservedSessionEpoch = -1;
       _lastObservedGroupId = -1;
       return;
     }
-    if (nextGroupId != _lastObservedGroupId) {
+    if (!nextScope.groupCapabilities.groupVisitorPermission) {
+      return;
+    }
+    final int nextEpoch = nextScope.snapshot.sessionEpoch;
+    if (nextEpoch != _lastObservedSessionEpoch ||
+        nextGroupId != _lastObservedGroupId) {
+      _lastObservedSessionEpoch = nextEpoch;
       _lastObservedGroupId = nextGroupId;
       unawaited(loadAccountsForCurrentGroup());
     }
@@ -198,6 +212,7 @@ class AccountsCubit extends Cubit<AccountsCenterState> {
     if (!currentGroupCapabilities.groupVisitorPermission) {
       return;
     }
+    _lastObservedSessionEpoch = _activeScopeCubit.currentScopeSnapshot.sessionEpoch;
     _lastObservedGroupId = gid;
 
     emit(

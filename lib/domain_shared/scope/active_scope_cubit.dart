@@ -473,6 +473,43 @@ class ActiveScopeCubit extends Cubit<ActiveScopeState>
     _persistCurrentScopeIfEligible(nextState);
   }
 
+  /// 水合或对齐当前活跃分组与账本：
+  /// - 若 `(groupId, bookId, baseCurrency, groupRole)` 与当前已生效作用域完全一致，仅无损刷新展示名称并落盘，
+  ///   绝不旋转 `CancelToken` 或递增 `scopeRevision`（根绝冷启动/登录后同账本二次闪回骨架屏重拉）；
+  /// - 若任一业务作用域维度发生变化，则委托 `switchActiveBookScope` 原子递增 `scopeRevision + 1` 并取消旧账本在途请求。
+  bool syncHydratedBookScope({
+    required int groupId,
+    required GroupRole groupRole,
+    int? bookId,
+    required String baseCurrency,
+    String? groupName,
+    String? bookName,
+  }) {
+    if (!state.snapshot.hasAuthenticatedSession) {
+      return false;
+    }
+    final RequestScopeSnapshot snap = state.snapshot;
+    if (snap.groupId == groupId &&
+        snap.bookId == bookId &&
+        snap.baseCurrency == baseCurrency &&
+        state.groupRole == groupRole) {
+      syncActiveScopeDisplayNames(
+        groupName: groupName,
+        bookName: bookName,
+      );
+      return false;
+    }
+    switchActiveBookScope(
+      groupId: groupId,
+      groupRole: groupRole,
+      bookId: bookId,
+      baseCurrency: baseCurrency,
+      groupName: groupName,
+      bookName: bookName,
+    );
+    return true;
+  }
+
   /// 切换当前活跃分组与账本：保持 `sessionEpoch` 不变，原子递增 `scopeRevision + 1` 并取消旧作用域在途请求。
   void switchActiveBookScope({
     required int groupId,

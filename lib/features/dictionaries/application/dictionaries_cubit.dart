@@ -235,12 +235,16 @@ class DictionariesCubit extends Cubit<DictionariesState> {
     required ActiveScopeCubit activeScopeCubit,
     BusinessModalHostCubit? modalHostCubit,
     BillStreamCoordinationCubit? coordinationCubit,
+    bool autoLoadOnInit = false,
   })  : _apiService = apiService,
         _activeScopeCubit = activeScopeCubit,
         _modalHostCubit = modalHostCubit,
         _coordinationCubit = coordinationCubit,
         super(const DictionariesState()) {
     _scopeSubscription = _activeScopeCubit.stream.listen(_onActiveScopeChanged);
+    if (autoLoadOnInit) {
+      _onActiveScopeChanged(_activeScopeCubit.state);
+    }
   }
 
   final DictionariesApiService _apiService;
@@ -261,9 +265,14 @@ class DictionariesCubit extends Cubit<DictionariesState> {
 
   void _onActiveScopeChanged(ActiveScopeState scopeState) {
     final RequestScopeSnapshot snap = scopeState.snapshot;
-    if (!snap.hasAuthenticatedSession || snap.bookId == null) {
+    if (!snap.hasAuthenticatedSession ||
+        snap.bookId == null ||
+        snap.bookId! <= 0) {
       _lastLoadedBookId = null;
       emit(const DictionariesState());
+      return;
+    }
+    if (!scopeState.bookCapabilities.bookVisitorPermission) {
       return;
     }
     if (snap.bookId != _lastLoadedBookId ||

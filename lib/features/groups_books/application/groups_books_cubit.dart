@@ -245,12 +245,10 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
   final bool autoHydrateOnSession;
   StreamSubscription<ActiveScopeState>? _scopeSessionSub;
   int _lastHydratedSessionEpoch = -1;
-  int _lastBroadcastedSessionEpoch = -1;
 
   void _onScopeSessionChanged(ActiveScopeState nextScope) {
     if (!nextScope.snapshot.hasAuthenticatedSession) {
       _lastHydratedSessionEpoch = -1;
-      _lastBroadcastedSessionEpoch = -1;
       if (!isClosed) {
         emit(const GroupsBooksGovernanceState());
       }
@@ -678,7 +676,7 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
     group ??= state.selectedGroup;
     final GroupRole effectiveRole =
         group?.roleType ?? _activeScopeCubit.state.groupRole ?? GroupRole.visitor;
-    _activeScopeCubit.switchActiveBookScope(
+    _activeScopeCubit.syncHydratedBookScope(
       groupId: book.groupId,
       groupRole: effectiveRole,
       bookId: book.bookId,
@@ -807,28 +805,16 @@ class GroupsBooksCubit extends Cubit<GroupsBooksGovernanceState> {
           resolvedBook?.defaultCurrency ?? group.defaultCurrency;
       final String targetBookName =
           resolvedBook?.bookName ?? group.defaultBookName;
-      final bool needsInitialSessionBroadcast =
-          _lastBroadcastedSessionEpoch != currSnap.sessionEpoch;
-      _lastBroadcastedSessionEpoch = currSnap.sessionEpoch;
-      if (!needsInitialSessionBroadcast &&
-          currSnap.groupId == group.groupId &&
-          currSnap.bookId == targetBookId &&
-          currSnap.baseCurrency == targetCurrency &&
-          _activeScopeCubit.state.groupRole == role) {
-        _activeScopeCubit.syncActiveScopeDisplayNames(
-          groupName: group.groupName,
-          bookName: targetBookName,
-        );
-      } else {
-        _activeScopeCubit.switchActiveBookScope(
-          groupId: group.groupId,
-          groupRole: role,
-          bookId: targetBookId,
-          baseCurrency: targetCurrency,
-          groupName: group.groupName,
-          bookName: targetBookName,
-        );
-      }
+      // 【防二次闪回加载不变量】当冷启动本地缓存或登录初态已精确命中同一 (groupId, bookId, baseCurrency, role) 时，
+      // 仅调用无损名称同步，绝不触发 switchActiveBookScope 虚增 scopeRevision 打断首屏已渲染卡片。
+      _activeScopeCubit.syncHydratedBookScope(
+        groupId: group.groupId,
+        groupRole: role,
+        bookId: targetBookId,
+        baseCurrency: targetCurrency,
+        groupName: group.groupName,
+        bookName: targetBookName,
+      );
     }
     return true;
   }
